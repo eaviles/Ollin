@@ -222,8 +222,6 @@ extension Filter {
             return pass("ollin_fx_lumakey", [f(low, high, invert ? 1 : 0, 0)])
 
         // Blur
-        case .radialBlur(let amount):
-            return pass("ollin_fx_radial_blur", [f(amount, 0, 0, 0)])
         case let .bilateral(radius, sigma):
             return pass("ollin_fx_bilateral", [SIMD4(pixel.x, pixel.y, Float(radius), Float(sigma))])
 
@@ -277,7 +275,7 @@ extension Filter {
         case let .scanlines(count, intensity):
             return pass("ollin_fx_scanlines", [f(count, intensity, 0, 0)])
         case let .glitch(amount, seed):
-            return pass("ollin_fx_glitch", [f(amount, seed, 0, 0)])
+            return pass("ollin_fx_glitch", [f(amount, ShaderSeed.folded(seed), 0, 0)])
         case let .crt(curvature, scanline, aberration):
             return pass("ollin_fx_crt", [f(curvature, scanline, aberration, 0)])
 
@@ -297,8 +295,11 @@ extension Filter {
                         [SIMD4(Float(amount), Float(radius), aspect, 0),
                          SIMD4(Float(center.x), Float(center.y), 0, 0)])
         case let .wave(amplitude, frequency, phase, vertical):
+            // The amplitude is a fraction of the layer's height whichever way
+            // the wave runs: a row moves sideways, in the layer's widths.
+            let shift = vertical ? Float(amplitude) : Float(amplitude) / aspect
             return pass("ollin_fx_wave",
-                        [SIMD4(Float(amplitude), Float(frequency), Float(phase), vertical ? 1 : 0)])
+                        [SIMD4(shift, Float(frequency), Float(phase), vertical ? 1 : 0)])
         case let .ripple(amplitude, frequency, phase, center):
             return pass("ollin_fx_ripple",
                         [SIMD4(Float(amplitude), Float(frequency), Float(phase), aspect),
@@ -373,7 +374,7 @@ extension Filter {
                                folds, drops, seed):
             return pass("ollin_fx_paper_texture",
                         [SIMD4(Float(contrast), Float(roughness), Float(fiber), Float(crumples)),
-                         SIMD4(Float(folds), Float(drops), Float(seed), aspect),
+                         SIMD4(Float(folds), Float(drops), Float(ShaderSeed.folded(seed)), aspect),
                          paper, shading])
         case let .melt(colors, scale, warp, liquify, blend, phase):
             return pass("ollin_fx_melt",
@@ -418,7 +419,7 @@ extension Filter {
         case let .lightLeak(anchor, spread, streaks, colors, flicker, intensity, phase, seed):
             return pass("ollin_fx_light_leak",
                         [f(anchor.x, anchor.y, spread, intensity),
-                         f(streaks, flicker, phase, Double(seed)),
+                         f(streaks, flicker, phase, ShaderSeed.folded(seed)),
                          f(Double(aspect), Double(width), Double(height), 0)] + colors)
         case let .pagePeel(corner, amount, radius, shading, sheen, shadow, back):
             return pass("ollin_fx_page_peel",
@@ -453,7 +454,7 @@ extension Filter {
              .liquidMetal, .heatmap, .gemSmoke, .diffuse, .distanceField, .boxBlur,
              .adaptiveThreshold, .xdog, .brushwork, .shock, .hatching,
              .outline, .shadow, .glow, .edgeGlow, .bevel, .jpeg, .tiltShift, .progressiveBlur,
-             .slitScan, .motionBlur:
+             .slitScan, .motionBlur, .radialBlur:
             return nil
         }
     }
@@ -503,9 +504,32 @@ extension Filter {
                               second: Filter.motionBlurRow(angle: angle, step: taps.coarseStep, count: taps.coarse,
                                                            width: width, height: height, input: .layer(1)),
                               scratchWidth: width, scratchHeight: height)
+        case .radialBlur(let amount):
+            return Filter.radialBlurPair(amount: amount, width: width, height: height)
         default:
             return nil
         }
+    }
+
+    /// A radial blur as two rows of taps. The streak at a pixel runs toward the
+    /// middle for `amount` of the pixel's own distance from it, so the longest
+    /// one is at the layer's corner, and the taps are laid a texel apart or
+    /// closer there. Sizes multiply, so the taps are even steps of the size's
+    /// logarithm: a short row of close ones into the scratch, then a row one
+    /// short row apart over it. An `amount` of 1 would reach the middle itself,
+    /// which is infinitely many sizes away, so the reach stops a texel short.
+    static func radialBlurPair(amount: Double, width: Int, height: Int) -> EffectPair {
+        let far = 0.5 * (Double(width) * Double(width) + Double(height) * Double(height)).squareRoot()
+        let amount = amount.isFinite ? min(max(0, amount), 1) : 0
+        let smallest = max(1 - amount, 1 / max(far, 1))
+        let taps = Filter.motionBlurTaps(length: -log(smallest) * far)
+        func row(step: Double, count: Int, input: EffectInput) -> EffectPass {
+            EffectPass(fragment: "ollin_fx_radial_blur", inputs: [input],
+                       params: [SIMD4(Float(step / max(far, 1)), Float(count), 0, 0)])
+        }
+        return EffectPair(first: row(step: taps.fineStep, count: taps.fine, input: .layer(0)),
+                          second: row(step: taps.coarseStep, count: taps.coarse, input: .layer(1)),
+                          scratchWidth: width, scratchHeight: height)
     }
 
     /// One row of a motion blur's taps: `count` of them, `step` texels apart
@@ -672,7 +696,8 @@ extension Combine {
         case let .mask(channel, invert):
             return pass("ollin_fx_mask", [SIMD4(channel.rawIndex, invert ? 1 : 0, 0, 0)])
         case let .displace(amount):
-            return pass("ollin_fx_displace", [SIMD4(Float(amount), 0, 0, 0)])
+            return pass("ollin_fx_displace",
+                        [SIMD4(Float(amount), Float(width) / Float(max(1, height)), 0, 0)])
         case let .lineIntegralConvolution(length, field):
             // Half the streak each way, in texels of the base, walked one texel a
             // step up to a fixed cap; past the cap the step grows so a long streak

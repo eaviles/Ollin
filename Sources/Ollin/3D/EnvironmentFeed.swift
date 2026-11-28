@@ -76,10 +76,20 @@ enum FeedEnvironments {
 extension Environment {
     /// Whether this environment is a feed of a layer (`environment(.feed(layer))`):
     /// the renderer bakes such a feed after the frame's layer passes, since the
-    /// layer is drawn by them and holds nothing before.
+    /// layer is drawn by them. Before them a layer the sketch keeps still names
+    /// the frame before's picture, and a layer made this frame names none.
     @MainActor
     var feedsALayer: Bool {
         guard case .feed(let id) = source else { return false }
         return FeedEnvironments.feed(for: id) is RenderTarget
+    }
+
+    /// The layer this environment is a feed of, if it is one. The sketch hands
+    /// it to the drawer with the environment, where the frame's fill order
+    /// reads it like a picture.
+    @MainActor
+    var fedLayer: RenderTarget? {
+        guard case .feed(let id) = source else { return nil }
+        return FeedEnvironments.feed(for: id) as? RenderTarget
     }
 }

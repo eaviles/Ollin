@@ -65,14 +65,15 @@ static inline float2 ollin_map_vector(float4 m) {
 // displace: offset the base's sample by the aux read as a vector field: red and
 // green as written, from -amount at 0 to amount at 1 with mid-gray no shift, under
 // the map's alpha (see ollin_map_vector). params[0].x is the max shift as a
-// fraction of the layer. The classic displacement map: draw it over mid-gray, or
-// on a clear layer, for ripples, smearing, and refraction.
+// fraction of the layer's height along both axes, and .y the layer's width over
+// its height. The classic displacement map: draw it over mid-gray, or on a clear
+// layer, for ripples, smearing, and refraction.
 fragment float4 ollin_fx_displace(PresentOut in [[stage_in]],
                                   texture2d<float> base [[texture(0)]],
                                   texture2d<float> map [[texture(1)]],
                                   sampler samp [[sampler(0)]],
                                   constant float4 *params [[buffer(0)]]) {
-    float2 off = ollin_map_vector(map.sample(samp, in.uv)) * params[0].x;
+    float2 off = ollin_map_vector(map.sample(samp, in.uv)) * params[0].x / float2(params[0].y, 1.0);
     return base.sample(samp, clamp(in.uv + off, 0.0, 1.0));
 }
 

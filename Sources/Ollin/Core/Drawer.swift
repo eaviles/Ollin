@@ -974,6 +974,11 @@ final class Drawer {
     /// maps once (cached by source) and the physically-based materials gather their
     /// ambient and reflections from it.
     private(set) var environment: Environment?
+    /// The layer the environment is a feed of (`environment(.feed(layer))`),
+    /// handed in with it: the frame's fill order reads it like a picture, so a
+    /// layer the frame drew nothing into is filled empty before the
+    /// environment is baked from it. Weak: the sketch owns its layers.
+    private(set) weak var environmentLayer: RenderTarget?
 
     /// The last procedural sky's sun worked out, kept while the sky's three dials hold,
     /// so the packer, the backdrop, and the air ask the model once a frame (and a still
@@ -2415,9 +2420,16 @@ final class Drawer {
         noteSubPixelSpread(filter)
         // Precision follows the layer read: a filter over a single-precision layer
         // keeps single precision, so a chain never quantizes what its source kept.
+        // A spectrum is single precision whatever it was taken from. Its lowest
+        // frequency is the whole picture added up, hundreds of thousands on a
+        // 512 square, and a combine over it (a mask, the usual next step) writes
+        // a layer of the spectrum's precision: in half float that sum keeps
+        // eleven bits and the picture does not come back.
+        var precision = input.precision
+        if case .fourier = filter.kind { precision = .float32 }
         let output = RenderTarget(width: input.width, height: input.height, scale: input.scale,
                                   drawer: self, origin: .filter(input: input, filter: filter),
-                                  precision: input.precision)
+                                  precision: precision)
         filterOps.append(output)
         return output
     }
@@ -2964,9 +2976,11 @@ final class Drawer {
     /// ("sandpainting") sketches. Call `background(_:)` to wipe the pile, or
     /// `clearEachFrame()` to return to the default. `precision` picks the
     /// surface's bits per channel (`accumulationPrecision`).
-    func noClear(precision: LayerPrecision = .float16) {
+    func noClear(precision: LayerPrecision = .float32) {
         accumulates = true
-        accumulationPrecision = precision
+        // The kept surface is multisampled and resolved in its own format, so
+        // single precision needs a GPU that does both (as a feedback layer's does).
+        accumulationPrecision = LayerPrecision.gpuKeepsALoopInSinglePrecision ? precision : .float16
     }
 
     /// Return to clearing the canvas every frame (the default).
@@ -3381,8 +3395,11 @@ final class Drawer {
         return u
     }
 
-    func environment(_ env: Environment) { environment = env }
-    func noEnvironment() { environment = nil }
+    func environment(_ env: Environment, fedLayer: RenderTarget? = nil) {
+        environment = env
+        environmentLayer = fedLayer
+    }
+    func noEnvironment() { environment = nil; environmentLayer = nil }
 
     /// Turn off lighting for this frame: meshes draw flat in their `fill` color
     /// (unlit), overriding the auto-lit default.
@@ -5662,6 +5679,7 @@ final class Drawer {
         placedDecals.removeAll(keepingCapacity: true)
         usedDecals.removeAll(keepingCapacity: true)
         environment = nil
+        environmentLayer = nil
         castsShadows = false
         contactShadowsEnabled = false
         contactShadowLength = nil
@@ -5707,6 +5725,16 @@ final class Drawer {
         // Effects layers are per-frame: targets are created inside draw() and their
         // recorded geometry/filters reset here with everything else.
         targetStack.removeAll(keepingCapacity: true)
+        // A layer the renderer makes (a filter's or a combine's result, a
+        // generated pattern, an ocean field) belongs to the frame that asked
+        // for it. Its texture is the pool's again after that frame, so the
+        // handle lets go of it here: kept in a property and drawn on a later
+        // frame, it draws nothing, where it would otherwise show whatever the
+        // pool has put in that texture since. A plain layer keeps its handle's
+        // texture: two layers that draw each other read the frame before on
+        // purpose, and a plain layer the frame leaves alone is filled empty.
+        for made in renderTargets where !made.takesDrawing && !made.isCarrier { made.texture = nil }
+        for result in filterOps { result.texture = nil }
         renderTargets.removeAll(keepingCapacity: true)
         readsLayerPictures = false
         frameSerial &+= 1

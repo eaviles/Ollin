@@ -22,7 +22,7 @@ A pile only ever grows. Some pictures should *converge* as samples arrive instea
 ### noClear()
 
 ```swift
-noClear(precision: LayerPrecision = .float16)
+noClear(precision: LayerPrecision = .float32)
 ```
 
 Stop clearing the canvas each frame. From this point on, every frame draws on top of the accumulated result of all the frames before it. Most sketches call it once in `setup()`.
@@ -45,11 +45,13 @@ Your `draw()` still records only that frame's *new* marks, because the geometry 
 
 Pair it with `blendMode(.add)` for the classic look. Each mark then adds a little light, so dense regions glow toward white while sparse ones hold a dim tint. Ollin blends in linear light, so the sum is physically correct. See the `Rendering/Accumulation` example, where slow pens leave faint traces that deepen where they cross again.
 
-`precision` is how many bits the canvas keeps per channel. Half float, the default, keeps about three digits. That is plenty for paint and for light that builds quickly. A long exposure of very faint marks wants `.float32`: half float stops adding a mark once it is under about a thousandth of what the pixel already holds, so the pile levels off short of its true brightness. Single precision keeps adding at twice the memory. In a test pile seeded at linear 0.25 that took eight marks of 0.00005 each frame, half float held 0.25 for three hundred frames and single precision reached 0.37, the sum the arithmetic predicts. Changing the precision starts a fresh pile, as a change of canvas size does.
+`precision` is how many bits the canvas keeps per channel. Single precision, the default, keeps about seven digits, and a kept canvas needs them for two reasons. A long exposure of very faint marks keeps adding: in half float a mark stops counting once it is under about a thousandth of what the pixel already holds, and the pile levels off short of its true brightness. And a fade keeps its rate: a half float is stored cut off, never rounded, so a see-through wash painted over the canvas each frame takes a little more than it asks for.
+
+`.float16` is the canvas at half the memory. The kept surface holds every sample of the multisampling, so single precision is 45 MB more than half float at 1080 and four times that at 2160. A very large export of a piece that does not need the digits can ask for it:
 
 ```swift
 override func setup() {
-    noClear(precision: .float32)     // ten thousand faint passes still add up
+    noClear(precision: .float16)     // half the memory; a long faint exposure levels off
 }
 ```
 
@@ -110,6 +112,7 @@ Exposure is a print setting. It scales the mean once the mean has converged, so 
 ### Notes
 
 - **A pile brightens, but a mean converges.** A static scene drawn additively onto a `noClear` canvas keeps getting brighter until it saturates to white. That happens because the surface holds a sum, whatever the tone map does afterward. Keep such a scene moving, with a slow rotation, drifting particles, or a sweep. Light then flows across the canvas and reaches a steady glow. The other option is an [`Accumulator`](#accumulator). Its picture is the sum *divided by the passes*, so it settles at the same brightness however long it runs.
-- **Float precision.** The accumulation surface composites in linear half float. A faint sample, well below 1/255, adds up instead of quantizing away while the pixel is still dark, and light can build past full brightness. Use [`toneMap(_:)`](../Drawing/HDR.md) to roll that built-up light off smoothly rather than clipping it. Half float keeps about three digits, though. A sample stops counting once it falls under roughly one part in a thousand of what the pixel already holds, so a long exposure of faint strokes on a half-float canvas stops brightening. For a long sum, ask for single precision with `noClear(precision: .float32)`, or draw the pile into a `Feedback` layer made with `makeFeedback(precision: .float32)`. An accumulator keeps its own sum in single precision, and one made with `makeAccumulator(precision: .float32)` draws each pass in it too.
+- **Float precision.** The accumulation surface composites in linear single precision. A faint sample, well below 1/255, adds up instead of quantizing away, and light can build past full brightness. Use [`toneMap(_:)`](../Drawing/HDR.md) to roll that built-up light off smoothly rather than clipping it. An accumulator keeps its own sum in single precision, and one made with `makeAccumulator(precision: .float32)` draws each pass in it too.
+- **What half float costs a kept canvas.** `noClear(precision: .float16)` halves the canvas's memory, and gives up two things. A sample stops counting once it falls under roughly one part in a thousand of what the pixel already holds, so a long exposure of faint strokes stops brightening. And a fade runs fast, because a half float is stored cut off, never rounded: measured on an M2, a 2% black wash leaves a mark 3.4% darker than it should be after a hundred frames, and a 0.1% wash 31% darker after a thousand. A trail that fades to black hides that. A slow fade, or a canvas washed toward a light color, shows it: the canvas settles short of the color.
 - **Window resizing resets it.** The persistent surface is sized to the window, so resizing reallocates it and starts the accumulation over.
 - **Export works the same way.** The headless still (`--export --frame N`) drives the accumulation across frames just like the live window. The sequence, video, and GIF exports do the same. What you export therefore matches what you see.

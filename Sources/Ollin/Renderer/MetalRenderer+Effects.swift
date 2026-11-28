@@ -71,7 +71,11 @@ extension MetalRenderer {
         ssrOccurrenceThisFrame.removeAll(keepingCapacity: true)
         // A second encode of the same sketch frame (the frame-grab / Syphon off-screen
         // re-render) must not advance persistent state twice; see `lastStatefulEncode`.
-        let stamp = (drawer: drawer.serial, frame: drawer.computeUniforms.frameCount)
+        // The stamp is the drawer's own count of the frames it has begun, never
+        // the sketch's frame count: a run started over counts from 1 again on
+        // the same drawer, and its first frame would then read as a second
+        // encode of the old run's, and step nothing.
+        let stamp = (drawer: drawer.serial, frame: drawer.frameSerial)
         statefulEncodeIsRepeat = lastStatefulEncode?.drawer == stamp.drawer
             && lastStatefulEncode?.frame == stamp.frame
         if !statefulEncodeIsRepeat {
@@ -101,6 +105,7 @@ extension MetalRenderer {
         // Every layer the frame fills, each after the layers it reads (the order
         // and its rules are `LayerSchedule`'s).
         let schedule = drawer.layerSchedule()
+        if let note = schedule.unmadeNote { drawer.noteOnce(note) }
         guard !schedule.isEmpty || !drawer.frameFilters.isEmpty else { return }
         if let note = schedule.earlyNote { drawer.noteOnce(note) }
         // A generator reads no input: a single fullscreen fragment pass into a
@@ -329,7 +334,8 @@ extension MetalRenderer {
                         target.texture = slot.display
                     }
                 } else if sf.sim.fluidConfig != nil {
-                    if let slot = fluidSlot(for: sf, width: pw, height: ph, into: cb) {
+                    if let slot = fluidSlot(for: sf, width: pw, height: ph,
+                                            format: target.pixelFormat, into: cb) {
                         target.texture = slot.flipped ? slot.dyeB : slot.dyeA
                     }
                 } else if sf.sim.usesWarpState {
@@ -344,6 +350,11 @@ extension MetalRenderer {
                 }
                 return
             }
+            // The field can be read back from here on (`snapshot()`): the reader
+            // blits the texture behind the field's `image`, chosen by the sim the
+            // field runs when it is asked. Weak, so a field outliving its
+            // renderer reads nil.
+            sf.reader = { [weak self] field in self?.readField(field) }
             // The seed pair follows the field's precision: the geometry pipelines the
             // marks draw through are built for the target's format, and an attachment
             // of another format reads back as noise (alpha 1.875 on a full mark, seen
@@ -383,8 +394,8 @@ extension MetalRenderer {
                 // Watercolor: its own persistent flow / pigment / deposit pairs plus
                 // paper and the dried-glaze stack, evolved by the dedicated wash
                 // pipeline. `image` resolves to the rendered painting.
-                guard let slot = watercolorSlot(for: sf, config: config,
-                                                width: pw, height: ph, into: cb) else { return }
+                guard let slot = watercolorSlot(for: sf, config: config, width: pw, height: ph,
+                                                format: target.pixelFormat, into: cb) else { return }
                 runWatercolor(config, field: sf as? WatercolorField, seed: seed, slot: slot,
                               width: pw, height: ph, into: cb, pooled: pooled)
                 target.texture = slot.display
@@ -393,7 +404,8 @@ extension MetalRenderer {
                 // Self-warp: its own persistent source / motion / history state, evolved
                 // by the dedicated motion-feedback chain. `image` resolves to the freshly
                 // warped history.
-                guard let slot = selfWarpSlot(for: sf, width: pw, height: ph, into: cb) else { return }
+                guard let slot = selfWarpSlot(for: sf, width: pw, height: ph,
+                                              format: target.pixelFormat, into: cb) else { return }
                 runSelfWarp(config, seed: seed, slot: slot,
                             width: pw, height: ph, into: cb, pooled: pooled)
                 target.texture = slot.flipped ? slot.histA : slot.histB
@@ -401,7 +413,8 @@ extension MetalRenderer {
             } else if let config = sf.sim.datamoshConfig {
                 // Datamosh: the self-warp's state and motion fit, with blocks that
                 // refresh or hold. `image` resolves to the freshly decoded picture.
-                guard let slot = selfWarpSlot(for: sf, width: pw, height: ph, into: cb) else { return }
+                guard let slot = selfWarpSlot(for: sf, width: pw, height: ph,
+                                              format: target.pixelFormat, into: cb) else { return }
                 runDatamosh(config, seed: seed, slot: slot,
                             width: pw, height: ph, into: cb, pooled: pooled)
                 target.texture = slot.flipped ? slot.histA : slot.histB
@@ -409,7 +422,8 @@ extension MetalRenderer {
             } else if let config = sf.sim.fluidConfig {
                 // Multi-field fluid: its own persistent velocity + dye pairs, evolved by
                 // the dedicated solver. `image` resolves to the freshly advected dye.
-                guard let slot = fluidSlot(for: sf, width: pw, height: ph, into: cb) else { return }
+                guard let slot = fluidSlot(for: sf, width: pw, height: ph,
+                                           format: target.pixelFormat, into: cb) else { return }
                 let velFront = slot.flipped ? slot.velB : slot.velA
                 let velBack  = slot.flipped ? slot.velA : slot.velB
                 let dyeFront = slot.flipped ? slot.dyeB : slot.dyeA
@@ -434,10 +448,6 @@ extension MetalRenderer {
                                               format: format, into: cb) else { return }
                 let front = slot.flipped ? slot.b : slot.a
                 let back  = slot.flipped ? slot.a : slot.b
-                // The field can be read back from here on: the reader blits the
-                // front of this slot, which after the flip below is the state this
-                // frame leaves. Weak, so a field outliving its renderer reads nil.
-                sf.reader = { [weak self] field in self?.readField(field) }
                 if let turing = sf.sim.turingConfig {
                     runMultiScaleTuring(turing.scales, state: front, seed: seed, output: back,
                                         width: pw, height: ph, into: cb, pooled: pooled)
@@ -473,6 +483,8 @@ extension MetalRenderer {
                     runSimulation(sf.sim, state: front, seed: seed, output: back,
                                   modulation: modulation, inputs: inputs, age: slot.age,
                                   sampler: sampler, format: format,
+                                  wrapsX: sf.sim.honorsEdge && sf.edge.wrapsX,
+                                  wrapsY: sf.sim.honorsEdge && sf.edge.wrapsY,
                                   width: pw, height: ph, into: cb, pooled: pooled)
                     slot.age += 1
                 }
@@ -1899,6 +1911,7 @@ extension MetalRenderer {
     private func runSimulation(_ sim: Sim, state: MTLTexture, seed: MTLTexture, output: MTLTexture,
                                modulation: MTLTexture? = nil, inputs: [MTLTexture] = [], age: Int = 0,
                                sampler: MTLSamplerState? = nil, format: MTLPixelFormat? = nil,
+                               wrapsX: Bool = false, wrapsY: Bool = false,
                                width: Int, height: Int, into cb: MTLCommandBuffer, pooled: Bool) {
         // The scratch pair matches the field's precision, or a `.float32` state would
         // lose its low bits on every pass through a half-float intermediate.
@@ -1959,7 +1972,8 @@ extension MetalRenderer {
             // block tiling and friction coin). Every other step reads only xy.
             let row = SIMD4<Float>(texel.x, texel.y, Float(i), Float(age))
             encodeEffectFragment(step.name, inputs: [read] + step.extra, output: write,
-                                 params: [row] + sim.params, into: cb, format: format, sampler: sampler)
+                                 params: [row] + sim.params + sim.fieldRows(wrapsX: wrapsX, wrapsY: wrapsY),
+                                 into: cb, format: format, sampler: sampler)
             read = write
         }
     }
@@ -2083,7 +2097,11 @@ extension MetalRenderer {
         var items: [LayerReadbackBatch.Item?] = []
         for request in drawer.layerReadbacks {
             let target = request.target
-            guard let source = target.texture else {
+            // A plain layer the frame drew nothing into has nothing to read: its
+            // handle may still name the texture of an earlier frame, which is
+            // the pool's by now.
+            let leftAlone = target.isPlainLayer && !drawer.renderTargets.contains(where: { $0 === target })
+            guard !leftAlone, let source = target.texture else {
                 items.append(nil)
                 continue
             }
@@ -2244,7 +2262,7 @@ extension MetalRenderer {
         readbackBuffers.removeAll()
     }
 
-    private func blankInput() -> MTLTexture {
+    func blankInput() -> MTLTexture {
         if let blank = blankInputTexture { return blank }
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: linearFormat, width: 1, height: 1, mipmapped: false)
@@ -2261,13 +2279,31 @@ extension MetalRenderer {
     /// (the state the last stepped frame left), copied on the GPU into a shared buffer
     /// (`getBytes` on a private texture is not a path every Mac GPU offers) and waited
     /// for, then widened to `Float` per channel. `nil` for a field this renderer has
-    /// not stepped, or whose sim keeps its state elsewhere (the fluid, watercolor,
-    /// self-warp pipelines).
+    /// not stepped. What is read is the texture behind the field's `image`: the
+    /// state itself for a sim that keeps one pair, the dye for the fluid, the
+    /// moved picture for the self-warp and the datamosh, and the rendered
+    /// painting for the watercolor (its water, pigment, and paper stay inside).
+    /// The sim is asked now, not when the reader was set, so a field handed
+    /// another sim is read as that one and never as the state the old one left.
     func readField(_ field: SimField) -> FieldSnapshot? {
-        guard let slot = feedbackSlots[ObjectIdentifier(field)], slot.owner === field else { return nil }
-        let tex = slot.flipped ? slot.b : slot.a
-        let w = slot.w, h = slot.h
-        let bytesPerPixel = slot.format == .rgba32Float ? 16 : 8
+        let id = ObjectIdentifier(field)
+        let tex: MTLTexture
+        if field.sim.watercolorConfig != nil {
+            guard let slot = watercolorSlots[id], slot.owner === field else { return nil }
+            tex = slot.display
+        } else if field.sim.fluidConfig != nil {
+            guard let slot = fluidSlots[id], slot.owner === field else { return nil }
+            tex = slot.flipped ? slot.dyeB : slot.dyeA
+        } else if field.sim.usesWarpState {
+            guard let slot = selfWarpSlots[id], slot.owner === field else { return nil }
+            tex = slot.flipped ? slot.histB : slot.histA
+        } else {
+            guard let slot = feedbackSlots[id], slot.owner === field else { return nil }
+            tex = slot.flipped ? slot.b : slot.a
+        }
+        let w = tex.width, h = tex.height
+        let single = tex.pixelFormat == .rgba32Float
+        let bytesPerPixel = single ? 16 : 8
         let bytesPerRow = w * bytesPerPixel
         let byteCount = bytesPerRow * h
         guard let buffer = device.makeBuffer(length: byteCount, options: .storageModeShared),
@@ -2283,7 +2319,7 @@ extension MetalRenderer {
         cb.waitUntilCompleted()
         let count = w * h
         var values = [SIMD4<Float>](repeating: .zero, count: count)
-        if slot.format == .rgba32Float {
+        if single {
             let floats = buffer.contents().bindMemory(to: Float.self, capacity: count * 4)
             for i in 0..<count {
                 values[i] = SIMD4(floats[i * 4], floats[i * 4 + 1], floats[i * 4 + 2], floats[i * 4 + 3])
@@ -2312,7 +2348,12 @@ extension MetalRenderer {
                           velFront: MTLTexture, velBack: MTLTexture,
                           dyeFront: MTLTexture, dyeBack: MTLTexture,
                           width: Int, height: Int, into cb: MTLCommandBuffer, pooled: Bool) {
-        func scratch() -> MTLTexture? { acquireFilterTexture(width: width, height: height, pooled: pooled) }
+        // Every step between the pairs is in the pairs' own format, the field's
+        // precision: a step in half float would cut what the pair then keeps.
+        let format = dyeBack.pixelFormat
+        func scratch() -> MTLTexture? {
+            acquireFilterTexture(width: width, height: height, pooled: pooled, format: format)
+        }
         guard let velSplat = scratch(), let dyeSplat = scratch(), let curl = scratch(),
               let velVort = scratch(), let div = scratch(), let pA = scratch(), let pB = scratch(),
               let velProj = scratch() else { return }
@@ -2462,7 +2503,7 @@ extension MetalRenderer {
         encodeEffectFragment("ollin_mosh_blocks", inputs: [flowBack], output: blocks,
                              params: [size,
                                       SIMD4(config.amount, config.motion, config.wander, config.period),
-                                      SIMD4(config.drift.x, config.drift.y, Float(config.seed), 0)],
+                                      SIMD4(config.drift.x, config.drift.y, Float(ShaderSeed.folded(config.seed)), 0)],
                              into: cb)
         encodeEffectFragment("ollin_mosh_decode", inputs: [histFront, seed, blocks], output: histBack,
                              params: [size], into: cb)
@@ -2490,7 +2531,11 @@ extension MetalRenderer {
     private func runWatercolor(_ config: Sim.WatercolorConfig, field: WatercolorField?,
                                seed: MTLTexture, slot: WatercolorSlot,
                                width: Int, height: Int, into cb: MTLCommandBuffer, pooled: Bool) {
-        func scratch() -> MTLTexture? { acquireFilterTexture(width: width, height: height, pooled: pooled) }
+        // Every step between the kept textures is in their own format.
+        let format = slot.display.pixelFormat
+        func scratch() -> MTLTexture? {
+            acquireFilterTexture(width: width, height: height, pooled: pooled, format: format)
+        }
         guard let f0 = scratch(), let f1 = scratch(), let p0 = scratch(), let p1 = scratch(),
               let d0 = scratch(), let d1 = scratch(),
               let blurA = scratch(), let blurB = scratch() else { return }
@@ -2527,8 +2572,8 @@ extension MetalRenderer {
         // water on the still-damp sheet, so a following wet stroke can bloom back.
         if let field, field.pendingDry {
             field.pendingDry = false
-            if let newR = makeFloatResolve(width: width, height: height),
-               let newT = makeFloatResolve(width: width, height: height),
+            if let newR = makeFloatResolve(width: width, height: height, format: format),
+               let newT = makeFloatResolve(width: width, height: height, format: format),
                let cleanPig = scratch(), let cleanFlow = scratch(), let cleanDep = scratch() {
                 let bake = [texel, paperRow] + kmRows
                 encodeEffectFragment("ollin_wash_dry_r", inputs: [pigRead, depRead, slot.driedR, slot.driedT],
@@ -2659,7 +2704,8 @@ extension MetalRenderer {
     /// transmittance 1), dry fields, and the display rendered once so a field read
     /// before its first step already shows the sheet.
     private func watercolorSlot(for sf: AnyObject, config: Sim.WatercolorConfig,
-                                width: Int, height: Int, into cb: MTLCommandBuffer) -> WatercolorSlot? {
+                                width: Int, height: Int, format: MTLPixelFormat,
+                                into cb: MTLCommandBuffer) -> WatercolorSlot? {
         let id = ObjectIdentifier(sf)
         let texel = SIMD4<Float>(1 / Float(width), 1 / Float(height), 0, 0)
         let paperParams = [texel, SIMD4<Float>(config.paperSeed, config.grain, 0, 0)]
@@ -2672,16 +2718,13 @@ extension MetalRenderer {
             }
             return slot
         }
-        guard let flowA = makeFloatResolve(width: width, height: height),
-              let flowB = makeFloatResolve(width: width, height: height),
-              let pigA = makeFloatResolve(width: width, height: height),
-              let pigB = makeFloatResolve(width: width, height: height),
-              let depA = makeFloatResolve(width: width, height: height),
-              let depB = makeFloatResolve(width: width, height: height),
-              let paper = makeFloatResolve(width: width, height: height),
-              let driedR = makeFloatResolve(width: width, height: height),
-              let driedT = makeFloatResolve(width: width, height: height),
-              let display = makeFloatResolve(width: width, height: height) else { return nil }
+        // Every texture the wash keeps is in the field's format, its precision:
+        // the water, the pigment, and the deposit are loops, written over
+        // themselves every frame.
+        func kept() -> MTLTexture? { makeFloatResolve(width: width, height: height, format: format) }
+        guard let flowA = kept(), let flowB = kept(), let pigA = kept(), let pigB = kept(),
+              let depA = kept(), let depB = kept(), let paper = kept(),
+              let driedR = kept(), let driedT = kept(), let display = kept() else { return nil }
         let zero = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         for tex in [flowA, flowB, pigA, pigB, depA, depB, driedR] {
             clearFloatTexture(tex, color: zero, into: cb)
@@ -2752,8 +2795,12 @@ extension MetalRenderer {
                                      output: MTLTexture, width: Int, height: Int,
                                      into cb: MTLCommandBuffer, pooled: Bool) {
         guard !scales.isEmpty else { return }
+        // Every step is in the state's own format, the field's precision: a
+        // single-precision state stepped through half-float textures would be
+        // cut on the way and keep nothing of what it was asked to.
+        let format = output.pixelFormat
         func scratch(_ w: Int, _ h: Int) -> MTLTexture? {
-            acquireFilterTexture(width: w, height: h, pooled: pooled)
+            acquireFilterTexture(width: w, height: h, pooled: pooled, format: format)
         }
         // Pyramid rung sizes, halving (rounding up, so an odd side keeps its last
         // half-block) until 1x1. Rung 0 is the injected field itself, at full size.
@@ -3375,15 +3422,15 @@ extension MetalRenderer {
     /// the address was reused by a different field. The fluid analogue of
     /// `feedbackSlot`, keeping two pairs instead of one.
     private func fluidSlot(for sf: AnyObject, width: Int, height: Int,
-                           into cb: MTLCommandBuffer) -> FluidSlot? {
+                           format: MTLPixelFormat, into cb: MTLCommandBuffer) -> FluidSlot? {
         let id = ObjectIdentifier(sf)
         if let slot = fluidSlots[id], slot.owner === sf, slot.w == width, slot.h == height {
             return slot
         }
-        guard let velA = makeFloatResolve(width: width, height: height),
-              let velB = makeFloatResolve(width: width, height: height),
-              let dyeA = makeFloatResolve(width: width, height: height),
-              let dyeB = makeFloatResolve(width: width, height: height) else { return nil }
+        guard let velA = makeFloatResolve(width: width, height: height, format: format),
+              let velB = makeFloatResolve(width: width, height: height, format: format),
+              let dyeA = makeFloatResolve(width: width, height: height, format: format),
+              let dyeB = makeFloatResolve(width: width, height: height, format: format) else { return nil }
         let rest = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         for tex in [velA, velB, dyeA, dyeB] { clearFloatTexture(tex, color: rest, into: cb) }
         let slot = FluidSlot(velA: velA, velB: velB, dyeA: dyeA, dyeB: dyeB,
@@ -3399,17 +3446,21 @@ extension MetalRenderer {
     /// is a smooth quantity, the coarser grid regularizes the fit, and the fit's
     /// window reaches further in picture pixels for the same cost.
     private func selfWarpSlot(for sf: AnyObject, width: Int, height: Int,
-                              into cb: MTLCommandBuffer) -> SelfWarpSlot? {
+                              format: MTLPixelFormat, into cb: MTLCommandBuffer) -> SelfWarpSlot? {
         let id = ObjectIdentifier(sf)
         if let slot = selfWarpSlots[id], slot.owner === sf, slot.w == width, slot.h == height {
             return slot
         }
+        // The pictures (the source and the history) are in the field's format:
+        // the drawn seed is, and it is copied into them texel for texel, which
+        // only two textures of one format can do. The motion is a smooth
+        // quantity on a coarse grid and stays half float.
         let fw = max(8, width / 4), fh = max(8, height / 4)
-        guard let source = makeFloatResolve(width: width, height: height),
+        guard let source = makeFloatResolve(width: width, height: height, format: format),
               let flowA = makeFloatResolve(width: fw, height: fh),
               let flowB = makeFloatResolve(width: fw, height: fh),
-              let histA = makeFloatResolve(width: width, height: height),
-              let histB = makeFloatResolve(width: width, height: height) else { return nil }
+              let histA = makeFloatResolve(width: width, height: height, format: format),
+              let histB = makeFloatResolve(width: width, height: height, format: format) else { return nil }
         let rest = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         for tex in [source, flowA, flowB, histA, histB] {
             clearFloatTexture(tex, color: rest, into: cb)
@@ -5528,7 +5579,7 @@ extension MetalRenderer {
         params.blade = SIMD4<Float>(Float(field.bladeHeight), Float(field.heightVariance),
                                     Float(field.bladeWidth), Float(field.lean))
         params.sway = SIMD4<Float>(Float(field.swayAmplitude), Float(field.swayFrequency),
-                                   drawer.computeUniforms.time, Float(field.seed))
+                                   drawer.computeUniforms.time, Float(ShaderSeed.folded(field.seed)))
         params.lod = SIMD4<Float>(Float(field.detailNear), Float(field.detailFar), 0, 0)
         params.tilesX = UInt32(tiling.tilesX)
         params.tilesZ = UInt32(tiling.tilesZ)

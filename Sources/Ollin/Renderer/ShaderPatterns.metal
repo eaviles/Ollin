@@ -199,7 +199,7 @@ fragment float4 ollin_gen_smoke_ring(PresentOut in [[stage_in]],
     constant float4 *colors = params + 3;
 
     float2 uv = ollin_pat_square(in.uv, aspect) * 1.25;
-    float theta = atan2(uv.y, uv.x) + 0.001;
+    float theta = ollin_angle(uv) + 0.001;
     float l = max(length(uv), 1e-4);
     float radialOffset = 0.5 * l - rsqrt(l);
 
@@ -362,7 +362,7 @@ fragment float4 ollin_gen_spiral(PresentOut in [[stage_in]],
     float2 uv = ollin_pat_square(in.uv, aspect) * 21.6 * scale;
     float lRaw = max(length(uv), 1e-6);
     float l = pow(lRaw, density);                  // < 1 compresses outer turns
-    float thetaN = (atan2(uv.y, uv.x) - phase) / 6.2831853;
+    float thetaN = (ollin_angle(uv) - phase) / 6.2831853;
     float nf = 16.0 * noiseScale * noiseScale * noiseScale;
     thetaN += 0.125 * noiseAmt * gradientNoise(nf * uv * 0.25);
 
@@ -673,7 +673,7 @@ fragment float4 ollin_gen_pulsing_border(PresentOut in [[stage_in]],
     smoke *= mix(1.0, pulse, pulseK);
     border = clamp(border + clamp(smoke, 0.0, 1.0), 0.0, 1.0);
 
-    float angle = atan2(sq.y, sq.x) / 6.2831853;
+    float angle = ollin_angle(sq) / 6.2831853;
     float bloom = 4.0 * bloomK;                       // unclamped: extrapolates
     float intensityScale = 1.0 + (1.0 + 4.0 * softness) * intensity;
 
@@ -746,7 +746,7 @@ fragment float4 ollin_gen_god_rays(PresentOut in [[stage_in]],
     for (int i = 0; i < count; i++) {
         float fi = float(i);
         float2 p = ollin_rot2(rel, fi + 1.0);
-        float a1 = atan2(p.y, p.x);                       // −π…π, seam at ±π
+        float a1 = ollin_angle(p);                       // −π…π, seam at ±π
         float a2 = fract(a1 / 6.2831853) * 6.2831853;      // 0…2π, seam at 0
         float f = mix(1.0, 3.0 + 0.5 * fi, hash11(fi * 15.0)) * dens;
         float r1 = radius * (1.0 + 0.4 * fi) - 3.0 * t;
@@ -911,7 +911,8 @@ fragment float4 ollin_fx_fluted_glass(PresentOut in [[stage_in]],
         distortion = mix(0.5, distortion, fadeX);
         frameFade = mix(1.0, frameFade, 0.5 * fadeX);
     } else if (profile == 2) {                 // contour
-        distortion = pow(2.0 * (xn - 0.5), 6.0) - 0.25 - shift;
+        float across = 2.0 * (xn - 0.5), across2 = across * across;
+        distortion = across2 * across2 * across2 - 0.25 - shift;
         frameFade = 1.0 - 2.0 * pow(abs(x - 0.4), 2.0);
         aa = 0.15 + mix(0.1, 0.0, sizeT);
         fadeX = smoothstep(0.0, aa, xn) * smoothstep(1.0, 1.0 - aa, xn);
@@ -1218,7 +1219,12 @@ fragment float4 ollin_fx_paper_texture(PresentOut in [[stage_in]],
 // liquidMetal: a 1D chrome band pattern indexed by a warped diagonal
 // coordinate (params[0]: repetition, softness, dispersion, distortion;
 // params[1]: contour, angle, phase, aspect; params[2]: tint; params[3]:
-// layer height). The interior-inflation field acts as curvature: the stripe
+// layer height). The bands, the dome, and the highlights are one composition
+// laid over the layer's own box, corner to corner, so the layer's shape is the
+// composition's. Two things are not part of it and are measured in pixels: the
+// silhouette's wrap, and the noise that wobbles the flow, whose cells are as
+// wide as they are tall on a layer of any shape (the aspect is read for that).
+// The interior-inflation field acts as curvature: the stripe
 // direction compresses over an implied dome and freezes/slides along the
 // silhouette. Each cycle is two hot hairlines and then one *wide* smooth
 // bright-to-dark gradient spanning the rest of the cycle (the big glossy body
@@ -1253,7 +1259,7 @@ fragment float4 ollin_fx_liquid_metal(PresentOut in [[stage_in]],
     float repetition = params[0].x, softness = params[0].y;
     float dispersion = params[0].z, distortion = params[0].w;
     float uContour = params[1].x, angle = params[1].y;
-    float phase = params[1].z;
+    float phase = params[1].z, aspect = max(params[1].w, 1e-3);
     float4 tint = params[2];
     float heightPx = max(params[3].x, 1.0);
 
@@ -1285,7 +1291,8 @@ fragment float4 ollin_fx_liquid_metal(PresentOut in [[stage_in]],
     float strip2Ratio = 0.07 / cycleWidth * (1.0 + 0.4 * bump);
     float wideRatio = 1.0 - strip1Ratio - strip2Ratio;
 
-    float noise = gradientNoise(2.0 * (uv - t));
+    // In heights along both axes, so the wobble's cells are not stretched with the layer.
+    float noise = gradientNoise(2.0 * (float2(uv.x * aspect, uv.y) - t));
     edge += (1.0 - edge) * distortion * noise;
 
     direction += diag1;
@@ -1900,7 +1907,7 @@ static inline float2 ollin_cdiv(float2 a, float2 b) {
 static inline float2 ollin_cpow(float2 z, float n) {
     float r = length(z);
     if (r < 1e-24) { return float2(0.0); }
-    float a = atan2(z.y, z.x);
+    float a = ollin_angle(z);
     return pow(r, n) * float2(cos(n * a), sin(n * a));
 }
 
@@ -1963,10 +1970,10 @@ fragment float4 ollin_gen_domain(PresentOut in [[stage_in]],
     } else if (mode == 4) {
         f = ollin_cdiv(ollin_csin(p), ollin_ccos(p));
     } else {
-        f = float2(log(max(length(p), 1e-24)), atan2(p.y, p.x));
+        f = float2(log(max(length(p), 1e-24)), ollin_angle(p));
     }
 
-    float arg = atan2(f.y, f.x);
+    float arg = ollin_angle(f);
     float turn = arg * 0.15915494;                     // arg / 2 pi, in turns
     float4 color = ollin_pat_wheel(colors, count, turn + phase);
 
@@ -2544,7 +2551,7 @@ static inline float ollin_patina_waver(float angle, float4 amp, float4 phase) {
 // by `turn`.
 static inline float ollin_patina_ring(float2 p, float2 c, float r, float4 amp, float4 phase, float turn) {
     float2 d = p - c;
-    float angle = atan2(d.y, d.x);
+    float angle = ollin_angle(d);
     return length(d) - r * (1.0 + ollin_patina_waver(angle, amp, phase + turn));
 }
 
@@ -2599,7 +2606,8 @@ fragment float4 ollin_gen_patina(PresentOut in [[stage_in]],
                 float top = 0.05 * r + 1.5;
                 float wj = top * (0.3 + 0.7 * (1.0 - t));
                 // The drop at the end: the track swells again just before it stops.
-                float drop = exp(-pow((below - reach) / (0.06 * r + 1.0), 2.0));
+                float past = (below - reach) / (0.06 * r + 1.0);
+                float drop = exp(-past * past);
                 wj = max(wj, top * 0.6 * drop);
                 float a = (1.0 - smoothstep(wj - 1.2, wj + 1.2, dx)) * (0.5 + 0.5 * drop) * (1.0 - 0.6 * t);
                 color = ollin_texture_lay(stain * g, 0.6 * a, color);
@@ -2689,7 +2697,7 @@ fragment float4 ollin_gen_patina(PresentOut in [[stage_in]],
         if (tide > 0.0) {
             float tw = tide * (2.0 + 0.04 * r);
             float band = smoothstep(-tw - 1.5, -tw, d) * (1.0 - smoothstep(-1.5, -0.5, d));
-            float angle = atan2(rel.y, rel.x);
+            float angle = ollin_angle(rel);
             float n = ollin_vnoise(float2(cos(angle), sin(angle)) * 4.0 + float2(seed, tone * 7.0));
             float gate = smoothstep(0.5, 0.62, n);
             color = ollin_texture_lay(mix(T0.rgb, float3(1.0), 0.6), 0.85 * min(tide, 1.0) * band * gate, color);
@@ -2750,7 +2758,7 @@ fragment float4 ollin_gen_terrazzo(PresentOut in [[stage_in]],
 
         // The sector the pixel is in, and the edge between its two corners.
         float sector = 6.28318530718 / float(n);
-        float u = fract((atan2(d.y, d.x) - rot) / 6.28318530718) * float(n);
+        float u = fract((ollin_angle(d) - rot) / 6.28318530718) * float(n);
         int k0 = min(int(u), n - 1);
         int k1 = (k0 + 1) % n;
         float a0 = rot + float(k0) * sector, a1 = rot + float(k1) * sector;

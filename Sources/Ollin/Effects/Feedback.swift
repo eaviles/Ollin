@@ -42,10 +42,13 @@ public final class Feedback {
     /// Clamped to a sane range.
     public let scale: Double
 
-    /// Bits per channel in the ping-pong pair (`makeFeedback(precision:)`). Half
-    /// float by default; `.float32` for a layer that sums faint light over
-    /// thousands of frames, where half float stops moving once each frame's
-    /// contribution falls under its spacing.
+    /// Bits per channel in the ping-pong pair (`makeFeedback(precision:)`), and
+    /// in whatever a filter or a combine makes from the layer. Single precision
+    /// by default, which holds a fade to its gain and a mean to its value; a
+    /// loop in `.float16` loses a little every frame, since a half float is
+    /// stored cut off. On a GPU that cannot multisample and filter single
+    /// precision the layer keeps half float whatever was asked, and this says
+    /// so.
     public let precision: LayerPrecision
 
     /// The drawer that owns the recording, so a `withFeedback` block records against
@@ -70,10 +73,13 @@ public final class Feedback {
     var pixelHeight: Int { max(1, Int((Double(height) * scale).rounded())) }
 
     init(width: Int, height: Int, scale: Double, drawer: Drawer?,
-         precision: LayerPrecision = .float16) {
+         precision: LayerPrecision = .float32) {
         self.width = max(1, width)
         self.height = max(1, height)
         self.scale = min(4, max(0.05, scale))
+        // The loop draws through a multisampled pass and is read back through a
+        // filtering sampler, so single precision needs a GPU that does both.
+        let precision = LayerPrecision.gpuKeepsALoopInSinglePrecision ? precision : .float16
         self.precision = precision
         self.drawer = drawer
         self.writeLayer = RenderTarget(width: self.width, height: self.height,

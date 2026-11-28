@@ -208,7 +208,11 @@ struct LayerBookkeepingTests {
         let b = try #require(device.makeTexture(descriptor: descriptor))
         let slot = MetalRenderer.FeedbackSlot(a: a, b: b, w: 4, h: 4, format: .rgba16Float, owner: fb)
         renderer.feedbackSlots[ObjectIdentifier(fb)] = slot
+        // A frame is a new one when the drawer has begun another since the
+        // last encode (its own count of frames, not the sketch's frame count).
+        var last: UInt32?
         func begin(frame: UInt32) {
+            if frame != last { drawer.beginFrame(); drawer.endFrame(); last = frame }
             drawer.setComputeFrame(resolution: SIMD2(4, 4), mouse: .zero, time: 0, dt: 0, frameCount: frame)
             renderer.beginStatefulEncode(drawer)
             renderer.resolveFeedbackFronts()
@@ -225,6 +229,113 @@ struct LayerBookkeepingTests {
         #expect(fb.previousLayer.texture === b, "the next frame, with or without a block, reads what the block drew")
         begin(frame: 1)
         #expect(fb.previousLayer.texture === b, "and its second encode too, when no block flipped the pair")
+    }
+
+    /// A run started over on the same drawer counts its frames from 1 again,
+    /// and its first frame is still a new frame to the renderer: the layers
+    /// step. Told by the sketch's frame count, that frame read as a second
+    /// encode of the old run's frame 1 and stepped nothing.
+    @Test func aFrameCountThatStartsOverIsStillANewFrame() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let renderer = try MetalRenderer(device: device, pixelFormat: ollinColorPixelFormat,
+                                         sampleCount: ollinPreferredSampleCount(device))
+        let drawer = Probe().drawer
+        func encode(frameCount: UInt32, newFrame: Bool) {
+            if newFrame { drawer.beginFrame(); drawer.endFrame() }
+            drawer.setComputeFrame(resolution: SIMD2(4, 4), mouse: .zero, time: 0, dt: 0, frameCount: frameCount)
+            renderer.beginStatefulEncode(drawer)
+        }
+        encode(frameCount: 1, newFrame: true)
+        let stepped = renderer.statefulEncodeSerial
+        encode(frameCount: 1, newFrame: false)
+        #expect(renderer.statefulEncodeIsRepeat && renderer.statefulEncodeSerial == stepped, "a second encode of one frame is a repeat")
+        // The run starts over: the count is 1 again, on a frame the drawer began anew.
+        encode(frameCount: 1, newFrame: true)
+        #expect(!renderer.statefulEncodeIsRepeat, "the first frame of a run started over was taken for a repeat")
+        #expect(renderer.statefulEncodeSerial == stepped + 1)
+    }
+
+    /// A filter's result belongs to the frame that asked for it. Kept in a
+    /// property and drawn on a later frame it draws nothing, a filter over it
+    /// makes nothing, and a note says so once.
+    @Test func aResultKeptPastItsFrameDrawsNothing() throws {
+        var saved: RenderTarget?
+        let notes = Notes()
+        let f = try running(frame: 2, notes: notes) { s, tick, _ in
+            let layer = s.makeRenderTarget()
+            s.withTarget(layer) { self.square(s, 0) }
+            // An inverted picture keeps its alpha, which is what the cells read.
+            if tick == 0 { saved = layer.filtered(.invert()) }
+            s.drawImage(saved!.image, 0, 0)                               // row 0
+            s.drawImage(saved!.filtered(.invert()).image, 0, 8)           // row 1: a new filter over it
+            s.drawImage(layer.filtered(.invert()).image, 8, 16)           // row 2: one made this frame
+        }
+        #expect(cell(f, 1, 2) > 0.99, "a result made this frame draws")
+        #expect(cell(f, 0, 0) == 0, "the kept result reads \(cell(f, 0, 0))")
+        #expect(cell(f, 0, 1) == 0, "a filter over the kept result reads \(cell(f, 0, 1))")
+        #expect(notes.said.filter { $0.contains("kept from an earlier frame") }.count == 1, "the notes were \(notes.said)")
+    }
+
+    /// A snapshot of a layer the frame drew nothing into is nothing, and never
+    /// the picture an earlier frame left under the same handle.
+    @Test func aSnapshotOfALayerTheFrameLeftAloneIsNothing() throws {
+        var answered: [Bool] = []
+        _ = try running(frame: 3, layers: 1) { s, tick, kept in
+            // A call answers with what the frame before asked for.
+            answered.append(kept[0].snapshot() != nil)
+            if tick == 0 { s.withTarget(kept[0]) { self.square(s, 0) } }
+        }
+        #expect(answered == [false, true, false, false],
+                "frame by frame a snapshot answered \(answered): only the first frame drew into the layer")
+    }
+
+    /// The slit scan's delay map is a read like any other. A map that is a
+    /// layer's picture is filled before the filter that reads it, whichever was
+    /// recorded first, and a map layer the frame drew nothing into is filled
+    /// empty.
+    @Test func aSlitScansDelayMapIsFilledBeforeTheScan() {
+        var scan: RenderTarget?, map: RenderTarget?
+        let drawn = scheduled { s, _ in
+            let scene = s.makeRenderTarget(), delays = s.makeRenderTarget()
+            s.withTarget(scene) { self.square(s, 0) }
+            scan = scene.filtered(.slitScan(s.makeLayerHistory(capacity: 4), delay: .map(delays.image)))
+            s.withTarget(delays) { self.square(s, 1) }
+            map = delays
+        }
+        let order = drawn.order.map(ObjectIdentifier.init)
+        let scanAt = order.firstIndex(of: ObjectIdentifier(scan!)), mapAt = order.firstIndex(of: ObjectIdentifier(map!))
+        #expect(scanAt != nil && mapAt != nil && mapAt! < scanAt!, "the map is filled at \(String(describing: mapAt)), the scan at \(String(describing: scanAt))")
+
+        var kept: RenderTarget?
+        let leftAlone = scheduled { s, _ in
+            let scene = s.makeRenderTarget(), delays = s.makeRenderTarget()
+            s.withTarget(scene) { self.square(s, 0) }
+            _ = scene.filtered(.slitScan(s.makeLayerHistory(capacity: 4), delay: .map(delays.image)))
+            kept = delays
+        }
+        #expect(leftAlone.unopened.contains { $0 === kept! }, "a map nothing drew into is not filled empty")
+    }
+
+    /// A layer that lights the scene is read like a picture: on a frame that
+    /// draws nothing into it, it is empty, and the scene is lit by an empty
+    /// layer, the same as on a frame that opened it and drew nothing.
+    @Test func anEnvironmentFedALayerTheFrameLeftAloneIsLitByAnEmptyLayer() throws {
+        func ball(emptyBlock: Bool) throws -> Frame {
+            try running(side: 64, frame: 1, layers: 1) { s, tick, kept in
+                let fed = kept[0]
+                if tick == 0 { s.withTarget(fed) { s.background(.red) } }
+                else if emptyBlock { s.withTarget(fed) {} }
+                s.environment(.feed(fed))
+                s.camera(.perspective(eye: Vector3(0, 0, 4)))
+                s.material(.polishedMetal)
+                s.drawSphere(radius: 1)
+            }
+        }
+        let skipped = try ball(emptyBlock: false), blank = try ball(emptyBlock: true)
+        #expect(blank.value(32, 32, 3) > 0.99, "the ball is drawn")
+        #expect(blank.value(32, 32, 0) < 0.05, "lit by an empty layer the ball's red reads \(blank.value(32, 32, 0))")
+        #expect(skipped.worst(against: blank).by < 0.01,
+                "the ball still reflects the frame before: red \(skipped.value(32, 32, 0))")
     }
 
     /// A feedback layer's `background` holds through a second block of the frame.

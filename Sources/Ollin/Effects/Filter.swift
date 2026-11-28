@@ -879,6 +879,10 @@ public struct Filter: Sendable {
 
     /// Ordered (Bayer 4×4) dithering: quantize to `levels` steps per channel with a
     /// patterned threshold, the retro look that fakes more shades than it has.
+    /// The levels are even steps of the gray as you write it, the shades
+    /// `posterize(levels:)` gives: four levels are `Color(white:)` 0, 1/3, 2/3,
+    /// and 1. The pattern mixes the two levels around a tone so their average
+    /// light is the tone's, and a flat field comes back as bright as it went in.
     /// `pixelSize` sizes the dither cells in pixels; raise it for chunky blocks (it
     /// also keeps the pattern visible when the layer is later drawn smaller, since a
     /// 1-pixel pattern averages away under minification).
@@ -1075,8 +1079,10 @@ public struct Filter: Sendable {
         return MotionBlurTaps(fine: fine, fineStep: stride / Double(fine), coarse: coarse, coarseStep: stride)
     }
 
-    /// Zoom (radial) blur: smear outward from the center by `amount` (a fraction of the
-    /// layer), the rushing-toward-you streak.
+    /// Zoom (radial) blur: smear every pixel toward the center by `amount` of its
+    /// own distance from it (0 to 1), the rushing-toward-you streak. The streak
+    /// is longest at the corners and nothing at the middle; its taps sit a pixel
+    /// apart or closer, so a thin mark comes out as one streak.
     public static func radialBlur(amount: Double = 0.1) -> Filter {
         Filter(kind: .radialBlur(amount: max(0, amount)))
     }
@@ -1422,8 +1428,10 @@ public struct Filter: Sendable {
     }
 
     /// Wave: ripple the image sinusoidally. `vertical` false ripples rows side to side, true
-    /// ripples columns up and down. `amplitude` is the shift (fraction of the layer),
-    /// `frequency` the cycles across it, `phase` slides the wave (animate it).
+    /// ripples columns up and down. `amplitude` is the shift as a fraction of the
+    /// layer's height, whichever way it runs, so the same number moves a row as
+    /// far as it moves a column on a layer of any shape. `frequency` is the
+    /// cycles across the layer, `phase` slides the wave (animate it).
     public static func wave(amplitude: Double = 0.02, frequency: Double = 8,
                             phase: Double = 0, vertical: Bool = false) -> Filter {
         Filter(kind: .wave(amplitude: max(0, amplitude), frequency: frequency,
@@ -1460,8 +1468,9 @@ public struct Filter: Sendable {
     }
 
     /// Perturb: warp the image by its own internal fbm noise (no map needed), for a
-    /// smoky / heat-haze ripple. `amount` is the displacement (fraction of the layer),
-    /// `scale` the noise frequency, `phase` animates it.
+    /// smoky / heat-haze ripple. `amount` is the displacement as a fraction of the
+    /// layer's height, the same distance across as down. `scale` is the noise
+    /// frequency, `phase` animates it.
     public static func perturb(amount: Double = 0.03, scale: Double = 4, phase: Double = 0) -> Filter {
         Filter(kind: .perturb(amount: max(0, amount), scale: max(0.001, scale), phase: phase))
     }
@@ -1614,7 +1623,11 @@ public struct Filter: Sendable {
     /// channels, `distortion` wobbles the flow, `contour` strengthens the
     /// silhouette wrap, `angle` (radians) turns the bands, `tint` color-burns
     /// the chrome, and `phase` flows it: feed it your `time`. Draw a shape into
-    /// a layer, then filter it.
+    /// a layer, then filter it. The bands and their highlights are one
+    /// composition laid over the layer's own box, so on a layer that is not
+    /// square they run corner to corner and a turn is a turn of that box. The
+    /// wrap along the silhouette and the wobble of `distortion` are measured in
+    /// pixels, the same across as down.
     public static func liquidMetal(repetition: Double = 2, softness: Double = 0.1,
                                    dispersion: Double = 0.3, distortion: Double = 0.07,
                                    contour: Double = 0.4, angle: Double = 1.2217,

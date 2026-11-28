@@ -36,7 +36,7 @@ final class Stage: Sketch {
 }
 ```
 
-Make the layer and the window once, in `setup()`. Draw the layer every frame with `withTarget`, in the same `draw()` as the piece. Both pictures come from one state, and both windows show the same frame, never one a step behind the other.
+Make the layer and the window once, in `setup()`. Draw the layer every frame with `withTarget`, in the same `draw()` as the piece. Both pictures come from one state, and both windows show the same frame, never one a step behind the other. A layer holds what this frame drew into it, so on a frame that draws nothing into the layer its window shows an empty layer, as the canvas does when it draws the layer's `image`.
 
 `makeWindow(showing:title:)` takes the layer and the window's title, and returns a `SketchWindow`.
 

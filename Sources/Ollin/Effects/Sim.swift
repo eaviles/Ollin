@@ -888,10 +888,12 @@ public struct Sim: Sendable {
     /// uniform field is a fixed point for these rules and noise is the required start.
     var stateSeedFill: (levels: Int, seed: Double, empty: Double)? {
         switch kind {
-        case let .cyclic(states, _, _, _, seed): return (states, seed, -1)
-        case let .hodgepodge(states, _, _, _, _, seed): return (states + 1, seed, -1)
-        case let .schelling(_, vacancy, _, _, seed): return (3, seed, vacancy)
-        case let .ising(_, _, _, seed): return (2, seed, -1)
+        // The seed as the fill's shader takes it (`ShaderSeed`): the renderer
+        // and the exported page both read it from here.
+        case let .cyclic(states, _, _, _, seed): return (states, ShaderSeed.folded(seed), -1)
+        case let .hodgepodge(states, _, _, _, _, seed): return (states + 1, ShaderSeed.folded(seed), -1)
+        case let .schelling(_, vacancy, _, _, seed): return (3, ShaderSeed.folded(seed), vacancy)
+        case let .ising(_, _, _, seed): return (2, ShaderSeed.folded(seed), -1)
         default: return nil
         }
     }
@@ -925,7 +927,7 @@ public struct Sim: Sendable {
     /// (`runMultiScaleTuring`) rather than the single-texture step path, because a
     /// step needs a blur pyramid and a whole-field extent before it can advance.
     var turingConfig: (scales: [TuringScale], seed: Double)? {
-        if case let .multiScaleTuring(scales, seed) = kind { return (scales, seed) }
+        if case let .multiScaleTuring(scales, seed) = kind { return (scales, ShaderSeed.folded(seed)) }
         return nil
     }
 
@@ -1122,7 +1124,7 @@ public struct Sim: Sendable {
             return []
         case let .forestFire(growth, lightning, neighborhood, seed):
             return [SIMD4(Float(growth), Float(lightning),
-                          neighborhood == .moore ? 1 : 0, Float(seed))]
+                          neighborhood == .moore ? 1 : 0, Float(ShaderSeed.folded(seed)))]
         case let .hodgepodge(states, k1, k2, g, neighborhood, _):
             return [SIMD4(Float(states), Float(k1), Float(k2), Float(g)),
                     SIMD4(neighborhood == .moore ? 1 : 0, 0, 0, 0)]
@@ -1130,10 +1132,10 @@ public struct Sim: Sendable {
             return []
         case let .schelling(preference, _, mobility, passes, seed):
             // The vacancy is read by the seed fill, not the step.
-            return [SIMD4(Float(preference), Float(mobility), Float(seed), Float(passes))]
+            return [SIMD4(Float(preference), Float(mobility), Float(ShaderSeed.folded(seed)), Float(passes))]
         case let .ising(temperature, field, sweeps, seed):
             // The sweeps per frame let the step count passes across frames for its coin.
-            return [SIMD4(Float(temperature), Float(field), Float(seed), Float(sweeps))]
+            return [SIMD4(Float(temperature), Float(field), Float(ShaderSeed.folded(seed)), Float(sweeps))]
         case .selfWarp, .datamosh:
             return []   // unused: these bind per-pass parameters themselves
         case .shader:
@@ -1146,6 +1148,15 @@ public struct Sim: Sendable {
     var userKernel: (step: Shader, inject: Shader?)? {
         if case let .shader(step, inject, _, _) = kind { return (step, inject) }
         return nil
+    }
+
+    /// The rows a step is handed about the field it runs on, after its own: which
+    /// axes wrap, for the one rule that depends on it. The Ising checkerboard has
+    /// a seam to keep on a wrapping side of odd length, and none on a side that
+    /// does not wrap. The renderer and the exported page both bind these.
+    func fieldRows(wrapsX: Bool, wrapsY: Bool) -> [SIMD4<Float>] {
+        if case .ising = kind { return [SIMD4(wrapsX ? 1 : 0, wrapsY ? 1 : 0, 0, 0)] }
+        return []
     }
 
     /// Whether the field's `edge` decides what this sim reads past the border. True for

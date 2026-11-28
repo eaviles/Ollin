@@ -1183,13 +1183,13 @@ final class WebGraphRecorder {
                    drawer.renderTargets.contains(where: { $0 === map }) {
                     modulation = try layerIndex(map)
                 }
-                let r = rows(sim.params)
+                let edge = sim.honorsEdge ? field.edge : .clamped
+                let r = rows(sim.params + sim.fieldRows(wrapsX: edge.wrapsX, wrapsY: edge.wrapsY))
                 let rest = sim.restState
                 var seedFill: [Float] = []
                 if let fill = sim.stateSeedFill {
                     seedFill = [Float(fill.seed), Float(fill.levels), Float(fill.empty)]
                 }
-                let edge = sim.honorsEdge ? field.edge : .clamped
                 let simNode = WebSimNode(inject: sim.injectFragment, step: sim.stepFragment,
                                          substeps: max(1, sim.substeps),
                                          rest: [rest.x, rest.y, rest.z, rest.w], seedFill: seedFill,

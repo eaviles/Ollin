@@ -1,3 +1,4 @@
+import Metal
 import CoreGraphics
 import Foundation
 import OllinWebGate
@@ -1644,17 +1645,23 @@ struct EffectInvariantTests {
     }
 
     /// A dither trades levels for a pattern and keeps the brightness: the mean
-    /// of a flat field is the field's value.
-    @Test(arguments: [(0.5, 2.0), (0.25, 2.0), (0.6, 4.0), (0.5, 8.0)])
+    /// of a flat field is the field's value. Its levels are the grays a sketch
+    /// would count, the ones `posterize` writes: even steps of the written
+    /// value, so four levels are `Color(white:)` 0, 1/3, 2/3, and 1.
+    @Test(arguments: [(0.5, 2.0), (0.25, 2.0), (0.6, 4.0), (0.5, 8.0), (0.1706, 4.0)])
     func anOrderedDitherKeepsTheMeanBrightness(value: Double, levels: Double) throws {
         let out = try flat(64, Color(linear: value, green: value, blue: value), .dither(levels: levels))
         let got = mean(out).x
         #expect(abs(got - value) < 0.02, "a flat \(value) dithered to \(levels) levels has a mean of \(got)")
         // And every pixel sits on one of the levels: a whole number of steps
-        // from black to white.
-        var off = 0.0
-        for y in 0..<64 { for x in 0..<64 { let v = out.value(x, y) * (levels - 1); off = max(off, abs(v - v.rounded())) } }
-        #expect(off < 0.005, "a pixel sits \(off) of a step off the nearest of \(levels) levels")
+        // of the written gray from black to white.
+        var off = 0.0, shades = Set<Int>()
+        for y in 0..<64 { for x in 0..<64 {
+            let v = Color.linearToSrgb(out.value(x, y)) * (levels - 1)
+            off = max(off, abs(v - v.rounded())); shades.insert(Int(v.rounded()))
+        } }
+        #expect(off < 0.01, "a pixel sits \(off) of a step off the nearest of \(levels) written levels")
+        #expect(shades.count <= 2, "a flat field takes the two levels around it, and reads \(shades.sorted())")
     }
 
     nonisolated static let inked: [Named] = [
@@ -2089,20 +2096,28 @@ struct EffectInvariantTests {
     // MARK: What a layer keeps between frames
 
     /// A loop that draws last frame's picture back, drawn whole and untouched,
-    /// holds it: a hundred frames on it is the same numbers.
-    @Test func feedbackHoldsAFrame() throws {
-        let probe = Probe(); probe.holds = false
-        var tick = 0
-        probe.prepare = { s in s.feedback = s.makeFeedback() }
-        probe.body = { s in
-            s.background(.clear)
-            let fb = s.feedback!
-            s.withFeedback(fb) { prev in if tick == 0 { Self.picture(s) } else { s.drawImage(prev, 0, 0) } }
-            s.drawImage(fb.image, 0, 0)
-            tick += 1
+    /// holds it: a hundred frames on it is the same numbers, at either
+    /// precision. (Against the layer's own first frame: a single-precision
+    /// layer holds what overlapping marks blend to without the cut a half-float
+    /// layer takes between them, so the two can sit a step apart from the start.)
+    @Test(arguments: [LayerPrecision.float32, .float16])
+    func feedbackHoldsAFrame(precision: LayerPrecision) throws {
+        func held(_ frames: Int) throws -> Frame {
+            let probe = Probe(); probe.holds = false
+            var tick = 0
+            probe.prepare = { s in s.feedback = s.makeFeedback(precision: precision) }
+            probe.body = { s in
+                s.background(.clear)
+                let fb = s.feedback!
+                s.withFeedback(fb) { prev in if tick == 0 { Self.picture(s) } else { s.drawImage(prev, 0, 0) } }
+                s.drawImage(fb.image, 0, 0)
+                tick += 1
+            }
+            return try Self.render(probe, frame: frames)
         }
-        let held = try Self.render(probe, frame: 100), plain = try Self.plain()
-        #expect(held.worst(against: plain).by == 0, "after a hundred frames: \(describe(held.worst(against: plain)))")
+        let first = try held(0), later = try held(100), plain = try Self.plain()
+        #expect(later.worst(against: first).by == 0, "\(precision), after a hundred frames: \(describe(later.worst(against: first)))")
+        #expect(first.worst(against: plain).by < 0.002, "the layer's picture strays from a plain layer's by \(describe(first.worst(against: plain)))")
     }
 
     /// A layer that draws a feedback layer's image shows what the feedback
@@ -2135,53 +2150,129 @@ struct EffectInvariantTests {
                 "through a layer: this frame's square reads \(copied.value(20, 4, 3)), the frame before's \(copied.value(12, 4, 3))")
     }
 
-    /// A loop that draws last frame back at a gain fades as the gain to the
-    /// number of frames.
-    @Test(arguments: [LayerPrecision.float32, .float16])
-    func feedbackFadesAsItsGain(precision: LayerPrecision) throws {
+    /// The picture drawn once into a feedback layer and drawn back at `gain` for
+    /// `frames` frames more: the least and the most any of its values kept, as
+    /// a share of what it started with.
+    static func faded(gain: Double, frames: Int, precision: LayerPrecision?) throws -> (lo: Double, hi: Double) {
         let probe = Probe(); probe.holds = false
         var tick = 0
-        probe.prepare = { s in s.feedback = s.makeFeedback(precision: precision) }
+        probe.prepare = { s in s.feedback = precision.map { s.makeFeedback(precision: $0) } ?? s.makeFeedback() }
         probe.body = { s in
             s.background(.clear)
             let fb = s.feedback!
             s.withFeedback(fb) { prev in
-                if tick == 0 { Self.picture(s) } else { s.tint(Color(white: 1, alpha: 0.98)); s.drawImage(prev, 0, 0); s.noTint() }
+                if tick == 0 { Self.picture(s) } else { s.tint(Color(white: 1, alpha: gain)); s.drawImage(prev, 0, 0); s.noTint() }
             }
             s.drawImage(fb.image, 0, 0)
             tick += 1
         }
-        let faded = try Self.render(probe, frame: 100), plain = try Self.plain()
+        let faded = try Self.render(probe, frame: frames), plain = try Self.plain()
         var lo = 9.0, hi = -9.0
         for i in faded.rgba.indices where plain.rgba[i] > 0.2 {
             let ratio = Double(faded.rgba[i]) / Double(plain.rgba[i]); lo = min(lo, ratio); hi = max(hi, ratio)
         }
-        let want = pow(0.98, 100.0)
-        try pinned("a half float is stored cut off, never rounded up, so every frame loses half a step on average beyond its gain: after 100 frames at 0.98 the picture holds 0.128 of itself where the gain gives 0.1326, 3.4% dark (measured 2026-11-09; of 64 probe values none was stored above the nearest half)",
-                   when: precision == .float16) {
-            #expect(abs(lo / want - 1) < 0.006 && abs(hi / want - 1) < 0.006, "\(precision): after 100 frames at 0.98 the picture holds \(lo) to \(hi) of itself, the gain gives \(want)")
-        }
+        return (lo, hi)
     }
 
-    /// A loop that keeps most of last frame and lays a little of a color over
-    /// it settles on that color, opaque.
-    @Test(arguments: [LayerPrecision.float32, .float16])
-    func aRunningMeanSettlesOnItsValue(precision: LayerPrecision) throws {
+    /// Where a loop that keeps `keep` of last frame and lays the rest of a color
+    /// over it has settled after 600 frames.
+    static func settled(keep: Double, precision: LayerPrecision?) throws -> SIMD4<Double> {
         let probe = Probe(); probe.holds = false; probe.side = 16
-        probe.prepare = { s in s.feedback = s.makeFeedback(precision: precision) }
+        probe.prepare = { s in s.feedback = precision.map { s.makeFeedback(precision: $0) } ?? s.makeFeedback() }
         probe.body = { s in
             s.background(.clear)
             let fb = s.feedback!
             s.withFeedback(fb) { prev in
                 s.drawImage(prev, 0, 0)
-                s.noStroke(); s.fill(Color(linear: 0.6, green: 0.3, blue: 0.1, alpha: 0.02)); s.drawRect(0, 0, 16, 16)
+                s.noStroke(); s.fill(Color(linear: 0.6, green: 0.3, blue: 0.1, alpha: 1 - keep)); s.drawRect(0, 0, 16, 16)
             }
             s.drawImage(fb.image, 0, 0)
         }
-        let got = try Self.render(probe, frame: 600).at(8, 8)
-        try pinned("the same cut-off store: a mean that keeps 0.98 of itself settles 4.1% dark at (0.576, 0.288, 0.097) with an alpha of 0.976, a layer that should be opaque and is not (0.8% dark at a keep of 0.9) (measured 2026-11-09)",
-                   when: precision == .float16) {
-            #expect(abs(got.x / 0.6 - 1) < 0.005 && got.w > 0.995, "\(precision): the mean settled at \(fmt(got))")
+        return try Self.render(probe, frame: 600).at(8, 8)
+    }
+
+    /// A loop that draws last frame back at a gain fades as the gain to the
+    /// number of frames. A feedback layer keeps single precision unless it is
+    /// asked for less, and that is what holds the fade to its number.
+    @Test(arguments: [(0.98, 100), (0.99, 300)])
+    func feedbackFadesAsItsGain(gain: Double, frames: Int) throws {
+        let kept = try Self.faded(gain: gain, frames: frames, precision: nil)
+        let want = pow(gain, Double(frames))
+        #expect(abs(kept.lo / want - 1) < 0.005 && abs(kept.hi / want - 1) < 0.005,
+                "after \(frames) frames at \(gain) the picture holds \(kept.lo) to \(kept.hi) of itself, the gain gives \(want)")
+    }
+
+    /// A loop that keeps most of last frame and lays a little of a color over
+    /// it settles on that color, opaque.
+    @Test func aRunningMeanSettlesOnItsValue() throws {
+        let got = try Self.settled(keep: 0.98, precision: nil)
+        #expect(abs(got.x / 0.6 - 1) < 0.005 && got.w > 0.995, "the mean settled at \(fmt(got))")
+    }
+
+    /// Why the default is single precision: a half float is stored cut off,
+    /// never rounded up, so a loop in half float loses a little beyond its gain
+    /// every frame. A fade at 0.98 is about 3.4% dark after a hundred frames,
+    /// and a mean that keeps 0.98 of itself stops about 4% short of its color
+    /// and short of opaque (measured 2026-11-28 on an M2; the arithmetic alone,
+    /// run on the CPU with a store that cuts, gives the same digits). This is
+    /// what `makeFeedback(precision: .float16)` asks for, and what the
+    /// reference says it costs. A GPU that rounded its stores would fail this
+    /// test, and the reference would then be wrong about it.
+    @Test func aLoopInHalfFloatLosesLight() throws {
+        let cut = try Self.faded(gain: 0.98, frames: 100, precision: .float16)
+        let want = pow(0.98, 100.0)
+        #expect(cut.lo / want > 0.94 && cut.hi / want < 0.99,
+                "in half float the fade holds \(cut.lo / want) to \(cut.hi / want) of what its gain gives")
+        let mean = try Self.settled(keep: 0.98, precision: .float16)
+        #expect(mean.x / 0.6 > 0.94 && mean.x / 0.6 < 0.98 && mean.w < 0.99, "in half float the mean settled at \(fmt(mean))")
+    }
+
+    /// On a GPU that cannot multisample and filter single precision, a loop
+    /// that asks for it keeps half float, says so, and still draws.
+    @Test func aLoopOnAGPUWithoutSinglePrecisionKeepsHalfFloat() throws {
+        let could = LayerPrecision.gpuKeepsALoopInSinglePrecision
+        LayerPrecision.gpuKeepsALoopInSinglePrecision = false
+        defer { LayerPrecision.gpuKeepsALoopInSinglePrecision = could }
+        let probe = Probe(); probe.holds = false
+        probe.prepare = { s in s.noClear(); s.feedback = s.makeFeedback() }
+        probe.body = { s in
+            let fb = s.feedback!
+            s.withFeedback(fb) { prev in s.drawImage(prev, 0, 0); Self.picture(s) }
+            s.drawImage(fb.image, 0, 0)
+        }
+        let shown = try Self.render(probe, frame: 2)
+        #expect(probe.feedback?.precision == .float16, "the layer says \(String(describing: probe.feedback?.precision))")
+        #expect(probe.drawer.accumulationPrecision == .float16)
+        #expect(shown.sum(3) > 500, "nothing was drawn: alpha sums to \(shown.sum(3))")
+    }
+
+    /// A canvas that is never cleared is the same loop, and keeps single
+    /// precision for the same reason: a wash that keeps 0.98 leaves a mark at
+    /// its number after a hundred frames. `noClear(precision: .float16)` is the
+    /// canvas at half the memory, and about 3.4% dark by then.
+    @Test(arguments: [LayerPrecision?.none, .float32, .float16])
+    func aKeptCanvasFadesAsItsWash(precision: LayerPrecision?) throws {
+        func kept(_ frames: Int) throws -> Frame {
+            let probe = Probe(); probe.holds = false
+            var tick = 0
+            probe.prepare = { s in if let precision { s.noClear(precision: precision) } else { s.noClear() } }
+            probe.body = { s in
+                if tick == 0 { s.background(.black); Self.picture(s) }
+                else { s.noStroke(); s.fill(Color(white: 0, alpha: 0.02)); s.drawRect(0, 0, 96, 96) }
+                tick += 1
+            }
+            return try Self.render(probe, frame: frames)
+        }
+        let start = try kept(0), end = try kept(100)
+        let want = pow(0.98, 100.0)
+        var lo = 9.0, hi = -9.0
+        for i in start.rgba.indices where i % 4 != 3 && start.rgba[i] > 0.2 {
+            let ratio = Double(end.rgba[i]) / Double(start.rgba[i]) / want; lo = min(lo, ratio); hi = max(hi, ratio)
+        }
+        if precision != .float16 {
+            #expect(abs(lo - 1) < 0.005 && abs(hi - 1) < 0.005, "kept at \(precision.map { "\($0)" } ?? "its default") the wash leaves \(lo) to \(hi) of what it should")
+        } else {
+            #expect(lo > 0.94 && hi < 0.99, "in half float the wash leaves \(lo) to \(hi) of what it should")
         }
     }
 
@@ -2272,10 +2363,7 @@ struct EffectInvariantTests {
         var keepAll: (@MainActor (Probe) -> Void)?
         if masked { keepAll = { (s: Probe) in s.background(.white) } }
         let back = try Self.roundTrip(side: side, precision: precision, mask: keepAll)
-        try pinned("a combine over a spectrum writes a layer of the picture's precision, and a half float has eleven bits for a sum that runs to the hundreds of thousands: on a 512 square of the default precision the masked trip brings white back as 0.376 (a mean error of 0.47; a `.float32` layer makes the trip within a step) (measured 2026-11-09)",
-                   when: side == 512 && precision == .float16) {
-            #expect(back.worst(against: source).by < 0.002, "\(side) \(precision): \(describe(back.worst(against: source)))")
-        }
+        #expect(back.worst(against: source).by < 0.002, "\(side) \(precision): \(describe(back.worst(against: source)))")
     }
 
     /// The lowest frequency alone is the picture's mean, everywhere.
@@ -2332,9 +2420,19 @@ struct EffectInvariantTests {
         }
         #expect(field.value(106, 128) == 32 && field.value(196, 128) == 32, "the distance is held at the reach")
         #expect(field.value(196, 128, 1) == 0, "far past the reach there is no direction")
-        try pinned("the direction is cleared only where no edge point arrived, and the ladder carries one to about twice its first step: 60 px from a shape under a reach of 32 the distance is 32 and the direction still points at the shape (measured 2026-11-09)") {
-            #expect(field.value(106, 128, 1) == 0, "60 px out, past a reach of 32, the direction reads \(field.value(106, 128, 1))")
-        }
+        // The ladder carries an edge point about twice as far as the reach, so
+        // one arrives here, 60 px out; its direction is dropped with its distance.
+        #expect(field.value(106, 128, 1) == 0 && field.value(106, 128, 2) == 0,
+                "60 px out, past a reach of 32, the direction reads (\(field.value(106, 128, 1)), \(field.value(106, 128, 2)))")
+        // Everywhere: a distance held at the reach has no direction, and a
+        // distance short of it has a whole one.
+        var strays = 0
+        for y in 0..<256 { for x in 0..<256 {
+            let d = field.value(x, y), length = (field.value(x, y, 1) * field.value(x, y, 1) + field.value(x, y, 2) * field.value(x, y, 2)).squareRoot()
+            if d == 32, length != 0 { strays += 1 }
+            if abs(d) > 0.01, abs(d) < 32, abs(length - 1) > 0.002 { strays += 1 }
+        } }
+        #expect(strays == 0, "\(strays) pixels hold a direction their distance does not go with")
     }
 
     // MARK: Generators and fields
@@ -2419,5 +2517,476 @@ struct EffectInvariantTests {
         let early = try dye(at: 2), late = try dye(at: 40)
         #expect(early.sum(0) > 100, "the dye is there")
         #expect(late.worst(against: early).by < 0.002, "a still fluid's dye moved: \(describe(late.worst(against: early)))")
+    }
+
+    // MARK: What the survey read and had not measured
+
+    /// A droste's ring ends inside the layer whichever way the layer is turned:
+    /// its sizes are fractions of the shorter side. On a tall layer the hole is
+    /// `inner` of half the width, and no read leaves the picture for its edge
+    /// columns.
+    @Test func drosteOnATallLayerEndsAtItsSides() throws {
+        let out = try Self.render(side: 192, wide: 96) { s in
+            s.background(.clear)
+            let layer = s.makeRenderTarget()
+            s.withTarget(layer) {
+                s.background(Color(linear: 0, green: 0, blue: 1)); s.noStroke()
+                s.fill(Color(linear: 0, green: 1, blue: 0)); s.drawCircle(48, 96, 34)      // a ring, 24 to 34 px out
+                s.fill(Color(linear: 0, green: 0, blue: 1)); s.drawCircle(48, 96, 24)
+                s.fill(Color(linear: 1, green: 0, blue: 0))                                // the two side columns
+                s.drawPolygon([Vector2(0, 0), Vector2(2, 0), Vector2(2, 192), Vector2(0, 192)])
+                s.drawPolygon([Vector2(94, 0), Vector2(96, 0), Vector2(96, 192), Vector2(94, 192)])
+            }
+            s.drawImage(layer.filtered(.droste(inner: 0.4, twist: 0)).image, 0, 0)
+        }
+        let area = Double(96 * 192)
+        #expect(out.sum(0) / area < 0.05, "the side columns fill \(out.sum(0) / area) of the picture")
+        #expect(out.sum(1) / area > 0.2, "the ring between 0.4 and 1 of the half width fills \(out.sum(1) / area) of the picture")
+    }
+
+    /// How far a line is pushed off its place, at most, along `axis`: the
+    /// centroid of each row's (or column's) alpha against where the line was.
+    private func swing(of f: Frame, alongX: Bool, from rest: Double) -> Double {
+        var most = 0.0
+        for outer in 0..<(alongX ? f.height : f.width) {
+            var sum = 0.0, moment = 0.0
+            for inner in 0..<(alongX ? f.width : f.height) {
+                let v = alongX ? f.value(inner, outer, 3) : f.value(outer, inner, 3)
+                sum += v; moment += v * (Double(inner) + 0.5)
+            }
+            if sum > 0.5 { most = max(most, abs(moment / sum - rest)) }
+        }
+        return most
+    }
+
+    /// A wave's amplitude is a fraction of the layer's height whichever way the
+    /// wave runs: on a layer twice as wide as tall, rows move sideways as far as
+    /// columns move up and down.
+    @Test func aWaveMovesARowAsFarAsAColumn() throws {
+        func bent(vertical: Bool) throws -> Frame {
+            try Self.render(side: 96, wide: 192) { s in
+                s.background(.clear)
+                let layer = s.makeRenderTarget()
+                s.withTarget(layer) {
+                    s.noStroke(); s.fill(.white)
+                    if vertical { s.drawRect(0, 47, 192, 2) } else { s.drawRect(95, 0, 2, 96) }
+                }
+                s.drawImage(layer.filtered(.wave(amplitude: 0.05, frequency: 1, vertical: vertical)).image, 0, 0)
+            }
+        }
+        let across = swing(of: try bent(vertical: false), alongX: true, from: 96)
+        let down = swing(of: try bent(vertical: true), alongX: false, from: 48)
+        #expect(abs(down - 0.05 * 96) < 0.4, "a column moves \(down) px, 0.05 of the height is \(0.05 * 96)")
+        #expect(abs(across - 0.05 * 96) < 0.4, "a row moves \(across) px, 0.05 of the height is \(0.05 * 96)")
+    }
+
+    /// A perturb's push and a displacement map's are fractions of the height
+    /// too, the same distance across as down: the left square of a layer twice
+    /// as wide is the square layer's picture.
+    @Test(arguments: [0, 1])
+    func aPushIsTheSameDistanceOnAWideLayer(which: Int) throws {
+        func shown(wide: Int) throws -> Frame {
+            try Self.render(side: 96, wide: wide) { s in
+                s.background(.clear)
+                let layer = s.makeRenderTarget()
+                s.withTarget(layer) { Self.picture(s) }
+                if which == 0 {
+                    s.drawImage(layer.filtered(.perturb(amount: 0.05)).image, 0, 0)
+                } else {
+                    let map = s.makeRenderTarget()
+                    s.withTarget(map) { s.background(Color(red: 1, green: 0.5, blue: 0)) }   // the full shift to the right
+                    s.drawImage(layer.combined(with: map, .displace(amount: 0.05)).image, 0, 0)
+                }
+            }
+        }
+        let square = try shown(wide: 0), wide = try shown(wide: 192)
+        let off = wide.worst(against: square, x: 12..<84)
+        #expect(off.by < 0.02, "the wide layer's left square strays from the square layer's picture by \(describe(off))")
+    }
+
+    /// A radial blur is one streak: a thin line under it is smeared evenly along
+    /// each pixel's ray, so a pixel `r` pixels out holds `1 / (amount * r)` of a
+    /// line one pixel wide, with no gap between copies.
+    @Test func aRadialBlurIsAStreakAndNotCopies() throws {
+        let amount = 0.5
+        let out = try Self.render(side: 256) { s in
+            s.background(.clear)
+            let layer = s.makeRenderTarget()
+            s.withTarget(layer) { s.noStroke(); s.fill(.white); s.drawPolygon([Vector2(178, 0), Vector2(179, 0), Vector2(179, 256), Vector2(178, 256)]) }
+            s.drawImage(layer.filtered(.radialBlur(amount: amount)).image, 0, 0)
+        }
+        // The line is 50.5 px right of the middle; a pixel between 56 and 96 px
+        // out has it inside its streak, which runs from r to half of r.
+        let held = (184..<224).map { out.value($0, 128, 3) * amount * (Double($0) + 0.5 - 128) }
+        #expect(held.min()! > 0.85 && held.max()! < 1.15,
+                "along the ray a pixel holds \(held.min()!) to \(held.max()!) of an even streak's share")
+    }
+
+    /// The radial blur's taps: a texel apart or closer at the corner, in two
+    /// rows that are one long row, and one tap each when nothing is asked.
+    @Test(arguments: [0.0, 0.05, 0.1, 0.5, 0.9, 1.0, 4.0, .infinity, .nan])
+    func aRadialBlursTapsAreATexelApartAtTheCorner(amount: Double) throws {
+        let pair = Filter.radialBlurPair(amount: amount, width: 1080, height: 1080)
+        let fine = pair.first.params[0], coarse = pair.second.params[0]
+        let far = 0.5 * (1080.0 * 1080 * 2).squareRoot()
+        #expect(fine.y >= 1 && fine.y <= 64 && coarse.y >= 1 && coarse.y <= 64)
+        // A step of the size's logarithm is that share of the distance from the middle.
+        #expect(Double(fine.x) * far <= 1.0001 || fine.y == 64, "the close taps sit \(Double(fine.x) * far) texels apart at the corner")
+        // The second row steps by exactly the first row's whole length.
+        #expect(abs(Double(coarse.x) - Double(fine.x) * Double(fine.y)) <= 1e-6 * max(1, Double(coarse.x)))
+        if !(amount > 0) || amount.isNaN { #expect(fine.y == 1 && coarse.y == 1 && fine.x == 0) }
+        // The whole reach is the amount, held a texel short of the middle.
+        let asked = amount.isFinite ? min(max(0, amount), 1) : 0
+        let reach = 1 - exp(-Double(coarse.x) * Double(coarse.y))
+        #expect(abs(reach - min(asked, 1 - 1 / far)) < 0.02, "an amount of \(amount) reaches \(reach) of the way in")
+    }
+
+    /// The three settings that hand a shader a zero where it had no answer:
+    /// a light leak anchored at the middle (a direction of no length), a lens
+    /// split with a falloff of 0 (0 to the 0 inside the radius), and brushwork
+    /// with a sharpness of 0 (0 to the 0 on a flat sector). Each draws what the
+    /// setting beside it draws.
+    @Test func aLightLeakAnchoredAtTheMiddleStillDraws() throws {
+        let middle = try flat(64, Color(white: 0.2), .lightLeak(anchor: Vector2(0.5, 0.5), flicker: 0))
+        let beside = try flat(64, Color(white: 0.2), .lightLeak(anchor: Vector2(0.5 - 1.0 / 1024, 0.5), flicker: 0))
+        #expect(middle.worst(against: beside).by < 0.02, "anchored at the middle: \(describe(middle.worst(against: beside)))")
+    }
+
+    @Test func aLensSplitWithNoFalloffLeavesItsMiddle() throws {
+        let split = try Self.filtered(.chromaticAberration(amount: 0.02, mode: .lens(radius: 0.5, falloff: 0)))
+        let plain = try Self.plain()
+        let off = split.worst(against: plain, x: 40..<56, y: 40..<56)
+        #expect(off.by < 0.002, "inside the radius the picture is moved by \(describe(off))")
+    }
+
+    @Test func brushworkWithNoSharpnessIsABlur() throws {
+        let out = try Self.render(side: 64) { s in
+            s.background(.clear)
+            let layer = s.makeRenderTarget()
+            s.withTarget(layer) { s.background(.black); s.noStroke(); s.fill(.white); s.drawRect(32, 0, 32, 64) }
+            s.drawImage(layer.filtered(.brushwork(radius: 6, stretch: 1, sharpness: 0)).image, 0, 0)
+        }
+        let row = (20..<44).map { out.value($0, 32) }
+        #expect(zip(row, row.dropFirst()).allSatisfy { $0 <= $1 + 0.002 }, "the edge is not one ramp: \(row.map { fmt($0) })")
+        #expect(out.value(30, 32) > 0.05 && out.value(33, 32) < 0.95, "every sector weighs alike, so the edge is soft: \(out.value(30, 32)), \(out.value(33, 32))")
+    }
+
+    /// Every angle the effects and the patterns take has an answer at the one
+    /// input `atan2` has none for (the exact middle of a radial effect): the
+    /// two segments take their angles through `ollin_angle`, and nowhere else.
+    @Test(arguments: ["ShaderEffects", "ShaderPatterns"])
+    func noEffectTakesABareAngle(segment: String) throws {
+        let url = try #require(OllinResources.bundle.url(forResource: segment, withExtension: "metal"))
+        let source = try String(contentsOf: url, encoding: .utf8)
+        var bare: [Int] = []
+        var inHelper = false
+        for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if line.contains("static inline float ollin_angle(") { inHelper = true }
+            let code = line.split(separator: "//", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            if code.contains("atan2("), !inHelper { bare.append(index + 1) }
+            if inHelper, line.hasPrefix("}") { inHelper = false }
+        }
+        #expect(bare.isEmpty, "\(segment).metal calls atan2 itself on lines \(bare)")
+    }
+
+    /// Liquid metal reads the layer's shape for the one part of its look that is
+    /// not laid over the layer's box: the noise that wobbles the flow, which is
+    /// as wide as it is tall on any layer.
+    @Test func liquidMetalsWobbleReadsTheLayersShape() throws {
+        let url = try #require(OllinResources.bundle.url(forResource: "ShaderPatterns", withExtension: "metal"))
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let start = try #require(source.range(of: "fragment float4 ollin_fx_liquid_metal("))
+        let body = source[start.lowerBound...].prefix(6000)
+        #expect(body.contains("params[1].w"), "the fragment never reads the aspect it is handed")
+        #expect(body.contains("gradientNoise(2.0 * (float2(uv.x * aspect, uv.y) - t))"), "the wobble's noise is in the layer's own box")
+    }
+
+    /// The middle pixel of a kaleidoscope, where the angle has no answer, reads
+    /// the picture's middle and not a color from nowhere. (A droste's or a
+    /// polar map's middle is the meeting point of every direction, so any
+    /// reading is as good as another there.)
+    @Test func theMiddleOfAKaleidoscopeIsThePicturesMiddle() throws {
+        let side = 97
+        let out = try Self.render(side: side) { s in
+            s.background(.clear)
+            let layer = s.makeRenderTarget()
+            s.withTarget(layer) {
+                s.background(Color(linear: 0.25, green: 0.25, blue: 0.25)); s.noStroke(); s.fill(.red)
+                for (x, y) in [(0.0, 0.0), (77.0, 0.0), (0.0, 77.0), (77.0, 77.0)] { s.drawRect(x, y, 20, 20) }
+            }
+            s.drawImage(layer.filtered(.kaleidoscope(segments: 6)).image, 0, 0)
+        }
+        let middle = out.at(48, 48)
+        #expect(abs(middle.x - 0.25) < 0.01 && abs(middle.y - 0.25) < 0.01 && middle.w > 0.99,
+                "the middle pixel reads \(fmt(middle))")
+    }
+
+    /// A field that moves a picture keeps the precision it was asked for, and
+    /// shows the same picture at either: a still drawing measures no motion, so
+    /// the self-warp and a datamosh that holds nothing are the picture.
+    @Test(arguments: [0, 1])
+    func aMovedPictureIsTheSameAtEitherPrecision(which: Int) throws {
+        let sim: Sim = which == 0 ? .selfWarp() : .datamosh(amount: 0)
+        func shown(_ precision: LayerPrecision) throws -> Frame {
+            let probe = Probe(); probe.holds = false
+            probe.prepare = { s in s.field = s.makeSimField(sim, precision: precision) }
+            probe.body = { s in
+                s.background(.clear)
+                s.withField(s.field!) { s.background(.black); Self.picture(s) }
+                s.drawImage(s.field!.image, 0, 0)
+            }
+            return try Self.render(probe, frame: 2)
+        }
+        let half = try shown(.float16), single = try shown(.float32)
+        #expect(half.sum(0) > 500, "the field shows nothing: red sums to \(half.sum(0))")
+        #expect(single.worst(against: half).by < 0.002, "single precision strays from half by \(describe(single.worst(against: half)))")
+    }
+
+    /// The fluid keeps the precision it is asked for: dye of 1 with 1/4096
+    /// added sixty-four times is 1 + 1/64 in single precision, and still 1 in
+    /// half float, whose steps at 1 are 1/1024 apart.
+    @Test(arguments: [LayerPrecision.float32, .float16])
+    func aStillFluidKeepsASmallAdditionAtItsPrecision(precision: LayerPrecision) throws {
+        let probe = Probe(); probe.holds = false; probe.side = 16
+        var tick = 0
+        probe.prepare = { s in
+            s.field = s.makeSimField(.fluid(curl: 0, velocityDissipation: 0, densityDissipation: 0), precision: precision)
+        }
+        var read: FieldSnapshot?
+        probe.body = { s in
+            s.background(.clear)
+            // Read in the frame after the sixty-fourth addition, and add nothing more.
+            if tick == 65 { read = s.field!.snapshot() }
+            s.withField(s.field!) {
+                if tick == 0 { s.background(.white) } else if tick < 65 { s.background(Color(linear: 1.0 / 4096, green: 0, blue: 0)) }
+            }
+            s.drawImage(s.field!.image, 0, 0)
+            tick += 1
+        }
+        _ = try Self.render(probe, frame: 65)
+        let dye = try #require(read, "the fluid's dye could not be read")
+        let red = Double(dye[8, 8].x)
+        if precision == .float32 {
+            #expect(abs(red - (1 + 64.0 / 4096)) < 0.002, "in single precision the dye reads \(red)")
+        } else {
+            #expect(abs(red - 1) < 0.0005, "in half float the dye reads \(red)")
+        }
+    }
+
+    /// Every field keeps the precision it is asked for in the textures it carries
+    /// from frame to frame: the fluid's dye, the watercolor's painting, and the
+    /// moved picture of the self-warp and the datamosh.
+    @Test(arguments: [0, 1, 2, 3], [LayerPrecision.float16, .float32])
+    func aFieldsOwnTexturesKeepItsPrecision(which: Int, precision: LayerPrecision) throws {
+        let sims: [Sim] = [.fluid(), .selfWarp(), .datamosh(), .watercolor()]
+        let probe = Probe(); probe.holds = false; probe.side = 32
+        probe.prepare = { s in s.field = s.makeSimField(sims[which], precision: precision) }
+        probe.body = { s in
+            s.background(.clear)
+            s.withField(s.field!) { s.noStroke(); s.fill(.white); s.drawCircle(16, 16, 6) }
+            s.drawImage(s.field!.image, 0, 0)
+        }
+        let renderer = try OllinApp.headlessRenderer(for: probe)
+        OllinApp.isRenderingHeadless = true
+        defer { OllinApp.isRenderingHeadless = false }
+        _ = try OllinApp.renderImage(of: probe, frame: 1, fps: 60, renderer: renderer)
+        let id = ObjectIdentifier(try #require(probe.field))
+        let want: MTLPixelFormat = precision == .float32 ? .rgba32Float : .rgba16Float
+        let kept: [MTLTexture]
+        switch which {
+        case 0:
+            let slot = try #require(renderer.fluidSlots[id])
+            kept = [slot.velA, slot.velB, slot.dyeA, slot.dyeB]
+        case 3:
+            let slot = try #require(renderer.watercolorSlots[id])
+            kept = [slot.pigA, slot.pigB, slot.flowA, slot.depA, slot.display]
+        default:
+            let slot = try #require(renderer.selfWarpSlots[id])
+            kept = [slot.source, slot.histA, slot.histB]
+        }
+        #expect(kept.allSatisfy { $0.pixelFormat == want }, "sim \(which) at \(precision) keeps \(kept.map(\.pixelFormat.rawValue))")
+    }
+
+    /// An Ising field that does not wrap has no seam to keep, so every cell is
+    /// visited every sweep, on a side of odd length too: at a temperature of 0
+    /// a lone up spin in a field of down spins is flipped by the first sweep,
+    /// wherever it sits, the last column included.
+    @Test(arguments: [0, 8])
+    func aMagnetThatDoesNotWrapVisitsEveryCellEverySweep(column: Int) throws {
+        let probe = Probe(); probe.holds = false; probe.side = 16
+        var tick = 0
+        var read: FieldSnapshot?
+        probe.prepare = { s in
+            s.field = s.makeSimField(.ising(temperature: 0, sweeps: 1), width: 9, height: 7, edge: .clamped)
+        }
+        probe.body = { s in
+            s.background(.clear)
+            if tick == 1 { read = s.field!.snapshot() }
+            s.withField(s.field!) {
+                guard tick == 0 else { return }
+                s.background(IsingSpin.down.color); s.noStroke(); s.fill(IsingSpin.up.color)
+                let x = Double(column)
+                s.drawPolygon([Vector2(x, 3), Vector2(x + 1, 3), Vector2(x + 1, 4), Vector2(x, 4)])
+            }
+            s.drawImage(s.field!.image, 0, 0)
+            tick += 1
+        }
+        _ = try Self.render(probe, frame: 1)
+        let state = try #require(read, "the field could not be read")
+        var up = 0
+        for y in 0..<7 { for x in 0..<9 where state[x, y].x > 0.5 { up += 1 } }
+        #expect(up == 0, "after one cold sweep \(up) spins are still up, with the lone one in column \(column)")
+    }
+
+    /// `snapshot()` is the numbers behind a field's `image`, for every sim: the
+    /// fluid's dye, the moved picture of the self-warp and the datamosh, and the
+    /// watercolor's painting.
+    @Test(arguments: [0, 1, 2, 3])
+    func aFieldReadAsNumbersIsItsImage(which: Int) throws {
+        let sims: [Sim] = [.fluid(curl: 0, velocityDissipation: 0, densityDissipation: 0),
+                           .selfWarp(), .datamosh(amount: 0), .watercolor()]
+        // The fluid's dye is laid once and left; the others show the picture a
+        // frame draws, so it is drawn every frame. The numbers are read in the
+        // frame after the one whose image they are compared with.
+        func run(through frames: Int) throws -> (shown: Frame, read: FieldSnapshot?) {
+            let probe = Probe(); probe.holds = false
+            var tick = 0
+            var read: FieldSnapshot?
+            probe.prepare = { s in s.field = s.makeSimField(sims[which]) }
+            probe.body = { s in
+                s.background(.clear)
+                if tick == 4 { read = s.field!.snapshot() }
+                s.withField(s.field!) { if which != 0 || tick == 0 { s.background(.black); Self.picture(s) } }
+                s.drawImage(s.field!.image, 0, 0)
+                tick += 1
+            }
+            return (try Self.render(probe, frame: frames), read)
+        }
+        let shown = try run(through: 3).shown
+        let read = try #require(try run(through: 4).read, "snapshot() is nil for sim \(which)")
+        #expect(read.width == 96 && read.height == 96, "the snapshot is \(read.width) by \(read.height)")
+        var worst = 0.0, lit = 0.0
+        for y in stride(from: 2, to: 96, by: 7) { for x in stride(from: 2, to: 96, by: 7) {
+            let v = read[x, y]
+            lit += Double(v.x + v.y + v.z)
+            for (c, got) in [v.x, v.y, v.z, v.w].enumerated() { worst = max(worst, abs(Double(got) - shown.value(x, y, c))) }
+        } }
+        #expect(lit > 1, "the numbers are all dark")
+        #expect(worst < 0.004, "the numbers stray from the image by \(worst)")
+    }
+
+    /// A field handed another sim is read as that sim, and never as the state
+    /// the old one left behind.
+    @Test func aFieldHandedAnotherSimIsReadAsThatSim() throws {
+        let probe = Probe(); probe.holds = false; probe.side = 32
+        var tick = 0
+        probe.prepare = { s in s.field = s.makeSimField(.gameOfLife()) }
+        var read: FieldSnapshot?
+        probe.body = { s in
+            s.background(.clear)
+            if tick == 2 { s.field!.sim = .fluid(curl: 0, velocityDissipation: 0, densityDissipation: 0) }
+            if tick == 5 { read = s.field!.snapshot() }
+            s.withField(s.field!) {
+                if tick < 2 { s.noStroke(); s.fill(.white); s.drawRect(0, 0, 32, 32) }
+                else { s.background(Color(linear: 0.25, green: 0.5, blue: 0.75)) }
+            }
+            s.drawImage(s.field!.image, 0, 0)
+            tick += 1
+        }
+        _ = try Self.render(probe, frame: 5)
+        let dye = try #require(read, "the field could not be read")
+        let v = dye[16, 16]
+        #expect(v.y > v.x + 0.1 && v.z > v.y + 0.1, "the field reads \(v), the dye is blue over green over red")
+    }
+
+    /// A cold magnet never gains energy: at a temperature of 0 a flip is taken
+    /// only when it lowers the energy or keeps it. On a side of odd length the
+    /// first and last cells are neighbors through the wrap and share a color,
+    /// and flipped together from each other's old spins they raise it.
+    @Test(arguments: [9, 10])
+    func aColdMagnetNeverGainsEnergyAcrossTheSeam(width: Int) throws {
+        func unlike(after frames: Int) throws -> Int {
+            let probe = Probe(); probe.holds = false; probe.side = 16
+            var tick = 0
+            var read: FieldSnapshot?
+            probe.prepare = { s in s.field = s.makeSimField(.ising(temperature: 0, sweeps: 1), width: width, height: 6) }
+            probe.body = { s in
+                s.background(.clear)
+                // The state frame `frames` left, read in the frame after it.
+                if tick == frames + 1 { read = s.field!.snapshot() }
+                s.withField(s.field!) {
+                    guard tick == 0 else { return }
+                    s.background(IsingSpin.down.color); s.noStroke(); s.fill(IsingSpin.up.color)
+                    // Rows 0, 1, and 5 up, rows 3 and 4 down, and row 2 up along its first five cells.
+                    // Polygons, since a rectangle's soft rim would stamp the cells beside it.
+                    let w = Double(width)
+                    for (x0, y0, x1, y1) in [(0.0, 0.0, w, 2.0), (0.0, 5.0, w, 6.0), (0.0, 2.0, 5.0, 3.0)] {
+                        s.drawPolygon([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)])
+                    }
+                }
+                s.drawImage(s.field!.image, 0, 0)
+                tick += 1
+            }
+            _ = try Self.render(probe, frame: frames + 1)
+            let snap = try #require(read, "the field could not be read")
+            var pairs = 0                                   // the energy, as unlike neighbor pairs
+            for y in 0..<6 { for x in 0..<width {
+                let me = snap[x, y].x > 0.5
+                if me != (snap[(x + 1) % width, y].x > 0.5) { pairs += 1 }
+                if me != (snap[x, (y + 1) % 6].x > 0.5) { pairs += 1 }
+            } }
+            return pairs
+        }
+        // The energy the drawing starts with, counted from the drawing itself.
+        var before = 0
+        func up(_ x: Int, _ y: Int) -> Bool { y == 0 || y == 1 || y == 5 || (y == 2 && x < 5) }
+        for y in 0..<6 { for x in 0..<width {
+            if up(x, y) != up((x + 1) % width, y) { before += 1 }
+            if up(x, y) != up(x, (y + 1) % 6) { before += 1 }
+        } }
+        for frames in 0...3 {
+            let now = try unlike(after: frames)
+            #expect(now <= before, "\(width) wide: sweep \(frames) took the field from \(before) unlike pairs to \(now)")
+            before = now
+        }
+    }
+
+    /// A seeded start is a mix at any seed. A shader's hash works in single
+    /// precision, so a large seed is folded into the range a float carries
+    /// before it gets there: a date typed as a seed, and a clock's seconds,
+    /// start a board as mixed as seed 1 does.
+    @Test(arguments: [1.0, 99_999, 20_261_128, 200_000_000, 1_800_000_000])
+    func aSeededStartIsAMixAtAnySeed(seed: Double) throws {
+        let probe = Probe(); probe.holds = false; probe.side = 64
+        probe.prepare = { s in s.field = s.makeSimField(.schelling(vacancy: 0.25, mobility: 0, seed: seed)) }
+        probe.body = { s in s.background(.clear); s.drawImage(s.field!.image, 0, 0) }
+        let f = try Self.render(probe, frame: 0)
+        var empty = 0, alikeDown = 0, alikeAcross = 0
+        for y in 0..<64 { for x in 0..<64 {
+            let v = f.value(x, y)
+            if v < 0.1 { empty += 1 }
+            if x < 63, f.value(x + 1, y) == v { alikeAcross += 1 }
+            if y < 63, f.value(x, y + 1) == v { alikeDown += 1 }
+        } }
+        #expect(abs(Double(empty) / 4096 - 0.25) < 0.04, "seed \(seed): \(Double(empty) / 4096) of the board is empty")
+        // Cells that do not know their neighbors agree with one 0.25² + 2 × 0.375² = 0.344 of the time.
+        #expect(Double(alikeAcross) / 4032 < 0.42 && Double(alikeDown) / 4032 < 0.42,
+                "seed \(seed): neighbors agree \(Double(alikeAcross) / 4032) across and \(Double(alikeDown) / 4032) down")
+    }
+
+    /// Two seeds a float cannot tell apart are still two starts.
+    @Test func neighboringLargeSeedsAreTwoStarts() throws {
+        func start(_ seed: Double) throws -> Frame {
+            let probe = Probe(); probe.holds = false; probe.side = 64
+            probe.prepare = { s in s.field = s.makeSimField(.schelling(vacancy: 0.25, mobility: 0, seed: seed)) }
+            probe.body = { s in s.background(.clear); s.drawImage(s.field!.image, 0, 0) }
+            return try Self.render(probe, frame: 0)
+        }
+        let a = try start(16_777_216), b = try start(16_777_217)
+        #expect(a.mean(against: b) > 0.05, "seeds 16,777,216 and 16,777,217 start \(a.mean(against: b)) apart")
+        #expect(ShaderSeed.folded(7.0) == 7 && ShaderSeed.folded(99_999.5) == 99_999.5 && ShaderSeed.folded(-3.0) == -3,
+                "a small seed goes through as written")
+        #expect(ShaderSeed.folded(Double.nan) == 0 && ShaderSeed.folded(Double.infinity) == 0)
+        #expect(ShaderSeed.folded(Int.max) < ShaderSeed.limit && ShaderSeed.folded(Int.max) != ShaderSeed.folded(Int.max - 1))
     }
 }

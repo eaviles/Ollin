@@ -28,8 +28,19 @@ struct LayerSchedule {
     /// `order` too, and are filled empty: a layer holds what this frame drew
     /// into it, and this frame drew nothing.
     var unopened: [RenderTarget] = []
+    /// The layers the frame reads that only the renderer fills (a filter's or a
+    /// combine's result, a generated pattern) and that this frame did not ask
+    /// for: kept from an earlier frame. They are in no order and hold nothing.
+    var unmade: [RenderTarget] = []
 
     var isEmpty: Bool { order.isEmpty }
+
+    /// One sentence for the sketch's author about the first result drawn on a
+    /// frame that did not make it.
+    var unmadeNote: String? {
+        guard let first = unmade.first else { return nil }
+        return "The frame draws \(first.fillDescription) kept from an earlier frame, and it draws nothing: the renderer makes a result for the frame that asks for it. Ask for it again each frame, or keep the picture in a feedback layer: withFeedback(kept) { _ in drawImage(result.image, 0, 0) }."
+    }
 
     /// One sentence for the sketch's author about the first layer filled early.
     var earlyNote: String? {
@@ -108,7 +119,7 @@ extension Drawer {
     /// has to be before a fill order means anything. False for a frame that
     /// only draws on the canvas, which then never walks its runs.
     var hasLayerWork: Bool {
-        !renderTargets.isEmpty || !filterOps.isEmpty || readsLayerPictures
+        !renderTargets.isEmpty || !filterOps.isEmpty || readsLayerPictures || environmentLayer != nil
     }
 
     /// The order this frame's layers are filled in (see `LayerSchedule`).
@@ -133,6 +144,10 @@ extension Drawer {
                 pictures[ObjectIdentifier(target), default: []].append(contentsOf: read)
             }
         }
+        // A layer that lights the scene (`environment(.feed(layer))`) is read
+        // like a picture: on a frame that drew nothing into it, it is filled
+        // empty before the environment is baked from it, and lights nothing.
+        if let fed = environmentLayer { readsAsRecorded.append(fed) }
         func fieldInputs(of node: RenderTarget) -> [RenderTarget] {
             guard case let .simField(owner) = node.origin, let field = owner.layer else { return [] }
             return (field.modulation.map { [$0] } ?? []) + field.inputs
@@ -152,6 +167,16 @@ extension Drawer {
         }
         for read in readsAsRecorded { noteUnopened(read) }
         for node in renderTargets + filterOps { for read in node.opInputs { noteUnopened(read) } }
+
+        // A result something reads that this frame did not ask for.
+        var unmade: [RenderTarget] = []
+        func noteUnmade(_ read: RenderTarget) {
+            guard !read.isCarrier, !read.takesDrawing, index[ObjectIdentifier(read)] == nil,
+                  !unmade.contains(where: { $0 === read }) else { return }
+            unmade.append(read)
+        }
+        for read in readsAsRecorded { noteUnmade(read) }
+        for node in renderTargets + filterOps { for read in node.opInputs { noteUnmade(read) } }
 
         // The layer that fills what a read names: the layer itself, or the one
         // a carrier belongs to. A feedback layer's last frame has none, since it
@@ -190,7 +215,7 @@ extension Drawer {
             (nodes[$0].fillRank, $0) < (nodes[$1].fillRank, $1)
         }
         var filled = [Bool](repeating: false, count: nodes.count)
-        var schedule = LayerSchedule(unopened: unopened)
+        var schedule = LayerSchedule(unopened: unopened, unmade: unmade)
         schedule.order.reserveCapacity(nodes.count)
         while schedule.order.count < nodes.count {
             let ready = ranked.first { i in !filled[i] && waitsOn[i].allSatisfy { filled[$0] } }

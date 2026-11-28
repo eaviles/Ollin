@@ -1832,7 +1832,7 @@ final class MetalRenderer {
         var next = 0
         /// The frame last appended, so two scans of one history in a frame
         /// append it once, and a repeated encode of a frame appends nothing.
-        var lastAppend: (drawer: UInt64, frame: UInt32)?
+        var lastAppend: (drawer: UInt64, frame: Int)?
         weak var owner: AnyObject?
         init(array: MTLTexture, w: Int, h: Int, format: MTLPixelFormat, capacity: Int, owner: AnyObject) {
             self.array = array; self.w = w; self.h = h; self.format = format
@@ -2277,7 +2277,7 @@ final class MetalRenderer {
     /// it once per frame), so headless warmup frames each still advance exactly
     /// once. Note for a future benchmark: re-rendering one frame in a timing loop
     /// skips these passes after the first iteration.
-    var lastStatefulEncode: (drawer: UInt64, frame: UInt32)?
+    var lastStatefulEncode: (drawer: UInt64, frame: Int)?
     /// Whether the encode in progress is such a same-frame repeat (set at the top of
     /// `encodeEffectTargets`, read by the stateful blocks and `applyCombine`).
     var statefulEncodeIsRepeat = false
@@ -2610,21 +2610,21 @@ final class MetalRenderer {
     }
 
     /// What a display that shows a layer is given this frame: the texture the
-    /// layer was drawn into, or nil in a frame the sketch did not draw it. A
-    /// layer's texture is pooled, so one left from an earlier frame may hold
-    /// another layer's picture by now, and a window keeps its last frame
-    /// sooner than show that.
-    func presentedTexture(for layer: RenderTarget, drawer: Drawer) -> MTLTexture? {
-        guard drawer.renderTargets.contains(where: { $0 === layer }) else { return nil }
-        return layer.texture
+    /// layer was drawn into, or an empty one in a frame the sketch drew nothing
+    /// into it. A layer holds what this frame drew into it, on the canvas and
+    /// in its window alike, so a frame that leaves it alone shows it empty.
+    /// Never the texture the handle still names from an earlier frame: that one
+    /// is pooled, and may hold another layer's picture by now.
+    func presentedTexture(for layer: RenderTarget, drawer: Drawer) -> MTLTexture {
+        guard drawer.renderTargets.contains(where: { $0 === layer }), let texture = layer.texture
+        else { return blankInput() }
+        return texture
     }
 
     /// What a display is presented this frame: the canvas for a display of a
-    /// wall, its own layer for a window of one, and nothing (nil) for a window
-    /// whose layer this frame did not draw.
-    func presentSource(layer: RenderTarget?, canvas: MTLTexture, drawer: Drawer) -> MTLTexture? {
-        guard let layer else { return canvas }
-        return presentedTexture(for: layer, drawer: drawer)
+    /// wall, and its own layer for a window of one.
+    func presentSource(layer: RenderTarget?, canvas: MTLTexture, drawer: Drawer) -> MTLTexture {
+        layer.map { presentedTexture(for: $0, drawer: drawer) } ?? canvas
     }
 
     /// Encode and present one frame's worth of recorded geometry: composite into
@@ -3226,9 +3226,9 @@ final class MetalRenderer {
                                      drawer: Drawer, into commandBuffer: MTLCommandBuffer) {
         for display in displays {
             // A window of one of the sketch's layers takes that layer, tone-mapped
-            // as the canvas is; in a frame that did not draw it, its drawable goes
-            // back unpresented and the window keeps the frame it has.
-            guard let shown = presentSource(layer: display.layer, canvas: source, drawer: drawer) else { continue }
+            // as the canvas is; in a frame that drew nothing into it, the layer
+            // is empty and so is its window.
+            let shown = presentSource(layer: display.layer, canvas: source, drawer: drawer)
             if let encoder = countedEncoder(commandBuffer,
                                             presentPass(into: display.drawable.texture),
                                             caller: "present") {
@@ -3242,12 +3242,12 @@ final class MetalRenderer {
 
     /// The picture a window of `layer` shows, after a headless frame of `drawer`
     /// has been drawn: the layer through the same present pass the window's
-    /// drawable gets, read back at the layer's own pixel size. Nil in a frame
-    /// that did not draw the layer. The headless twin of the window, which has
-    /// no drawable to read.
+    /// drawable gets, read back at the layer's own pixel size: an empty layer
+    /// in a frame that drew nothing into it. The headless twin of the window,
+    /// which has no drawable to read.
     func layerImage(of layer: RenderTarget, drawer: Drawer) -> CGImage? {
-        guard let source = presentedTexture(for: layer, drawer: drawer) else { return nil }
-        let width = source.width, height = source.height
+        let source = presentedTexture(for: layer, drawer: drawer)
+        let width = layer.pixelWidth, height = layer.pixelHeight
         let bytesPerRow = width * displayBytesPerPixel, byteCount = bytesPerRow * height
         guard let displayTexture = makeDisplayTexture(width: width, height: height),
               let readback = makeReadbackBuffer(byteCount: byteCount),

@@ -3,18 +3,36 @@ import Metal
 import simd
 
 /// How many bits a layer keeps per channel. Every layer composites in linear
-/// floating point; the default half precision is plenty for a picture, while a
-/// layer that *sums* small values across thousands of frames (a long light
-/// accumulation held in a `Feedback`) wants single precision, since half float
-/// stops moving once a value's step falls under its spacing (about one part in a
-/// thousand near 1). An `Accumulator` keeps its running sum in single precision
-/// on its own.
+/// floating point. Half precision is plenty for a picture drawn once, and it
+/// is the default for a layer made each frame and for a simulation field. Two
+/// things want single precision. A layer that *sums* small values across
+/// thousands of frames, since half float stops moving once a value's step
+/// falls under its spacing (about one part in a thousand near 1). And a layer
+/// that writes its own result back every frame, since a half float is stored
+/// cut off, never rounded, and a loop compounds the half step each store
+/// loses. So whatever keeps its own picture from one frame to the next keeps
+/// single precision by default: a `Feedback`, a canvas kept with `noClear()`,
+/// and an `Accumulator`'s running sum.
 public enum LayerPrecision: Sendable, Equatable {
-    /// Sixteen bits per channel (`rgba16Float`), the default.
+    /// Sixteen bits per channel (`rgba16Float`): the default for a layer made
+    /// each frame and for a simulation field, and half the memory for a loop
+    /// that does not need its light held.
     case float16
-    /// Thirty-two bits per channel (`rgba32Float`): twice the memory, and the
-    /// precision a running sum keeps over any number of frames.
+    /// Thirty-two bits per channel (`rgba32Float`): twice the memory, the
+    /// precision a running sum keeps over any number of frames, and the
+    /// precision a loop needs to hold its light. The default for a feedback
+    /// layer and a kept canvas.
     case float32
+
+    /// Whether this GPU can keep a loop in single precision: a feedback
+    /// layer's pass and a kept canvas are multisampled, and their pictures are
+    /// read back through a filtering sampler, and a GPU may do neither in that
+    /// format. Every Mac this runs on does both. Read once from the system's
+    /// default device; a variable only so a test can stand in a GPU that cannot.
+    nonisolated(unsafe) static var gpuKeepsALoopInSinglePrecision: Bool = {
+        guard let device = MTLCreateSystemDefaultDevice() else { return true }
+        return device.supports32BitMSAA && device.supports32BitFloatFiltering
+    }()
 
     var pixelFormat: MTLPixelFormat {
         switch self {
@@ -101,7 +119,9 @@ public final class RenderTarget {
     /// aux); empty for any other layer.
     var opInputs: [RenderTarget] {
         switch origin {
-        case let .filter(input, _): return [input]
+        // A filter reads the layer it is run over, and the slit scan a second
+        // one when its delay map is a layer's picture.
+        case let .filter(input, filter): return [input] + filter.layersRead
         case let .combine(base, aux, _): return [base, aux]
         default: return []
         }

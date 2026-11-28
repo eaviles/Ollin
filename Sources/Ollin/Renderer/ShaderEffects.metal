@@ -509,6 +509,14 @@ static inline float3 ollin_as_written(float3 c) {
 }
 static inline float3 ollin_as_stored(float3 c) { return srgbToLinear(c); }
 
+// The angle of a vector, with an answer for the one input `atan2` has none
+// for: the exact middle of a radial effect, or a direction of no length. Every
+// angle the effects and the patterns take is taken here (a test reads the two
+// segments for a bare `atan2`).
+static inline float ollin_angle(float2 v) {
+    return (v.x == 0.0 && v.y == 0.0) ? 0.0 : atan2(v.y, v.x);
+}
+
 // Two colors as a sketch wrote them, mixed by how much of the pixel each covers:
 // `t` of `b` over the rest of `a`. Each is weighted by its own alpha before the
 // mix, which is what a layer holds, so a clear color brings no color of its own
@@ -1114,7 +1122,9 @@ fragment float4 ollin_fx_chromatic(PresentOut in [[stage_in]],
         float rn = length(corrected) / max(corner, 1e-5);           // 0 center … 1 corner
         float t = clamp((rn - shapeA) / max(1e-4, 1.0 - shapeA), 0.0, 1.0);
         float2 dir = length(corrected) > 1e-6 ? normalize(corrected) : float2(0.0);
-        step = dir * (corner * pow(t, shapeB) * amount) / float2(aspect, 1.0);
+        // Inside the radius `t` is 0, and a falloff of 0 would ask for 0 to the 0.
+        float grow = t > 0.0 ? pow(t, shapeB) : 0.0;
+        step = dir * (corner * grow * amount) / float2(aspect, 1.0);
     } else if (mode == 1) {                 // offset: a flat shift
         step = float2(cos(shapeA), sin(shapeA)) * amount / float2(aspect, 1.0);
     } else if (mode == 2) {                 // magnify: a per-channel scale
@@ -1173,9 +1183,11 @@ fragment float4 ollin_fx_halftone(PresentOut in [[stage_in]],
 }
 
 // dither: ordered Bayer 4×4 threshold, then quantize to N levels per channel.
-// N levels are N - 1 steps from black to white, and a value between two of them
-// takes the upper one over the share of the pattern that keeps its mean, so a
-// flat field comes back as bright as it went in. params[0].y is the cell size in
+// N levels are N - 1 steps from black to white of the gray as a sketch writes
+// it, the shades `posterize` gives, so four levels are the written grays 0,
+// 1/3, 2/3, and 1. A value between two of them takes the upper one over the
+// share of the pattern that keeps its mean in light, so a flat field comes
+// back as bright as it went in. params[0].y is the cell size in
 // pixels (>1 = chunky retro blocks, and survives being drawn at a smaller size:
 // a 1px pattern is averaged away by minification).
 fragment float4 ollin_fx_dither(PresentOut in [[stage_in]],
@@ -1186,12 +1198,17 @@ fragment float4 ollin_fx_dither(PresentOut in [[stage_in]],
                               3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0 };
     float n = params[0].x, pixelSize = max(1.0, params[0].y);
     int2 ip = int2(floor(in.position.xy / pixelSize));
-    float threshold = (bayer[(ip.y & 3) * 4 + (ip.x & 3)] + 0.5) / 16.0 - 0.5;
+    float threshold = (bayer[(ip.y & 3) * 4 + (ip.x & 3)] + 0.5) / 16.0;
     float4 s = src.sample(samp, in.uv);
     float3 c = ollin_unpremul(s);
     float steps = max(n - 1.0, 1.0);
-    c = floor(c * steps + threshold + 0.5) / steps;          // patterned quantization
-    return ollin_premul(clamp(c, 0.0, 1.0), s.a);
+    // The two written levels the value sits between, as the light each stores.
+    float3 written = clamp(ollin_as_written(c), 0.0, 1.0);
+    float3 below = min(floor(written * steps), steps - 1.0) / steps;
+    float3 lo = ollin_as_stored(below), hi = ollin_as_stored(below + 1.0 / steps);
+    // The upper one over the share of the pattern that keeps the mean light.
+    float3 share = clamp((c - lo) / (hi - lo), 0.0, 1.0);
+    return ollin_premul(select(lo, hi, share >= 1.0 - threshold), s.a);
 }
 
 // dither duo: the ordered Bayer pattern mapped onto exactly two colors, cut by the
@@ -1494,20 +1511,31 @@ fragment float4 ollin_fx_motion_blur(PresentOut in [[stage_in]],
     return acc / float(count);
 }
 
-// radial (zoom) blur: average taps along the ray from center, scaling inward (params: amount).
+// radial (zoom) blur: a row of taps along the ray toward the center, each the
+// picture a little smaller. params[0] = (the step from one tap's size to the
+// next, as a logarithm; how many taps). The Swift side lays the taps out
+// (`Filter.radialBlurPair`): a texel apart or closer at the layer's corner,
+// where they are farthest apart, so a thin mark comes out a streak and never a
+// row of copies. Steps in size multiply, so a long row is taken in two: a short
+// row of close taps, then a row one short row apart over its result. Each tap
+// is weighed by its size, which is the plain average over the sizes between
+// the first and the last.
 fragment float4 ollin_fx_radial_blur(PresentOut in [[stage_in]],
                                      texture2d<float> src [[texture(0)]],
                                      sampler samp [[sampler(0)]],
                                      constant float4 *params [[buffer(0)]]) {
-    float amount = params[0].x;
+    float step = params[0].x;
+    int count = clamp(int(params[0].y), 1, 64);
     float2 dir = in.uv - 0.5;
-    const int N = 16;
     float4 acc = float4(0.0);
-    for (int i = 0; i < N; i++) {
-        float scale = 1.0 - amount * (float(i) / float(N - 1));
-        acc += src.sample(samp, clamp(0.5 + dir * scale, 0.0, 1.0));
+    float weight = 0.0;
+    for (int i = 0; i < 64; i++) {
+        if (i >= count) break;
+        float size = exp(-step * float(i));
+        acc += size * src.sample(samp, 0.5 + dir * size);
+        weight += size;
     }
-    return acc / float(N);
+    return acc / weight;
 }
 
 // bilateral: edge-preserving smoothing — a spatial Gaussian weighted down where a
@@ -1911,7 +1939,8 @@ fragment float4 ollin_fx_brushwork(PresentOut in [[stage_in]],
         float3 mean = e1[k] * inv;
         float3 var = max(e2[k] * inv - mean * mean, 0.0);
         float spread = 255.0 * sqrt(var.r + var.g + var.b);
-        float ak = 1.0 / (1.0 + pow(spread, q));
+        // A sharpness of 0 weighs every sector alike, flat ones included (0 to the 0).
+        float ak = 1.0 / (1.0 + (q > 0.0 ? pow(spread, q) : 1.0));
         out += m[k] * inv * ak;
         total += ak;
     }
@@ -2717,7 +2746,7 @@ fragment float4 ollin_fx_kaleidoscope(PresentOut in [[stage_in]],
     float angle = params[0].y, aspect = params[0].z;
     float2 p = (in.uv - 0.5) * float2(aspect, 1.0);
     float r = length(p);
-    float a = atan2(p.y, p.x) - angle;
+    float a = ollin_angle(p) - angle;
     float seg = 6.28318530718 / segments;
     a = a - seg * floor(a / seg);                      // into [0, seg)
     a = abs(a - seg * 0.5);                             // mirror within the wedge
@@ -2758,7 +2787,9 @@ fragment float4 ollin_fx_bulge(PresentOut in [[stage_in]],
     return src.sample(samp, clamp(d / float2(aspect, 1.0) + ctr, 0.0, 1.0));
 }
 
-// wave: sinusoidal row/column displacement (params: amplitude, frequency, phase, vertical).
+// wave: sinusoidal row/column displacement (params: amplitude in the axis it
+// moves along, frequency, phase, vertical). The amplitude arrives already
+// turned into that axis's own coordinates, so a row moves as far as a column.
 fragment float4 ollin_fx_wave(PresentOut in [[stage_in]],
                               texture2d<float> src [[texture(0)]],
                               sampler samp [[sampler(0)]],
@@ -3136,7 +3167,7 @@ fragment float4 ollin_fx_light_leak(PresentOut in [[stage_in]],
     // The slow drift: the beam's heading wanders and the light breathes.
     float breathe = 1.0 - flicker * ollin_vnoise(float2(t * 0.8, seed + 3.1));
     float2 toward = center - anchor;
-    float heading = atan2(toward.y, toward.x) + 0.35 * (ollin_vnoise(float2(t * 0.3, seed)) - 0.5);
+    float heading = ollin_angle(toward) + 0.35 * (ollin_vnoise(float2(t * 0.3, seed)) - 0.5);
     float2 dir = float2(cos(heading), sin(heading));
     float along = dot(p - anchor, dir);
     float across = dot(p - anchor, float2(-dir.y, dir.x));
@@ -3242,7 +3273,8 @@ fragment float4 ollin_fx_page_peel(PresentOut in [[stage_in]],
         float theta = pi - asin(saturate(s / R));
         q = P + (R * theta - s) * n;
         lit = mix(1.0, saturate(-cos(theta)), shading);
-        glint = sheen * exp(-pow((theta - 0.72 * pi) / 0.12, 2.0));
+        float off = (theta - 0.72 * pi) / 0.12;
+        glint = sheen * exp(-off * off);
         hasBack = true;
     } else if (s <= 0.0) {
         q = P + (pi * R - 2.0 * s) * n;
@@ -3296,7 +3328,7 @@ fragment float4 ollin_fx_polar(PresentOut in [[stage_in]],
     float amount = params[0].x, aspect = params[0].y;
     float2 d = (in.uv - 0.5) * float2(aspect, 1.0);
     float r = length(d) * 2.0;
-    float a = atan2(d.y, d.x) / 6.28318530718 + 0.5;
+    float a = ollin_angle(d) / 6.28318530718 + 0.5;
     float2 uv = mix(in.uv, float2(a, r), amount);
     return src.sample(samp, clamp(uv, 0.0, 1.0));
 }
@@ -3322,7 +3354,8 @@ fragment float4 ollin_fx_perturb(PresentOut in [[stage_in]],
     float2 p = float2(in.uv.x * aspect, in.uv.y) * scale;
     float nx = ollin_fbm(p + float2(phase, 0.0));
     float ny = ollin_fbm(p + float2(0.0, phase) + 31.4);
-    float2 off = (float2(nx, ny) - 0.5) * 2.0 * amount;
+    // The push is a fraction of the layer's height along both axes.
+    float2 off = (float2(nx, ny) - 0.5) * 2.0 * amount / float2(aspect, 1.0);
     return src.sample(samp, clamp(in.uv + off, 0.0, 1.0));
 }
 
@@ -3342,10 +3375,12 @@ fragment float4 ollin_fx_droste(PresentOut in [[stage_in]],
     float2 ctr = params[1].xy;
     float spin = params[1].z;
 
-    // Center-relative and aspect-corrected, scaled so the layer's half-height is 1.
-    float2 p = (in.uv - ctr) * float2(aspect, 1.0) * 2.0;
+    // Center-relative and aspect-corrected, scaled so half the layer's shorter
+    // side is 1: the ring then ends inside the layer whichever way it is turned.
+    float2 shape = float2(aspect, 1.0) / min(aspect, 1.0);
+    float2 p = (in.uv - ctr) * shape * 2.0;
     float radius = max(length(p), 1e-6);
-    float angle = atan2(p.y, p.x) - spin;
+    float angle = ollin_angle(p) - spin;
 
     float period = -log(inner);                 // one step down in size, along the strip
     float k = twist * period / 6.28318530718;
@@ -3361,7 +3396,7 @@ fragment float4 ollin_fx_droste(PresentOut in [[stage_in]],
     x -= period * ceil(x / period);             // into [-period, 0), so exp is in [inner, 1)
     float2 z = float2(cos(v.y), sin(v.y)) * exp(x);
 
-    float2 uv = ctr + float2(z.x / aspect, z.y) * 0.5;
+    float2 uv = ctr + z / shape * 0.5;
     return src.sample(samp, clamp(uv, 0.0, 1.0));
 }
 
@@ -3543,7 +3578,10 @@ fragment float4 ollin_field_resolve(PresentOut in [[stage_in]],
     if (seed.x < 0.0) { return float4((inside ? -far : far) * unit, 0.0, 0.0, 1.0); }
     float2 toEdge = seed - (float2(p) + 0.5);
     float d = length(toEdge);
-    float2 dir = (d > 1e-6) ? toEdge / d : float2(0.0);
+    // The ladder carries a seed about twice as far as it was asked to, so a seed
+    // can arrive from past the reach: its distance is held there, and its
+    // direction is dropped with it.
+    float2 dir = (d > 1e-6 && d < far) ? toEdge / d : float2(0.0);
     d = min(d, far) * unit;
     return float4(inside ? -d : d, dir.x, dir.y, 1.0);
 }
@@ -4084,7 +4122,7 @@ static inline float ollin_wipe_order(float2 uv, float4 w0, float4 w1, float4 w2,
             t = length(q) / max(length(far), 1e-6);
         } else {
             // A clock hand from the start angle, clockwise on the canvas.
-            t = fract((atan2(q.y, q.x) - w0.w) / 6.283185307);
+            t = fract((ollin_angle(q) - w0.w) / 6.283185307);
         }
     } else if (w0.x < 3.5) {
         // Cells in reading order, each one slot.
@@ -4252,7 +4290,7 @@ fragment float4 ollin_fx_edge_glow(PresentOut in [[stage_in]],
     float xs = x / 1.6;
     float spill = exp(-2.0 * xs * xs) * window;
     float2 q = float2((in.uv.x - params[2].x) * aspect, in.uv.y - params[2].y);
-    float turn = atan2(q.y, q.x) / 6.283185307;
+    float turn = ollin_angle(q) / 6.283185307;
     // Close to the center a spot a fixed share of a turn long is only a few
     // pixels across, so an edge passing near it would show a sharp spike; within
     // a few band widths the spots blend into their average around the ring.

@@ -684,21 +684,26 @@ open class Sketch {
     /// canvas (the long-exposure reset), or `clearEachFrame()` to return to the
     /// default of a fresh frame each time. Typically called once in `setup()`.
     ///
-    /// `precision` picks how many bits the surface keeps per channel. Half
-    /// float, the default, is plenty for paint and for light that builds
-    /// quickly. A sum of many faint samples wants `.float32`: half float stops
-    /// adding a sample once it falls under about a thousandth of what the pixel
-    /// already holds, so a long exposure of faint marks levels off short of its
-    /// true brightness, while single precision keeps adding (at twice the
-    /// memory). Changing the precision starts a fresh pile.
+    /// `precision` picks how many bits the surface keeps per channel, single
+    /// precision by default. A kept canvas writes over its own picture every
+    /// frame, and that is where half float gives out twice. A half float is
+    /// stored cut off, never rounded, so a see-through wash painted over the
+    /// canvas each frame fades it a little faster than its number says (a 2%
+    /// wash is 3.4% dark after a hundred frames). And a faint sample stops
+    /// adding once it falls under about a thousandth of what the pixel already
+    /// holds, so a long exposure levels off short of its true brightness.
+    /// Single precision holds the fade to its number and keeps adding.
+    /// `.float16` is the canvas at half the memory, which a very large export
+    /// may want: the surface is kept at every sample of the multisampling.
+    /// Changing the precision starts a fresh pile.
     ///
     /// ```swift
     /// override func setup() {
-    ///     noClear(precision: .float32)       // ten thousand faint passes still add up
+    ///     noClear()                          // ten thousand faint passes still add up
     ///     blendMode(.add)
     /// }
     /// ```
-    public func noClear(precision: LayerPrecision = .float16) { drawer.noClear(precision: precision) }
+    public func noClear(precision: LayerPrecision = .float32) { drawer.noClear(precision: precision) }
 
     /// Return to clearing the canvas every frame (the default), undoing `noClear()`.
     public func clearEachFrame() { drawer.clearEachFrame() }
@@ -1654,7 +1659,9 @@ open class Sketch {
     /// environment alone lights the scene. Per-frame state like the lights, so call it in
     /// `draw()`; the renderer bakes its lighting maps once and caches them. The twenty
     /// built-ins are a menu in the inspector: `@Param var surroundings = Environment.studio`.
-    public func environment(_ environment: Environment) { drawer.environment(environment) }
+    public func environment(_ environment: Environment) {
+        drawer.environment(environment, fedLayer: environment.fedLayer)
+    }
 
     /// Clear the image-based-lighting environment for this frame (the default).
     public func noEnvironment() { drawer.noEnvironment() }
@@ -4371,19 +4378,25 @@ open class Sketch {
     /// Unlike `makeRenderTarget()`, it's **persistent**: create it once in `setup()`
     /// and store it; its identity is what carries state from one frame to the next.
     /// `scale` is its internal resolution as a fraction of the canvas (1 = full).
-    /// `precision` picks the pair's bits per channel: half float by default, or
-    /// `.float32` for a layer that sums faint light across thousands of frames,
-    /// where half float stops moving once each frame's contribution falls under
-    /// its spacing (see `LayerPrecision`; an `Accumulator` keeps its own sum in
-    /// single precision and divides by the passes for you).
-    public func makeFeedback(scale: Double = 1, precision: LayerPrecision = .float16) -> Feedback {
+    ///
+    /// `precision` picks the pair's bits per channel, single precision by
+    /// default. A loop writes its own result back every frame, and a half float
+    /// is stored cut off, never rounded, so in half float every frame loses a
+    /// little beyond what the sketch asked for: a fade at 0.98 is 3.4% dark
+    /// after a hundred frames, and a mean that keeps 0.98 of itself settles 4%
+    /// dark and short of opaque. Single precision holds both to the number
+    /// written. It costs twice the memory, and a filter or a combine over the
+    /// layer works in single precision too, which a blur or a bloom pays for;
+    /// `.float16` is the loop at half the memory, for a look that does not
+    /// need its light held (see `LayerPrecision`).
+    public func makeFeedback(scale: Double = 1, precision: LayerPrecision = .float32) -> Feedback {
         Feedback(width: Int(width.rounded()), height: Int(height.rounded()),
                  scale: scale, drawer: drawer, precision: precision)
     }
 
     /// Make a feedback layer of an explicit pixel size, rather than the canvas size.
     public func makeFeedback(width: Int, height: Int, scale: Double = 1,
-                             precision: LayerPrecision = .float16) -> Feedback {
+                             precision: LayerPrecision = .float32) -> Feedback {
         Feedback(width: width, height: height, scale: scale, drawer: drawer, precision: precision)
     }
 

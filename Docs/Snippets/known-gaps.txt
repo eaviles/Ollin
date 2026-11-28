@@ -13,26 +13,26 @@
 # To shrink a page's share, add Docs/Snippets/<Group>-<Page>.swift declaring the
 # names its prose establishes; it is spliced into every probe from that page.
 
-a5b3460feb06  Docs/3D/3D.md:1041  cannot find 'e' in scope
-59a8691ecc04  Docs/3D/3D.md:1107  overriding declaration requires an 'override' keyword
-76ba2c72194a  Docs/3D/3D.md:1483  cannot find 'ribbon' in scope
-344f7f4b3cc6  Docs/3D/3D.md:1693  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
-b315a31afeb9  Docs/3D/3D.md:1732  cannot find 'planks' in scope
-e0187f40506d  Docs/3D/3D.md:1777  cannot find 'rockColor' in scope
-677c77a8c73e  Docs/3D/3D.md:1795  cannot find 'h' in scope
-d51355214a9e  Docs/3D/3D.md:1822  cannot find 'paint' in scope
-e74d2eeb069f  Docs/3D/3D.md:1839  cannot find 'ribbon' in scope
-2a67d7fc8d2c  Docs/3D/3D.md:1861  cannot find 'brickColor' in scope
-5193d7f3850b  Docs/3D/3D.md:1877  cannot find 'reliefImage' in scope
-f120c3e411c4  Docs/3D/3D.md:189  cannot find 'x' in scope
-124899510ce1  Docs/3D/3D.md:1897  cannot find 'rock' in scope
-d1a6a8c0f0eb  Docs/3D/3D.md:1928  cannot find 'rock' in scope
-b0d19a4efbe1  Docs/3D/3D.md:1952  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
-945a0d5a84a5  Docs/3D/3D.md:1998  cannot find 'blob' in scope
-7d5e1e905641  Docs/3D/3D.md:243  cannot find 'x' in scope
-f6d0fb32d6d9  Docs/3D/3D.md:282  cannot find 'block' in scope
-16f7145339d7  Docs/3D/3D.md:485  'module' is inaccessible due to 'internal' protection level
-9bd70590640e  Docs/3D/3D.md:498  cannot find 'eye' in scope
+a5b3460feb06  Docs/3D/3D.md:1049  cannot find 'e' in scope
+59a8691ecc04  Docs/3D/3D.md:1115  overriding declaration requires an 'override' keyword
+76ba2c72194a  Docs/3D/3D.md:1491  cannot find 'ribbon' in scope
+344f7f4b3cc6  Docs/3D/3D.md:1701  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
+b315a31afeb9  Docs/3D/3D.md:1740  cannot find 'planks' in scope
+e0187f40506d  Docs/3D/3D.md:1785  cannot find 'rockColor' in scope
+677c77a8c73e  Docs/3D/3D.md:1803  cannot find 'h' in scope
+d51355214a9e  Docs/3D/3D.md:1830  cannot find 'paint' in scope
+e74d2eeb069f  Docs/3D/3D.md:1847  cannot find 'ribbon' in scope
+2a67d7fc8d2c  Docs/3D/3D.md:1869  cannot find 'brickColor' in scope
+5193d7f3850b  Docs/3D/3D.md:1885  cannot find 'reliefImage' in scope
+124899510ce1  Docs/3D/3D.md:1905  cannot find 'rock' in scope
+d1a6a8c0f0eb  Docs/3D/3D.md:1936  cannot find 'rock' in scope
+b0d19a4efbe1  Docs/3D/3D.md:1960  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
+f120c3e411c4  Docs/3D/3D.md:197  cannot find 'x' in scope
+945a0d5a84a5  Docs/3D/3D.md:2006  cannot find 'blob' in scope
+7d5e1e905641  Docs/3D/3D.md:251  cannot find 'x' in scope
+f6d0fb32d6d9  Docs/3D/3D.md:290  cannot find 'block' in scope
+16f7145339d7  Docs/3D/3D.md:493  'module' is inaccessible due to 'internal' protection level
+9bd70590640e  Docs/3D/3D.md:506  cannot find 'eye' in scope
 a0b9671c7ce3  Docs/3D/3D.md:59  '@main' attribute cannot be applied to this declaration
 f0ec15e3ed0a  Docs/3D/3D.md:90  cannot find 'a' in scope
 1fbb55b7ead2  Docs/3D/Atmosphere.md:13  cannot convert value of type '(UnboundedRange_) -> ()' to expected argument type 'Camera3D'
@@ -47,7 +47,7 @@ cbd56e33cfb0  Docs/3D/DepthCompositing.md:31  cannot find 'cloud' in scope
 d51768b50cfe  Docs/3D/DepthCompositing.md:70  cannot find 'distance' in scope
 d3c80cc947f0  Docs/3D/DepthCompositing.md:85  cannot find 'orbCenter' in scope
 efb8bedfd031  Docs/3D/HopfFibration.md:30  cannot find 'color' in scope
-31879e132211  Docs/3D/Instancing.md:119  cannot find 'field' in scope
+31879e132211  Docs/3D/Instancing.md:121  cannot find 'field' in scope
 b812ed7cfc27  Docs/3D/Instancing.md:64  cannot find type 'OllinMeshInstance' in scope
 fec8f6d8ac5d  Docs/3D/Instancing.md:83  cannot find 'stone' in scope
 6ccc50251577  Docs/3D/LensFlare.md:15  cannot convert value of type '(UnboundedRange_) -> ()' to expected argument type 'Camera3D'
@@ -159,8 +159,8 @@ a44d249678b0  Docs/Core/Sketch.md:397  consecutive statements on a line must be 
 4efa3b39b6c9  Docs/Core/Sketch.md:45  'throws' may only occur before '->'
 a5c2f1d106c9  Docs/Core/Variations.md:104  cannot find 'MySketch' in scope
 57d474d715d6  Docs/Core/Variations.md:127  unary operator cannot be separated from its operand
-07a5a0c7f12a  Docs/Drawing/Accumulation.md:24  cannot convert value of type '()' to expected argument type 'LayerPrecision'
-8e32b85cbfa6  Docs/Drawing/Accumulation.md:84  cannot find 'samples' in scope
+c66602c69304  Docs/Drawing/Accumulation.md:24  cannot convert value of type '()' to expected argument type 'LayerPrecision'
+8e32b85cbfa6  Docs/Drawing/Accumulation.md:86  cannot find 'samples' in scope
 5ff62c226df1  Docs/Drawing/Anamorphosis.md:109  cannot find 'mirror' in scope
 b7f3f4d2132a  Docs/Drawing/Anamorphosis.md:38  cannot convert value of type 'Vector2.Type' to expected argument type 'Vector2'
 25d93404f30d  Docs/Drawing/Anamorphosis.md:66  cannot find 'mirror' in scope
@@ -307,9 +307,9 @@ b19cb6e95c72  Docs/Drawing/Drawing.md:873  expected ',' separator
 1f3d372da7f1  Docs/Drawing/Drawing.md:940  expected ',' separator
 b774992b6378  Docs/Drawing/Drawing.md:960  expected ',' separator
 1545ca2f9764  Docs/Drawing/Drawing.md:980  expected ',' separator
-a8f0d552b0f0  Docs/Drawing/Effects.md:1013  cannot find 'marks' in scope
+a8f0d552b0f0  Docs/Drawing/Effects.md:1017  cannot find 'marks' in scope
 09c8e57cb7b7  Docs/Drawing/Effects.md:131  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'image'
-b75c82ed9f5c  Docs/Drawing/Effects.md:1422  cannot find 'photo' in scope
+b75c82ed9f5c  Docs/Drawing/Effects.md:1427  cannot find 'photo' in scope
 f9dd3d125f11  Docs/Drawing/Effects.md:165  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
 8528c8e05574  Docs/Drawing/Effects.md:191  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
 de01af674fc3  Docs/Drawing/Effects.md:202  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
@@ -318,10 +318,10 @@ de01af674fc3  Docs/Drawing/Effects.md:202  value of type '@MainActor (@escaping 
 cfebd0c142fa  Docs/Drawing/Effects.md:311  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
 664b1351cb25  Docs/Drawing/Effects.md:453  cannot find 'scene' in scope
 0cf1d8be56d4  Docs/Drawing/Effects.md:476  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-69cf570bc684  Docs/Drawing/Effects.md:649  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-314af6ac5659  Docs/Drawing/Effects.md:948  cannot find 'horizon' in scope
-1c1c7cea776b  Docs/Drawing/Effects.md:970  cannot find 'glow' in scope
-e4e4b523e2b8  Docs/Drawing/Effects.md:982  cannot find 'solved' in scope
+69cf570bc684  Docs/Drawing/Effects.md:652  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+314af6ac5659  Docs/Drawing/Effects.md:951  cannot find 'horizon' in scope
+1c1c7cea776b  Docs/Drawing/Effects.md:973  cannot find 'glow' in scope
+e4e4b523e2b8  Docs/Drawing/Effects.md:985  cannot find 'solved' in scope
 eb9d4c173b18  Docs/Drawing/Envelopes.md:105  expected ',' separator
 3ba94f2cae8b  Docs/Drawing/Envelopes.md:112  cannot find 'shore' in scope
 6959c47ac423  Docs/Drawing/Envelopes.md:41  expected ',' separator
@@ -1092,8 +1092,8 @@ e770c78cfc8d  Docs/Output/PrintSeparations.md:11  cannot find 'artwork' in scope
 56ebf0d6b1f2  Docs/Output/PrintSeparations.md:41  cannot find 'separation' in scope
 eac6cd3e0246  Docs/Output/PrintSeparations.md:94  cannot find 'sketch' in scope
 f0c1976a3bd8  Docs/Output/ScreenSaver.md:35  cannot find 'Ripple' in scope
-2464e3c8732c  Docs/Output/Spatial.md:153  cannot find 'shot' in scope
-87c880d4f02e  Docs/Output/Spatial.md:182  cannot find 'AVAssetPlaybackAssistant' in scope
+2464e3c8732c  Docs/Output/Spatial.md:155  cannot find 'shot' in scope
+87c880d4f02e  Docs/Output/Spatial.md:185  cannot find 'AVAssetPlaybackAssistant' in scope
 5180113920cd  Docs/Output/Spatial.md:24  cannot find 'sketch' in scope
 6d0268239ace  Docs/Output/Spatial.md:35  cannot find 'sketch' in scope
 6769d4f057a2  Docs/Output/Spatial.md:47  cannot find 'scene' in scope

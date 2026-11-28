@@ -334,8 +334,13 @@ struct SwitchFormsTests {
         sketch.clearEachFrame()
         #expect(!sketch.drawer.accumulates)
 
+        // A kept canvas writes over its own picture every frame, so it keeps
+        // single precision unless it is asked for half the memory.
         sketch.noClear()
         #expect(sketch.drawer.accumulates)
+        #expect(sketch.drawer.accumulationPrecision == .float32)
+
+        sketch.noClear(precision: .float16)
         #expect(sketch.drawer.accumulationPrecision == .float16)
     }
 }

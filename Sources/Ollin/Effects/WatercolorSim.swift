@@ -292,7 +292,7 @@ extension Sim {
             dryBrush: Float(min(max(dryBrush, 0), 1)),
             absorbency: Float(min(max(absorbency, 0), 1)),
             grain: Float(min(max(grain, 2), 128)),
-            paperSeed: Float(paperSeed),
+            paperSeed: Float(ShaderSeed.folded(paperSeed)),
             paperColor: SIMD3(Float(paperColor.red), Float(paperColor.green), Float(paperColor.blue)),
             speed: max(1, min(4, substeps)))))
     }

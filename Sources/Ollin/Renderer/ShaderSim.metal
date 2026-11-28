@@ -786,14 +786,15 @@ fragment float4 ollin_sim_schelling(PresentOut in [[stage_in]],
 // cells of one checkerboard color (the parity of x + y matching the pass's) from
 // the other color's spins, which no pass writes while it reads them, so two passes
 // are one sweep with every spin visited once and no spin reading a neighbor that
-// is changing under it. The energy change of a flip is 2 s (sum of the neighbors'
+// is changing under it (on a side of odd length the first and the last cells
+// take turns, below). The energy change of a flip is 2 s (sum of the neighbors'
 // spins + field) with the spins as -1/+1: a flip that lowers or keeps the energy is
 // taken, and one that raises it is taken when a coin comes under
 // exp(-change / temperature). The coin is a hash of the cell, the pass count
 // (running on across frames: params[0].w is the field age, params[1].w the sweeps
 // per frame, two passes each), and the seed, so a run replays exactly. At a
 // temperature of 0 no coin is thrown and the rule is deterministic. Edges wrap.
-// params[1] = (temperature, field, seed, sweeps).
+// params[1] = (temperature, field, seed, sweeps); params[2] = (wraps x, wraps y).
 fragment float4 ollin_sim_ising(PresentOut in [[stage_in]],
                                 texture2d<float> src [[texture(0)]],
                                 sampler samp [[sampler(0)]],
@@ -807,6 +808,22 @@ fragment float4 ollin_sim_ising(PresentOut in [[stage_in]],
     float s = ollin_cell_state(src, samp, uv, 1.0);
     float2 cell = floor(uv / max(t, float2(1e-6)));
     bool mine = fmod(cell.x + cell.y, 2.0) == fmod(params[0].z, 2.0);
+    // A wrapping side of odd length has no checkerboard across the seam: its
+    // first and last cells share a color and are neighbors through the wrap,
+    // and the two would be flipped in one pass, each from the other's old spin.
+    // One of the two sits each sweep out, turn about (the rows on a slower turn
+    // than the columns, so a corner still gets its sweeps). Every pass is then
+    // cells that do not touch, and the cells at the seam are visited every
+    // other sweep. A side that does not wrap has no seam, and every cell on it
+    // is visited every sweep (params[2].xy says which sides wrap).
+    float2 size = rint(1.0 / max(t, float2(1e-6)));
+    float sweep = floor(pass * 0.5);
+    if (params[2].x > 0.5 && fmod(size.x, 2.0) == 1.0) {
+        mine = mine && cell.x != (fmod(sweep, 2.0) == 0.0 ? size.x - 1.0 : 0.0);
+    }
+    if (params[2].y > 0.5 && fmod(size.y, 2.0) == 1.0) {
+        mine = mine && cell.y != (fmod(floor(sweep * 0.5), 2.0) == 0.0 ? size.y - 1.0 : 0.0);
+    }
     float spin = s * 2.0 - 1.0;
     float around = 0.0;
     around += ollin_cell_state(src, samp, uv + float2(t.x, 0.0), 1.0) * 2.0 - 1.0;

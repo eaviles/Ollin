@@ -157,7 +157,8 @@ public struct Combine: Sendable {
 
     /// Displace: offset the base's pixels by the aux layer, read as a vector field
     /// (red → horizontal, green → vertical, mid-gray = no shift). `amount` is the
-    /// maximum shift as a fraction of the layer, so 0.05 nudges by up to 5%.
+    /// maximum shift as a fraction of the layer's height, the same distance
+    /// across as down, so 0.05 nudges by up to 5% of the height.
     ///
     /// The map is read as its colors were written: `Color(white: 0.5)` is no shift,
     /// `Color(red: 1, green: 0.5, blue: 0)` the full shift to the right. The map's

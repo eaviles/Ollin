@@ -88,3 +88,15 @@ public extension Filter {
         Filter(kind: .slitScan(history: history, delay: delay))
     }
 }
+
+extension Filter {
+    /// The layers this filter reads besides the one it is run over: the slit
+    /// scan's delay map, when the map is a layer's picture. The frame's fill
+    /// order counts it as a read, so the map is filled before the filter runs,
+    /// and a map the frame drew nothing into reads as an empty layer, where the
+    /// filter would otherwise read whatever texture the handle named last.
+    var layersRead: [RenderTarget] {
+        if case let .slitScan(_, .map(image)) = kind, let layer = image.layerTarget { return [layer] }
+        return []
+    }
+}

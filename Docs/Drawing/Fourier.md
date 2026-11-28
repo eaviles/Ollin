@@ -115,6 +115,8 @@ measurement gives you the sea. [The ocean](../3D/Ocean.md) is built that way and
 - **The spectrum layer is float32, not the usual half float.** The sum a transform builds is
   the whole picture added up, so the middle of a 512 square runs to hundreds of thousands.
   In every other way it is a normal layer, so you can filter it, combine it, and draw it.
+  It is single precision whatever layer it was taken from, and a mask or a filter over it
+  keeps that, so a masked round trip brings the picture back from a default layer too.
 
 <a id="cost"></a>
 ### What it costs

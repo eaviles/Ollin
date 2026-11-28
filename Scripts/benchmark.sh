@@ -21,6 +21,10 @@
 #             grid culling and with every tile taking every light, at a sweep of counts.
 #   lightsets: what per-batch lighting costs and buys. A hall of rooms drawn as one light
 #             set holding every lamp, and as one set per room, at the same geometry.
+#   loops   : what a loop costs at each precision. A feedback layer in half float and in
+#             single precision, bare, under a blur, and under a bloom, and a canvas kept
+#             between frames at each precision; time a frame and memory. One process,
+#             the GPU kept saturated (it prints its own table, not a tier mapping).
 #
 # Usage:
 #   Scripts/benchmark.sh                 # all benchmarks at their default resolutions
@@ -46,8 +50,9 @@ case "${1:-all}" in
   ocean)    filter="OceanBenchmarkTests" ;;
   lights)   filter="ManyLightsBenchmarkTests" ;;
   lightsets) filter="LightSetBenchmarkTests" ;;
+  loops)    filter="FeedbackPrecisionBenchmarkTests" ;;
   all)      filter="BenchmarkTests" ;;   # substring matches all suites
-  *) echo "usage: $0 [all|shadows|dof|ssao|ssr|raymarch|instancing|field|strands|ocean|lights|lightsets] [resolution]" >&2; exit 1 ;;
+  *) echo "usage: $0 [all|shadows|dof|ssao|ssr|raymarch|instancing|field|strands|ocean|lights|lightsets|loops] [resolution]" >&2; exit 1 ;;
 esac
 [ "${2:-}" != "" ] && export OLLIN_BENCH_RES="$2"
 

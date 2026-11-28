@@ -24,6 +24,8 @@ struct LayerWindowTests {
         var monitor: RenderTarget!
         var controls: SketchWindow!
         var drawsTheLayer = true
+        /// Open the layer's block and draw nothing into it.
+        var opensTheLayerEmpty = false
         /// Draw the layer through a camera of its own, from above: a second
         /// view of one world.
         var layerLooksFromAbove = false
@@ -49,6 +51,7 @@ struct LayerWindowTests {
             camera(.perspective(eye: Vector3(0, 1.2, 5), target: .zero, fieldOfView: .pi / 4))
             scene()
             guard drawsTheLayer else { return }
+            if opensTheLayerEmpty { withTarget(monitor) {}; return }
             withTarget(monitor) {
                 background(Color(white: 0.1))
                 if layerLooksFromAbove {
@@ -160,36 +163,48 @@ struct LayerWindowTests {
         #expect(stage.max <= 3, "the layer's camera moved the canvas by up to \(stage.max) levels")
     }
 
+    /// A layer holds what this frame drew into it, and its window shows the
+    /// layer: on a frame that draws nothing into the layer, the window shows an
+    /// empty layer, as the canvas does when it draws the layer's image. Never
+    /// the texture the handle still names from the frame before, which by now
+    /// could be another layer's.
     @Test(.enabled(if: Snapshot.hasMetal))
-    func aLayerTheFrameDidNotDrawIsNotShown() throws {
-        // Drawn in the first frame and left out of the second, in one run: the
-        // layer still holds the first frame's texture, which by now could be
-        // another layer's, and the window is given nothing rather than that.
-        let sketch = TwoViews()
-        let renderer = try OllinApp.headlessRenderer(for: sketch)
-        OllinApp.isRenderingHeadless = true
-        defer { OllinApp.isRenderingHeadless = false }
-        sketch.setCanvasSize(width: 200, height: 140)
-        try sketch.runSetup()
-        func draw(frame: Int) throws {
-            sketch.advance(time: Double(frame) / 60, deltaTime: 1.0 / 60, frameRate: 60)
-            sketch.performDraw()
-            _ = try #require(renderer.image(of: sketch.drawer, viewport: SIMD2<Float>(200, 140),
-                                            width: 200, height: 140))
-        }
-        try draw(frame: 0)
-        #expect(renderer.layerImage(of: sketch.monitor, drawer: sketch.drawer) != nil)
-        let canvas = try #require(sketch.monitor.texture, "the layer kept no texture")
-        #expect(renderer.presentSource(layer: sketch.monitor, canvas: canvas, drawer: sketch.drawer) === sketch.monitor.texture)
-        // A display of a wall has no layer, and is given the canvas.
-        #expect(renderer.presentSource(layer: nil, canvas: canvas, drawer: sketch.drawer) === canvas)
+    func aLayerTheFrameDidNotDrawShowsEmptyInItsWindow() throws {
+        func window(secondFrameOpensTheLayerEmpty: Bool) throws -> (first: CGImage, second: CGImage) {
+            let sketch = TwoViews()
+            let renderer = try OllinApp.headlessRenderer(for: sketch)
+            OllinApp.isRenderingHeadless = true
+            defer { OllinApp.isRenderingHeadless = false }
+            sketch.setCanvasSize(width: 200, height: 140)
+            try sketch.runSetup()
+            func draw(frame: Int) throws -> MTLTexture {
+                sketch.advance(time: Double(frame) / 60, deltaTime: 1.0 / 60, frameRate: 60)
+                sketch.performDraw()
+                _ = try #require(renderer.image(of: sketch.drawer, viewport: SIMD2<Float>(200, 140),
+                                                width: 200, height: 140))
+                return try #require(sketch.monitor.texture, "the layer kept no texture")
+            }
+            let canvas = try draw(frame: 0)
+            let first = try #require(renderer.layerImage(of: sketch.monitor, drawer: sketch.drawer))
+            #expect(renderer.presentSource(layer: sketch.monitor, canvas: canvas, drawer: sketch.drawer) === sketch.monitor.texture)
+            // A display of a wall has no layer, and is given the canvas.
+            #expect(renderer.presentSource(layer: nil, canvas: canvas, drawer: sketch.drawer) === canvas)
 
-        sketch.drawsTheLayer = false
-        try draw(frame: 1)
-        #expect(sketch.monitor.texture != nil, "the layer's old texture is gone, so this proves nothing")
-        #expect(renderer.layerImage(of: sketch.monitor, drawer: sketch.drawer) == nil,
-                "a layer the frame did not draw was presented")
-        #expect(renderer.presentSource(layer: sketch.monitor, canvas: canvas, drawer: sketch.drawer) == nil)
+            if secondFrameOpensTheLayerEmpty { sketch.opensTheLayerEmpty = true } else { sketch.drawsTheLayer = false }
+            let old = try draw(frame: 1)
+            if !secondFrameOpensTheLayerEmpty {
+                #expect(renderer.presentSource(layer: sketch.monitor, canvas: canvas, drawer: sketch.drawer) !== old,
+                        "the window was handed the texture the layer's handle still names")
+            }
+            return (first, try #require(renderer.layerImage(of: sketch.monitor, drawer: sketch.drawer)))
+        }
+        let skipped = try window(secondFrameOpensTheLayerEmpty: false)
+        let blank = try window(secondFrameOpensTheLayerEmpty: true)
+        #expect(skipped.second.width == 160 && skipped.second.height == 90, "the window's picture keeps the layer's size")
+        let same = try #require(imageDifference(skipped.second, blank.second))
+        #expect(same.max == 0, "a layer the frame left alone shows up to \(same.max) levels off an empty layer")
+        let moved = try #require(imageDifference(skipped.second, skipped.first))
+        #expect(moved.max > 60, "the window still shows the frame before (\(moved.max) levels apart at most)")
     }
 
     @Test func inAnExportNoWindowOpensAndTheLayerStillDraws() throws {

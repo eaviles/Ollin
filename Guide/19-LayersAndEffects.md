@@ -145,7 +145,7 @@ Each frame draws only 2,600 dots, each at an alpha of 0.045, barely visible alon
 
 While accumulating, `background(_:)` is the reset, so call it on the frame you want to wipe, or never. And a still additive scene only brightens, toward white, for as long as it runs, so keep something moving.
 
-The pile can also run out of digits. The canvas keeps about three. A mark under a thousandth of what a pixel already holds adds nothing, so a very long exposure of very faint marks levels off. `noClear(precision: .float32)` keeps about seven, at twice the memory, and the faint marks go on adding up.
+The pile does not run out of digits. A kept canvas holds about seven, so a very long exposure of very faint marks goes on adding up, and a fade painted over it keeps its rate. An ordinary layer holds about three, where a mark under a thousandth of what a pixel already holds adds nothing. `noClear(precision: .float16)` is the kept canvas at those three digits and half the memory, for a very large export of a piece that does not need more.
 
 ## Brighter than the screen: toneMap
 
@@ -195,7 +195,7 @@ withFeedback(trail) { prev in                 // prev = last frame, as an image
 drawImage(trail.image, 0, 0)                  // composite the result
 ```
 
-The `tint` alpha is the decay ([Chapter 9](09-Pictures.md) used `tint` to fade a picture the same way). At 0.93 each pass keeps 93% of the past, so marks take dozens of frames to melt away. The small zoom and rotation mean the past does not only fade, it *drifts*, and moving things leave wakes that curve. The difference from `noClear` is where the past goes. Accumulation adds to a fixed canvas, while feedback hands you the past as an image to warp first. The warp is the difference between a long exposure and a hall of mirrors.
+The `tint` alpha is the decay ([Chapter 9](09-Pictures.md) used `tint` to fade a picture the same way). At 0.93 each pass keeps 93% of the past, so marks take dozens of frames to melt away. The layer holds that number: a feedback layer keeps its picture in single precision, where the half float of an ordinary layer would lose a little more every frame and the fade would run fast. The small zoom and rotation mean the past does not only fade, it *drifts*, and moving things leave wakes that curve. The difference from `noClear` is where the past goes. Accumulation adds to a fixed canvas, while feedback hands you the past as an image to warp first. The warp is the difference between a long exposure and a hall of mirrors.
 
 ## Putting it together: comets
 

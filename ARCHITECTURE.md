@@ -1140,6 +1140,106 @@ or the ping-pong never evolves; the built-up state is what a single-frame export
 and the `effects-feedback` snapshot depend on. `usesFeedback` counts feedback
 layers, sim fields, and SSR ops alike.
 
+### A half float is stored cut off, and what that costs a loop
+
+A feedback layer and a kept canvas keep single precision by default (ruled
+2026-11-28). The reason is how a GPU stores a half float. The rule is a
+written one: the data conversion rules of the graphics APIs round a float
+toward zero when it is narrowed to a smaller float format, and keep
+round-to-nearest for integer targets. It was measured that day on an M2, with
+a probe that wrote known values and read them back:
+
+- A value written to an `rgba16Float` texture is **cut off toward zero** onto
+  the half-float lattice, never rounded to the nearest. A fragment's store and
+  a compute kernel's `write` do the same (192 probe values each: every value
+  between two lattice points landed on the lower one).
+- A blend is worked out in single precision and cut **once**, on the result:
+  `source + destination * (1 - alpha)` in float, then one cut (200 blends, all
+  matching that model and half of them not matching "cut each operand").
+- Four-sample multisampling works in `rgba32Float`, the blend and the resolve
+  included, and the device reports `supports32BitMSAA` and
+  `supports32BitFloatFiltering`. (This GPU offers 2 and 4 samples, not 8.)
+
+One store hides the cut: it is at most one step of about a thousandth of the
+value. A loop compounds it, because every frame writes last frame's result
+back. A fade that keeps 0.98 loses, on top of its 2%, half a step a frame on
+average; a mean that lays 2% of a color over 98% of itself stops moving when
+that 2% of the remaining distance falls under one step, which is while it is
+still 4% short. The arithmetic alone, run on the CPU with a store that cuts,
+gives the GPU's numbers digit for digit:
+
+| Loop | Half float | Single precision |
+|---|---|---|
+| Fade at 0.98, 100 frames (share of 0.98^100 left) | 0.966 | 1.000 |
+| Fade at 0.99, 300 frames | 0.903 | 1.000 |
+| Fade at 0.999, 1,000 frames | 0.688 | 1.000 |
+| Mean keeping 0.98 (share of its color, alpha) | 0.960, 0.976 | 1.000, 1.000 |
+| Mean keeping 0.995 | 0.837, 0.903 | 1.000, 1.000 |
+| A picture drawn back untouched, 100 frames | exact | exact |
+
+Three remedies were built far enough to measure, on the saturated harness that
+is now `FeedbackPrecisionBenchmarkTests` (`Scripts/benchmark.sh loops`; M2,
+1080 square, six layers, per layer per frame):
+
+| Remedy | The loop itself | Under a blur of 8 | Under a bloom | Memory a layer |
+|---|---|---|---|---|
+| Half float (before) | 0.30 ms | 0.47 ms | 0.94 ms | 18 MB |
+| Single precision throughout (**shipped**) | 0.37 ms | 1.08 ms | 1.90 ms | 36 MB |
+| Single-precision loop, half-float filters over it | 0.37 ms | 0.86 ms | 1.19 ms | 36 MB |
+| Drawn in single precision, stored in half float by chance | 0.60 ms | 0.89 ms | about 1.2 ms | 18 MB, and one shared scratch |
+
+- **A half step added back** (round to the nearest half float) is not on the
+  table because it does not fix the loop: an ordinary fade comes right, but the
+  mean still stops 2% short, and a slow fade sticks (a fade at 0.999 reads 8%
+  *bright* after a thousand frames, since a change under half a step is
+  rounded away). It also needs the same wide samples the stored-by-chance
+  remedy does, because the cut it would undo happens in the blend.
+- **Stored by chance** is the dither a temporal filter's history buffer uses:
+  the pass is drawn into single-precision samples, resolved, and copied into
+  the half-float pair with each value rounded up or down by a hash of the
+  pixel and the frame, in proportion to where it sits between its two
+  neighbors (a thirteen-bit chance added to the float's bits, so a value
+  already on the lattice never moves and a held picture stays exact). It is
+  right on average at every gain, with a grain of one step (the worst pixel 1%
+  off after a hundred frames at 0.98). The extra pass doubles the loop's cost,
+  and the format cannot be narrowed inside the multisampled pass, since a
+  resolve keeps its attachment's format.
+- **Single precision throughout** is exact and is one changed default. What it
+  costs is downstream: a filter over a single-precision layer reads and writes
+  single precision, and sampling that format is what the blur's 0.17 ms
+  becoming 0.71 is. The middle row (filters over the loop falling back to half
+  float) is cheaper and was declined for what it leaves out: a chain made of
+  loops and their filters (one layer's blurred picture drawn into another's
+  block, and back) would still pass through half float once a frame, and the
+  rule that a layer's precision follows it through a chain would have gained
+  an exception. `makeFeedback(precision: .float16)` is the old cost.
+
+A kept canvas (`noClear()`) is the same loop and measured the same loss, a
+wash that keeps 0.98 reading 0.966 of its number after a hundred frames and a
+0.1% wash 0.688 after a thousand, so it takes the same default. It pays more
+for it than a feedback layer does, because the kept surface holds every sample
+of the multisampling: 45 MB at 1080 and four times that at 2160, with 0.15 ms
+a frame on the M2. `noClear(precision: .float16)` is the canvas at half the
+memory, which a very large export of a piece that needs no more can ask for.
+The other thing half float cost a kept canvas goes with it: a faint sample
+stopped adding once it fell under about a thousandth of what the pixel held,
+so a long exposure leveled off, and in single precision it keeps adding.
+
+A simulation field stays half float by default. Its steps are the heaviest
+per-pixel loops in the framework and read many texels each, which is the
+part single precision makes several times dearer; no number a field promises
+is broken by the store it has; and its presets were tuned on it.
+`makeSimField(precision: .float32)` is honored by every field, through every
+texture it keeps and every step between them.
+
+`Feedback.init` and `Drawer.noClear` ask
+`LayerPrecision.gpuKeepsALoopInSinglePrecision` (the default device's
+`supports32BitMSAA` and `supports32BitFloatFiltering`) and keep half float on
+a GPU that lacks either, so a default loop still draws there, with the loss
+this section opened on. The exported page keeps every surface in `RGBA16F`
+whatever the Mac used, so a loop on a page still loses what half float loses
+on a GPU that cuts (`DESIGN-NOTES.md` § *Layered effects and compositing*).
+
 ### Simulation fields
 
 `makeSimField(_:scale:)` returns a persistent `SimField` (`Effects/SimField.swift`)
