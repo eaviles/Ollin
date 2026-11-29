@@ -4,12 +4,12 @@
 
 ## 3D
 
-| [![Camera](https://media.ollin.art/groups/3D-Camera-640.jpg?v=c76cca23)](Camera/) | [![Depth](https://media.ollin.art/groups/3D-Depth-640.jpg?v=9f3a63a8)](Depth/) | [![Effects](https://media.ollin.art/groups/3D-Effects-640.jpg?v=f62f5b60)](Effects/) | [![Environments](https://media.ollin.art/groups/3D-Environments-640.jpg?v=7c4b583f)](Environments/) |
+| [![Camera](https://media.ollin.art/groups/3D-Camera-640.jpg?v=c76cca23)](Camera/) | [![Depth](https://media.ollin.art/groups/3D-Depth-640.jpg?v=23b6bfbf)](Depth/) | [![Effects](https://media.ollin.art/groups/3D-Effects-640.jpg?v=255c1905)](Effects/) | [![Environments](https://media.ollin.art/groups/3D-Environments-640.jpg?v=7c4b583f)](Environments/) |
 |---|---|---|---|
 | [Camera](Camera/) | [Depth](Depth/) | [Effects](Effects/) | [Environments](Environments/) |
-| [![Geometry](https://media.ollin.art/groups/3D-Geometry-640.jpg?v=2a00c6a9)](Geometry/) | [![Lighting](https://media.ollin.art/groups/3D-Lighting-640.jpg?v=c7355c05)](Lighting/) | [![Materials](https://media.ollin.art/groups/3D-Materials-640.jpg?v=ce2a007d)](Materials/) | [![Physics](https://media.ollin.art/groups/3D-Physics-640.jpg?v=1ef1fbce)](Physics/) |
+| [![Geometry](https://media.ollin.art/groups/3D-Geometry-640.jpg?v=9b81f725)](Geometry/) | [![Lighting](https://media.ollin.art/groups/3D-Lighting-640.jpg?v=8c1b5545)](Lighting/) | [![Materials](https://media.ollin.art/groups/3D-Materials-640.jpg?v=ce2a007d)](Materials/) | [![Physics](https://media.ollin.art/groups/3D-Physics-640.jpg?v=1ef1fbce)](Physics/) |
 | [Geometry](Geometry/) | [Lighting](Lighting/) | [Materials](Materials/) | [Physics](Physics/) |
-| [![Raymarching](https://media.ollin.art/groups/3D-Raymarching-640.jpg?v=fb0b045e)](Raymarching/) |  |  |  |
+| [![Raymarching](https://media.ollin.art/groups/3D-Raymarching-640.jpg?v=59c5c083)](Raymarching/) |  |  |  |
 | [Raymarching](Raymarching/) |  |  |  |
 
 These sketches opt into Ollin's 3D mode. 2D stays the default. A sketch becomes

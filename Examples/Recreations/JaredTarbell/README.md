@@ -4,7 +4,7 @@
 
 ## Jared Tarbell
 
-| [![HappyPlace](https://media.ollin.art/examples/Recreations/JaredTarbell/HappyPlace/still-640.jpg?v=3042d816)](HappyPlace/) | [![SandTraveler](https://media.ollin.art/examples/Recreations/JaredTarbell/SandTraveler/still-640.jpg?v=4f9d1c3b)](SandTraveler/) | [![Substrate](https://media.ollin.art/examples/Recreations/JaredTarbell/Substrate/still-640.jpg?v=eb89a361)](Substrate/) |  |
+| [![HappyPlace](https://media.ollin.art/examples/Recreations/JaredTarbell/HappyPlace/still-640.jpg?v=3042d816)](HappyPlace/) | [![SandTraveler](https://media.ollin.art/examples/Recreations/JaredTarbell/SandTraveler/still-640.jpg?v=4f9d1c3b)](SandTraveler/) | [![Substrate](https://media.ollin.art/examples/Recreations/JaredTarbell/Substrate/still-640.jpg?v=85b9626e)](Substrate/) |  |
 |---|---|---|---|
 | [HappyPlace](HappyPlace/) | [SandTraveler](SandTraveler/) | [Substrate](Substrate/) |  |
 

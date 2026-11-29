@@ -4,7 +4,7 @@
 
 ## Compute
 
-| [![CurlField](https://media.ollin.art/examples/Compute/CurlField/still-640.jpg?v=49f78447)](CurlField/) | [![NeighborSearch](https://media.ollin.art/examples/Compute/NeighborSearch/still-640.jpg?v=437d677f)](NeighborSearch/) | [![ReactionDiffusion](https://media.ollin.art/examples/Compute/ReactionDiffusion/still-640.jpg?v=5685b4e6)](ReactionDiffusion/) | [![SteeredByAPicture](https://media.ollin.art/examples/Compute/SteeredByAPicture/still-640.jpg?v=5699b74a)](SteeredByAPicture/) |
+| [![CurlField](https://media.ollin.art/examples/Compute/CurlField/still-640.jpg?v=20320ac2)](CurlField/) | [![NeighborSearch](https://media.ollin.art/examples/Compute/NeighborSearch/still-640.jpg?v=437d677f)](NeighborSearch/) | [![ReactionDiffusion](https://media.ollin.art/examples/Compute/ReactionDiffusion/still-640.jpg?v=5685b4e6)](ReactionDiffusion/) | [![SteeredByAPicture](https://media.ollin.art/examples/Compute/SteeredByAPicture/still-640.jpg?v=5699b74a)](SteeredByAPicture/) |
 |---|---|---|---|
 | [CurlField](CurlField/) | [NeighborSearch](NeighborSearch/) | [ReactionDiffusion](ReactionDiffusion/) | [SteeredByAPicture](SteeredByAPicture/) |
 

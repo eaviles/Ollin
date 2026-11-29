@@ -44,7 +44,7 @@ The artists in this wing start with a few parts and show the ways they can go to
 
 The pictures in this wing grow by themselves. The artist writes a small rule for many small parts, and a program runs it thousands of times. Cracks spread into a city map, and circles leave a line wherever they meet.
 
-| [![Casey Reas](https://media.ollin.art/groups/Recreations-CaseyReas-640.jpg?v=b8690208)](CaseyReas/) | [![Jared Tarbell](https://media.ollin.art/groups/Recreations-JaredTarbell-640.jpg?v=44fc7832)](JaredTarbell/) |  |  |
+| [![Casey Reas](https://media.ollin.art/groups/Recreations-CaseyReas-640.jpg?v=b8690208)](CaseyReas/) | [![Jared Tarbell](https://media.ollin.art/groups/Recreations-JaredTarbell-640.jpg?v=e404dbe1)](JaredTarbell/) |  |  |
 |---|---|---|---|
 | [**Casey Reas**](CaseyReas/), born 1972. Writes instructions for software to carry out. | [**Jared Tarbell**](JaredTarbell/), born 1973. Draws cities and sand paintings that grow from simple rules. |  |  |
 
@@ -54,7 +54,7 @@ The pictures in this wing grow by themselves. The artist writes a small rule for
 
 The work in this wing is made of lines. Some are ruled by hand and some are drawn by a plotter. In others, one line or circle is repeated a small step at a time until a form appears.
 
-| [![Eduardo Mac Entyre and Miguel Ángel Vidal](https://media.ollin.art/groups/Recreations-MacEntyreVidal-640.jpg?v=57713eb4)](MacEntyreVidal/) | [![Roman Verostko](https://media.ollin.art/groups/Recreations-RomanVerostko-640.jpg?v=8405fe17)](RomanVerostko/) | [![Nasreen Mohamedi](https://media.ollin.art/groups/Recreations-NasreenMohamedi-640.jpg?v=11a16983)](NasreenMohamedi/) |  |
+| [![Eduardo Mac Entyre and Miguel Ángel Vidal](https://media.ollin.art/groups/Recreations-MacEntyreVidal-640.jpg?v=7e8fae8c)](MacEntyreVidal/) | [![Roman Verostko](https://media.ollin.art/groups/Recreations-RomanVerostko-640.jpg?v=8405fe17)](RomanVerostko/) | [![Nasreen Mohamedi](https://media.ollin.art/groups/Recreations-NasreenMohamedi-640.jpg?v=11a16983)](NasreenMohamedi/) |  |
 |---|---|---|---|
 | [**Eduardo Mac Entyre and Miguel Ángel Vidal**](MacEntyreVidal/). Two painters who named their work *Arte Generativo* in 1959. | [**Roman Verostko**](RomanVerostko/), 1929 to 2024. A painter who wrote the software that made his paintings. | [**Nasreen Mohamedi**](NasreenMohamedi/), 1937 to 1990. The artist India's abstraction is measured against. |  |
 
@@ -98,7 +98,7 @@ This work needs time or light to be seen. It includes films of moving points, wa
 
 This work is made in three dimensions. Some of it hangs from the ceiling, some is cut from a block, and some is worn. You can walk around it, and sometimes into it.
 
-| [![Gego](https://media.ollin.art/groups/Recreations-Gego-640.jpg?v=a6997a69)](Gego/) | [![Mathias Goeritz](https://media.ollin.art/groups/Recreations-MathiasGoeritz-640.jpg?v=04d6779d)](MathiasGoeritz/) | [![Saloua Raouda Choucair](https://media.ollin.art/groups/Recreations-SalouaRaoudaChoucair-640.jpg?v=c63b6730)](SalouaRaoudaChoucair/) | [![Nick Cave](https://media.ollin.art/groups/Recreations-NickCave-640.jpg?v=90be9aa3)](NickCave/) |
+| [![Gego](https://media.ollin.art/groups/Recreations-Gego-640.jpg?v=ec8c8283)](Gego/) | [![Mathias Goeritz](https://media.ollin.art/groups/Recreations-MathiasGoeritz-640.jpg?v=04d6779d)](MathiasGoeritz/) | [![Saloua Raouda Choucair](https://media.ollin.art/groups/Recreations-SalouaRaoudaChoucair-640.jpg?v=c63b6730)](SalouaRaoudaChoucair/) | [![Nick Cave](https://media.ollin.art/groups/Recreations-NickCave-640.jpg?v=6e579ffc)](NickCave/) |
 |---|---|---|---|
 | [**Gego**](Gego/), 1912 to 1994. An architect who came to art in her forties and drew in space with wire. | [**Mathias Goeritz**](MathiasGoeritz/), 1915 to 1990. A sculptor who called everything he made emotional architecture, towers and gold panels alike. | [**Saloua Raouda Choucair**](SalouaRaoudaChoucair/), 1916 to 2017. One of the first abstract artists in the Arab world. | [**Nick Cave**](NickCave/), born 1959. Makes the Soundsuits, sculptures to be worn and danced in. |
 

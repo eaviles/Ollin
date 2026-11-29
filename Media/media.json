@@ -488,8 +488,8 @@
         "3D/Effects/PathTraced",
         "3D/Raymarching/RaymarchedFractals"
       ],
-      "image": "groups/3D.jpg?v=67781359",
-      "imageSmall": "groups/3D-640.jpg?v=93086923"
+      "image": "groups/3D.jpg?v=576d56db",
+      "imageSmall": "groups/3D-640.jpg?v=ca671e73"
     },
     "3D/Camera": {
       "of": [
@@ -506,8 +506,8 @@
         "3D/Depth/ClosedLoopScan",
         "3D/Depth/DepthCloud"
       ],
-      "image": "groups/3D-Depth.jpg?v=64209b7c",
-      "imageSmall": "groups/3D-Depth-640.jpg?v=9f3a63a8"
+      "image": "groups/3D-Depth.jpg?v=e607e824",
+      "imageSmall": "groups/3D-Depth-640.jpg?v=23b6bfbf"
     },
     "3D/Effects": {
       "of": [
@@ -516,8 +516,8 @@
         "3D/Effects/LensFlare",
         "3D/Effects/SceneDefocus"
       ],
-      "image": "groups/3D-Effects.jpg?v=b663254c",
-      "imageSmall": "groups/3D-Effects-640.jpg?v=f62f5b60"
+      "image": "groups/3D-Effects.jpg?v=49a41f96",
+      "imageSmall": "groups/3D-Effects-640.jpg?v=255c1905"
     },
     "3D/Environments": {
       "of": [
@@ -536,8 +536,8 @@
         "3D/Geometry/Planet",
         "3D/Geometry/MeshGrowth"
       ],
-      "image": "groups/3D-Geometry.jpg?v=83ad42c5",
-      "imageSmall": "groups/3D-Geometry-640.jpg?v=2a00c6a9"
+      "image": "groups/3D-Geometry.jpg?v=aeda8487",
+      "imageSmall": "groups/3D-Geometry-640.jpg?v=9b81f725"
     },
     "3D/Lighting": {
       "of": [
@@ -546,8 +546,8 @@
         "3D/Lighting/PointShadow",
         "3D/Lighting/VolumetricLight"
       ],
-      "image": "groups/3D-Lighting.jpg?v=1b8b02ce",
-      "imageSmall": "groups/3D-Lighting-640.jpg?v=c7355c05"
+      "image": "groups/3D-Lighting.jpg?v=dc1f06ce",
+      "imageSmall": "groups/3D-Lighting-640.jpg?v=8c1b5545"
     },
     "3D/Materials": {
       "of": [
@@ -576,8 +576,8 @@
         "3D/Raymarching/RaymarchedSculpt",
         "3D/Raymarching/RaymarchedRadial"
       ],
-      "image": "groups/3D-Raymarching.jpg?v=b3a0d1e1",
-      "imageSmall": "groups/3D-Raymarching-640.jpg?v=fb0b045e"
+      "image": "groups/3D-Raymarching.jpg?v=1cc289a8",
+      "imageSmall": "groups/3D-Raymarching-640.jpg?v=59c5c083"
     },
     "Audio": {
       "of": [
@@ -615,8 +615,8 @@
         "Compute/CurlField",
         "Compute/NeighborSearch"
       ],
-      "image": "groups/Compute.jpg?v=b0311571",
-      "imageSmall": "groups/Compute-640.jpg?v=cbbed8a4"
+      "image": "groups/Compute.jpg?v=c581eed5",
+      "imageSmall": "groups/Compute-640.jpg?v=a742bce7"
     },
     "Data": {
       "of": [
@@ -665,8 +665,8 @@
         "Input/PanAndZoom",
         "Input/RepelGrid"
       ],
-      "image": "groups/Input.jpg?v=3a09db3a",
-      "imageSmall": "groups/Input-640.jpg?v=af47f1e4"
+      "image": "groups/Input.jpg?v=d6d7ad0e",
+      "imageSmall": "groups/Input-640.jpg?v=a797c49b"
     },
     "Installation": {
       "of": [
@@ -682,8 +682,8 @@
       "of": [
         "Integration/VirtualCamera"
       ],
-      "image": "groups/Integration.jpg?v=9aef5021",
-      "imageSmall": "groups/Integration-640.jpg?v=b8331369"
+      "image": "groups/Integration.jpg?v=1feee54e",
+      "imageSmall": "groups/Integration-640.jpg?v=3da42355"
     },
     "Live": {
       "of": [
@@ -721,8 +721,8 @@
         "Physics/Packing",
         "Physics/Chain"
       ],
-      "image": "groups/Physics.jpg?v=db5740bc",
-      "imageSmall": "groups/Physics-640.jpg?v=22aef076"
+      "image": "groups/Physics.jpg?v=ce955a38",
+      "imageSmall": "groups/Physics-640.jpg?v=70a957ad"
     },
     "Randomness": {
       "of": [
@@ -741,8 +741,8 @@
         "Recreations/BridgetRiley/Current",
         "Recreations/ManfredMohr/CubicLimit"
       ],
-      "image": "groups/Recreations.jpg?v=85af6f4f",
-      "imageSmall": "groups/Recreations-640.jpg?v=a68626bc"
+      "image": "groups/Recreations.jpg?v=b7451805",
+      "imageSmall": "groups/Recreations-640.jpg?v=2a8e992e"
     },
     "Recreations/AlmaThomas": {
       "of": [
@@ -826,8 +826,8 @@
         "Recreations/Gego/Tejedura",
         "Recreations/Gego/Chorro"
       ],
-      "image": "groups/Recreations-Gego.jpg?v=6bb23164",
-      "imageSmall": "groups/Recreations-Gego-640.jpg?v=a6997a69"
+      "image": "groups/Recreations-Gego.jpg?v=3d09f051",
+      "imageSmall": "groups/Recreations-Gego-640.jpg?v=ec8c8283"
     },
     "Recreations/GeorgNees": {
       "of": [
@@ -870,8 +870,8 @@
         "Recreations/JaredTarbell/HappyPlace",
         "Recreations/JaredTarbell/SandTraveler"
       ],
-      "image": "groups/Recreations-JaredTarbell.jpg?v=7ce08dc6",
-      "imageSmall": "groups/Recreations-JaredTarbell-640.jpg?v=44fc7832"
+      "image": "groups/Recreations-JaredTarbell.jpg?v=7831afa2",
+      "imageSmall": "groups/Recreations-JaredTarbell-640.jpg?v=e404dbe1"
     },
     "Recreations/JesusRafaelSoto": {
       "of": [
@@ -912,8 +912,8 @@
         "Recreations/MacEntyreVidal/Circunferencias",
         "Recreations/MacEntyreVidal/Focos"
       ],
-      "image": "groups/Recreations-MacEntyreVidal.jpg?v=5e1cc5a9",
-      "imageSmall": "groups/Recreations-MacEntyreVidal-640.jpg?v=57713eb4"
+      "image": "groups/Recreations-MacEntyreVidal.jpg?v=129f6548",
+      "imageSmall": "groups/Recreations-MacEntyreVidal-640.jpg?v=7e8fae8c"
     },
     "Recreations/ManfredMohr": {
       "of": [
@@ -975,8 +975,8 @@
       "of": [
         "Recreations/NickCave/Soundsuit"
       ],
-      "image": "groups/Recreations-NickCave.jpg?v=8a3ae4e3",
-      "imageSmall": "groups/Recreations-NickCave-640.jpg?v=90be9aa3"
+      "image": "groups/Recreations-NickCave.jpg?v=cbfec866",
+      "imageSmall": "groups/Recreations-NickCave-640.jpg?v=6e579ffc"
     },
     "Recreations/OsamuSato": {
       "of": [
@@ -1081,8 +1081,8 @@
         "Rendering/InstancedMesh",
         "Rendering/ToneMapping"
       ],
-      "image": "groups/Rendering.jpg?v=44f925ed",
-      "imageSmall": "groups/Rendering-640.jpg?v=9e014439"
+      "image": "groups/Rendering.jpg?v=d120dacc",
+      "imageSmall": "groups/Rendering-640.jpg?v=0374628f"
     },
     "Shaders": {
       "of": [
@@ -1111,8 +1111,8 @@
         "Simulation/ParticleLife",
         "Simulation/Fluid"
       ],
-      "image": "groups/Simulation.jpg?v=11cc938d",
-      "imageSmall": "groups/Simulation-640.jpg?v=65db53d6"
+      "image": "groups/Simulation.jpg?v=29163269",
+      "imageSmall": "groups/Simulation-640.jpg?v=7ebb09b6"
     },
     "Text": {
       "of": [
@@ -1139,8 +1139,8 @@
         "Vision/SceneLabels",
         "Vision/FaceTracking"
       ],
-      "image": "groups/Vision.jpg?v=4a3e766b",
-      "imageSmall": "groups/Vision-640.jpg?v=f0f89b1e"
+      "image": "groups/Vision.jpg?v=220c81d5",
+      "imageSmall": "groups/Vision-640.jpg?v=3398be8e"
     },
     "Web": {
       "of": [
@@ -1152,16 +1152,16 @@
   },
   "chapters": {
     "01-HelloOllin": {
-      "clip": "guide/01-HelloOllin.mp4?v=310b645e",
-      "height": 1080,
+      "clip": "guide/01-HelloOllin.mp4?v=673fe270",
       "still": "Images/01-HelloOllin/HelloMotion.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
     },
     "02-Color": {
-      "clip": "guide/02-Color.mp4?v=ddf6a401",
-      "height": 1080,
+      "clip": "guide/02-Color.mp4?v=a41334b5",
       "still": "Images/02-Color/ColorField.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
     },
     "03-MotionAndTime": {
       "clip": "guide/03-MotionAndTime.mp4?v=0c85dd7c",
@@ -1200,10 +1200,10 @@
       "width": 1080
     },
     "09-Pictures": {
-      "clip": "guide/09-Pictures.mp4?v=1f96c921",
-      "height": 1080,
+      "clip": "guide/09-Pictures.mp4?v=03ce4441",
       "still": "Images/09-Pictures/TypeMosaic.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
     },
     "10-Vectors": {
       "clip": "guide/10-Vectors.mp4?v=5ab39aae",
@@ -1212,16 +1212,16 @@
       "width": 1080
     },
     "11-ForcesAndPhysics": {
-      "clip": "guide/11-ForcesAndPhysics.mp4?v=9d1a829d",
-      "height": 1080,
+      "clip": "guide/11-ForcesAndPhysics.mp4?v=9128f629",
       "still": "Images/11-ForcesAndPhysics/Wrecker.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
     },
     "12-FlocksAndSwarms": {
-      "clip": "guide/12-FlocksAndSwarms.mp4?v=2e1806c2",
-      "height": 1080,
+      "clip": "guide/12-FlocksAndSwarms.mp4?v=89a4ead5",
       "still": "Images/12-FlocksAndSwarms/Flock.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
     },
     "13-GrowingThings": {
       "clip": "guide/13-GrowingThings.mp4?v=7948ae45",
@@ -1241,6 +1241,18 @@
       "still": "Images/15-ShapesAsMaterial/Plate.jpg",
       "width": 1080
     },
+    "16-CurvesAndFigures": {
+      "clip": "guide/16-CurvesAndFigures.mp4?v=0a83382e",
+      "still": "Images/16-CurvesAndFigures/Engraving.jpg",
+      "width": 1080,
+      "height": 1080
+    },
+    "17-MarksAndMedia": {
+      "clip": "guide/17-MarksAndMedia.mp4?v=f6f7ed96",
+      "still": "Images/17-MarksAndMedia/Monogram.jpg",
+      "width": 1080,
+      "height": 1080
+    },
     "18-YourFirstShader": {
       "clip": "guide/17-YourFirstShader.mp4?v=076a0ddf",
       "height": 1080,
@@ -1248,10 +1260,28 @@
       "width": 1080
     },
     "19-LayersAndEffects": {
-      "clip": "guide/16-LayersAndEffects.mp4?v=ccd1053d",
-      "height": 1080,
+      "clip": "guide/19-LayersAndEffects.mp4?v=2fc0f0c5",
       "still": "Images/19-LayersAndEffects/Comets.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
+    },
+    "20-PicturesRestyled": {
+      "clip": "guide/20-PicturesRestyled.mp4?v=aec91162",
+      "still": "Images/20-PicturesRestyled/HandColored.jpg",
+      "width": 1080,
+      "height": 1080
+    },
+    "21-GlassChromeAndTape": {
+      "clip": "guide/21-GlassChromeAndTape.mp4?v=5ec2b3ca",
+      "still": "Images/21-GlassChromeAndTape/TitleCard.jpg",
+      "width": 1080,
+      "height": 1080
+    },
+    "22-PicturesYouSolve": {
+      "clip": "guide/22-PicturesYouSolve.mp4?v=99166ac5",
+      "still": "Images/22-PicturesYouSolve/Lighthouse.jpg",
+      "width": 1080,
+      "height": 1080
     },
     "23-IteratedForms": {
       "clip": "guide/22-IteratedForms.mp4?v=3843b6dd",
@@ -1260,16 +1290,22 @@
       "width": 1080
     },
     "24-GridSimulations": {
-      "clip": "guide/19-GridSimulations.mp4?v=1402c584",
-      "height": 1080,
+      "clip": "guide/24-GridSimulations.mp4?v=63e1ba2e",
       "still": "Images/24-GridSimulations/Organism.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
+    },
+    "25-Automata": {
+      "clip": "guide/25-Automata.mp4?v=0b28e2c7",
+      "still": "Images/25-Automata/Wildfire.jpg",
+      "width": 1080,
+      "height": 1080
     },
     "26-ParticleSimulations": {
-      "clip": "guide/20-ParticleSimulations.mp4?v=94a6e27c",
-      "height": 1080,
+      "clip": "guide/26-ParticleSimulations.mp4?v=384ee236",
       "still": "Images/26-ParticleSimulations/Drift.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
     },
     "27-3DGently": {
       "clip": "guide/21-3DGently.mp4?v=410d7ebb",
@@ -1277,11 +1313,11 @@
       "still": "Images/27-3DGently/Plaza.jpg",
       "width": 1080
     },
-    "29-MaterialsAndSurroundings": {
-      "clip": "guide/22-Meshes.mp4?v=1481b342",
-      "height": 1080,
-      "still": "Images/29-MaterialsAndSurroundings/Bench.jpg",
-      "width": 1080
+    "28-Meshes": {
+      "clip": "guide/28-Meshes.mp4?v=01f4810b",
+      "still": "Images/28-Meshes/RakedGarden.jpg",
+      "width": 1080,
+      "height": 1080
     },
     "30-Landscapes": {
       "clip": "guide/29-Landscapes.mp4?v=defb9b9c",
@@ -1307,35 +1343,65 @@
       "still": "Images/33-SculptingWithFields/Molten.jpg",
       "width": 1080
     },
-    "36-Seeing": {
-      "clip": "guide/30-Seeing.mp4?v=7f67a97c",
-      "height": 1080,
-      "still": "Images/36-Seeing/MotionBrush.jpg",
-      "width": 1080
+    "34-TracedLight": {
+      "clip": "guide/34-TracedLight.mp4?v=250e20e9",
+      "still": "Images/34-TracedLight/LamplitRoom.jpg",
+      "width": 1080,
+      "height": 1080
     },
     "37-Depth": {
-      "clip": "guide/27-DepthAndThePhone.mp4?v=62759e32",
-      "height": 1080,
+      "clip": "guide/37-Depth.mp4?v=bd16aaec",
       "still": "Images/37-Depth/GhostRoom.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
+    },
+    "38-ThePhoneAsASensor": {
+      "clip": "guide/38-ThePhoneAsASensor.mp4?v=e0e3215e",
+      "still": "Images/38-ThePhoneAsASensor/SolidDancer.jpg",
+      "width": 1080,
+      "height": 1080
     },
     "39-Listening": {
-      "clip": "guide/28-SoundAndControl.mp4?v=352c0e43",
-      "height": 1080,
+      "clip": "guide/39-Listening.mp4?v=bb77c0e8",
       "still": "Images/39-Listening/Resonator.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
+    },
+    "40-ControlsAndSignals": {
+      "clip": "guide/40-ControlsAndSignals.mp4?v=ec190770",
+      "still": "Images/40-ControlsAndSignals/WeatherRose.jpg",
+      "width": 1080,
+      "height": 1080
     },
     "42-MusicByRule": {
-      "clip": "guide/29-MakingSound.mp4?v=80f843d4",
-      "height": 1080,
+      "clip": "guide/42-MusicByRule.mp4?v=a26b146c",
       "still": "Images/42-MusicByRule/MusicBox.jpg",
-      "width": 1080
+      "width": 1080,
+      "height": 1080
+    },
+    "43-FinishingASketch": {
+      "clip": "guide/43-FinishingASketch.mp4?v=05e76dca",
+      "still": "Images/43-FinishingASketch/ContourChart.jpg",
+      "width": 1080,
+      "height": 1080
+    },
+    "44-MakingItPhysical": {
+      "clip": "guide/44-MakingItPhysical.mp4?v=2fa9d910",
+      "still": "Images/44-MakingItPhysical/PrintedKnot.jpg",
+      "width": 1080,
+      "height": 1080
     },
     "45-Performing": {
       "clip": "guide/31-SharingAndPerforming.mp4?v=ba900a49",
       "height": 1080,
       "still": "Images/45-Performing/Finale.jpg",
       "width": 1080
+    },
+    "47-Installations": {
+      "clip": "guide/47-Installations.mp4?v=5674a010",
+      "still": "Images/47-Installations/WallOfBars.jpg",
+      "width": 1280,
+      "height": 720
     }
   },
   "examples": {
@@ -1422,66 +1488,68 @@
     "3D/Depth/DepthCloud": {
       "width": 1080,
       "height": 1080,
-      "length": "10s",
+      "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 39.503,
+      "motion": 39.327,
       "sound": false,
-      "source": "63a03acb5687b56e",
-      "rendered": "2026-10-02",
+      "source": "1c2c3007392caeae",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 8070111,
-        "loopSmall": 2689807,
-        "still": 620868,
-        "stillSmall": 156259
+        "loop": 8068100,
+        "loopSmall": 2693471,
+        "still": 704927,
+        "stillSmall": 170193
       },
-      "loop": "examples/3D/Depth/DepthCloud/loop.mp4?v=9b8d7814",
-      "loopSmall": "examples/3D/Depth/DepthCloud/loop-640.mp4?v=c8b5d279",
-      "still": "examples/3D/Depth/DepthCloud/still.jpg?v=5ac8bfc2",
-      "stillSmall": "examples/3D/Depth/DepthCloud/still-640.jpg?v=65230d5e",
+      "loop": "examples/3D/Depth/DepthCloud/loop.mp4?v=2a47910b",
+      "loopSmall": "examples/3D/Depth/DepthCloud/loop-640.mp4?v=2594622e",
+      "still": "examples/3D/Depth/DepthCloud/still.jpg?v=56c24b18",
+      "stillSmall": "examples/3D/Depth/DepthCloud/still-640.jpg?v=6839f8d6",
       "seed": 1
     },
     "3D/Depth/DepthCompositing": {
-      "bytes": {
-        "loop": 5419695,
-        "loopSmall": 910729,
-        "still": 123334,
-        "stillSmall": 43954
-      },
-      "frame": 480,
-      "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Depth/DepthCompositing/loop.mp4?v=c889b42d",
-      "loopSmall": "examples/3D/Depth/DepthCompositing/loop-640.mp4?v=05187e50",
-      "motion": 10.616,
-      "rendered": "2026-09-10",
-      "seconds": 10.0,
-      "source": "6ab487515c387d1b",
-      "still": "examples/3D/Depth/DepthCompositing/still.jpg?v=35aff37f",
-      "stillSmall": "examples/3D/Depth/DepthCompositing/still-640.jpg?v=52ae3f2f",
-      "width": 1080
-    },
-    "3D/Effects/AmbientOcclusion": {
-      "bytes": {
-        "loop": 2633058,
-        "loopSmall": 543081,
-        "still": 104735,
-        "stillSmall": 40491
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "10.0s",
-      "loop": "examples/3D/Effects/AmbientOcclusion/loop.mp4?v=c28c1ee9",
-      "loopSmall": "examples/3D/Effects/AmbientOcclusion/loop-640.mp4?v=764e3e08",
-      "motion": 18.034,
-      "rendered": "2026-09-26",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 10.528,
+      "sound": false,
+      "source": "fc84307b0ce1d160",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 5647141,
+        "loopSmall": 949518,
+        "still": 126766,
+        "stillSmall": 44410
+      },
+      "loop": "examples/3D/Depth/DepthCompositing/loop.mp4?v=32680e1b",
+      "loopSmall": "examples/3D/Depth/DepthCompositing/loop-640.mp4?v=d07dd165",
+      "still": "examples/3D/Depth/DepthCompositing/still.jpg?v=51629644",
+      "stillSmall": "examples/3D/Depth/DepthCompositing/still-640.jpg?v=854aaa7f",
+      "seed": 1
+    },
+    "3D/Effects/AmbientOcclusion": {
+      "width": 1080,
+      "height": 1080,
+      "length": "10.0s",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 18.034,
       "sound": false,
       "source": "db69e96903e6774a",
-      "still": "examples/3D/Effects/AmbientOcclusion/still.jpg?v=8cf742fb",
-      "stillSmall": "examples/3D/Effects/AmbientOcclusion/still-640.jpg?v=0db656ec",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2630446,
+        "loopSmall": 545890,
+        "still": 104531,
+        "stillSmall": 40608
+      },
+      "loop": "examples/3D/Effects/AmbientOcclusion/loop.mp4?v=a49de691",
+      "loopSmall": "examples/3D/Effects/AmbientOcclusion/loop-640.mp4?v=af92ca29",
+      "still": "examples/3D/Effects/AmbientOcclusion/still.jpg?v=2fa46c7f",
+      "stillSmall": "examples/3D/Effects/AmbientOcclusion/still-640.jpg?v=ab2e6e90",
+      "seed": 1
     },
     "3D/Effects/Atmosphere": {
       "width": 1080,
@@ -1526,24 +1594,26 @@
       "width": 1080
     },
     "3D/Effects/FrameInterpolation": {
-      "bytes": {
-        "loop": 2052285,
-        "loopSmall": 519525,
-        "still": 68699,
-        "stillSmall": 27289
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Effects/FrameInterpolation/loop.mp4?v=cd4a8389",
-      "loopSmall": "examples/3D/Effects/FrameInterpolation/loop-640.mp4?v=597f594f",
-      "motion": 6.046,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 6.185,
+      "sound": false,
       "source": "deb2003dfe6fda4f",
-      "still": "examples/3D/Effects/FrameInterpolation/still.jpg?v=7699b343",
-      "stillSmall": "examples/3D/Effects/FrameInterpolation/still-640.jpg?v=ff8e6ab9",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2048707,
+        "loopSmall": 513075,
+        "still": 68611,
+        "stillSmall": 27230
+      },
+      "loop": "examples/3D/Effects/FrameInterpolation/loop.mp4?v=506803fe",
+      "loopSmall": "examples/3D/Effects/FrameInterpolation/loop-640.mp4?v=7283e75e",
+      "still": "examples/3D/Effects/FrameInterpolation/still.jpg?v=c778c0c9",
+      "stillSmall": "examples/3D/Effects/FrameInterpolation/still-640.jpg?v=18ec9579",
+      "seed": 1
     },
     "3D/Effects/LensFlare": {
       "width": 1080,
@@ -1590,40 +1660,43 @@
       "seed": 1
     },
     "3D/Effects/PathTraced": {
-      "bytes": {
-        "loop": 1521358,
-        "loopSmall": 320382,
-        "still": 102280,
-        "stillSmall": 39432
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Effects/PathTraced/loop.mp4?v=932bd090",
-      "loopSmall": "examples/3D/Effects/PathTraced/loop-640.mp4?v=6929eca0",
-      "motion": 3.747,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "ff4355a85f2abeb4",
-      "still": "examples/3D/Effects/PathTraced/still.jpg?v=f8df1d07",
-      "stillSmall": "examples/3D/Effects/PathTraced/still-640.jpg?v=6cc33dd0",
-      "width": 1080
+      "frame": 480,
+      "motion": 3.721,
+      "sound": false,
+      "source": "056e258cf7278542",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1530849,
+        "loopSmall": 324061,
+        "still": 102276,
+        "stillSmall": 39140
+      },
+      "loop": "examples/3D/Effects/PathTraced/loop.mp4?v=92720c8b",
+      "loopSmall": "examples/3D/Effects/PathTraced/loop-640.mp4?v=28fd9994",
+      "still": "examples/3D/Effects/PathTraced/still.jpg?v=50408b6e",
+      "stillSmall": "examples/3D/Effects/PathTraced/still-640.jpg?v=ff559a70",
+      "seed": 1
     },
     "3D/Effects/RayTracedReflections": {
-      "bytes": {
-        "still": 204955,
-        "stillSmall": 74846
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "8e9c374c6c84671e",
-      "still": "examples/3D/Effects/RayTracedReflections/still.jpg?v=f99296cc",
       "stillBecause": "too slow to film on this machine",
-      "stillSmall": "examples/3D/Effects/RayTracedReflections/still-640.jpg?v=5a07a8cf",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "458f303f1e03651d",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 205737,
+        "stillSmall": 74667
+      },
+      "still": "examples/3D/Effects/RayTracedReflections/still.jpg?v=35105b3a",
+      "stillSmall": "examples/3D/Effects/RayTracedReflections/still-640.jpg?v=fd033fb1",
+      "seed": 1
     },
     "3D/Effects/SceneDefocus": {
       "width": 1080,
@@ -1631,41 +1704,43 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 16.209,
+      "motion": 16.202,
       "sound": false,
-      "source": "aeaaf3e51f1f615d",
-      "rendered": "2026-10-06",
+      "source": "1188d413869707f4",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 1082030,
-        "loopSmall": 216253,
-        "still": 49310,
-        "stillSmall": 19566
+        "loop": 1082195,
+        "loopSmall": 215767,
+        "still": 49274,
+        "stillSmall": 19608
       },
-      "loop": "examples/3D/Effects/SceneDefocus/loop.mp4?v=be7e0ba0",
-      "loopSmall": "examples/3D/Effects/SceneDefocus/loop-640.mp4?v=9f44feff",
-      "still": "examples/3D/Effects/SceneDefocus/still.jpg?v=7861aa4b",
-      "stillSmall": "examples/3D/Effects/SceneDefocus/still-640.jpg?v=1299ef05",
+      "loop": "examples/3D/Effects/SceneDefocus/loop.mp4?v=82cab2e7",
+      "loopSmall": "examples/3D/Effects/SceneDefocus/loop-640.mp4?v=c0ea7e91",
+      "still": "examples/3D/Effects/SceneDefocus/still.jpg?v=e3bb7b8a",
+      "stillSmall": "examples/3D/Effects/SceneDefocus/still-640.jpg?v=47781274",
       "seed": 1
     },
     "3D/Effects/ScreenSpaceReflections": {
-      "bytes": {
-        "loop": 1849077,
-        "loopSmall": 417185,
-        "still": 78505,
-        "stillSmall": 30111
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Effects/ScreenSpaceReflections/loop.mp4?v=bfcc5797",
-      "loopSmall": "examples/3D/Effects/ScreenSpaceReflections/loop-640.mp4?v=52be2524",
-      "motion": 23.563,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 23.095,
+      "sound": false,
       "source": "af19a75d920cc370",
-      "still": "examples/3D/Effects/ScreenSpaceReflections/still.jpg?v=9f0da55a",
-      "stillSmall": "examples/3D/Effects/ScreenSpaceReflections/still-640.jpg?v=e167c52e",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1772491,
+        "loopSmall": 388760,
+        "still": 78330,
+        "stillSmall": 29903
+      },
+      "loop": "examples/3D/Effects/ScreenSpaceReflections/loop.mp4?v=5b653f17",
+      "loopSmall": "examples/3D/Effects/ScreenSpaceReflections/loop-640.mp4?v=5d3e0826",
+      "still": "examples/3D/Effects/ScreenSpaceReflections/still.jpg?v=15e3b3b4",
+      "stillSmall": "examples/3D/Effects/ScreenSpaceReflections/still-640.jpg?v=04ad9077",
+      "seed": 1
     },
     "3D/Effects/SpecularAntialias": {
       "bytes": {
@@ -1959,23 +2034,23 @@
     "3D/Geometry/FieldLines": {
       "width": 1080,
       "height": 1080,
-      "length": "10s",
+      "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 5.905,
+      "motion": 6.1,
       "sound": false,
       "source": "196113c607553005",
-      "rendered": "2026-10-03",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 7995167,
-        "loopSmall": 1616620,
-        "still": 257473,
-        "stillSmall": 85967
+        "loop": 7574592,
+        "loopSmall": 1609197,
+        "still": 253446,
+        "stillSmall": 86219
       },
-      "loop": "examples/3D/Geometry/FieldLines/loop.mp4?v=fd588baf",
-      "loopSmall": "examples/3D/Geometry/FieldLines/loop-640.mp4?v=6937880a",
-      "still": "examples/3D/Geometry/FieldLines/still.jpg?v=e28a41e7",
-      "stillSmall": "examples/3D/Geometry/FieldLines/still-640.jpg?v=39549fc6",
+      "loop": "examples/3D/Geometry/FieldLines/loop.mp4?v=bc14aa24",
+      "loopSmall": "examples/3D/Geometry/FieldLines/loop-640.mp4?v=8831d95d",
+      "still": "examples/3D/Geometry/FieldLines/still.jpg?v=c417d9aa",
+      "stillSmall": "examples/3D/Geometry/FieldLines/still-640.jpg?v=d71b4a94",
       "seed": 1
     },
     "3D/Geometry/GestureMarks3D": {
@@ -2024,24 +2099,26 @@
       "settled": "2026-11-29"
     },
     "3D/Geometry/HopfFibration": {
-      "bytes": {
-        "loop": 8035639,
-        "loopSmall": 2378708,
-        "still": 372220,
-        "stillSmall": 123286
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/HopfFibration/loop.mp4?v=171cecec",
-      "loopSmall": "examples/3D/Geometry/HopfFibration/loop-640.mp4?v=a29ce1d0",
-      "motion": 17.067,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "c65a00f0d76d51ad",
-      "still": "examples/3D/Geometry/HopfFibration/still.jpg?v=bb6192dc",
-      "stillSmall": "examples/3D/Geometry/HopfFibration/still-640.jpg?v=d4647092",
-      "width": 1080
+      "frame": 480,
+      "motion": 17.01,
+      "sound": false,
+      "source": "f33115379a755db9",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 8038942,
+        "loopSmall": 2384619,
+        "still": 371304,
+        "stillSmall": 123306
+      },
+      "loop": "examples/3D/Geometry/HopfFibration/loop.mp4?v=8d663133",
+      "loopSmall": "examples/3D/Geometry/HopfFibration/loop-640.mp4?v=0c50e9b1",
+      "still": "examples/3D/Geometry/HopfFibration/still.jpg?v=57500ac3",
+      "stillSmall": "examples/3D/Geometry/HopfFibration/still-640.jpg?v=d38cffb0",
+      "seed": 1
     },
     "3D/Geometry/LoadedMesh": {
       "width": 1080,
@@ -2254,24 +2331,26 @@
       "width": 1080
     },
     "3D/Geometry/ShapeFactory": {
-      "bytes": {
-        "loop": 1882127,
-        "loopSmall": 342542,
-        "still": 79741,
-        "stillSmall": 32178
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/ShapeFactory/loop.mp4?v=6a5d4bff",
-      "loopSmall": "examples/3D/Geometry/ShapeFactory/loop-640.mp4?v=5fbfae33",
-      "motion": 2.902,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "188ac20c175e0555",
-      "still": "examples/3D/Geometry/ShapeFactory/still.jpg?v=9d60fccd",
-      "stillSmall": "examples/3D/Geometry/ShapeFactory/still-640.jpg?v=5401aed8",
-      "width": 1080
+      "frame": 480,
+      "motion": 2.903,
+      "sound": false,
+      "source": "bb844a6ed31171dd",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1877911,
+        "loopSmall": 342679,
+        "still": 79576,
+        "stillSmall": 32210
+      },
+      "loop": "examples/3D/Geometry/ShapeFactory/loop.mp4?v=c4a2a649",
+      "loopSmall": "examples/3D/Geometry/ShapeFactory/loop-640.mp4?v=741f324f",
+      "still": "examples/3D/Geometry/ShapeFactory/still.jpg?v=8fa88e36",
+      "stillSmall": "examples/3D/Geometry/ShapeFactory/still-640.jpg?v=3464f2e2",
+      "seed": 1
     },
     "3D/Geometry/SharpFields": {
       "bytes": {
@@ -2335,44 +2414,48 @@
       "width": 1080
     },
     "3D/Geometry/Solids": {
-      "bytes": {
-        "loop": 2342842,
-        "loopSmall": 458709,
-        "still": 105770,
-        "stillSmall": 41993
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/Solids/loop.mp4?v=eafb286b",
-      "loopSmall": "examples/3D/Geometry/Solids/loop-640.mp4?v=4bd1329d",
-      "motion": 3.497,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "63603e053846f56a",
-      "still": "examples/3D/Geometry/Solids/still.jpg?v=e58c1e39",
-      "stillSmall": "examples/3D/Geometry/Solids/still-640.jpg?v=f6447643",
-      "width": 1080
+      "frame": 480,
+      "motion": 3.5,
+      "sound": false,
+      "source": "23b2c3d7dba4ec2b",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2340238,
+        "loopSmall": 457926,
+        "still": 105743,
+        "stillSmall": 41973
+      },
+      "loop": "examples/3D/Geometry/Solids/loop.mp4?v=c2ffcb68",
+      "loopSmall": "examples/3D/Geometry/Solids/loop-640.mp4?v=67291cb4",
+      "still": "examples/3D/Geometry/Solids/still.jpg?v=8bc68275",
+      "stillSmall": "examples/3D/Geometry/Solids/still-640.jpg?v=c83463c8",
+      "seed": 1
     },
     "3D/Geometry/SpatialExport": {
-      "bytes": {
-        "loop": 3029278,
-        "loopSmall": 578658,
-        "still": 83384,
-        "stillSmall": 33570
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/SpatialExport/loop.mp4?v=cfde5ac8",
-      "loopSmall": "examples/3D/Geometry/SpatialExport/loop-640.mp4?v=f24683f2",
-      "motion": 8.832,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "2eaece15d4c872aa",
-      "still": "examples/3D/Geometry/SpatialExport/still.jpg?v=5b99e363",
-      "stillSmall": "examples/3D/Geometry/SpatialExport/still-640.jpg?v=dc5aac05",
-      "width": 1080
+      "frame": 480,
+      "motion": 8.79,
+      "sound": false,
+      "source": "3f8d5ca4bc38ee9b",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2886501,
+        "loopSmall": 581012,
+        "still": 83024,
+        "stillSmall": 33447
+      },
+      "loop": "examples/3D/Geometry/SpatialExport/loop.mp4?v=513dc9e2",
+      "loopSmall": "examples/3D/Geometry/SpatialExport/loop-640.mp4?v=7cc2a3ff",
+      "still": "examples/3D/Geometry/SpatialExport/still.jpg?v=c55563b5",
+      "stillSmall": "examples/3D/Geometry/SpatialExport/still-640.jpg?v=6c4329d1",
+      "seed": 1
     },
     "3D/Geometry/SpatialVideo": {
       "bytes": {
@@ -2397,61 +2480,65 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 23.776,
+      "motion": 22.527,
       "sound": false,
       "source": "094e1778fec82d72",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 7929312,
-        "loopSmall": 2561028,
-        "still": 842838,
-        "stillSmall": 238091
+        "loop": 7939187,
+        "loopSmall": 2575826,
+        "still": 859431,
+        "stillSmall": 240469
       },
-      "loop": "examples/3D/Geometry/StrangeAttractor/loop.mp4?v=917b7b5d",
-      "loopSmall": "examples/3D/Geometry/StrangeAttractor/loop-640.mp4?v=0c14fc2a",
-      "still": "examples/3D/Geometry/StrangeAttractor/still.jpg?v=a23fbb10",
-      "stillSmall": "examples/3D/Geometry/StrangeAttractor/still-640.jpg?v=6f0cec84",
+      "loop": "examples/3D/Geometry/StrangeAttractor/loop.mp4?v=05cb5f74",
+      "loopSmall": "examples/3D/Geometry/StrangeAttractor/loop-640.mp4?v=5836ddc9",
+      "still": "examples/3D/Geometry/StrangeAttractor/still.jpg?v=4d3f9e35",
+      "stillSmall": "examples/3D/Geometry/StrangeAttractor/still-640.jpg?v=d4c65b23",
       "seed": 1
     },
     "3D/Geometry/SubdivisionSurfaces": {
-      "bytes": {
-        "loop": 1874309,
-        "loopSmall": 337711,
-        "still": 74817,
-        "stillSmall": 26854
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/SubdivisionSurfaces/loop.mp4?v=9edfd391",
-      "loopSmall": "examples/3D/Geometry/SubdivisionSurfaces/loop-640.mp4?v=4992eedc",
-      "motion": 10.3,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 10.281,
+      "sound": false,
       "source": "0b08050f82859840",
-      "still": "examples/3D/Geometry/SubdivisionSurfaces/still.jpg?v=81aea5b6",
-      "stillSmall": "examples/3D/Geometry/SubdivisionSurfaces/still-640.jpg?v=c0a24636",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1872574,
+        "loopSmall": 338954,
+        "still": 75082,
+        "stillSmall": 26738
+      },
+      "loop": "examples/3D/Geometry/SubdivisionSurfaces/loop.mp4?v=2a1a602a",
+      "loopSmall": "examples/3D/Geometry/SubdivisionSurfaces/loop-640.mp4?v=89358ed4",
+      "still": "examples/3D/Geometry/SubdivisionSurfaces/still.jpg?v=6f204994",
+      "stillSmall": "examples/3D/Geometry/SubdivisionSurfaces/still-640.jpg?v=447c259a",
+      "seed": 1
     },
     "3D/Geometry/SurfaceFromPoints": {
-      "bytes": {
-        "loop": 3023676,
-        "loopSmall": 437660,
-        "still": 85803,
-        "stillSmall": 30984
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/SurfaceFromPoints/loop.mp4?v=2c106d27",
-      "loopSmall": "examples/3D/Geometry/SurfaceFromPoints/loop-640.mp4?v=280b402e",
-      "motion": 8.481,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 8.539,
+      "sound": false,
       "source": "87607e51325fbc59",
-      "still": "examples/3D/Geometry/SurfaceFromPoints/still.jpg?v=2f94d5c3",
-      "stillSmall": "examples/3D/Geometry/SurfaceFromPoints/still-640.jpg?v=1f71c874",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 3278628,
+        "loopSmall": 463006,
+        "still": 86128,
+        "stillSmall": 31150
+      },
+      "loop": "examples/3D/Geometry/SurfaceFromPoints/loop.mp4?v=1cfc4a90",
+      "loopSmall": "examples/3D/Geometry/SurfaceFromPoints/loop-640.mp4?v=c708c9be",
+      "still": "examples/3D/Geometry/SurfaceFromPoints/still.jpg?v=7795f2cc",
+      "stillSmall": "examples/3D/Geometry/SurfaceFromPoints/still-640.jpg?v=e4a6ae0c",
+      "seed": 1
     },
     "3D/Geometry/SurfaceScatter": {
       "bytes": {
@@ -2477,23 +2564,23 @@
     "3D/Geometry/SweptKnot": {
       "width": 1080,
       "height": 1080,
-      "length": "10s",
+      "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 19.601,
+      "motion": 19.652,
       "sound": false,
       "source": "1cd39f7f6da692f8",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 2422997,
-        "loopSmall": 548835,
-        "still": 96575,
-        "stillSmall": 37740
+        "loop": 2435933,
+        "loopSmall": 545081,
+        "still": 96908,
+        "stillSmall": 37870
       },
-      "loop": "examples/3D/Geometry/SweptKnot/loop.mp4?v=a47ec548",
-      "loopSmall": "examples/3D/Geometry/SweptKnot/loop-640.mp4?v=ab3bc89d",
-      "still": "examples/3D/Geometry/SweptKnot/still.jpg?v=9a21cd77",
-      "stillSmall": "examples/3D/Geometry/SweptKnot/still-640.jpg?v=06b63ade",
+      "loop": "examples/3D/Geometry/SweptKnot/loop.mp4?v=0f89b397",
+      "loopSmall": "examples/3D/Geometry/SweptKnot/loop-640.mp4?v=37b3de99",
+      "still": "examples/3D/Geometry/SweptKnot/still.jpg?v=2eac9eb8",
+      "stillSmall": "examples/3D/Geometry/SweptKnot/still-640.jpg?v=2b8ae2ce",
       "seed": 1
     },
     "3D/Geometry/Terrain": {
@@ -2518,64 +2605,70 @@
       "settled": "2026-11-29"
     },
     "3D/Geometry/TexturedMesh": {
-      "bytes": {
-        "loop": 7570828,
-        "loopSmall": 1489002,
-        "still": 292771,
-        "stillSmall": 103062
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/TexturedMesh/loop.mp4?v=1ad0f1ff",
-      "loopSmall": "examples/3D/Geometry/TexturedMesh/loop-640.mp4?v=53efb32c",
-      "motion": 16.904,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "8859489d32cd680f",
-      "still": "examples/3D/Geometry/TexturedMesh/still.jpg?v=5c745db5",
-      "stillSmall": "examples/3D/Geometry/TexturedMesh/still-640.jpg?v=b0c35cde",
-      "width": 1080
+      "frame": 480,
+      "motion": 14.811,
+      "sound": false,
+      "source": "7ed7a360c1b8e0ae",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 7493379,
+        "loopSmall": 1470823,
+        "still": 289127,
+        "stillSmall": 101869
+      },
+      "loop": "examples/3D/Geometry/TexturedMesh/loop.mp4?v=f450fff7",
+      "loopSmall": "examples/3D/Geometry/TexturedMesh/loop-640.mp4?v=4fa45f84",
+      "still": "examples/3D/Geometry/TexturedMesh/still.jpg?v=d9bf6d03",
+      "stillSmall": "examples/3D/Geometry/TexturedMesh/still-640.jpg?v=f4d0d551",
+      "seed": 1
     },
     "3D/Geometry/Transforms": {
-      "bytes": {
-        "loop": 8078989,
-        "loopSmall": 1953815,
-        "still": 164614,
-        "stillSmall": 51105
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/Transforms/loop.mp4?v=3cb5bc9d",
-      "loopSmall": "examples/3D/Geometry/Transforms/loop-640.mp4?v=1e25af55",
-      "motion": 16.784,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "a3d79e978c70e704",
-      "still": "examples/3D/Geometry/Transforms/still.jpg?v=af0054dc",
-      "stillSmall": "examples/3D/Geometry/Transforms/still-640.jpg?v=e2fc0089",
-      "width": 1080
+      "frame": 480,
+      "motion": 16.364,
+      "sound": false,
+      "source": "79c013e7ce9255ba",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 8056128,
+        "loopSmall": 2116572,
+        "still": 171300,
+        "stillSmall": 52561
+      },
+      "loop": "examples/3D/Geometry/Transforms/loop.mp4?v=71c94e9c",
+      "loopSmall": "examples/3D/Geometry/Transforms/loop-640.mp4?v=133aeb74",
+      "still": "examples/3D/Geometry/Transforms/still.jpg?v=0dd5b8e9",
+      "stillSmall": "examples/3D/Geometry/Transforms/still-640.jpg?v=a5069b80",
+      "seed": 1
     },
     "3D/Geometry/Wireframe": {
-      "bytes": {
-        "loop": 7992537,
-        "loopSmall": 2016656,
-        "still": 202485,
-        "stillSmall": 60896
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Geometry/Wireframe/loop.mp4?v=fb183d4f",
-      "loopSmall": "examples/3D/Geometry/Wireframe/loop-640.mp4?v=12fb2cc7",
-      "motion": 23.687,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "fe3513b3b035852c",
-      "still": "examples/3D/Geometry/Wireframe/still.jpg?v=632984f7",
-      "stillSmall": "examples/3D/Geometry/Wireframe/still-640.jpg?v=e69ea91c",
-      "width": 1080
+      "frame": 480,
+      "motion": 23.641,
+      "sound": false,
+      "source": "c76ea485083a799c",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 8016332,
+        "loopSmall": 2022954,
+        "still": 203652,
+        "stillSmall": 60957
+      },
+      "loop": "examples/3D/Geometry/Wireframe/loop.mp4?v=b8c8ab80",
+      "loopSmall": "examples/3D/Geometry/Wireframe/loop-640.mp4?v=43e913fc",
+      "still": "examples/3D/Geometry/Wireframe/still.jpg?v=d7dae26a",
+      "stillSmall": "examples/3D/Geometry/Wireframe/still-640.jpg?v=eef958d1",
+      "seed": 1
     },
     "3D/Lighting/AreaLights": {
       "bytes": {
@@ -2766,64 +2859,70 @@
       "settled": "2026-11-29"
     },
     "3D/Lighting/PointShadow": {
-      "bytes": {
-        "loop": 2850837,
-        "loopSmall": 619088,
-        "still": 104611,
-        "stillSmall": 40527
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Lighting/PointShadow/loop.mp4?v=5ac52e64",
-      "loopSmall": "examples/3D/Lighting/PointShadow/loop-640.mp4?v=0b59c146",
-      "motion": 56.089,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "807535f9b0fc9d68",
-      "still": "examples/3D/Lighting/PointShadow/still.jpg?v=9fb50938",
-      "stillSmall": "examples/3D/Lighting/PointShadow/still-640.jpg?v=8c544921",
-      "width": 1080
+      "frame": 480,
+      "motion": 56.079,
+      "sound": false,
+      "source": "6e7c916c72ca2986",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2843917,
+        "loopSmall": 622491,
+        "still": 104650,
+        "stillSmall": 40524
+      },
+      "loop": "examples/3D/Lighting/PointShadow/loop.mp4?v=ae147f6e",
+      "loopSmall": "examples/3D/Lighting/PointShadow/loop-640.mp4?v=aff89aba",
+      "still": "examples/3D/Lighting/PointShadow/still.jpg?v=16941b0a",
+      "stillSmall": "examples/3D/Lighting/PointShadow/still-640.jpg?v=48c0f982",
+      "seed": 1
     },
     "3D/Lighting/Shadows": {
-      "bytes": {
-        "loop": 1796843,
-        "loopSmall": 388461,
-        "still": 72370,
-        "stillSmall": 29350
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Lighting/Shadows/loop.mp4?v=9a388689",
-      "loopSmall": "examples/3D/Lighting/Shadows/loop-640.mp4?v=82dafbcb",
-      "motion": 27.438,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "ea98b496846ec8c9",
-      "still": "examples/3D/Lighting/Shadows/still.jpg?v=9da3f699",
-      "stillSmall": "examples/3D/Lighting/Shadows/still-640.jpg?v=cdacd4a7",
-      "width": 1080
+      "frame": 480,
+      "motion": 27.389,
+      "sound": false,
+      "source": "e5c5104b9255d3b3",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1771327,
+        "loopSmall": 394682,
+        "still": 72797,
+        "stillSmall": 29382
+      },
+      "loop": "examples/3D/Lighting/Shadows/loop.mp4?v=dbd8bc39",
+      "loopSmall": "examples/3D/Lighting/Shadows/loop-640.mp4?v=07ec8e59",
+      "still": "examples/3D/Lighting/Shadows/still.jpg?v=2eaa9c3e",
+      "stillSmall": "examples/3D/Lighting/Shadows/still-640.jpg?v=b2b98eeb",
+      "seed": 1
     },
     "3D/Lighting/SpotShadow": {
-      "bytes": {
-        "loop": 1574672,
-        "loopSmall": 333657,
-        "still": 66437,
-        "stillSmall": 26431
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Lighting/SpotShadow/loop.mp4?v=7639a262",
-      "loopSmall": "examples/3D/Lighting/SpotShadow/loop-640.mp4?v=b8814317",
-      "motion": 18.187,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "d11698a8e45620e3",
-      "still": "examples/3D/Lighting/SpotShadow/still.jpg?v=59bc70f1",
-      "stillSmall": "examples/3D/Lighting/SpotShadow/still-640.jpg?v=f3b187db",
-      "width": 1080
+      "frame": 480,
+      "motion": 18.183,
+      "sound": false,
+      "source": "b16f58851ecc07f5",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1572325,
+        "loopSmall": 334046,
+        "still": 66280,
+        "stillSmall": 26529
+      },
+      "loop": "examples/3D/Lighting/SpotShadow/loop.mp4?v=18d8ade0",
+      "loopSmall": "examples/3D/Lighting/SpotShadow/loop-640.mp4?v=2b7bb784",
+      "still": "examples/3D/Lighting/SpotShadow/still.jpg?v=18c583fb",
+      "stillSmall": "examples/3D/Lighting/SpotShadow/still-640.jpg?v=2346463f",
+      "seed": 1
     },
     "3D/Lighting/VolumetricLight": {
       "bytes": {
@@ -2888,44 +2987,48 @@
       "settled": "2026-11-29"
     },
     "3D/Materials/Decals": {
-      "bytes": {
-        "loop": 1462595,
-        "loopSmall": 302922,
-        "still": 59794,
-        "stillSmall": 24853
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "lap",
-      "loop": "examples/3D/Materials/Decals/loop.mp4?v=7c6d40ab",
-      "loopSmall": "examples/3D/Materials/Decals/loop-640.mp4?v=56edcf0e",
-      "motion": 6.524,
-      "rendered": "2026-09-10",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 6.329,
+      "sound": false,
       "source": "35c825f34be9aa6b",
-      "still": "examples/3D/Materials/Decals/still.jpg?v=95c5a8a8",
-      "stillSmall": "examples/3D/Materials/Decals/still-640.jpg?v=f04fed92",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1463526,
+        "loopSmall": 315814,
+        "still": 59225,
+        "stillSmall": 24568
+      },
+      "loop": "examples/3D/Materials/Decals/loop.mp4?v=8a553c96",
+      "loopSmall": "examples/3D/Materials/Decals/loop-640.mp4?v=f7e8df0f",
+      "still": "examples/3D/Materials/Decals/still.jpg?v=119704d3",
+      "stillSmall": "examples/3D/Materials/Decals/still-640.jpg?v=63acaa47",
+      "seed": 1
     },
     "3D/Materials/Detail": {
-      "bytes": {
-        "loop": 2209456,
-        "loopSmall": 417868,
-        "still": 156560,
-        "stillSmall": 53166
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Materials/Detail/loop.mp4?v=c98d638b",
-      "loopSmall": "examples/3D/Materials/Detail/loop-640.mp4?v=3d99617d",
-      "motion": 3.924,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "a2696724756c31dd",
-      "still": "examples/3D/Materials/Detail/still.jpg?v=4f1f1839",
-      "stillSmall": "examples/3D/Materials/Detail/still-640.jpg?v=013fca2f",
-      "width": 1080
+      "frame": 480,
+      "motion": 4.426,
+      "sound": false,
+      "source": "fb7ffd01bc63164d",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2235774,
+        "loopSmall": 431525,
+        "still": 157295,
+        "stillSmall": 52819
+      },
+      "loop": "examples/3D/Materials/Detail/loop.mp4?v=2c3b03f7",
+      "loopSmall": "examples/3D/Materials/Detail/loop-640.mp4?v=4fb5f945",
+      "still": "examples/3D/Materials/Detail/still.jpg?v=01bcdfe2",
+      "stillSmall": "examples/3D/Materials/Detail/still-640.jpg?v=dc1722bb",
+      "seed": 1
     },
     "3D/Materials/Explorer": {
       "width": 1080,
@@ -2992,25 +3095,26 @@
       "seed": 1
     },
     "3D/Materials/Inked": {
-      "bytes": {
-        "loop": 2106530,
-        "loopSmall": 349138,
-        "still": 79251,
-        "stillSmall": 28733
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "10.0s",
-      "loop": "examples/3D/Materials/Inked/loop.mp4?v=5cd69af6",
-      "loopSmall": "examples/3D/Materials/Inked/loop-640.mp4?v=6207f039",
-      "motion": 9.781,
-      "rendered": "2026-09-14",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 9.782,
       "sound": false,
-      "source": "40905bdfa65acf2b",
-      "still": "examples/3D/Materials/Inked/still.jpg?v=e2ed6ab1",
-      "stillSmall": "examples/3D/Materials/Inked/still-640.jpg?v=f376a7db",
-      "width": 1080
+      "source": "3a90576811c461cd",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2098206,
+        "loopSmall": 347935,
+        "still": 79096,
+        "stillSmall": 28690
+      },
+      "loop": "examples/3D/Materials/Inked/loop.mp4?v=3189053c",
+      "loopSmall": "examples/3D/Materials/Inked/loop-640.mp4?v=ce83f1bd",
+      "still": "examples/3D/Materials/Inked/still.jpg?v=409a8151",
+      "stillSmall": "examples/3D/Materials/Inked/still-640.jpg?v=92429195",
+      "seed": 1
     },
     "3D/Materials/LiveSurface": {
       "width": 1080,
@@ -3018,20 +3122,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 6.11,
+      "motion": 6.124,
       "sound": false,
       "source": "217d73cf72ef8d53",
-      "rendered": "2026-11-19",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 3257023,
-        "loopSmall": 545584,
-        "still": 157991,
-        "stillSmall": 50973
+        "loop": 3257675,
+        "loopSmall": 553120,
+        "still": 169420,
+        "stillSmall": 55128
       },
-      "loop": "examples/3D/Materials/LiveSurface/loop.mp4?v=85a03a26",
-      "loopSmall": "examples/3D/Materials/LiveSurface/loop-640.mp4?v=afe88564",
-      "still": "examples/3D/Materials/LiveSurface/still.jpg?v=69a61c67",
-      "stillSmall": "examples/3D/Materials/LiveSurface/still-640.jpg?v=1de00b20",
+      "loop": "examples/3D/Materials/LiveSurface/loop.mp4?v=9ec7e5c2",
+      "loopSmall": "examples/3D/Materials/LiveSurface/loop-640.mp4?v=04df272d",
+      "still": "examples/3D/Materials/LiveSurface/still.jpg?v=a40c50f3",
+      "stillSmall": "examples/3D/Materials/LiveSurface/still-640.jpg?v=b1607e22",
       "seed": 1
     },
     "3D/Materials/Matcap": {
@@ -3077,44 +3181,48 @@
       "settled": "2026-11-29"
     },
     "3D/Materials/NormalMaps": {
+      "width": 1080,
+      "height": 1080,
+      "length": "10.0s",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 5.056,
+      "sound": false,
+      "source": "7882bf1f874eb699",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 3177857,
-        "loopSmall": 584931,
-        "still": 90388,
+        "loop": 3070042,
+        "loopSmall": 559764,
+        "still": 91532,
         "stillSmall": 29966
       },
-      "frame": 480,
-      "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Materials/NormalMaps/loop.mp4?v=7804ffae",
-      "loopSmall": "examples/3D/Materials/NormalMaps/loop-640.mp4?v=062a3f67",
-      "motion": 4.878,
-      "rendered": "2026-09-10",
-      "seconds": 10.0,
-      "source": "7882bf1f874eb699",
-      "still": "examples/3D/Materials/NormalMaps/still.jpg?v=bea8a659",
-      "stillSmall": "examples/3D/Materials/NormalMaps/still-640.jpg?v=d852fdd3",
-      "width": 1080
+      "loop": "examples/3D/Materials/NormalMaps/loop.mp4?v=8e97ce73",
+      "loopSmall": "examples/3D/Materials/NormalMaps/loop-640.mp4?v=1d7d9955",
+      "still": "examples/3D/Materials/NormalMaps/still.jpg?v=94265f8b",
+      "stillSmall": "examples/3D/Materials/NormalMaps/still-640.jpg?v=26876be3",
+      "seed": 1
     },
     "3D/Materials/Parallax": {
-      "bytes": {
-        "loop": 3537417,
-        "loopSmall": 463909,
-        "still": 143601,
-        "stillSmall": 41681
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Materials/Parallax/loop.mp4?v=08f3fe91",
-      "loopSmall": "examples/3D/Materials/Parallax/loop-640.mp4?v=16bc6cc3",
-      "motion": 5.584,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 5.569,
+      "sound": false,
       "source": "90f7fcd86c73b0ee",
-      "still": "examples/3D/Materials/Parallax/still.jpg?v=ead6687a",
-      "stillSmall": "examples/3D/Materials/Parallax/still-640.jpg?v=cc9d1a39",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 3778957,
+        "loopSmall": 477770,
+        "still": 150100,
+        "stillSmall": 43205
+      },
+      "loop": "examples/3D/Materials/Parallax/loop.mp4?v=d3da3b35",
+      "loopSmall": "examples/3D/Materials/Parallax/loop-640.mp4?v=ec954d4c",
+      "still": "examples/3D/Materials/Parallax/still.jpg?v=7b40f738",
+      "stillSmall": "examples/3D/Materials/Parallax/still-640.jpg?v=2b7dafa2",
+      "seed": 1
     },
     "3D/Materials/PhysicalMaterials": {
       "bytes": {
@@ -3138,26 +3246,26 @@
       "settled": "2026-11-29"
     },
     "3D/Materials/SeeThrough": {
-      "bytes": {
-        "loop": 1323593,
-        "loopSmall": 261267,
-        "still": 85103,
-        "stillSmall": 31466
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "10.0s",
-      "loop": "examples/3D/Materials/SeeThrough/loop.mp4?v=f0393746",
-      "loopSmall": "examples/3D/Materials/SeeThrough/loop-640.mp4?v=cb92aab9",
-      "motion": 2.762,
-      "rendered": "2026-09-28",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 2.685,
       "sound": false,
       "source": "1b7aa4790569cb83",
-      "still": "examples/3D/Materials/SeeThrough/still.jpg?v=1f6595f5",
-      "stillSmall": "examples/3D/Materials/SeeThrough/still-640.jpg?v=ce8834c6",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1190872,
+        "loopSmall": 238404,
+        "still": 81806,
+        "stillSmall": 30507
+      },
+      "loop": "examples/3D/Materials/SeeThrough/loop.mp4?v=af5fb773",
+      "loopSmall": "examples/3D/Materials/SeeThrough/loop-640.mp4?v=b11e8031",
+      "still": "examples/3D/Materials/SeeThrough/still.jpg?v=1631725a",
+      "stillSmall": "examples/3D/Materials/SeeThrough/still-640.jpg?v=c56e0f8f",
+      "seed": 1
     },
     "3D/Materials/Subsurface": {
       "bytes": {
@@ -3180,24 +3288,26 @@
       "width": 1080
     },
     "3D/Materials/SurfaceMaps": {
-      "bytes": {
-        "loop": 1078352,
-        "loopSmall": 214337,
-        "still": 60404,
-        "stillSmall": 22441
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Materials/SurfaceMaps/loop.mp4?v=37d985cc",
-      "loopSmall": "examples/3D/Materials/SurfaceMaps/loop-640.mp4?v=c1539404",
-      "motion": 2.941,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "b0b7973dc1c31002",
-      "still": "examples/3D/Materials/SurfaceMaps/still.jpg?v=a7878b9c",
-      "stillSmall": "examples/3D/Materials/SurfaceMaps/still-640.jpg?v=77317ef9",
-      "width": 1080
+      "frame": 480,
+      "motion": 2.932,
+      "sound": false,
+      "source": "a3109cf510a0a371",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1079313,
+        "loopSmall": 216832,
+        "still": 60284,
+        "stillSmall": 22492
+      },
+      "loop": "examples/3D/Materials/SurfaceMaps/loop.mp4?v=ea90c1a1",
+      "loopSmall": "examples/3D/Materials/SurfaceMaps/loop-640.mp4?v=b6dc1432",
+      "still": "examples/3D/Materials/SurfaceMaps/still.jpg?v=82f6c257",
+      "stillSmall": "examples/3D/Materials/SurfaceMaps/still-640.jpg?v=1fb2139a",
+      "seed": 1
     },
     "3D/Materials/ThinFilm": {
       "bytes": {
@@ -3465,26 +3575,26 @@
       "seed": 1
     },
     "3D/Physics/Drape": {
-      "bytes": {
-        "loop": 1271867,
-        "loopSmall": 278940,
-        "still": 44467,
-        "stillSmall": 17658
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "10.0s",
-      "loop": "examples/3D/Physics/Drape/loop.mp4?v=9f0a8424",
-      "loopSmall": "examples/3D/Physics/Drape/loop-640.mp4?v=d85f49d1",
-      "motion": 11.5,
-      "rendered": "2026-09-26",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 14.768,
       "sound": false,
-      "source": "2d881b1051899f6d",
-      "still": "examples/3D/Physics/Drape/still.jpg?v=d42c7008",
-      "stillSmall": "examples/3D/Physics/Drape/still-640.jpg?v=53c1fa08",
-      "width": 1080
+      "source": "8f6c5c2f4eb98f7e",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1314611,
+        "loopSmall": 294679,
+        "still": 44739,
+        "stillSmall": 17506
+      },
+      "loop": "examples/3D/Physics/Drape/loop.mp4?v=38508217",
+      "loopSmall": "examples/3D/Physics/Drape/loop-640.mp4?v=e47ab55e",
+      "still": "examples/3D/Physics/Drape/still.jpg?v=20a3860b",
+      "stillSmall": "examples/3D/Physics/Drape/still-640.jpg?v=5530170c",
+      "seed": 1
     },
     "3D/Physics/Flotsam": {
       "width": 1080,
@@ -3855,24 +3965,26 @@
       "seed": 1
     },
     "3D/Raymarching/RaymarchedCastShadow": {
-      "bytes": {
-        "loop": 1121474,
-        "loopSmall": 217730,
-        "still": 47557,
-        "stillSmall": 18672
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedCastShadow/loop.mp4?v=fe8e6c47",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedCastShadow/loop-640.mp4?v=e56157e8",
-      "motion": 12.713,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 12.709,
+      "sound": false,
       "source": "5726e0301312f39e",
-      "still": "examples/3D/Raymarching/RaymarchedCastShadow/still.jpg?v=a189897e",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedCastShadow/still-640.jpg?v=55fc1d64",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1120733,
+        "loopSmall": 215022,
+        "still": 47474,
+        "stillSmall": 18802
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedCastShadow/loop.mp4?v=3011e936",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedCastShadow/loop-640.mp4?v=330707b8",
+      "still": "examples/3D/Raymarching/RaymarchedCastShadow/still.jpg?v=60f9622d",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedCastShadow/still-640.jpg?v=212f46c3",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedClay": {
       "bytes": {
@@ -3895,84 +4007,92 @@
       "width": 1080
     },
     "3D/Raymarching/RaymarchedDetailing": {
-      "bytes": {
-        "loop": 1780851,
-        "loopSmall": 341577,
-        "still": 62956,
-        "stillSmall": 24825
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedDetailing/loop.mp4?v=20701a13",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedDetailing/loop-640.mp4?v=9dec4c04",
-      "motion": 12.964,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 12.989,
+      "sound": false,
       "source": "2dfd2e8295fb5f59",
-      "still": "examples/3D/Raymarching/RaymarchedDetailing/still.jpg?v=adb1698c",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedDetailing/still-640.jpg?v=130026b5",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1774311,
+        "loopSmall": 345774,
+        "still": 63070,
+        "stillSmall": 24704
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedDetailing/loop.mp4?v=9dc91420",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedDetailing/loop-640.mp4?v=acf9715e",
+      "still": "examples/3D/Raymarching/RaymarchedDetailing/still.jpg?v=21df176d",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedDetailing/still-640.jpg?v=2c7662c7",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedDistort": {
-      "bytes": {
-        "loop": 1680533,
-        "loopSmall": 335351,
-        "still": 55285,
-        "stillSmall": 23085
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedDistort/loop.mp4?v=2f4ce942",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedDistort/loop-640.mp4?v=054f7897",
-      "motion": 23.207,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 23.159,
+      "sound": false,
       "source": "e44960f7cc622dc8",
-      "still": "examples/3D/Raymarching/RaymarchedDistort/still.jpg?v=b34d4674",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedDistort/still-640.jpg?v=9235b361",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1683807,
+        "loopSmall": 339218,
+        "still": 55696,
+        "stillSmall": 23122
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedDistort/loop.mp4?v=ddcd7e40",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedDistort/loop-640.mp4?v=922df7b1",
+      "still": "examples/3D/Raymarching/RaymarchedDistort/still.jpg?v=b9769251",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedDistort/still-640.jpg?v=c49c7816",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedDomain": {
-      "bytes": {
-        "loop": 3253362,
-        "loopSmall": 762764,
-        "still": 111894,
-        "stillSmall": 48917
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedDomain/loop.mp4?v=7f433609",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedDomain/loop-640.mp4?v=9e2f79ee",
-      "motion": 43.326,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 43.3,
+      "sound": false,
       "source": "51ebfbd456ad8ebe",
-      "still": "examples/3D/Raymarching/RaymarchedDomain/still.jpg?v=ea26662f",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedDomain/still-640.jpg?v=24977fec",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 3254856,
+        "loopSmall": 763530,
+        "still": 112167,
+        "stillSmall": 48887
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedDomain/loop.mp4?v=4d9dc4a7",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedDomain/loop-640.mp4?v=05c5dc75",
+      "still": "examples/3D/Raymarching/RaymarchedDomain/still.jpg?v=4d996cdb",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedDomain/still-640.jpg?v=21ee5ffc",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedEnvironment": {
-      "bytes": {
-        "loop": 2809898,
-        "loopSmall": 611914,
-        "still": 92580,
-        "stillSmall": 35198
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedEnvironment/loop.mp4?v=4326009c",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedEnvironment/loop-640.mp4?v=fdc4ba74",
-      "motion": 48.284,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 48.409,
+      "sound": false,
       "source": "a03251ad902ac0d5",
-      "still": "examples/3D/Raymarching/RaymarchedEnvironment/still.jpg?v=7ae90c90",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedEnvironment/still-640.jpg?v=c516361d",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2814064,
+        "loopSmall": 614184,
+        "still": 92744,
+        "stillSmall": 34900
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedEnvironment/loop.mp4?v=ee807d58",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedEnvironment/loop-640.mp4?v=44ef4bbf",
+      "still": "examples/3D/Raymarching/RaymarchedEnvironment/still.jpg?v=5c35a391",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedEnvironment/still-640.jpg?v=7272317d",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedFractals": {
       "bytes": {
@@ -4015,24 +4135,26 @@
       "width": 1080
     },
     "3D/Raymarching/RaymarchedJoinery": {
-      "bytes": {
-        "loop": 1700048,
-        "loopSmall": 324692,
-        "still": 60522,
-        "stillSmall": 22737
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedJoinery/loop.mp4?v=8ae487e5",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedJoinery/loop-640.mp4?v=2e7f16dc",
-      "motion": 13.213,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 13.219,
+      "sound": false,
       "source": "d80cf9fd4d8f9126",
-      "still": "examples/3D/Raymarching/RaymarchedJoinery/still.jpg?v=f531d2a7",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedJoinery/still-640.jpg?v=74cccab4",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1695006,
+        "loopSmall": 319188,
+        "still": 60470,
+        "stillSmall": 22746
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedJoinery/loop.mp4?v=3731e260",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedJoinery/loop-640.mp4?v=ec20136b",
+      "still": "examples/3D/Raymarching/RaymarchedJoinery/still.jpg?v=144c371f",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedJoinery/still-640.jpg?v=23f4efef",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedPlane": {
       "bytes": {
@@ -4055,64 +4177,70 @@
       "width": 1080
     },
     "3D/Raymarching/RaymarchedRadial": {
-      "bytes": {
-        "loop": 1756648,
-        "loopSmall": 347605,
-        "still": 77456,
-        "stillSmall": 29462
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedRadial/loop.mp4?v=644161c2",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedRadial/loop-640.mp4?v=b3c16fd6",
-      "motion": 9.188,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 9.19,
+      "sound": false,
       "source": "04ca407ba7f6c72f",
-      "still": "examples/3D/Raymarching/RaymarchedRadial/still.jpg?v=9e4ea35a",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedRadial/still-640.jpg?v=ccfadddc",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1759592,
+        "loopSmall": 350432,
+        "still": 77984,
+        "stillSmall": 29465
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedRadial/loop.mp4?v=fb72f277",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedRadial/loop-640.mp4?v=ace9624f",
+      "still": "examples/3D/Raymarching/RaymarchedRadial/still.jpg?v=dde9ba1c",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedRadial/still-640.jpg?v=b509128e",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedReceiveShadow": {
-      "bytes": {
-        "loop": 1462599,
-        "loopSmall": 303497,
-        "still": 61539,
-        "stillSmall": 24621
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedReceiveShadow/loop.mp4?v=6d978b13",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedReceiveShadow/loop-640.mp4?v=9ebfdb61",
-      "motion": 35.148,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 35.137,
+      "sound": false,
       "source": "cef665d56ab1980f",
-      "still": "examples/3D/Raymarching/RaymarchedReceiveShadow/still.jpg?v=890063d9",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedReceiveShadow/still-640.jpg?v=2dea073a",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1453755,
+        "loopSmall": 306518,
+        "still": 61315,
+        "stillSmall": 24608
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedReceiveShadow/loop.mp4?v=229508a1",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedReceiveShadow/loop-640.mp4?v=f8b38eb0",
+      "still": "examples/3D/Raymarching/RaymarchedReceiveShadow/still.jpg?v=36884525",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedReceiveShadow/still-640.jpg?v=d5a9a311",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedSDF": {
-      "bytes": {
-        "loop": 1772553,
-        "loopSmall": 345542,
-        "still": 49654,
-        "stillSmall": 19970
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedSDF/loop.mp4?v=1d94b76d",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedSDF/loop-640.mp4?v=4b88f219",
-      "motion": 32.292,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 32.341,
+      "sound": false,
       "source": "485ca012ef16056c",
-      "still": "examples/3D/Raymarching/RaymarchedSDF/still.jpg?v=4349785c",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedSDF/still-640.jpg?v=e88f18cd",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1778588,
+        "loopSmall": 345558,
+        "still": 49579,
+        "stillSmall": 19744
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedSDF/loop.mp4?v=c975b0ff",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedSDF/loop-640.mp4?v=b742a283",
+      "still": "examples/3D/Raymarching/RaymarchedSDF/still.jpg?v=447169c3",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedSDF/still-640.jpg?v=22535bbe",
+      "seed": 1
     },
     "3D/Raymarching/RaymarchedSculpt": {
       "bytes": {
@@ -4175,24 +4303,26 @@
       "width": 1080
     },
     "3D/Raymarching/RaymarchedStretch": {
-      "bytes": {
-        "loop": 916972,
-        "loopSmall": 228059,
-        "still": 44819,
-        "stillSmall": 17590
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/3D/Raymarching/RaymarchedStretch/loop.mp4?v=cebc9f8c",
-      "loopSmall": "examples/3D/Raymarching/RaymarchedStretch/loop-640.mp4?v=a58f546c",
-      "motion": 27.053,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 27.149,
+      "sound": false,
       "source": "34e90d15beeb354f",
-      "still": "examples/3D/Raymarching/RaymarchedStretch/still.jpg?v=836a2007",
-      "stillSmall": "examples/3D/Raymarching/RaymarchedStretch/still-640.jpg?v=c0911f44",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 913424,
+        "loopSmall": 228727,
+        "still": 44796,
+        "stillSmall": 17572
+      },
+      "loop": "examples/3D/Raymarching/RaymarchedStretch/loop.mp4?v=eaaef1d2",
+      "loopSmall": "examples/3D/Raymarching/RaymarchedStretch/loop-640.mp4?v=24d10d5f",
+      "still": "examples/3D/Raymarching/RaymarchedStretch/still.jpg?v=9b50ae25",
+      "stillSmall": "examples/3D/Raymarching/RaymarchedStretch/still-640.jpg?v=bc130948",
+      "seed": 1
     },
     "3D/Raymarching/StandingField": {
       "width": 1080,
@@ -4200,20 +4330,20 @@
       "length": "lap",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 5.052,
+      "motion": 4.893,
       "sound": false,
       "source": "7a2e06815428b545",
-      "rendered": "2026-10-28",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 1677480,
-        "loopSmall": 327421,
-        "still": 54943,
-        "stillSmall": 21706
+        "loop": 1761954,
+        "loopSmall": 343735,
+        "still": 60303,
+        "stillSmall": 23593
       },
-      "loop": "examples/3D/Raymarching/StandingField/loop.mp4?v=0130ae54",
-      "loopSmall": "examples/3D/Raymarching/StandingField/loop-640.mp4?v=814a6667",
-      "still": "examples/3D/Raymarching/StandingField/still.jpg?v=a11c55ac",
-      "stillSmall": "examples/3D/Raymarching/StandingField/still-640.jpg?v=1ebe8752",
+      "loop": "examples/3D/Raymarching/StandingField/loop.mp4?v=6d273cd0",
+      "loopSmall": "examples/3D/Raymarching/StandingField/loop-640.mp4?v=64d3c4f5",
+      "still": "examples/3D/Raymarching/StandingField/still.jpg?v=54a483fc",
+      "stillSmall": "examples/3D/Raymarching/StandingField/still-640.jpg?v=1f129ade",
       "seed": 1
     },
     "Audio/Bowing": {
@@ -5296,20 +5426,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 15.061,
+      "motion": 12.754,
       "sound": false,
       "source": "798621ba396837d2",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 8044510,
-        "loopSmall": 2686966,
-        "still": 1871451,
-        "stillSmall": 514331
+        "loop": 8056838,
+        "loopSmall": 2690838,
+        "still": 1822450,
+        "stillSmall": 498454
       },
-      "loop": "examples/Compute/CurlField/loop.mp4?v=db626839",
-      "loopSmall": "examples/Compute/CurlField/loop-640.mp4?v=397003ef",
-      "still": "examples/Compute/CurlField/still.jpg?v=d2a883e4",
-      "stillSmall": "examples/Compute/CurlField/still-640.jpg?v=49f78447",
+      "loop": "examples/Compute/CurlField/loop.mp4?v=a833359b",
+      "loopSmall": "examples/Compute/CurlField/loop-640.mp4?v=8910d054",
+      "still": "examples/Compute/CurlField/still.jpg?v=0fc3a9d1",
+      "stillSmall": "examples/Compute/CurlField/still-640.jpg?v=20320ac2",
       "seed": 1
     },
     "Compute/NeighborSearch": {
@@ -6792,20 +6922,21 @@
       "width": 1080
     },
     "Input/Drag": {
-      "bytes": {
-        "still": 39034,
-        "stillSmall": 16139
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "35016f7a79d9ec0e",
-      "still": "examples/Input/Drag/still.jpg?v=d1a1c6fc",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Input/Drag/still-640.jpg?v=1c322e5c",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "7a54e626ed6b30a5",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 39157,
+        "stillSmall": 16195
+      },
+      "still": "examples/Input/Drag/still.jpg?v=c55bbdcb",
+      "stillSmall": "examples/Input/Drag/still-640.jpg?v=b7743eb8",
+      "seed": 1
     },
     "Input/Keys": {
       "bytes": {
@@ -6825,20 +6956,21 @@
       "settled": "2026-11-29"
     },
     "Input/PanAndZoom": {
-      "bytes": {
-        "still": 82030,
-        "stillSmall": 26361
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "c0a60b8d0c95d8fb",
-      "still": "examples/Input/PanAndZoom/still.jpg?v=89f37562",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Input/PanAndZoom/still-640.jpg?v=03ea91e2",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "8d5f9a5f6a495de8",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 87940,
+        "stillSmall": 28564
+      },
+      "still": "examples/Input/PanAndZoom/still.jpg?v=3c17d580",
+      "stillSmall": "examples/Input/PanAndZoom/still-640.jpg?v=a23ffeb1",
+      "seed": 1
     },
     "Input/PinchAndTurn": {
       "width": 1080,
@@ -7088,27 +7220,27 @@
       "width": 1080
     },
     "Integration/MIDILoopback": {
-      "bytes": {
-        "loop": 1064740,
-        "loopSmall": 193644,
-        "still": 45553,
-        "stillSmall": 17660
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Integration/MIDILoopback/loop.mp4?v=aaf459ba",
-      "loopSmall": "examples/Integration/MIDILoopback/loop-640.mp4?v=5151bbba",
-      "motion": 46.957,
-      "rendered": "2026-09-26",
+      "length": "10.0s",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 46.941,
       "sound": false,
-      "source": "5c9b111fc047841a",
-      "staged": "a virtual source on this Mac plays the controller",
-      "still": "examples/Integration/MIDILoopback/still.jpg?v=491cb39c",
-      "stillSmall": "examples/Integration/MIDILoopback/still-640.jpg?v=af43d088",
-      "width": 1080
+      "source": "cc6df71764596ce7",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1062516,
+        "loopSmall": 203688,
+        "still": 45842,
+        "stillSmall": 17541
+      },
+      "loop": "examples/Integration/MIDILoopback/loop.mp4?v=a817b501",
+      "loopSmall": "examples/Integration/MIDILoopback/loop-640.mp4?v=a841e4e4",
+      "still": "examples/Integration/MIDILoopback/still.jpg?v=3e155835",
+      "stillSmall": "examples/Integration/MIDILoopback/still-640.jpg?v=9aea2a05",
+      "seed": 1,
+      "staged": "a virtual source on this Mac plays the controller"
     },
     "Integration/OSCLoopback": {
       "bytes": {
@@ -7158,24 +7290,26 @@
       "settled": "2026-11-29"
     },
     "Integration/VirtualCamera": {
-      "bytes": {
-        "loop": 1213488,
-        "loopSmall": 317246,
-        "still": 49352,
-        "stillSmall": 21148
-      },
-      "frame": 480,
+      "width": 1280,
       "height": 720,
-      "length": "10s",
-      "loop": "examples/Integration/VirtualCamera/loop.mp4?v=6f70d265",
-      "loopSmall": "examples/Integration/VirtualCamera/loop-640.mp4?v=f10ace81",
-      "motion": 17.915,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "53626dcf1f8deefd",
-      "still": "examples/Integration/VirtualCamera/still.jpg?v=13d09d4c",
-      "stillSmall": "examples/Integration/VirtualCamera/still-640.jpg?v=1abb1500",
-      "width": 1280
+      "frame": 480,
+      "motion": 17.912,
+      "sound": false,
+      "source": "277040eab6b2ed9a",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1210771,
+        "loopSmall": 317086,
+        "still": 49363,
+        "stillSmall": 21146
+      },
+      "loop": "examples/Integration/VirtualCamera/loop.mp4?v=dc78680d",
+      "loopSmall": "examples/Integration/VirtualCamera/loop-640.mp4?v=ecd18229",
+      "still": "examples/Integration/VirtualCamera/still.jpg?v=147a5708",
+      "stillSmall": "examples/Integration/VirtualCamera/still-640.jpg?v=30ce11df",
+      "seed": 1
     },
     "Live/Cues": {
       "bytes": {
@@ -7262,20 +7396,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 31.898,
+      "motion": 30.462,
       "sound": false,
       "source": "081b106211e09b3a",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 8055495,
-        "loopSmall": 2711512,
-        "still": 469867,
-        "stillSmall": 163940
+        "loop": 8086294,
+        "loopSmall": 2710225,
+        "still": 464274,
+        "stillSmall": 162923
       },
-      "loop": "examples/Motion/Attractor/loop.mp4?v=aa68f20d",
-      "loopSmall": "examples/Motion/Attractor/loop-640.mp4?v=9ec79d87",
-      "still": "examples/Motion/Attractor/still.jpg?v=b893da90",
-      "stillSmall": "examples/Motion/Attractor/still-640.jpg?v=df51de68",
+      "loop": "examples/Motion/Attractor/loop.mp4?v=befaef2e",
+      "loopSmall": "examples/Motion/Attractor/loop-640.mp4?v=462db228",
+      "still": "examples/Motion/Attractor/still.jpg?v=ecffcafe",
+      "stillSmall": "examples/Motion/Attractor/still-640.jpg?v=c080d70a",
       "seed": 1
     },
     "Motion/Automation": {
@@ -7633,20 +7767,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 45.115,
+      "motion": 44.509,
       "sound": false,
       "source": "e84d9fcf25b70d6a",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 8062248,
-        "loopSmall": 2693365,
-        "still": 1123777,
-        "stillSmall": 351475
+        "loop": 8077024,
+        "loopSmall": 2695820,
+        "still": 1127543,
+        "stillSmall": 355001
       },
-      "loop": "examples/Motion/Myriad/loop.mp4?v=41f7145a",
-      "loopSmall": "examples/Motion/Myriad/loop-640.mp4?v=9b6dcad6",
-      "still": "examples/Motion/Myriad/still.jpg?v=221a752c",
-      "stillSmall": "examples/Motion/Myriad/still-640.jpg?v=6ccbe883",
+      "loop": "examples/Motion/Myriad/loop.mp4?v=5dced3f8",
+      "loopSmall": "examples/Motion/Myriad/loop-640.mp4?v=e22099d5",
+      "still": "examples/Motion/Myriad/still.jpg?v=4a12013d",
+      "stillSmall": "examples/Motion/Myriad/still-640.jpg?v=8297a5a8",
       "seed": 1
     },
     "Motion/NBody": {
@@ -7732,24 +7866,26 @@
       "width": 1080
     },
     "Motion/SineSweep": {
-      "bytes": {
-        "loop": 487650,
-        "loopSmall": 51658,
-        "still": 14773,
-        "stillSmall": 5383
-      },
-      "frame": 396,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Motion/SineSweep/loop.mp4?v=774a2a3c",
-      "loopSmall": "examples/Motion/SineSweep/loop-640.mp4?v=499c1f56",
-      "motion": 2.209,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 396,
+      "motion": 2.205,
+      "sound": false,
       "source": "9e9d9531f78315c5",
-      "still": "examples/Motion/SineSweep/still.jpg?v=2ad5ac03",
-      "stillSmall": "examples/Motion/SineSweep/still-640.jpg?v=95192634",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 74605,
+        "loopSmall": 24141,
+        "still": 15298,
+        "stillSmall": 5683
+      },
+      "loop": "examples/Motion/SineSweep/loop.mp4?v=51d6d000",
+      "loopSmall": "examples/Motion/SineSweep/loop-640.mp4?v=c189e77f",
+      "still": "examples/Motion/SineSweep/still.jpg?v=e42a310a",
+      "stillSmall": "examples/Motion/SineSweep/still-640.jpg?v=5f1890af",
+      "seed": 1
     },
     "Motion/Smoothing": {
       "bytes": {
@@ -7830,24 +7966,26 @@
       "settled": "2026-11-29"
     },
     "Motion/Sway": {
-      "bytes": {
-        "loop": 462425,
-        "loopSmall": 99587,
-        "still": 73435,
-        "stillSmall": 27827
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "lap",
-      "loop": "examples/Motion/Sway/loop.mp4?v=659ee0e0",
-      "loopSmall": "examples/Motion/Sway/loop-640.mp4?v=934eb299",
-      "motion": 1.291,
-      "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "567829b38a19382b",
-      "still": "examples/Motion/Sway/still.jpg?v=f5e71116",
-      "stillSmall": "examples/Motion/Sway/still-640.jpg?v=1a48b2c8",
-      "width": 1080
+      "frame": 480,
+      "motion": 1.586,
+      "sound": false,
+      "source": "9cf431ea4fea4390",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 475440,
+        "loopSmall": 97581,
+        "still": 73223,
+        "stillSmall": 27720
+      },
+      "loop": "examples/Motion/Sway/loop.mp4?v=641747d7",
+      "loopSmall": "examples/Motion/Sway/loop-640.mp4?v=a1e6f7bf",
+      "still": "examples/Motion/Sway/still.jpg?v=a5c2d7d2",
+      "stillSmall": "examples/Motion/Sway/still-640.jpg?v=8ce8cd66",
+      "seed": 1
     },
     "Motion/Timeline": {
       "bytes": {
@@ -7941,36 +8079,38 @@
       "width": 1080
     },
     "Patterns/Bifurcation": {
-      "bytes": {
-        "still": 97392,
-        "stillSmall": 31129
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "138bf32c20bc43c0",
-      "still": "examples/Patterns/Bifurcation/still.jpg?v=ae331033",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Patterns/Bifurcation/still-640.jpg?v=e346e58f",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "138bf32c20bc43c0",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 99981,
+        "stillSmall": 29014
+      },
+      "still": "examples/Patterns/Bifurcation/still.jpg?v=12f63afa",
+      "stillSmall": "examples/Patterns/Bifurcation/still-640.jpg?v=824b91c7",
+      "seed": 1
     },
     "Patterns/Billiards": {
-      "bytes": {
-        "still": 544522,
-        "stillSmall": 143769
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "9d3180004e92a99b",
-      "still": "examples/Patterns/Billiards/still.jpg?v=963e6bfa",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Patterns/Billiards/still-640.jpg?v=fc5c55d5",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "9d3180004e92a99b",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 515851,
+        "stillSmall": 141279
+      },
+      "still": "examples/Patterns/Billiards/still.jpg?v=f6f15ae3",
+      "stillSmall": "examples/Patterns/Billiards/still-640.jpg?v=3da2f519",
+      "seed": 1
     },
     "Patterns/BlueNoise": {
       "bytes": {
@@ -8131,24 +8271,26 @@
       "seed": 1
     },
     "Patterns/Cracks": {
-      "bytes": {
-        "loop": 5428761,
-        "loopSmall": 1274531,
-        "still": 746122,
-        "stillSmall": 223887
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Patterns/Cracks/loop.mp4?v=16d6fc0d",
-      "loopSmall": "examples/Patterns/Cracks/loop-640.mp4?v=b58298bb",
-      "motion": 10.234,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 8.808,
+      "sound": false,
       "source": "094061186dc541d2",
-      "still": "examples/Patterns/Cracks/still.jpg?v=9d15436c",
-      "stillSmall": "examples/Patterns/Cracks/still-640.jpg?v=6aa42851",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 5290734,
+        "loopSmall": 1226244,
+        "still": 754689,
+        "stillSmall": 217741
+      },
+      "loop": "examples/Patterns/Cracks/loop.mp4?v=33d7e90b",
+      "loopSmall": "examples/Patterns/Cracks/loop-640.mp4?v=ddca89af",
+      "still": "examples/Patterns/Cracks/still.jpg?v=1372019f",
+      "stillSmall": "examples/Patterns/Cracks/still-640.jpg?v=be6e9140",
+      "seed": 1
     },
     "Patterns/CreasePattern": {
       "bytes": {
@@ -8523,40 +8665,43 @@
       "width": 1080
     },
     "Patterns/InversionFractal": {
-      "bytes": {
-        "still": 111243,
-        "stillSmall": 40755
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.26,
-      "rendered": "2026-09-10",
-      "source": "089220cc95bb622e",
-      "still": "examples/Patterns/InversionFractal/still.jpg?v=b1b776e6",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Patterns/InversionFractal/still-640.jpg?v=a9cd6bec",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.235,
+      "source": "089220cc95bb622e",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 107208,
+        "stillSmall": 39709
+      },
+      "still": "examples/Patterns/InversionFractal/still.jpg?v=142a1bfb",
+      "stillSmall": "examples/Patterns/InversionFractal/still-640.jpg?v=c761e315",
+      "seed": 1
     },
     "Patterns/IteratedFunctions": {
-      "bytes": {
-        "loop": 2792230,
-        "loopSmall": 680442,
-        "still": 99527,
-        "stillSmall": 32632
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Patterns/IteratedFunctions/loop.mp4?v=ed8afd58",
-      "loopSmall": "examples/Patterns/IteratedFunctions/loop-640.mp4?v=7946076d",
-      "motion": 9.482,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 9.967,
+      "sound": false,
       "source": "1e73565bcbea7873",
-      "still": "examples/Patterns/IteratedFunctions/still.jpg?v=264641b8",
-      "stillSmall": "examples/Patterns/IteratedFunctions/still-640.jpg?v=e43b5ce5",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2806562,
+        "loopSmall": 711821,
+        "still": 110337,
+        "stillSmall": 34393
+      },
+      "loop": "examples/Patterns/IteratedFunctions/loop.mp4?v=8a49c8c4",
+      "loopSmall": "examples/Patterns/IteratedFunctions/loop-640.mp4?v=d8627c79",
+      "still": "examples/Patterns/IteratedFunctions/still.jpg?v=43d45919",
+      "stillSmall": "examples/Patterns/IteratedFunctions/still-640.jpg?v=6939fbf5",
+      "seed": 1
     },
     "Patterns/Kaleidoscope": {
       "bytes": {
@@ -8720,20 +8865,21 @@
       "width": 1080
     },
     "Patterns/Marbling": {
-      "bytes": {
-        "still": 645517,
-        "stillSmall": 204662
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "ce11b0a6e4458779",
-      "still": "examples/Patterns/Marbling/still.jpg?v=0db8c526",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Patterns/Marbling/still-640.jpg?v=7831d714",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "ce11b0a6e4458779",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 648548,
+        "stillSmall": 204248
+      },
+      "still": "examples/Patterns/Marbling/still.jpg?v=a3293a2e",
+      "stillSmall": "examples/Patterns/Marbling/still-640.jpg?v=747e1450",
+      "seed": 1
     },
     "Patterns/MarkovGrid": {
       "width": 1080,
@@ -9098,24 +9244,26 @@
       "width": 1080
     },
     "Patterns/ShapePacking": {
-      "bytes": {
-        "loop": 1183054,
-        "loopSmall": 547848,
-        "still": 439522,
-        "stillSmall": 165709
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Patterns/ShapePacking/loop.mp4?v=a508522c",
-      "loopSmall": "examples/Patterns/ShapePacking/loop-640.mp4?v=bfbc9583",
-      "motion": 8.618,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "a98b7ecbb11916bd",
-      "still": "examples/Patterns/ShapePacking/still.jpg?v=44888d5f",
-      "stillSmall": "examples/Patterns/ShapePacking/still-640.jpg?v=2453bedb",
-      "width": 1080
+      "frame": 480,
+      "motion": 8.532,
+      "sound": false,
+      "source": "3440b5fa7945d335",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1184148,
+        "loopSmall": 552944,
+        "still": 442027,
+        "stillSmall": 167554
+      },
+      "loop": "examples/Patterns/ShapePacking/loop.mp4?v=e1e2eb1b",
+      "loopSmall": "examples/Patterns/ShapePacking/loop-640.mp4?v=5ea879ed",
+      "still": "examples/Patterns/ShapePacking/still.jpg?v=998982e7",
+      "stillSmall": "examples/Patterns/ShapePacking/still-640.jpg?v=b1cec8ce",
+      "seed": 1
     },
     "Patterns/Spectre": {
       "bytes": {
@@ -9465,20 +9613,26 @@
       "width": 1080
     },
     "Patterns/WarpGrid": {
-      "bytes": {
-        "still": 13980,
-        "stillSmall": 5003
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "6cbf1baeb7a9ea83",
-      "still": "examples/Patterns/WarpGrid/still.jpg?v=4003638d",
-      "stillBecause": "holds still",
-      "stillSmall": "examples/Patterns/WarpGrid/still-640.jpg?v=42a7f103",
-      "width": 1080
+      "length": "10s",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 138.935,
+      "sound": false,
+      "source": "dcad670964715016",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2422283,
+        "loopSmall": 694252,
+        "still": 120202,
+        "stillSmall": 67552
+      },
+      "loop": "examples/Patterns/WarpGrid/loop.mp4?v=b2814253",
+      "loopSmall": "examples/Patterns/WarpGrid/loop-640.mp4?v=f37b9322",
+      "still": "examples/Patterns/WarpGrid/still.jpg?v=65a942e4",
+      "stillSmall": "examples/Patterns/WarpGrid/still-640.jpg?v=1af8f728",
+      "seed": 1
     },
     "Patterns/WaveFunctionCollapse": {
       "bytes": {
@@ -9527,20 +9681,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 63.34,
+      "motion": 68.231,
       "sound": false,
       "source": "698504602ad528d3",
-      "rendered": "2026-10-15",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 1778421,
-        "loopSmall": 303658,
-        "still": 59253,
-        "stillSmall": 23019
+        "loop": 1543049,
+        "loopSmall": 232423,
+        "still": 61838,
+        "stillSmall": 24734
       },
-      "loop": "examples/Physics/Blobs/loop.mp4?v=53954e46",
-      "loopSmall": "examples/Physics/Blobs/loop-640.mp4?v=2ee6f51e",
-      "still": "examples/Physics/Blobs/still.jpg?v=7c1ab199",
-      "stillSmall": "examples/Physics/Blobs/still-640.jpg?v=020a9332",
+      "loop": "examples/Physics/Blobs/loop.mp4?v=56ae0c7c",
+      "loopSmall": "examples/Physics/Blobs/loop-640.mp4?v=e5ee768c",
+      "still": "examples/Physics/Blobs/still.jpg?v=dae5554b",
+      "stillSmall": "examples/Physics/Blobs/still-640.jpg?v=1eb8e731",
       "seed": 1
     },
     "Physics/Burst": {
@@ -9609,24 +9763,26 @@
       "seed": 1
     },
     "Physics/Joints": {
-      "bytes": {
-        "loop": 1085808,
-        "loopSmall": 180390,
-        "still": 38456,
-        "stillSmall": 15983
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Physics/Joints/loop.mp4?v=a0120720",
-      "loopSmall": "examples/Physics/Joints/loop-640.mp4?v=3e903a4f",
-      "motion": 3.353,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "ef48856855b4682d",
-      "still": "examples/Physics/Joints/still.jpg?v=93660617",
-      "stillSmall": "examples/Physics/Joints/still-640.jpg?v=cc45914b",
-      "width": 1080
+      "frame": 480,
+      "motion": 3.362,
+      "sound": false,
+      "source": "33576436d1b6410e",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1081451,
+        "loopSmall": 168492,
+        "still": 38091,
+        "stillSmall": 16053
+      },
+      "loop": "examples/Physics/Joints/loop.mp4?v=28f2170b",
+      "loopSmall": "examples/Physics/Joints/loop-640.mp4?v=4a4a69d6",
+      "still": "examples/Physics/Joints/still.jpg?v=4f6e6625",
+      "stillSmall": "examples/Physics/Joints/still-640.jpg?v=77fac4dc",
+      "seed": 1
     },
     "Physics/Packing": {
       "width": 1080,
@@ -9717,20 +9873,21 @@
       "seed": 1
     },
     "Randomness/NoiseField": {
-      "bytes": {
-        "still": 30227,
-        "stillSmall": 6894
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "970df041b604ea49",
-      "still": "examples/Randomness/NoiseField/still.jpg?v=3d1ae81b",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Randomness/NoiseField/still-640.jpg?v=801ed839",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "970df041b604ea49",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 35477,
+        "stillSmall": 7329
+      },
+      "still": "examples/Randomness/NoiseField/still.jpg?v=fe4d0ad5",
+      "stillSmall": "examples/Randomness/NoiseField/still-640.jpg?v=8201122c",
+      "seed": 1
     },
     "Randomness/NoiseKinds": {
       "bytes": {
@@ -9749,20 +9906,21 @@
       "width": 1080
     },
     "Randomness/NoiseWave": {
-      "bytes": {
-        "still": 36782,
-        "stillSmall": 14333
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "6db2ce8eab2237e0",
-      "still": "examples/Randomness/NoiseWave/still.jpg?v=836ad6c7",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Randomness/NoiseWave/still-640.jpg?v=286d2d6b",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "6db2ce8eab2237e0",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 36282,
+        "stillSmall": 14352
+      },
+      "still": "examples/Randomness/NoiseWave/still.jpg?v=14b76ad7",
+      "stillSmall": "examples/Randomness/NoiseWave/still-640.jpg?v=3432f5eb",
+      "seed": 1
     },
     "Randomness/RandomBand": {
       "bytes": {
@@ -10447,26 +10605,26 @@
       "seed": 1
     },
     "Recreations/Gego/Chorro": {
-      "bytes": {
-        "loop": 2547747,
-        "loopSmall": 422466,
-        "still": 42694,
-        "stillSmall": 14655
-      },
-      "frame": 900,
+      "width": 1080,
       "height": 1080,
       "length": "14.0s",
-      "loop": "examples/Recreations/Gego/Chorro/loop.mp4?v=4ad8fbdb",
-      "loopSmall": "examples/Recreations/Gego/Chorro/loop-640.mp4?v=32a0e1ba",
-      "motion": 1.395,
-      "rendered": "2026-09-26",
       "seconds": 14.0,
-      "seed": 1,
+      "frame": 900,
+      "motion": 1.43,
       "sound": false,
-      "source": "56fd584c259d1d39",
-      "still": "examples/Recreations/Gego/Chorro/still.jpg?v=0684ed6e",
-      "stillSmall": "examples/Recreations/Gego/Chorro/still-640.jpg?v=094667bb",
-      "width": 1080
+      "source": "c157aa2ab13776f4",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 2488838,
+        "loopSmall": 435920,
+        "still": 41622,
+        "stillSmall": 14260
+      },
+      "loop": "examples/Recreations/Gego/Chorro/loop.mp4?v=02483491",
+      "loopSmall": "examples/Recreations/Gego/Chorro/loop-640.mp4?v=37a5e012",
+      "still": "examples/Recreations/Gego/Chorro/still.jpg?v=dabc2b1e",
+      "stillSmall": "examples/Recreations/Gego/Chorro/still-640.jpg?v=ea457bcc",
+      "seed": 1
     },
     "Recreations/Gego/DrawingWithoutPaper": {
       "bytes": {
@@ -10491,26 +10649,26 @@
       "width": 1080
     },
     "Recreations/Gego/Reticularea": {
-      "bytes": {
-        "loop": 10460076,
-        "loopSmall": 2604168,
-        "still": 107638,
-        "stillSmall": 35905
-      },
-      "frame": 660,
+      "width": 1080,
       "height": 1080,
       "length": "14.0s",
-      "loop": "examples/Recreations/Gego/Reticularea/loop.mp4?v=3e6b1faf",
-      "loopSmall": "examples/Recreations/Gego/Reticularea/loop-640.mp4?v=2af13165",
-      "motion": 4.881,
-      "rendered": "2026-09-26",
       "seconds": 14.0,
-      "seed": 1,
+      "frame": 660,
+      "motion": 5.378,
       "sound": false,
       "source": "5c36f5b9ffe24ddc",
-      "still": "examples/Recreations/Gego/Reticularea/still.jpg?v=dad34f3b",
-      "stillSmall": "examples/Recreations/Gego/Reticularea/still-640.jpg?v=4f746781",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 9796990,
+        "loopSmall": 2409663,
+        "still": 111464,
+        "stillSmall": 38943
+      },
+      "loop": "examples/Recreations/Gego/Reticularea/loop.mp4?v=7554b354",
+      "loopSmall": "examples/Recreations/Gego/Reticularea/loop-640.mp4?v=877e0fbb",
+      "still": "examples/Recreations/Gego/Reticularea/still.jpg?v=2c96799d",
+      "stillSmall": "examples/Recreations/Gego/Reticularea/still-640.jpg?v=f01889e6",
+      "seed": 1
     },
     "Recreations/Gego/Tejedura": {
       "bytes": {
@@ -10813,24 +10971,26 @@
       "seed": 1
     },
     "Recreations/JaredTarbell/Substrate": {
-      "bytes": {
-        "loop": 3868855,
-        "loopSmall": 977088,
-        "still": 631131,
-        "stillSmall": 187311
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Recreations/JaredTarbell/Substrate/loop.mp4?v=83ba2425",
-      "loopSmall": "examples/Recreations/JaredTarbell/Substrate/loop-640.mp4?v=f4382fb4",
-      "motion": 17.716,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "8e53feca6d49c149",
-      "still": "examples/Recreations/JaredTarbell/Substrate/still.jpg?v=60d1c10b",
-      "stillSmall": "examples/Recreations/JaredTarbell/Substrate/still-640.jpg?v=eb89a361",
-      "width": 1080
+      "frame": 480,
+      "motion": 15.079,
+      "sound": false,
+      "source": "48ad0e9379e06046",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 3719260,
+        "loopSmall": 931924,
+        "still": 640872,
+        "stillSmall": 181824
+      },
+      "loop": "examples/Recreations/JaredTarbell/Substrate/loop.mp4?v=27ad0da7",
+      "loopSmall": "examples/Recreations/JaredTarbell/Substrate/loop-640.mp4?v=9d8ab395",
+      "still": "examples/Recreations/JaredTarbell/Substrate/still.jpg?v=45d7c5b0",
+      "stillSmall": "examples/Recreations/JaredTarbell/Substrate/still-640.jpg?v=85b9626e",
+      "seed": 1
     },
     "Recreations/JesusRafaelSoto/CuadradosOlivaYNegro": {
       "width": 1080,
@@ -11075,25 +11235,25 @@
       "seed": 1
     },
     "Recreations/MacEntyreVidal/Focos": {
-      "bytes": {
-        "loop": 9528916,
-        "loopSmall": 3185453,
-        "still": 714186,
-        "stillSmall": 196156
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "lap",
-      "loop": "examples/Recreations/MacEntyreVidal/Focos/loop.mp4?v=436201c0",
-      "loopSmall": "examples/Recreations/MacEntyreVidal/Focos/loop-640.mp4?v=ced2603f",
-      "motion": 2.403,
-      "rendered": "2026-10-14",
       "seconds": 10.0,
-      "source": "a0d4ebd69066e764",
-      "still": "examples/Recreations/MacEntyreVidal/Focos/still.jpg?v=eccaf3a5",
-      "stillSmall": "examples/Recreations/MacEntyreVidal/Focos/still-640.jpg?v=506b8d08",
-      "width": 1080,
+      "frame": 480,
+      "motion": 2.6,
       "sound": false,
+      "source": "a0d4ebd69066e764",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 9511001,
+        "loopSmall": 3177267,
+        "still": 665791,
+        "stillSmall": 194753
+      },
+      "loop": "examples/Recreations/MacEntyreVidal/Focos/loop.mp4?v=cf1fa814",
+      "loopSmall": "examples/Recreations/MacEntyreVidal/Focos/loop-640.mp4?v=ba3fdc13",
+      "still": "examples/Recreations/MacEntyreVidal/Focos/still.jpg?v=c181cbdf",
+      "stillSmall": "examples/Recreations/MacEntyreVidal/Focos/still-640.jpg?v=779b2ceb",
       "seed": 1
     },
     "Recreations/ManfredMohr/CubicLimit": {
@@ -11552,27 +11712,27 @@
       "seed": 1
     },
     "Recreations/NickCave/Soundsuit": {
-      "bytes": {
-        "loop": 5202962,
-        "loopSmall": 718226,
-        "still": 115124,
-        "stillSmall": 35714
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Recreations/NickCave/Soundsuit/loop.mp4?v=c357fbd6",
-      "loopSmall": "examples/Recreations/NickCave/Soundsuit/loop-640.mp4?v=f05c2fc1",
-      "motion": 3.65,
-      "rendered": "2026-09-26",
+      "length": "10.0s",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 2.948,
       "sound": true,
       "source": "a01ed76f93fe3998",
-      "staged": "a dancer of the sketch's own wears the suit",
-      "still": "examples/Recreations/NickCave/Soundsuit/still.jpg?v=c24468c0",
-      "stillSmall": "examples/Recreations/NickCave/Soundsuit/still-640.jpg?v=7b4f4c3f",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 5860247,
+        "loopSmall": 729352,
+        "still": 120015,
+        "stillSmall": 36601
+      },
+      "loop": "examples/Recreations/NickCave/Soundsuit/loop.mp4?v=0b45cbc0",
+      "loopSmall": "examples/Recreations/NickCave/Soundsuit/loop-640.mp4?v=7c896dae",
+      "still": "examples/Recreations/NickCave/Soundsuit/still.jpg?v=8d15dbb2",
+      "stillSmall": "examples/Recreations/NickCave/Soundsuit/still-640.jpg?v=0abaf4ce",
+      "seed": 1,
+      "staged": "a dancer of the sketch's own wears the suit"
     },
     "Recreations/OsamuSato/Alphabet": {
       "bytes": {
@@ -12291,24 +12451,26 @@
       "seed": 1
     },
     "Rendering/InstancedMesh": {
-      "bytes": {
-        "loop": 8040086,
-        "loopSmall": 2934222,
-        "still": 371791,
-        "stillSmall": 117129
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Rendering/InstancedMesh/loop.mp4?v=064382a8",
-      "loopSmall": "examples/Rendering/InstancedMesh/loop-640.mp4?v=53c9d992",
-      "motion": 31.531,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "81d9bdebf1eace49",
-      "still": "examples/Rendering/InstancedMesh/still.jpg?v=a176ab2f",
-      "stillSmall": "examples/Rendering/InstancedMesh/still-640.jpg?v=45979eb3",
-      "width": 1080
+      "frame": 480,
+      "motion": 31.566,
+      "sound": false,
+      "source": "a976081d9e287c47",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 8032588,
+        "loopSmall": 2687505,
+        "still": 372253,
+        "stillSmall": 117178
+      },
+      "loop": "examples/Rendering/InstancedMesh/loop.mp4?v=edb76fda",
+      "loopSmall": "examples/Rendering/InstancedMesh/loop-640.mp4?v=aaccf8bc",
+      "still": "examples/Rendering/InstancedMesh/still.jpg?v=c035f6a2",
+      "stillSmall": "examples/Rendering/InstancedMesh/still-640.jpg?v=bfbd2d8e",
+      "seed": 1
     },
     "Rendering/LineSpray": {
       "bytes": {
@@ -12857,24 +13019,26 @@
       "width": 1080
     },
     "Shapes/CornerCutting": {
-      "bytes": {
-        "loop": 1921864,
-        "loopSmall": 375873,
-        "still": 85407,
-        "stillSmall": 31828
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "lap",
-      "loop": "examples/Shapes/CornerCutting/loop.mp4?v=62d42d58",
-      "loopSmall": "examples/Shapes/CornerCutting/loop-640.mp4?v=017bb02a",
-      "motion": 7.011,
-      "rendered": "2026-09-10",
       "seconds": 10.0,
+      "frame": 480,
+      "motion": 6.351,
+      "sound": false,
       "source": "0f94afb042736c90",
-      "still": "examples/Shapes/CornerCutting/still.jpg?v=0740f137",
-      "stillSmall": "examples/Shapes/CornerCutting/still-640.jpg?v=597652fc",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1813733,
+        "loopSmall": 373232,
+        "still": 88483,
+        "stillSmall": 33148
+      },
+      "loop": "examples/Shapes/CornerCutting/loop.mp4?v=6d2645eb",
+      "loopSmall": "examples/Shapes/CornerCutting/loop-640.mp4?v=6a30e3cc",
+      "still": "examples/Shapes/CornerCutting/still.jpg?v=0cc133d3",
+      "stillSmall": "examples/Shapes/CornerCutting/still-640.jpg?v=66420512",
+      "seed": 1
     },
     "Shapes/Crossings": {
       "width": 1080,
@@ -13247,20 +13411,21 @@
       "width": 1080
     },
     "Shapes/StraightSkeleton": {
-      "bytes": {
-        "still": 152295,
-        "stillSmall": 51190
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.359,
-      "rendered": "2026-09-10",
-      "source": "4fee49235784f36a",
-      "still": "examples/Shapes/StraightSkeleton/still.jpg?v=565506bf",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Shapes/StraightSkeleton/still-640.jpg?v=ebfed2c0",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.481,
+      "source": "4fee49235784f36a",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 137319,
+        "stillSmall": 47109
+      },
+      "still": "examples/Shapes/StraightSkeleton/still.jpg?v=0a656a94",
+      "stillSmall": "examples/Shapes/StraightSkeleton/still-640.jpg?v=cbf9d97a",
+      "seed": 1
     },
     "Shapes/StrokeAlignment": {
       "bytes": {
@@ -13467,20 +13632,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 6.877,
+      "motion": 6.42,
       "sound": false,
       "source": "da1bf660c7c15c2c",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 8051647,
-        "loopSmall": 2647741,
-        "still": 327723,
-        "stillSmall": 79106
+        "loop": 8011172,
+        "loopSmall": 2640710,
+        "still": 346207,
+        "stillSmall": 81854
       },
-      "loop": "examples/Simulation/Attractor/loop.mp4?v=2e5adc66",
-      "loopSmall": "examples/Simulation/Attractor/loop-640.mp4?v=d9557b85",
-      "still": "examples/Simulation/Attractor/still.jpg?v=e6a9f427",
-      "stillSmall": "examples/Simulation/Attractor/still-640.jpg?v=ae42832f",
+      "loop": "examples/Simulation/Attractor/loop.mp4?v=cae20bf4",
+      "loopSmall": "examples/Simulation/Attractor/loop-640.mp4?v=a70a47d2",
+      "still": "examples/Simulation/Attractor/still.jpg?v=f1b93d56",
+      "stillSmall": "examples/Simulation/Attractor/still-640.jpg?v=f3b1a567",
       "seed": 1
     },
     "Simulation/Automata": {
@@ -13506,20 +13671,21 @@
       "width": 1080
     },
     "Simulation/Breeding": {
-      "bytes": {
-        "still": 253806,
-        "stillSmall": 93644
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "fa25cabee782dc7b",
-      "still": "examples/Simulation/Breeding/still.jpg?v=cb22ff34",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Simulation/Breeding/still-640.jpg?v=d1c47ace",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "fa25cabee782dc7b",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 241455,
+        "stillSmall": 91014
+      },
+      "still": "examples/Simulation/Breeding/still.jpg?v=98a5e0cf",
+      "stillSmall": "examples/Simulation/Breeding/still-640.jpg?v=108bedac",
+      "seed": 1
     },
     "Simulation/Crowd": {
       "bytes": {
@@ -13544,66 +13710,70 @@
       "width": 1080
     },
     "Simulation/Evolution": {
-      "bytes": {
-        "loop": 7620200,
-        "loopSmall": 2893564,
-        "still": 241287,
-        "stillSmall": 58141
-      },
-      "frame": 480,
-      "height": 1080,
-      "length": "10s",
-      "loop": "examples/Simulation/Evolution/loop.mp4?v=f7a0be90",
-      "loopSmall": "examples/Simulation/Evolution/loop-640.mp4?v=1ef9fadb",
-      "motion": 45.098,
-      "rendered": "2026-09-10",
-      "seconds": 10.0,
-      "source": "1dbcf489dedc57d6",
-      "still": "examples/Simulation/Evolution/still.jpg?v=26741e64",
-      "stillSmall": "examples/Simulation/Evolution/still-640.jpg?v=d94560fe",
-      "width": 1080
-    },
-    "Simulation/Fluid": {
-      "bytes": {
-        "loop": 849983,
-        "loopSmall": 174023,
-        "still": 43649,
-        "stillSmall": 17367
-      },
-      "frame": 480,
-      "height": 1080,
-      "length": "10s",
-      "loop": "examples/Simulation/Fluid/loop.mp4?v=1f5d6381",
-      "loopSmall": "examples/Simulation/Fluid/loop-640.mp4?v=705c5614",
-      "motion": 11.685,
-      "rendered": "2026-09-10",
-      "seconds": 10.0,
-      "source": "a284cb47ddba2401",
-      "still": "examples/Simulation/Fluid/still.jpg?v=da0d8f61",
-      "stillSmall": "examples/Simulation/Fluid/still-640.jpg?v=161f36af",
-      "width": 1080
-    },
-    "Simulation/GrayScott": {
-      "bytes": {
-        "loop": 1150699,
-        "loopSmall": 392787,
-        "still": 168564,
-        "stillSmall": 67191
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "10.0s",
-      "loop": "examples/Simulation/GrayScott/loop.mp4?v=c11d64b6",
-      "loopSmall": "examples/Simulation/GrayScott/loop-640.mp4?v=df141922",
-      "motion": 5.104,
-      "rendered": "2026-09-26",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 42.845,
+      "sound": false,
+      "source": "b4325b05aa4c411f",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 7614172,
+        "loopSmall": 2475111,
+        "still": 242625,
+        "stillSmall": 56569
+      },
+      "loop": "examples/Simulation/Evolution/loop.mp4?v=1f264cb0",
+      "loopSmall": "examples/Simulation/Evolution/loop-640.mp4?v=d7327d2b",
+      "still": "examples/Simulation/Evolution/still.jpg?v=bc1a14f0",
+      "stillSmall": "examples/Simulation/Evolution/still-640.jpg?v=5875fe03",
+      "seed": 1
+    },
+    "Simulation/Fluid": {
+      "width": 1080,
+      "height": 1080,
+      "length": "10.0s",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 11.813,
+      "sound": false,
+      "source": "26e3d0301524ade2",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 491095,
+        "loopSmall": 144428,
+        "still": 43518,
+        "stillSmall": 17361
+      },
+      "loop": "examples/Simulation/Fluid/loop.mp4?v=da40a992",
+      "loopSmall": "examples/Simulation/Fluid/loop-640.mp4?v=bdc0efaf",
+      "still": "examples/Simulation/Fluid/still.jpg?v=6197bc47",
+      "stillSmall": "examples/Simulation/Fluid/still-640.jpg?v=c159ca75",
+      "seed": 1
+    },
+    "Simulation/GrayScott": {
+      "width": 1080,
+      "height": 1080,
+      "length": "10.0s",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 5.115,
       "sound": false,
       "source": "4373b1f207180fbb",
-      "still": "examples/Simulation/GrayScott/still.jpg?v=01ca44e3",
-      "stillSmall": "examples/Simulation/GrayScott/still-640.jpg?v=b9c3d143",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1160240,
+        "loopSmall": 394033,
+        "still": 169187,
+        "stillSmall": 67504
+      },
+      "loop": "examples/Simulation/GrayScott/loop.mp4?v=f0c0af22",
+      "loopSmall": "examples/Simulation/GrayScott/loop-640.mp4?v=ee049bf2",
+      "still": "examples/Simulation/GrayScott/still.jpg?v=6f89ad60",
+      "stillSmall": "examples/Simulation/GrayScott/still-640.jpg?v=d3ef9524",
+      "seed": 1
     },
     "Simulation/Kuramoto": {
       "bytes": {
@@ -13845,26 +14015,26 @@
       "width": 1080
     },
     "Simulation/SoftBodies": {
-      "bytes": {
-        "loop": 1812501,
-        "loopSmall": 375979,
-        "still": 82887,
-        "stillSmall": 32766
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "10.0s",
-      "loop": "examples/Simulation/SoftBodies/loop.mp4?v=cb839f17",
-      "loopSmall": "examples/Simulation/SoftBodies/loop-640.mp4?v=7897154b",
-      "motion": 53.571,
-      "rendered": "2026-09-26",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 53.477,
       "sound": false,
       "source": "937c51be9d1afaa0",
-      "still": "examples/Simulation/SoftBodies/still.jpg?v=4ddaf1db",
-      "stillSmall": "examples/Simulation/SoftBodies/still-640.jpg?v=181d4a30",
-      "width": 1080
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 1829275,
+        "loopSmall": 379481,
+        "still": 84123,
+        "stillSmall": 33478
+      },
+      "loop": "examples/Simulation/SoftBodies/loop.mp4?v=bdae52fe",
+      "loopSmall": "examples/Simulation/SoftBodies/loop-640.mp4?v=fc085304",
+      "still": "examples/Simulation/SoftBodies/still.jpg?v=bdc4683b",
+      "stillSmall": "examples/Simulation/SoftBodies/still-640.jpg?v=343455f9",
+      "seed": 1
     },
     "Simulation/Swarm": {
       "width": 1080,
@@ -13872,43 +14042,43 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 28.825,
+      "motion": 25.919,
       "sound": false,
       "source": "2b24dca5bddbc732",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 8140589,
-        "loopSmall": 2691068,
-        "still": 750138,
-        "stillSmall": 237960
+        "loop": 8071302,
+        "loopSmall": 2705372,
+        "still": 738711,
+        "stillSmall": 230383
       },
-      "loop": "examples/Simulation/Swarm/loop.mp4?v=986a7ca9",
-      "loopSmall": "examples/Simulation/Swarm/loop-640.mp4?v=0e72d97d",
-      "still": "examples/Simulation/Swarm/still.jpg?v=c465d983",
-      "stillSmall": "examples/Simulation/Swarm/still-640.jpg?v=bff20f17",
+      "loop": "examples/Simulation/Swarm/loop.mp4?v=9fced5d1",
+      "loopSmall": "examples/Simulation/Swarm/loop-640.mp4?v=fe9df380",
+      "still": "examples/Simulation/Swarm/still.jpg?v=105aa7c2",
+      "stillSmall": "examples/Simulation/Swarm/still-640.jpg?v=a2ac7258",
       "seed": 1
     },
     "Simulation/SwarmChemistry": {
-      "bytes": {
-        "loop": 8036147,
-        "loopSmall": 2676639,
-        "still": 282735,
-        "stillSmall": 96022
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "10.0s",
-      "loop": "examples/Simulation/SwarmChemistry/loop.mp4?v=23853b8c",
-      "loopSmall": "examples/Simulation/SwarmChemistry/loop-640.mp4?v=3fca2328",
-      "motion": 6.68,
-      "rendered": "2026-09-26",
       "seconds": 10.0,
-      "seed": 1,
+      "frame": 480,
+      "motion": 6.468,
       "sound": false,
-      "source": "2c96b39691b16d14",
-      "still": "examples/Simulation/SwarmChemistry/still.jpg?v=72cab3a9",
-      "stillSmall": "examples/Simulation/SwarmChemistry/still-640.jpg?v=5b3f26eb",
-      "width": 1080
+      "source": "e4b0e0ba8dbe0d45",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "loop": 8051703,
+        "loopSmall": 2668731,
+        "still": 315841,
+        "stillSmall": 106299
+      },
+      "loop": "examples/Simulation/SwarmChemistry/loop.mp4?v=00356429",
+      "loopSmall": "examples/Simulation/SwarmChemistry/loop-640.mp4?v=614eba8c",
+      "still": "examples/Simulation/SwarmChemistry/still.jpg?v=4d5bfc40",
+      "stillSmall": "examples/Simulation/SwarmChemistry/still-640.jpg?v=c42e4811",
+      "seed": 1
     },
     "Simulation/Watercolor": {
       "bytes": {
@@ -14286,20 +14456,21 @@
       "settled": "2026-11-29"
     },
     "Vision/BarcodeReader": {
-      "bytes": {
-        "still": 65796,
-        "stillSmall": 28431
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-26",
-      "source": "ccd9bdac28825ee5",
-      "still": "examples/Vision/BarcodeReader/still.jpg?v=5186c77c",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Vision/BarcodeReader/still-640.jpg?v=ab92f50c",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "a532c13308816bc3",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 65697,
+        "stillSmall": 28410
+      },
+      "still": "examples/Vision/BarcodeReader/still.jpg?v=54a4ff87",
+      "stillSmall": "examples/Vision/BarcodeReader/still-640.jpg?v=27743645",
+      "seed": 1
     },
     "Vision/BodyPose": {
       "width": 1080,
@@ -14308,31 +14479,32 @@
       "stillBecause": "holds still",
       "frame": 480,
       "motion": 0.0,
-      "source": "d6fd2ca69a2a0abb",
-      "rendered": "2026-10-02",
+      "source": "aeefb5e478bd82a4",
+      "rendered": "2026-11-29",
       "bytes": {
-        "still": 174104,
-        "stillSmall": 50886
+        "still": 173654,
+        "stillSmall": 50829
       },
-      "still": "examples/Vision/BodyPose/still.jpg?v=93b42e8f",
-      "stillSmall": "examples/Vision/BodyPose/still-640.jpg?v=777a8012",
+      "still": "examples/Vision/BodyPose/still.jpg?v=3541bdc6",
+      "stillSmall": "examples/Vision/BodyPose/still-640.jpg?v=632b4963",
       "seed": 1
     },
     "Vision/BodyPose3D": {
-      "bytes": {
-        "still": 177868,
-        "stillSmall": 53617
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "ffc58f07401208a8",
-      "still": "examples/Vision/BodyPose3D/still.jpg?v=58e4d27a",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Vision/BodyPose3D/still-640.jpg?v=8574f74d",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "0cf1991e5622b6dc",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 177556,
+        "stillSmall": 53693
+      },
+      "still": "examples/Vision/BodyPose3D/still.jpg?v=81f2ab6a",
+      "stillSmall": "examples/Vision/BodyPose3D/still-640.jpg?v=a961ae37",
+      "seed": 1
     },
     "Vision/ContourTrace": {
       "width": 1080,
@@ -14363,58 +14535,55 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 3.17,
+      "motion": 3.294,
       "sound": false,
-      "source": "4b959c2dc80f28c7",
-      "rendered": "2026-10-02",
+      "source": "6ff8dba17893b31a",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 2343005,
-        "loopSmall": 905705,
-        "still": 372252,
-        "stillSmall": 135586
+        "loop": 2305010,
+        "loopSmall": 897987,
+        "still": 368198,
+        "stillSmall": 135435
       },
-      "loop": "examples/Vision/DepthContours/loop.mp4?v=08a9fce4",
-      "loopSmall": "examples/Vision/DepthContours/loop-640.mp4?v=39489f88",
-      "still": "examples/Vision/DepthContours/still.jpg?v=71a6c609",
-      "stillSmall": "examples/Vision/DepthContours/still-640.jpg?v=4eb197bf",
+      "loop": "examples/Vision/DepthContours/loop.mp4?v=ca392a08",
+      "loopSmall": "examples/Vision/DepthContours/loop-640.mp4?v=bee3b3dc",
+      "still": "examples/Vision/DepthContours/still.jpg?v=5dc020a9",
+      "stillSmall": "examples/Vision/DepthContours/still-640.jpg?v=7af4fbdd",
       "seed": 1
     },
     "Vision/DepthRelief": {
-      "bytes": {
-        "loop": 1289468,
-        "loopSmall": 496011,
-        "still": 422499,
-        "stillSmall": 166998
-      },
-      "frame": 480,
-      "height": 1080,
-      "length": "10.0s",
-      "loop": "examples/Vision/DepthRelief/loop.mp4?v=8b57b721",
-      "loopSmall": "examples/Vision/DepthRelief/loop-640.mp4?v=dcfd6016",
-      "motion": 14.804,
-      "rendered": "2026-09-10",
-      "seconds": 10.0,
-      "sound": false,
-      "source": "54823de973d83cf8",
-      "still": "examples/Vision/DepthRelief/still.jpg?v=9953a95f",
-      "stillSmall": "examples/Vision/DepthRelief/still-640.jpg?v=8bc6f30c",
-      "width": 1080
-    },
-    "Vision/DigitReader": {
-      "bytes": {
-        "still": 43578,
-        "stillSmall": 18171
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.0,
-      "rendered": "2026-09-10",
-      "source": "f311b43239794d50",
-      "still": "examples/Vision/DigitReader/still.jpg?v=3630a976",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Vision/DigitReader/still-640.jpg?v=71e1c414",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.0,
+      "source": "4305b68a0ab0ca49",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 423417,
+        "stillSmall": 167054
+      },
+      "still": "examples/Vision/DepthRelief/still.jpg?v=51e1e745",
+      "stillSmall": "examples/Vision/DepthRelief/still-640.jpg?v=92b407b1",
+      "seed": 1
+    },
+    "Vision/DigitReader": {
+      "width": 1080,
+      "height": 1080,
+      "length": "still",
+      "stillBecause": "holds still",
+      "frame": 480,
+      "motion": 0.0,
+      "source": "450b1b2e328c05f0",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 43482,
+        "stillSmall": 18143
+      },
+      "still": "examples/Vision/DigitReader/still.jpg?v=42f5c56f",
+      "stillSmall": "examples/Vision/DigitReader/still-640.jpg?v=546982b1",
+      "seed": 1
     },
     "Vision/EyeCatcher": {
       "width": 1080,
@@ -14423,14 +14592,14 @@
       "stillBecause": "holds still",
       "frame": 480,
       "motion": 0.0,
-      "source": "d1f8af29d88dfbc1",
-      "rendered": "2026-11-17",
+      "source": "fc377e1eece5d289",
+      "rendered": "2026-11-29",
       "bytes": {
-        "still": 193919,
-        "stillSmall": 73787
+        "still": 193968,
+        "stillSmall": 73785
       },
-      "still": "examples/Vision/EyeCatcher/still.jpg?v=88a24cda",
-      "stillSmall": "examples/Vision/EyeCatcher/still-640.jpg?v=1b10f51f",
+      "still": "examples/Vision/EyeCatcher/still.jpg?v=fb8d2ac3",
+      "stillSmall": "examples/Vision/EyeCatcher/still-640.jpg?v=9d5690b3",
       "seed": 1
     },
     "Vision/FaceAlign": {
@@ -14440,14 +14609,14 @@
       "stillBecause": "holds still",
       "frame": 480,
       "motion": 0.0,
-      "source": "ec971d45f6a96f02",
-      "rendered": "2026-10-02",
+      "source": "402700dd66ea052f",
+      "rendered": "2026-11-29",
       "bytes": {
-        "still": 285128,
-        "stillSmall": 105769
+        "still": 285339,
+        "stillSmall": 105828
       },
-      "still": "examples/Vision/FaceAlign/still.jpg?v=84038216",
-      "stillSmall": "examples/Vision/FaceAlign/still-640.jpg?v=aa104cb2",
+      "still": "examples/Vision/FaceAlign/still.jpg?v=2e549784",
+      "stillSmall": "examples/Vision/FaceAlign/still-640.jpg?v=5ee7f04f",
       "seed": 1
     },
     "Vision/FaceTracking": {
@@ -14457,14 +14626,14 @@
       "stillBecause": "holds still",
       "frame": 480,
       "motion": 0.0,
-      "source": "f679f685f3f705ce",
-      "rendered": "2026-10-02",
+      "source": "26297d19574f12ca",
+      "rendered": "2026-11-29",
       "bytes": {
-        "still": 341396,
-        "stillSmall": 130835
+        "still": 341134,
+        "stillSmall": 130834
       },
-      "still": "examples/Vision/FaceTracking/still.jpg?v=a42cbade",
-      "stillSmall": "examples/Vision/FaceTracking/still-640.jpg?v=953ea086",
+      "still": "examples/Vision/FaceTracking/still.jpg?v=52e767c4",
+      "stillSmall": "examples/Vision/FaceTracking/still-640.jpg?v=3acc29a0",
       "seed": 1
     },
     "Vision/FootageDepth": {
@@ -14496,14 +14665,14 @@
       "stillBecause": "holds still",
       "frame": 480,
       "motion": 0.0,
-      "source": "5f3969c8530d8b33",
-      "rendered": "2026-10-02",
+      "source": "a2627f0cd9b87bca",
+      "rendered": "2026-11-29",
       "bytes": {
-        "still": 106782,
-        "stillSmall": 38162
+        "still": 106642,
+        "stillSmall": 38158
       },
-      "still": "examples/Vision/HandTracking/still.jpg?v=6c4f3c4a",
-      "stillSmall": "examples/Vision/HandTracking/still-640.jpg?v=8983e317",
+      "still": "examples/Vision/HandTracking/still.jpg?v=88aedbba",
+      "stillSmall": "examples/Vision/HandTracking/still-640.jpg?v=177817b4",
       "seed": 1
     },
     "Vision/Lift": {
@@ -14591,25 +14760,21 @@
       "settled": "2026-11-29"
     },
     "Vision/PaintByClass": {
-      "bytes": {
-        "loop": 1143906,
-        "loopSmall": 381139,
-        "still": 183050,
-        "stillSmall": 66401
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Vision/PaintByClass/loop.mp4?v=aa959be6",
-      "loopSmall": "examples/Vision/PaintByClass/loop-640.mp4?v=97b493e2",
-      "motion": 11.406,
-      "rendered": "2026-09-10",
-      "seconds": 10.0,
-      "sound": false,
-      "source": "7a216ad258825910",
-      "still": "examples/Vision/PaintByClass/still.jpg?v=f081687c",
-      "stillSmall": "examples/Vision/PaintByClass/still-640.jpg?v=fe526a9a",
-      "width": 1080
+      "length": "still",
+      "stillBecause": "holds still",
+      "frame": 480,
+      "motion": 0.0,
+      "source": "548c435b3ffaf932",
+      "rendered": "2026-11-29",
+      "bytes": {
+        "still": 183204,
+        "stillSmall": 66408
+      },
+      "still": "examples/Vision/PaintByClass/still.jpg?v=fbadb18f",
+      "stillSmall": "examples/Vision/PaintByClass/still-640.jpg?v=98cb5828",
+      "seed": 1
     },
     "Vision/PointLift": {
       "bytes": {
@@ -14653,18 +14818,18 @@
       "frame": 480,
       "motion": 1.631,
       "sound": false,
-      "source": "d3b8f145c14aa101",
-      "rendered": "2026-11-19",
+      "source": "ea732227859b9952",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 1012773,
-        "loopSmall": 387934,
-        "still": 262817,
-        "stillSmall": 103671
+        "loop": 1012207,
+        "loopSmall": 387851,
+        "still": 262710,
+        "stillSmall": 103757
       },
-      "loop": "examples/Vision/SceneLabels/loop.mp4?v=69b69e62",
-      "loopSmall": "examples/Vision/SceneLabels/loop-640.mp4?v=83bd0a25",
-      "still": "examples/Vision/SceneLabels/still.jpg?v=b28c632d",
-      "stillSmall": "examples/Vision/SceneLabels/still-640.jpg?v=91a2bfdd",
+      "loop": "examples/Vision/SceneLabels/loop.mp4?v=1af0d22f",
+      "loopSmall": "examples/Vision/SceneLabels/loop-640.mp4?v=d01bb89d",
+      "still": "examples/Vision/SceneLabels/still.jpg?v=ba88a7cb",
+      "stillSmall": "examples/Vision/SceneLabels/still-640.jpg?v=c5a85762",
       "seed": 1
     },
     "Vision/StyleMirror": {
@@ -14691,13 +14856,13 @@
       "frame": 480,
       "motion": 0.0,
       "source": "968397b4fedeb425",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "still": 663660,
-        "stillSmall": 218469
+        "still": 665683,
+        "stillSmall": 218379
       },
-      "still": "examples/Vision/TextScan/still.jpg?v=0dd8a42d",
-      "stillSmall": "examples/Vision/TextScan/still-640.jpg?v=4aeb1801",
+      "still": "examples/Vision/TextScan/still.jpg?v=3a74c840",
+      "stillSmall": "examples/Vision/TextScan/still-640.jpg?v=2092bc84",
       "seed": 1
     },
     "Vision/TrajectoryTracking": {
@@ -14706,20 +14871,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 900,
-      "motion": 2.321,
+      "motion": 1.919,
       "sound": false,
-      "source": "740fc1cc0a1ec7cf",
-      "rendered": "2026-10-02",
+      "source": "bf32a0cd14715c6b",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 778926,
-        "loopSmall": 195189,
-        "still": 53724,
-        "stillSmall": 18831
+        "loop": 752755,
+        "loopSmall": 182580,
+        "still": 53415,
+        "stillSmall": 18715
       },
-      "loop": "examples/Vision/TrajectoryTracking/loop.mp4?v=610aeb5a",
-      "loopSmall": "examples/Vision/TrajectoryTracking/loop-640.mp4?v=b6e6ef07",
-      "still": "examples/Vision/TrajectoryTracking/still.jpg?v=137a57a3",
-      "stillSmall": "examples/Vision/TrajectoryTracking/still-640.jpg?v=2d329a3d",
+      "loop": "examples/Vision/TrajectoryTracking/loop.mp4?v=c62cd3b3",
+      "loopSmall": "examples/Vision/TrajectoryTracking/loop-640.mp4?v=fdea02d0",
+      "still": "examples/Vision/TrajectoryTracking/still.jpg?v=9a0ac510",
+      "stillSmall": "examples/Vision/TrajectoryTracking/still-640.jpg?v=77726379",
       "seed": 1
     },
     "Vision/TugOfWords": {
@@ -14742,23 +14907,23 @@
     "Vision/TuringMirror": {
       "width": 1080,
       "height": 1080,
-      "length": "10s",
+      "length": "10.0s",
       "seconds": 10.0,
       "frame": 2400,
-      "motion": 1.509,
+      "motion": 1.613,
       "sound": false,
       "source": "79c0a5167f437734",
-      "rendered": "2026-10-02",
+      "rendered": "2026-11-29",
       "bytes": {
-        "loop": 1336369,
-        "loopSmall": 291334,
-        "still": 583707,
-        "stillSmall": 223729
+        "loop": 1386513,
+        "loopSmall": 302529,
+        "still": 608889,
+        "stillSmall": 233172
       },
-      "loop": "examples/Vision/TuringMirror/loop.mp4?v=74e16ac6",
-      "loopSmall": "examples/Vision/TuringMirror/loop-640.mp4?v=94e976a6",
-      "still": "examples/Vision/TuringMirror/still.jpg?v=ee5891fc",
-      "stillSmall": "examples/Vision/TuringMirror/still-640.jpg?v=9cff1ac2",
+      "loop": "examples/Vision/TuringMirror/loop.mp4?v=5d8a3d8d",
+      "loopSmall": "examples/Vision/TuringMirror/loop-640.mp4?v=0854b1cf",
+      "still": "examples/Vision/TuringMirror/still.jpg?v=e6359d7e",
+      "stillSmall": "examples/Vision/TuringMirror/still-640.jpg?v=5201dc40",
       "seed": 1
     },
     "Vision/WebcamFeed": {

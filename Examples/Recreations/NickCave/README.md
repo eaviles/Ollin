@@ -4,7 +4,7 @@
 
 ## Nick Cave
 
-| [![Soundsuit](https://media.ollin.art/examples/Recreations/NickCave/Soundsuit/still-640.jpg?v=7b4f4c3f)](Soundsuit/) |  |  |  |
+| [![Soundsuit](https://media.ollin.art/examples/Recreations/NickCave/Soundsuit/still-640.jpg?v=0abaf4ce)](Soundsuit/) |  |  |  |
 |---|---|---|---|
 | [Soundsuit](Soundsuit/) |  |  |  |
 

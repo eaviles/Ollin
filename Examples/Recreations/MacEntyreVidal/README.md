@@ -4,7 +4,7 @@
 
 ## Eduardo Mac Entyre and Miguel Ángel Vidal
 
-| [![Circunferencias](https://media.ollin.art/examples/Recreations/MacEntyreVidal/Circunferencias/still-640.jpg?v=be16511f)](Circunferencias/) | [![Focos](https://media.ollin.art/examples/Recreations/MacEntyreVidal/Focos/still-640.jpg?v=506b8d08)](Focos/) |  |  |
+| [![Circunferencias](https://media.ollin.art/examples/Recreations/MacEntyreVidal/Circunferencias/still-640.jpg?v=be16511f)](Circunferencias/) | [![Focos](https://media.ollin.art/examples/Recreations/MacEntyreVidal/Focos/still-640.jpg?v=779b2ceb)](Focos/) |  |  |
 |---|---|---|---|
 | [Circunferencias](Circunferencias/) | [Focos](Focos/) |  |  |
 

@@ -4,20 +4,20 @@
 
 ## Ollin examples
 
-| [![3D](https://media.ollin.art/groups/3D-640.jpg?v=93086923)](3D/) | [![Audio](https://media.ollin.art/groups/Audio-640.jpg?v=5229f117)](Audio/) | [![Basic](https://media.ollin.art/groups/Basic-640.jpg?v=87cc5110)](Basic/) | [![Color](https://media.ollin.art/groups/Color-640.jpg?v=d25edf72)](Color/) |
+| [![3D](https://media.ollin.art/groups/3D-640.jpg?v=ca671e73)](3D/) | [![Audio](https://media.ollin.art/groups/Audio-640.jpg?v=5229f117)](Audio/) | [![Basic](https://media.ollin.art/groups/Basic-640.jpg?v=87cc5110)](Basic/) | [![Color](https://media.ollin.art/groups/Color-640.jpg?v=d25edf72)](Color/) |
 |---|---|---|---|
 | [3D](3D/) | [Audio](Audio/) | [Basic](Basic/) | [Color](Color/) |
-| [![Compute](https://media.ollin.art/groups/Compute-640.jpg?v=cbbed8a4)](Compute/) | [![Data](https://media.ollin.art/groups/Data-640.jpg?v=0a0bcb08)](Data/) | [![Effects](https://media.ollin.art/groups/Effects-640.jpg?v=800bb77d)](Effects/) | [![Export](https://media.ollin.art/groups/Export-640.jpg?v=81611d5e)](Export/) |
+| [![Compute](https://media.ollin.art/groups/Compute-640.jpg?v=a742bce7)](Compute/) | [![Data](https://media.ollin.art/groups/Data-640.jpg?v=0a0bcb08)](Data/) | [![Effects](https://media.ollin.art/groups/Effects-640.jpg?v=800bb77d)](Effects/) | [![Export](https://media.ollin.art/groups/Export-640.jpg?v=81611d5e)](Export/) |
 | [Compute](Compute/) | [Data](Data/) | [Effects](Effects/) | [Export](Export/) |
-| [![Images](https://media.ollin.art/groups/Images-640.jpg?v=7bf66de8)](Images/) | [![Input](https://media.ollin.art/groups/Input-640.jpg?v=af47f1e4)](Input/) | [![Installation](https://media.ollin.art/groups/Installation-640.jpg?v=22aa96af)](Installation/) | [![Integration](https://media.ollin.art/groups/Integration-640.jpg?v=b8331369)](Integration/) |
+| [![Images](https://media.ollin.art/groups/Images-640.jpg?v=7bf66de8)](Images/) | [![Input](https://media.ollin.art/groups/Input-640.jpg?v=a797c49b)](Input/) | [![Installation](https://media.ollin.art/groups/Installation-640.jpg?v=22aa96af)](Installation/) | [![Integration](https://media.ollin.art/groups/Integration-640.jpg?v=3da42355)](Integration/) |
 | [Images](Images/) | [Input](Input/) | [Installation](Installation/) | [Integration](Integration/) |
-| [![Live](https://media.ollin.art/groups/Live-640.jpg?v=3cb0d65a)](Live/) | [![Motion](https://media.ollin.art/groups/Motion-640.jpg?v=d405aefc)](Motion/) | [![Patterns](https://media.ollin.art/groups/Patterns-640.jpg?v=e420cadf)](Patterns/) | [![Physics](https://media.ollin.art/groups/Physics-640.jpg?v=22aef076)](Physics/) |
+| [![Live](https://media.ollin.art/groups/Live-640.jpg?v=3cb0d65a)](Live/) | [![Motion](https://media.ollin.art/groups/Motion-640.jpg?v=d405aefc)](Motion/) | [![Patterns](https://media.ollin.art/groups/Patterns-640.jpg?v=e420cadf)](Patterns/) | [![Physics](https://media.ollin.art/groups/Physics-640.jpg?v=70a957ad)](Physics/) |
 | [Live](Live/) | [Motion](Motion/) | [Patterns](Patterns/) | [Physics](Physics/) |
-| [![Randomness](https://media.ollin.art/groups/Randomness-640.jpg?v=7f0bd6fe)](Randomness/) | [![Recreations](https://media.ollin.art/groups/Recreations-640.jpg?v=a68626bc)](Recreations/) | [![Rendering](https://media.ollin.art/groups/Rendering-640.jpg?v=9e014439)](Rendering/) | [![Shaders](https://media.ollin.art/groups/Shaders-640.jpg?v=91f273a5)](Shaders/) |
+| [![Randomness](https://media.ollin.art/groups/Randomness-640.jpg?v=7f0bd6fe)](Randomness/) | [![Recreations](https://media.ollin.art/groups/Recreations-640.jpg?v=2a8e992e)](Recreations/) | [![Rendering](https://media.ollin.art/groups/Rendering-640.jpg?v=0374628f)](Rendering/) | [![Shaders](https://media.ollin.art/groups/Shaders-640.jpg?v=91f273a5)](Shaders/) |
 | [Randomness](Randomness/) | [Recreations](Recreations/) | [Rendering](Rendering/) | [Shaders](Shaders/) |
-| [![Shapes](https://media.ollin.art/groups/Shapes-640.jpg?v=ee7af08f)](Shapes/) | [![Simulation](https://media.ollin.art/groups/Simulation-640.jpg?v=65db53d6)](Simulation/) | [![Text](https://media.ollin.art/groups/Text-640.jpg?v=07f581d8)](Text/) | [![Video](https://media.ollin.art/groups/Video-640.jpg?v=76b194e7)](Video/) |
+| [![Shapes](https://media.ollin.art/groups/Shapes-640.jpg?v=ee7af08f)](Shapes/) | [![Simulation](https://media.ollin.art/groups/Simulation-640.jpg?v=7ebb09b6)](Simulation/) | [![Text](https://media.ollin.art/groups/Text-640.jpg?v=07f581d8)](Text/) | [![Video](https://media.ollin.art/groups/Video-640.jpg?v=76b194e7)](Video/) |
 | [Shapes](Shapes/) | [Simulation](Simulation/) | [Text](Text/) | [Video](Video/) |
-| [![Vision](https://media.ollin.art/groups/Vision-640.jpg?v=f0f89b1e)](Vision/) | [![Web](https://media.ollin.art/groups/Web-640.jpg?v=fd88be70)](Web/) |  |  |
+| [![Vision](https://media.ollin.art/groups/Vision-640.jpg?v=3398be8e)](Vision/) | [![Web](https://media.ollin.art/groups/Web-640.jpg?v=fd88be70)](Web/) |  |  |
 | [Vision](Vision/) | [Web](Web/) |  |  |
 
 The examples are small, runnable sketches. Together they form a learning path, in the style of openFrameworks. Each example is one self-contained `@main` file that shows a single idea. The examples are maintained and versioned with the API, so they always build against current Ollin.
