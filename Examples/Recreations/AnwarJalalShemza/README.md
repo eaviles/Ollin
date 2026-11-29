@@ -4,9 +4,9 @@
 
 ## Anwar Jalal Shemza
 
-| [![Meem](https://media.ollin.art/examples/Recreations/AnwarJalalShemza/Meem/still-640.jpg?v=345b19dc)](Meem/) | [![Roots](https://media.ollin.art/examples/Recreations/AnwarJalalShemza/Roots/still-640.jpg?v=68467839)](Roots/) |  |  |
+| [![ChessmenOne](https://media.ollin.art/examples/Recreations/AnwarJalalShemza/ChessmenOne/still-640.jpg?v=67a38ac9)](ChessmenOne/) | [![LoveLetterOne](https://media.ollin.art/examples/Recreations/AnwarJalalShemza/LoveLetterOne/still-640.jpg?v=8422b0be)](LoveLetterOne/) | [![Meem](https://media.ollin.art/examples/Recreations/AnwarJalalShemza/Meem/still-640.jpg?v=345b19dc)](Meem/) | [![Roots](https://media.ollin.art/examples/Recreations/AnwarJalalShemza/Roots/still-640.jpg?v=68467839)](Roots/) |
 |---|---|---|---|
-| [Meem](Meem/) | [Roots](Roots/) |  |  |
+| [ChessmenOne](ChessmenOne/) | [LoveLetterOne](LoveLetterOne/) | [Meem](Meem/) | [Roots](Roots/) |
 
 | Born | Died | Wing |
 |---|---|---|
@@ -22,9 +22,13 @@ In 1956 he went to London to study at the Slade School of Fine Art. There, at a 
 
 His pictures from then on were built, as he said, mostly from two simple forms, the square and the circle. He put them together from the things he had grown up among: carpet patterns, Urdu calligraphy, the brick and tile of Mughal Lahore, and later the fields around Stafford. On a painting of 1962 he wrote in Urdu: one circle, one square, one problem, one life is not enough to solve it. Of his method he said that his work was based on the simplification of the three-dimensional, architectural reality of the decorative element of calligraphy. The series followed one another: *The Wall* (1958), the *City Walls* (1959 to 1960), *Magic Carpet* and the *Chessmen* (from 1961), the *Square Compositions* (1963), the *Meem* paintings and prints (1964 to 1968), the *Love Letters* (1969). Meem is the letter M, the first letter of Muhammad and of Mary. In the *Meem* pictures he reduced it to a disc and a line and repeated it, in red over blue and green, or as clustered discs on wide green stems like the long flowers of a stained-glass window. From 1977 until his death he painted the *Roots*: a plant on the upper half of the picture and its roots on the lower half, the roots drawn as script too tangled to read, on pieces of cloth he had dyed himself by dipping them again and again in thinned paint, their edges left frayed, laid in two or three on a board. He meant to show them in Pakistan, and they toured there in 1985. He died in Stafford of a heart attack on January 18, 1985, aged 56.
 
+**"Chessmen One" (1961)** is an oil on canvas, 92 by 71 cm, which Tate bought in 2010. Four rows of black chess pieces stand on a lightly textured pale blue ground. Each row is taller than the one above it. The men of each row are decorated with a thin winding line in one color: red on the top row, then blue, cream, and green. The line that divides one row from the next is painted in one of those colors too. The men are flat and seen from the front, close to abstract. Looked at closely, each is a stack of blocks that half circles have notched, rounded, or crowned. He painted chessmen again in 1963, 1968, 1969, and 1970.
+
+**"Love Letter I" (1969)** is an oil on canvas, 91.4 by 58.7 cm, at the Metropolitan Museum of Art since 2013. The estate lists it as *Love Letter One*. A fine net of dark line crosses a pale gray ground, with a bare margin above and below. The museum's label says how it is made: the letters B and D stack and repeat, and their interlacing curves make a lattice. In pictures of it the net is ruled in small squares of at least two sizes, with half circles standing on the ruled lines. A few of the half circles are filled with ocher. Here and there a rectangle of the net is left open, and signs are written in it in red. They are built from the same half circles and straight strokes, drawn larger. *Love Letter 2*, of the same year, sets such a net on a tan ground with blue fills.
+
 ### Rebuilding his work
 
-His work is a rule you can hold: two forms, and a letter taken apart into them. The *Meem* pictures keep the letter as a head and a tail and lay the heads one touching the next, their tails falling in even lines, which is a packing and a grid. The *Roots* pictures put a drawn plant over real letterforms, which is a composition a program can make from a font's own outlines and a rectangle to cut them with. Both were made by a painter who said that calligraphy gave him more satisfaction than painting, and who signed every picture in Urdu with its year. The estate is kept by his family.
+His work is a rule you can hold: two forms, and a letter taken apart into them. The *Meem* pictures keep the letter as a head and a tail and lay the heads one touching the next, their tails falling in even lines, which is a packing and a grid. The *Roots* pictures put a drawn plant over real letterforms, which is a composition a program can make from a font's own outlines and a rectangle to cut them with. *Chessmen One* stacks rectangles and half circles into figures, which is a short list of parts and an order to put them in. *Love Letter I* lays the letters B and D side by side until they make a net, which is a grid and a choice for each cell. All four were made by a painter who said that calligraphy gave him more satisfaction than painting, and who signed every picture in Urdu with its year. The estate is kept by his family.
 
 - [**Meem**](Meem/): the *Meem* paintings of 1964 to 1968, the letter reduced to a disc for its head and a line for its tail.
 
@@ -54,6 +58,46 @@ His work is a rule you can hold: two forms, and a letter taken apart into them. 
   swift run Example-Recreations-AnwarJalalShemza-Roots --seed 1 --export-svg roots.svg --frame 1240
   ```
 
+- [**ChessmenOne**](ChessmenOne/): four rows of chessmen stacked from the square and the circle, each row taller than the last, after Shemza's *Chessmen One* (1961).
+
+  The men stand in `rows`, `men` to a row, on a pale blue ground flecked with dark. Each man is a stack of tiers, and each tier is a rectangle that half circles have changed. Cut from the sides they leave a waist, and swelling from the sides they make a collar. Set above they make a dome, set below a bowl, and bitten from the top edge a crown. Every man is his own mirror image. A row's men carry a thin line in the row's color: red, blue, cream, then green. It runs as a rim just inside the black, as a line where two tiers meet, and as arcs that stand on those lines. `tiers` is how many tiers the top row's men have, and `growth` is how many each row adds. As dealt, the rows have 5, 6, 7, and 8 tiers, which is close to what the painting's rows measure. `detail` thins the arcs. Over one cycle each row's line is drawn and its men are stacked on it a tier at a time, right to left. Then the picture holds and clears. A press deals the next set. An original Ollin interpretation, written from the published description of the painting and from pictures of it. There is no code to port.
+
+  ```sh
+  swift run Example-Recreations-AnwarJalalShemza-ChessmenOne
+  ```
+
+  Every man comes back as one black outline, with his rim, tier lines, and arcs as strokes in the row's color. So the file gives the rule back: the count of men in each row, the rows growing taller in step with their tiers, one color to a row, and every man his own reflection:
+
+  ```sh
+  swift run Example-Recreations-AnwarJalalShemza-ChessmenOne --seed 1 --export-svg chessmen.svg --frame 1260
+  ```
+
+  Six rows of eight men:
+
+  ```sh
+  swift run Example-Recreations-AnwarJalalShemza-ChessmenOne --param rows=6 --param men=8
+  ```
+
+- [**LoveLetterOne**](LoveLetterOne/): a net written with the letters B and D, with windows left in it for red words, after Shemza's *Love Letter I* (1969).
+
+  The sheet is ruled into square cells, `columns` of the larger size across, in patches of two sizes, one half the other. `fine` is how much of the net takes the smaller size. In every cell a half circle stands on one of the four sides, and with the ruled line under it that is a D. Often a second stands on the side opposite. The same choice repeats along a run of cells, so the bowls line up on one stroke into B's and longer stacks. Bowls that meet back to back across a stroke close into rings. `filled` is the share of bowls that take a fill. `windows` rectangles are left open in the net, and each takes a word in red, written larger from the same two letters. Three more words stand in the bare margins. `palette` is the gray sheet and ocher of *Love Letter I* or the tan sheet and blue of *Love Letter 2*. Over one cycle the net is written from the top, a row at a time and right to left, then the red words, stroke by stroke. Then the letter holds and clears. A press deals the next sheet. An original Ollin interpretation, written from the museum's description of the painting and from pictures of it and of *Love Letter 2*. The words are the sketch's own and spell nothing, and his red signs are freer than these. There is no code to port.
+
+  ```sh
+  swift run Example-Recreations-AnwarJalalShemza-LoveLetterOne
+  ```
+
+  The ruled lines come back as lines and every bowl as its arc, about eight thousand of them. So the file gives the rule back. Every arc is a half circle of one of two sizes standing on a stroke, and every cell of the net holds one bowl or two facing. No stroke of the net crosses a window, and every red arc stands on a red stroke:
+
+  ```sh
+  swift run Example-Recreations-AnwarJalalShemza-LoveLetterOne --seed 1 --export-svg letter.svg --frame 1300
+  ```
+
+  The tan sheet of *Love Letter 2*:
+
+  ```sh
+  swift run Example-Recreations-AnwarJalalShemza-LoveLetterOne --param palette=two
+  ```
+
 ### Further reading
 
 - The artist's [own site](https://www.anwarshemza.com/), kept by the estate, with his [biography](https://www.anwarshemza.com/biography.html) and his [paintings](https://www.anwarshemza.com/paintings.html), the *Meem* and the *Roots* among them
@@ -63,6 +107,8 @@ His work is a rule you can hold: two forms, and a letter taken apart into them. 
 - [*Meem*](https://www.moma.org/collection/works/449692) (1964) at the Museum of Modern Art, and [*Love Letter I*](https://www.metmuseum.org/art/collection/search/499568) (1969) at the Metropolitan Museum of Art
 - [Hales Gallery's overview](https://halesgallery.com/artists/90-anwar-jalal-shemza/overview/), with the inscription of 1962
 - *Anwar Jalal Shemza*, edited by Iftikhar Dadi (Ridinghouse, 2015), the monograph that accompanied the Tate Britain display of 2015 to 2016
+- [*Chessmen One*](https://artuk.org/discover/artworks/chessmen-one-201808) (1961, Tate) on Art UK, with a description of the painting
+- The estate's page of [works in public collections](https://www.anwarshemza.com/publiccollections1.html), with pictures of *Chessmen One* and *Love Letter One*
 
 ### About these homages
 

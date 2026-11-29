@@ -427,7 +427,9 @@
     ],
     "Recreations/AnwarJalalShemza": [
       "Recreations/AnwarJalalShemza/Meem",
-      "Recreations/AnwarJalalShemza/Roots"
+      "Recreations/AnwarJalalShemza/Roots",
+      "Recreations/AnwarJalalShemza/ChessmenOne",
+      "Recreations/AnwarJalalShemza/LoveLetterOne"
     ],
     "Recreations/MacEntyreVidal": [
       "Recreations/MacEntyreVidal/Circunferencias",
@@ -734,10 +736,12 @@
     "Recreations/AnwarJalalShemza": {
       "of": [
         "Recreations/AnwarJalalShemza/Meem",
-        "Recreations/AnwarJalalShemza/Roots"
+        "Recreations/AnwarJalalShemza/Roots",
+        "Recreations/AnwarJalalShemza/ChessmenOne",
+        "Recreations/AnwarJalalShemza/LoveLetterOne"
       ],
-      "image": "groups/Recreations-AnwarJalalShemza.jpg?v=5007bcf3",
-      "imageSmall": "groups/Recreations-AnwarJalalShemza-640.jpg?v=fe8d5f11"
+      "image": "groups/Recreations-AnwarJalalShemza.jpg?v=d8d1d304",
+      "imageSmall": "groups/Recreations-AnwarJalalShemza-640.jpg?v=52fb02b2"
     },
     "Recreations/BridgetRiley": {
       "of": [
@@ -9792,6 +9796,50 @@
       "still": "examples/Recreations/AlmaThomas/Rings/still.jpg?v=bea6f497",
       "stillSmall": "examples/Recreations/AlmaThomas/Rings/still-640.jpg?v=4b78273d",
       "width": 1080
+    },
+    "Recreations/AnwarJalalShemza/ChessmenOne": {
+      "width": 834,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1260,
+      "motion": 37.767,
+      "sound": false,
+      "source": "792cd3db2fe39863",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 6237515,
+        "loopSmall": 1859484,
+        "still": 513178,
+        "stillSmall": 152155
+      },
+      "loop": "examples/Recreations/AnwarJalalShemza/ChessmenOne/loop.mp4?v=ec5e7be6",
+      "loopSmall": "examples/Recreations/AnwarJalalShemza/ChessmenOne/loop-640.mp4?v=f1d0cbf1",
+      "still": "examples/Recreations/AnwarJalalShemza/ChessmenOne/still.jpg?v=3bafcd68",
+      "stillSmall": "examples/Recreations/AnwarJalalShemza/ChessmenOne/still-640.jpg?v=67a38ac9",
+      "seed": 1
+    },
+    "Recreations/AnwarJalalShemza/LoveLetterOne": {
+      "width": 694,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1300,
+      "motion": 37.068,
+      "sound": false,
+      "source": "987362ad5a792ece",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 3380105,
+        "loopSmall": 988822,
+        "still": 439565,
+        "stillSmall": 134308
+      },
+      "loop": "examples/Recreations/AnwarJalalShemza/LoveLetterOne/loop.mp4?v=455197b6",
+      "loopSmall": "examples/Recreations/AnwarJalalShemza/LoveLetterOne/loop-640.mp4?v=59b21131",
+      "still": "examples/Recreations/AnwarJalalShemza/LoveLetterOne/still.jpg?v=b90e6d59",
+      "stillSmall": "examples/Recreations/AnwarJalalShemza/LoveLetterOne/still-640.jpg?v=8422b0be",
+      "seed": 1
     },
     "Recreations/AnwarJalalShemza/Meem": {
       "width": 1080,

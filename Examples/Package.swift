@@ -1097,6 +1097,11 @@ let package = Package(
         // Anwar Jalal Shemza.
         example("Recreations/AnwarJalalShemza/Meem"),
         example("Recreations/AnwarJalalShemza/Roots"),
+        // Four rows of chessmen stacked from the square and the circle, each row a
+        // tier taller than the last, and a net written with the letters B and D
+        // with windows left in it for red words, after Anwar Jalal Shemza.
+        example("Recreations/AnwarJalalShemza/ChessmenOne"),
+        example("Recreations/AnwarJalalShemza/LoveLetterOne"),
         // Families of circles whose centers walk a ring or a straight path by
         // one constant step, after Eduardo Mac Entyre, and families of straight
         // lines slid a step to rule a face or turned an angle about a point of
