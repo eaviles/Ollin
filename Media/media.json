@@ -325,7 +325,9 @@
     ],
     "Recreations/NasreenMohamedi": [
       "Recreations/NasreenMohamedi/Registers",
-      "Recreations/NasreenMohamedi/Diagonals"
+      "Recreations/NasreenMohamedi/Diagonals",
+      "Recreations/NasreenMohamedi/Strands",
+      "Recreations/NasreenMohamedi/Reflection"
     ],
     "Recreations/OsamuSato": [
       "Recreations/OsamuSato/Totem",
@@ -938,10 +940,12 @@
     "Recreations/NasreenMohamedi": {
       "of": [
         "Recreations/NasreenMohamedi/Registers",
-        "Recreations/NasreenMohamedi/Diagonals"
+        "Recreations/NasreenMohamedi/Diagonals",
+        "Recreations/NasreenMohamedi/Strands",
+        "Recreations/NasreenMohamedi/Reflection"
       ],
-      "image": "groups/Recreations-NasreenMohamedi.jpg?v=dcb1db80",
-      "imageSmall": "groups/Recreations-NasreenMohamedi-640.jpg?v=9d06dd95"
+      "image": "groups/Recreations-NasreenMohamedi.jpg?v=4284dcc2",
+      "imageSmall": "groups/Recreations-NasreenMohamedi-640.jpg?v=11a16983"
     },
     "Recreations/NickCave": {
       "of": [
@@ -11304,6 +11308,23 @@
       "stillSmall": "examples/Recreations/NasreenMohamedi/Diagonals/still-640.jpg?v=4bb7716e",
       "width": 1440
     },
+    "Recreations/NasreenMohamedi/Reflection": {
+      "width": 1400,
+      "height": 1100,
+      "length": "still",
+      "stillBecause": "holds still",
+      "frame": 0,
+      "motion": 0.514,
+      "source": "a15fc345caa32a17",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "still": 18202,
+        "stillSmall": 6429
+      },
+      "still": "examples/Recreations/NasreenMohamedi/Reflection/still.jpg?v=230ee84c",
+      "stillSmall": "examples/Recreations/NasreenMohamedi/Reflection/still-640.jpg?v=a30a9036",
+      "seed": 1
+    },
     "Recreations/NasreenMohamedi/Registers": {
       "bytes": {
         "loop": 3851825,
@@ -11325,6 +11346,28 @@
       "still": "examples/Recreations/NasreenMohamedi/Registers/still.jpg?v=e7b2eff4",
       "stillSmall": "examples/Recreations/NasreenMohamedi/Registers/still-640.jpg?v=3767a131",
       "width": 1080
+    },
+    "Recreations/NasreenMohamedi/Strands": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 3.302,
+      "sound": false,
+      "source": "4c0117ecbbf46a76",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 3159535,
+        "loopSmall": 642951,
+        "still": 216307,
+        "stillSmall": 66765
+      },
+      "loop": "examples/Recreations/NasreenMohamedi/Strands/loop.mp4?v=c6970c94",
+      "loopSmall": "examples/Recreations/NasreenMohamedi/Strands/loop-640.mp4?v=bf2b8f76",
+      "still": "examples/Recreations/NasreenMohamedi/Strands/still.jpg?v=aad573eb",
+      "stillSmall": "examples/Recreations/NasreenMohamedi/Strands/still-640.jpg?v=a74bb884",
+      "seed": 1
     },
     "Recreations/NickCave/Soundsuit": {
       "bytes": {

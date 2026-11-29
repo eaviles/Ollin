@@ -1047,6 +1047,11 @@ let package = Package(
         // about 1980, after Nasreen Mohamedi.
         example("Recreations/NasreenMohamedi/Registers"),
         example("Recreations/NasreenMohamedi/Diagonals"),
+        // The bent strands of one ruled sheet of the 1970s, every corner on a
+        // crossing of line and guide, and the floating triangle of the 1980s
+        // with its pale reflection, after Nasreen Mohamedi.
+        example("Recreations/NasreenMohamedi/Strands"),
+        example("Recreations/NasreenMohamedi/Reflection"),
         // The hard-edge wave of the 1970s, a ribbon of bands that enters
         // straight and breaks into the wave, and the wave standing up as a
         // flame; the ribbon parting over a sun of rings, and a mountain of
