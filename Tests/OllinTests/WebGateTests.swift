@@ -59,12 +59,15 @@ struct WebGateTests {
     /// their first ninety seconds together and none got its second try.
     @Test
     func aBrowserStoppedByTheClockRanOutOfTimeHoweverItLeft() async throws {
+        // Neither stand-in ever leaves by itself. On a starved runner the
+        // clock that stops them fired more than twenty seconds late, and a
+        // stand-in that slept for twenty had gone home with a status of 0.
         // It catches the signal and exits with a status.
         let polite = try #require(await failure(
-            of: standIn("trap 'exit 15' TERM\nsleep 20 &\nwait $!"), timeout: 0.5))
+            of: standIn("trap 'kill $child; exit 15' TERM\nsleep 86400 &\nchild=$!\nwait $child"), timeout: 0.5))
         #expect(polite.ranOutOfTime, "a browser that exits when told to stop was not read as out of time: \(polite)")
         // It dies of the signal.
-        let killed = try #require(await failure(of: standIn("exec sleep 20"), timeout: 0.5))
+        let killed = try #require(await failure(of: standIn("exec sleep 86400"), timeout: 0.5))
         #expect(killed.ranOutOfTime, "a browser that died of the signal was not read as out of time: \(killed)")
     }
 
