@@ -470,6 +470,14 @@
     ],
     "Recreations/NickCave": [
       "Recreations/NickCave/Soundsuit"
+    ],
+    "Recreations/GuntherGerzso": [
+      "Recreations/GuntherGerzso/MansionDelAgua",
+      "Recreations/GuntherGerzso/Simbiosis"
+    ],
+    "Recreations/MathiasGoeritz": [
+      "Recreations/MathiasGoeritz/TorresDeSatelite",
+      "Recreations/MathiasGoeritz/Mensaje"
     ]
   },
   "groups": {
@@ -828,6 +836,14 @@
       "image": "groups/Recreations-GeorgNees.jpg?v=58be61c0",
       "imageSmall": "groups/Recreations-GeorgNees-640.jpg?v=7288a62b"
     },
+    "Recreations/GuntherGerzso": {
+      "of": [
+        "Recreations/GuntherGerzso/MansionDelAgua",
+        "Recreations/GuntherGerzso/Simbiosis"
+      ],
+      "image": "groups/Recreations-GuntherGerzso.jpg?v=b7a5f0b8",
+      "imageSmall": "groups/Recreations-GuntherGerzso-640.jpg?v=04c82a81"
+    },
     "Recreations/HassanSharif": {
       "of": [
         "Recreations/HassanSharif/DotsLinesForms",
@@ -916,6 +932,14 @@
       ],
       "image": "groups/Recreations-ManuelFelguerez.jpg?v=c134684d",
       "imageSmall": "groups/Recreations-ManuelFelguerez-640.jpg?v=5d78fe9d"
+    },
+    "Recreations/MathiasGoeritz": {
+      "of": [
+        "Recreations/MathiasGoeritz/TorresDeSatelite",
+        "Recreations/MathiasGoeritz/Mensaje"
+      ],
+      "image": "groups/Recreations-MathiasGoeritz.jpg?v=60fb3061",
+      "imageSmall": "groups/Recreations-MathiasGoeritz-640.jpg?v=04d6779d"
     },
     "Recreations/MohamedMelehi": {
       "of": [
@@ -10463,6 +10487,50 @@
       "stillSmall": "examples/Recreations/GeorgNees/Schotter/still-640.jpg?v=01911a6c",
       "width": 1080
     },
+    "Recreations/GuntherGerzso/MansionDelAgua": {
+      "width": 1334,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1200,
+      "motion": 35.255,
+      "sound": false,
+      "source": "395e18885ecd185a",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 2364213,
+        "loopSmall": 561611,
+        "still": 108693,
+        "stillSmall": 26956
+      },
+      "loop": "examples/Recreations/GuntherGerzso/MansionDelAgua/loop.mp4?v=6f0f5503",
+      "loopSmall": "examples/Recreations/GuntherGerzso/MansionDelAgua/loop-640.mp4?v=f0ad2728",
+      "still": "examples/Recreations/GuntherGerzso/MansionDelAgua/still.jpg?v=84840372",
+      "stillSmall": "examples/Recreations/GuntherGerzso/MansionDelAgua/still-640.jpg?v=7cef765d",
+      "seed": 1
+    },
+    "Recreations/GuntherGerzso/Simbiosis": {
+      "width": 900,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1200,
+      "motion": 34.976,
+      "sound": false,
+      "source": "38aba643dde66c44",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 4918194,
+        "loopSmall": 1179946,
+        "still": 276331,
+        "stillSmall": 65398
+      },
+      "loop": "examples/Recreations/GuntherGerzso/Simbiosis/loop.mp4?v=f08f2293",
+      "loopSmall": "examples/Recreations/GuntherGerzso/Simbiosis/loop-640.mp4?v=a73caf55",
+      "still": "examples/Recreations/GuntherGerzso/Simbiosis/still.jpg?v=cef8e6bb",
+      "stillSmall": "examples/Recreations/GuntherGerzso/Simbiosis/still-640.jpg?v=4590e107",
+      "seed": 1
+    },
     "Recreations/HassanSharif/AngularLines": {
       "bytes": {
         "loop": 849802,
@@ -11112,6 +11180,50 @@
       "still": "examples/Recreations/ManuelFelguerez/RelieveLacado/still.jpg?v=ee0f2c17",
       "stillSmall": "examples/Recreations/ManuelFelguerez/RelieveLacado/still-640.jpg?v=272a87e6",
       "width": 1440
+    },
+    "Recreations/MathiasGoeritz/Mensaje": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 700,
+      "motion": 8.166,
+      "sound": false,
+      "source": "a9f6007d3c3aed9e",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 12492089,
+        "loopSmall": 2123940,
+        "still": 392079,
+        "stillSmall": 95706
+      },
+      "loop": "examples/Recreations/MathiasGoeritz/Mensaje/loop.mp4?v=f52f6921",
+      "loopSmall": "examples/Recreations/MathiasGoeritz/Mensaje/loop-640.mp4?v=1ffabe4a",
+      "still": "examples/Recreations/MathiasGoeritz/Mensaje/still.jpg?v=0451001b",
+      "stillSmall": "examples/Recreations/MathiasGoeritz/Mensaje/still-640.jpg?v=b372efbb",
+      "seed": 1
+    },
+    "Recreations/MathiasGoeritz/TorresDeSatelite": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 700,
+      "motion": 55.872,
+      "sound": false,
+      "source": "46a9d3f15755d586",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 5606114,
+        "loopSmall": 1322952,
+        "still": 60425,
+        "stillSmall": 22166
+      },
+      "loop": "examples/Recreations/MathiasGoeritz/TorresDeSatelite/loop.mp4?v=b6770b90",
+      "loopSmall": "examples/Recreations/MathiasGoeritz/TorresDeSatelite/loop-640.mp4?v=9b57c69e",
+      "still": "examples/Recreations/MathiasGoeritz/TorresDeSatelite/still.jpg?v=d66f8012",
+      "stillSmall": "examples/Recreations/MathiasGoeritz/TorresDeSatelite/still-640.jpg?v=e59c9908",
+      "seed": 1
     },
     "Recreations/MohamedMelehi/Flamme": {
       "bytes": {

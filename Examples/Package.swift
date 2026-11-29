@@ -1173,5 +1173,16 @@ let package = Package(
         // tones, after two more subseries of Eduardo Terrazas's structure.
         example("Recreations/EduardoTerrazas/Diagonales"),
         example("Recreations/EduardoTerrazas/CodigoDeBarras"),
+        // Olive sheets laid one over another, each casting its shadow on the
+        // ones under it while the light drifts, and a hot wall over bricks
+        // with lines ruled in a cool plane, each with its halo, after
+        // Gunther Gerzso.
+        example("Recreations/GuntherGerzso/MansionDelAgua"),
+        example("Recreations/GuntherGerzso/Simbiosis"),
+        // Five wedges of painted concrete on a traffic island, seen from a
+        // passing car, and a square of gilded metal punched in rows and lit
+        // by candles, after Mathias Goeritz.
+        example("Recreations/MathiasGoeritz/TorresDeSatelite"),
+        example("Recreations/MathiasGoeritz/Mensaje"),
     ]
 )

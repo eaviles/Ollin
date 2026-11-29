@@ -60,11 +60,13 @@ The work in this wing is made of lines. Some are ruled by hand and some are draw
 
 #### Color
 
-These painters worked with flat areas of color placed side by side. Each of them kept to a simple format, such as a square, a wave, or a single brushstroke. They painted it again and again in different colors.
+These painters worked with flat areas of color placed side by side or laid one over another. Each of them kept to a simple format, such as a square, a wave, or a single brushstroke. They painted it again and again in different colors.
 
-| [![Josef Albers](https://media.ollin.art/groups/Recreations-JosefAlbers-640.jpg?v=2ba8a030)](JosefAlbers/) | [![Alma Thomas](https://media.ollin.art/groups/Recreations-AlmaThomas-640.jpg?v=e25a99ff)](AlmaThomas/) | [![Kazuya Sakai](https://media.ollin.art/groups/Recreations-KazuyaSakai-640.jpg?v=db452603)](KazuyaSakai/) | [![Mohamed Melehi](https://media.ollin.art/groups/Recreations-MohamedMelehi-640.jpg?v=c95b06a0)](MohamedMelehi/) |
+| [![Josef Albers](https://media.ollin.art/groups/Recreations-JosefAlbers-640.jpg?v=2ba8a030)](JosefAlbers/) | [![Alma Thomas](https://media.ollin.art/groups/Recreations-AlmaThomas-640.jpg?v=e25a99ff)](AlmaThomas/) | [![Gunther Gerzso](https://media.ollin.art/groups/Recreations-GuntherGerzso-640.jpg?v=04c82a81)](GuntherGerzso/) | [![Kazuya Sakai](https://media.ollin.art/groups/Recreations-KazuyaSakai-640.jpg?v=db452603)](KazuyaSakai/) |
 |---|---|---|---|
-| [**Josef Albers**](JosefAlbers/), 1888 to 1976. Taught color for fifty years and painted the same square for the last twenty-six of them. | [**Alma Thomas**](AlmaThomas/), 1891 to 1978. Found her painting at seventy-four and made it in the twelve years she had left. | [**Kazuya Sakai**](KazuyaSakai/), 1927 to 2001. A painter, a critic, and a jazz man on the radio. | [**Mohamed Melehi**](MohamedMelehi/), 1936 to 2020. Painted one wave for fifty years. |
+| [**Josef Albers**](JosefAlbers/), 1888 to 1976. Taught color for fifty years and painted the same square for the last twenty-six of them. | [**Alma Thomas**](AlmaThomas/), 1891 to 1978. Found her painting at seventy-four and made it in the twelve years she had left. | [**Gunther Gerzso**](GuntherGerzso/), 1915 to 2000. A set designer for Mexican cinema who became the country's painter of layered planes. | [**Kazuya Sakai**](KazuyaSakai/), 1927 to 2001. A painter, a critic, and a jazz man on the radio. |
+| [![Mohamed Melehi](https://media.ollin.art/groups/Recreations-MohamedMelehi-640.jpg?v=c95b06a0)](MohamedMelehi/) |  |  |  |
+| [**Mohamed Melehi**](MohamedMelehi/), 1936 to 2020. Painted one wave for fifty years. |  |  |  |
 
 #### Signs and letters
 
@@ -96,21 +98,21 @@ This work needs time or light to be seen. It includes films of moving points, wa
 
 This work is made in three dimensions. Some of it hangs from the ceiling, some is cut from a block, and some is worn. You can walk around it, and sometimes into it.
 
-| [![Gego](https://media.ollin.art/groups/Recreations-Gego-640.jpg?v=a6997a69)](Gego/) | [![Saloua Raouda Choucair](https://media.ollin.art/groups/Recreations-SalouaRaoudaChoucair-640.jpg?v=c63b6730)](SalouaRaoudaChoucair/) | [![Nick Cave](https://media.ollin.art/groups/Recreations-NickCave-640.jpg?v=90be9aa3)](NickCave/) |  |
+| [![Gego](https://media.ollin.art/groups/Recreations-Gego-640.jpg?v=a6997a69)](Gego/) | [![Mathias Goeritz](https://media.ollin.art/groups/Recreations-MathiasGoeritz-640.jpg?v=04d6779d)](MathiasGoeritz/) | [![Saloua Raouda Choucair](https://media.ollin.art/groups/Recreations-SalouaRaoudaChoucair-640.jpg?v=c63b6730)](SalouaRaoudaChoucair/) | [![Nick Cave](https://media.ollin.art/groups/Recreations-NickCave-640.jpg?v=90be9aa3)](NickCave/) |
 |---|---|---|---|
-| [**Gego**](Gego/), 1912 to 1994. An architect who came to art in her forties and drew in space with wire. | [**Saloua Raouda Choucair**](SalouaRaoudaChoucair/), 1916 to 2017. One of the first abstract artists in the Arab world. | [**Nick Cave**](NickCave/), born 1959. Makes the Soundsuits, sculptures to be worn and danced in. |  |
+| [**Gego**](Gego/), 1912 to 1994. An architect who came to art in her forties and drew in space with wire. | [**Mathias Goeritz**](MathiasGoeritz/), 1915 to 1990. A sculptor who called everything he made emotional architecture, towers and gold panels alike. | [**Saloua Raouda Choucair**](SalouaRaoudaChoucair/), 1916 to 2017. One of the first abstract artists in the Arab world. | [**Nick Cave**](NickCave/), born 1959. Makes the Soundsuits, sculptures to be worn and danced in. |
 
 ### By place and time
 
 Each artist is in one wing only. These lists group some of them another way.
 
 - **The first computers, 1960 to 1980.** [Nees](GeorgNees/), [Nake](FriederNake/), [Molnár](VeraMolnar/), [Kawano](HiroshiKawano/), [Sýkora](ZdenekSykora/), [Whitney](JohnWhitney/), [Bonačić](VladimirBonacic/), [Cordeiro](WaldemarCordeiro/), [Mohr](ManfredMohr/), [Felguérez](ManuelFelguerez/).
-- **Mexico.** [Felguérez](ManuelFelguerez/), [Rojo](VicenteRojo/), [Terrazas](EduardoTerrazas/), [Sakai](KazuyaSakai/).
+- **Mexico.** [Gerzso](GuntherGerzso/), [Goeritz](MathiasGoeritz/), [Felguérez](ManuelFelguerez/), [Rojo](VicenteRojo/), [Terrazas](EduardoTerrazas/), [Sakai](KazuyaSakai/).
 - **Caracas and Buenos Aires.** [Gego](Gego/), [Soto](JesusRafaelSoto/), [Cruz-Diez](CarlosCruzDiez/), [Mac Entyre and Vidal](MacEntyreVidal/).
 
 ### All artists, A to Z
 
-[Albers](JosefAlbers/) · [Bonačić](VladimirBonacic/) · [Cave](NickCave/) · [Choucair](SalouaRaoudaChoucair/) · [Cordeiro](WaldemarCordeiro/) · [Cruz-Diez](CarlosCruzDiez/) · [Farmanfarmaian](MonirFarmanfarmaian/) · [Felguérez](ManuelFelguerez/) · [Gego](Gego/) · [Kawano](HiroshiKawano/) · [LeWitt](SolLeWitt/) · [Mac Entyre and Vidal](MacEntyreVidal/) · [Maurer](DoraMaurer/) · [Melehi](MohamedMelehi/) · [Mohamedi](NasreenMohamedi/) · [Mohr](ManfredMohr/) · [Molnár](VeraMolnar/) · [Nake](FriederNake/) · [Nees](GeorgNees/) · [Reas](CaseyReas/) · [Riley](BridgetRiley/) · [Rojo](VicenteRojo/) · [Sakai](KazuyaSakai/) · [Sato](OsamuSato/) · [Schuh](OwenSchuh/) · [Sharif](HassanSharif/) · [Shemza](AnwarJalalShemza/) · [Soto](JesusRafaelSoto/) · [Sýkora](ZdenekSykora/) · [Tarbell](JaredTarbell/) · [Terrazas](EduardoTerrazas/) · [Thomas](AlmaThomas/) · [Verostko](RomanVerostko/) · [Whitney](JohnWhitney/) · [Winiarski](RyszardWiniarski/)
+[Albers](JosefAlbers/) · [Bonačić](VladimirBonacic/) · [Cave](NickCave/) · [Choucair](SalouaRaoudaChoucair/) · [Cordeiro](WaldemarCordeiro/) · [Cruz-Diez](CarlosCruzDiez/) · [Farmanfarmaian](MonirFarmanfarmaian/) · [Felguérez](ManuelFelguerez/) · [Gego](Gego/) · [Gerzso](GuntherGerzso/) · [Goeritz](MathiasGoeritz/) · [Kawano](HiroshiKawano/) · [LeWitt](SolLeWitt/) · [Mac Entyre and Vidal](MacEntyreVidal/) · [Maurer](DoraMaurer/) · [Melehi](MohamedMelehi/) · [Mohamedi](NasreenMohamedi/) · [Mohr](ManfredMohr/) · [Molnár](VeraMolnar/) · [Nake](FriederNake/) · [Nees](GeorgNees/) · [Reas](CaseyReas/) · [Riley](BridgetRiley/) · [Rojo](VicenteRojo/) · [Sakai](KazuyaSakai/) · [Sato](OsamuSato/) · [Schuh](OwenSchuh/) · [Sharif](HassanSharif/) · [Shemza](AnwarJalalShemza/) · [Soto](JesusRafaelSoto/) · [Sýkora](ZdenekSykora/) · [Tarbell](JaredTarbell/) · [Terrazas](EduardoTerrazas/) · [Thomas](AlmaThomas/) · [Verostko](RomanVerostko/) · [Whitney](JohnWhitney/) · [Winiarski](RyszardWiniarski/)
 
 ### Where the idea comes from
 
