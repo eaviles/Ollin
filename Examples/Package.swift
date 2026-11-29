@@ -1163,5 +1163,10 @@ let package = Package(
         // spaces between them, after Eduardo Terrazas.
         example("Recreations/EduardoTerrazas/Cosmos"),
         example("Recreations/EduardoTerrazas/Posibilidades"),
+        // Bands of yarn along a square's two diagonals, crossing four ways,
+        // and upright bars a whole number of units long over fields of close
+        // tones, after two more subseries of Eduardo Terrazas's structure.
+        example("Recreations/EduardoTerrazas/Diagonales"),
+        example("Recreations/EduardoTerrazas/CodigoDeBarras"),
     ]
 )

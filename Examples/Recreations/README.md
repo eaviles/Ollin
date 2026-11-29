@@ -36,7 +36,7 @@ These artists wrote the instructions first. Then they followed them by hand, or 
 
 The artists in this wing start with a few parts and show the ways they can go together. The parts might be the twelve edges of a cube, a small set of shapes, or one structure and a few moves. The work is the whole series.
 
-| [![Manuel Felguérez](https://media.ollin.art/groups/Recreations-ManuelFelguerez-640.jpg?v=5d78fe9d)](ManuelFelguerez/) | [![Eduardo Terrazas](https://media.ollin.art/groups/Recreations-EduardoTerrazas-640.jpg?v=c1111454)](EduardoTerrazas/) | [![Dóra Maurer](https://media.ollin.art/groups/Recreations-DoraMaurer-640.jpg?v=aa3f7cdb)](DoraMaurer/) | [![Manfred Mohr](https://media.ollin.art/groups/Recreations-ManfredMohr-640.jpg?v=28d6a0af)](ManfredMohr/) |
+| [![Manuel Felguérez](https://media.ollin.art/groups/Recreations-ManuelFelguerez-640.jpg?v=5d78fe9d)](ManuelFelguerez/) | [![Eduardo Terrazas](https://media.ollin.art/groups/Recreations-EduardoTerrazas-640.jpg?v=897bfc31)](EduardoTerrazas/) | [![Dóra Maurer](https://media.ollin.art/groups/Recreations-DoraMaurer-640.jpg?v=aa3f7cdb)](DoraMaurer/) | [![Manfred Mohr](https://media.ollin.art/groups/Recreations-ManfredMohr-640.jpg?v=28d6a0af)](ManfredMohr/) |
 |---|---|---|---|
 | [**Manuel Felguérez**](ManuelFelguerez/), 1928 to 2020. A painter who had a computer compose in his own geometric language. | [**Eduardo Terrazas**](EduardoTerrazas/), born 1936. An architect who has worked one structure again and again. | [**Dóra Maurer**](DoraMaurer/), 1937 to 2026. Kept asking what happens to a form when a rule moves it. | [**Manfred Mohr**](ManfredMohr/), born 1938. Took a cube apart and used its twelve lines as an alphabet. |
 

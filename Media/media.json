@@ -462,7 +462,9 @@
     ],
     "Recreations/EduardoTerrazas": [
       "Recreations/EduardoTerrazas/Cosmos",
-      "Recreations/EduardoTerrazas/Posibilidades"
+      "Recreations/EduardoTerrazas/Posibilidades",
+      "Recreations/EduardoTerrazas/Diagonales",
+      "Recreations/EduardoTerrazas/CodigoDeBarras"
     ],
     "Recreations/NickCave": [
       "Recreations/NickCave/Soundsuit"
@@ -791,10 +793,12 @@
     "Recreations/EduardoTerrazas": {
       "of": [
         "Recreations/EduardoTerrazas/Cosmos",
-        "Recreations/EduardoTerrazas/Posibilidades"
+        "Recreations/EduardoTerrazas/Posibilidades",
+        "Recreations/EduardoTerrazas/Diagonales",
+        "Recreations/EduardoTerrazas/CodigoDeBarras"
       ],
-      "image": "groups/Recreations-EduardoTerrazas.jpg?v=cb09187f",
-      "imageSmall": "groups/Recreations-EduardoTerrazas-640.jpg?v=c1111454"
+      "image": "groups/Recreations-EduardoTerrazas.jpg?v=07ad085e",
+      "imageSmall": "groups/Recreations-EduardoTerrazas-640.jpg?v=897bfc31"
     },
     "Recreations/FriederNake": {
       "of": [
@@ -10203,6 +10207,28 @@
       "stillSmall": "examples/Recreations/DoraMaurer/QuasiImage/still-640.jpg?v=f07fecc5",
       "width": 1080
     },
+    "Recreations/EduardoTerrazas/CodigoDeBarras": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 600,
+      "motion": 12.061,
+      "sound": false,
+      "source": "b23c444abe7bb233",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 2857765,
+        "loopSmall": 643677,
+        "still": 216949,
+        "stillSmall": 58033
+      },
+      "loop": "examples/Recreations/EduardoTerrazas/CodigoDeBarras/loop.mp4?v=d289f60e",
+      "loopSmall": "examples/Recreations/EduardoTerrazas/CodigoDeBarras/loop-640.mp4?v=1deaaa57",
+      "still": "examples/Recreations/EduardoTerrazas/CodigoDeBarras/still.jpg?v=64769d0c",
+      "stillSmall": "examples/Recreations/EduardoTerrazas/CodigoDeBarras/still-640.jpg?v=f167bfef",
+      "seed": 1
+    },
     "Recreations/EduardoTerrazas/Cosmos": {
       "width": 1080,
       "height": 1080,
@@ -10223,6 +10249,28 @@
       "loopSmall": "examples/Recreations/EduardoTerrazas/Cosmos/loop-640.mp4?v=2de40da2",
       "still": "examples/Recreations/EduardoTerrazas/Cosmos/still.jpg?v=2f3eeb66",
       "stillSmall": "examples/Recreations/EduardoTerrazas/Cosmos/still-640.jpg?v=a647e5d5",
+      "seed": 1
+    },
+    "Recreations/EduardoTerrazas/Diagonales": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 600,
+      "motion": 43.757,
+      "sound": false,
+      "source": "2cdb89314c940a95",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 5536649,
+        "loopSmall": 1425871,
+        "still": 341811,
+        "stillSmall": 115008
+      },
+      "loop": "examples/Recreations/EduardoTerrazas/Diagonales/loop.mp4?v=059913ef",
+      "loopSmall": "examples/Recreations/EduardoTerrazas/Diagonales/loop-640.mp4?v=e003c231",
+      "still": "examples/Recreations/EduardoTerrazas/Diagonales/still.jpg?v=0c59050b",
+      "stillSmall": "examples/Recreations/EduardoTerrazas/Diagonales/still-640.jpg?v=0a462aa2",
       "seed": 1
     },
     "Recreations/EduardoTerrazas/Posibilidades": {
