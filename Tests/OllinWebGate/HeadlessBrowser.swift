@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A headless browser as a GLSL compiler. WebGL compiles a shader synchronously,
 /// so a page that compiles one and writes the result into its own DOM reports
@@ -31,11 +32,17 @@ package enum HeadlessBrowser {
 
     package struct Failure: Error, CustomStringConvertible {
         package var description: String
-        /// The browser did not exit on its own: it was signaled, which here
-        /// means its time ran out. A run that ends this way is worth one more
-        /// try at a longer budget, since a machine that was merely busy will
-        /// finish the second time and a page that truly hangs will not.
-        package var wasSignaled = false
+        /// The browser did not exit on its own: its time ran out and it was
+        /// stopped. A run that ends this way is worth one more try at a longer
+        /// budget, since a machine that was merely busy will finish the second
+        /// time and a page that truly hangs will not.
+        ///
+        /// Read from the clock that stopped it, never from how the browser
+        /// left. A browser told to stop may die of the signal or catch it and
+        /// exit with a status of its own, and the second reads as an ordinary
+        /// exit: on a runner where it did that, six pages ran out their first
+        /// ninety seconds together and none was tried again (2026-11-29).
+        package var ranOutOfTime = false
     }
 
     /// The flags every run carries. No `--user-data-dir` on purpose: with one,
@@ -146,7 +153,7 @@ package enum HeadlessBrowser {
         let first = budget(timeout, launch: capability.launchSeconds)
         do {
             return try await dom(of: html, flags: flags, timeout: first)
-        } catch let failure as Failure where failure.wasSignaled {
+        } catch let failure as Failure where failure.ranOutOfTime {
             return try await dom(of: html, flags: flags, timeout: min(900, first * 4))
         }
     }
@@ -154,8 +161,9 @@ package enum HeadlessBrowser {
     /// The run itself. The browser is killed after `timeout`, so a hang fails
     /// the call instead of parking anything; stdout goes to a file so a child
     /// process outliving the browser holds no pipe open.
-    package static func dom(of html: String, flags: [String], timeout: TimeInterval) async throws -> String {
-        guard let browser = executable else { throw Failure(description: "no browser is installed") }
+    package static func dom(of html: String, flags: [String], timeout: TimeInterval,
+                            browser: String? = executable) async throws -> String {
+        guard let browser else { throw Failure(description: "no browser is installed") }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("ollin-web-gate-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -174,6 +182,7 @@ package enum HeadlessBrowser {
         process.standardOutput = handle
         process.standardError = FileHandle.nullDevice
 
+        let stoppedByTheClock = OSAllocatedUnfairLock(initialState: false)
         let ending: (status: Int32, signaled: Bool) = try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { finished in
                 continuation.resume(returning: (finished.terminationStatus,
@@ -187,7 +196,10 @@ package enum HeadlessBrowser {
             }
             let pid = process.processIdentifier
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                if process.isRunning { process.terminate() }
+                if process.isRunning {
+                    stoppedByTheClock.withLock { $0 = true }
+                    process.terminate()
+                }
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout + 5) {
                 if process.isRunning { kill(pid, SIGKILL) }
@@ -199,7 +211,7 @@ package enum HeadlessBrowser {
         guard !text.isEmpty else {
             throw Failure(description: String(format: "the browser wrote nothing (exit status %d, %.0fs allowed)",
                                               ending.status, timeout),
-                          wasSignaled: ending.signaled)
+                          ranOutOfTime: ending.signaled || stoppedByTheClock.withLock { $0 })
         }
         return text
     }

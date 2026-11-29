@@ -683,7 +683,16 @@ struct SiteTests {
                 "the changelog's foot does not mark the changelog, or marks more than it")
         let indexText = try String(contentsOf: output.appendingPathComponent("assets/search-index.js"), encoding: .utf8)
         #expect(report.sections > 3_000, "indexed \(report.sections) sections")
-        #expect(indexText.utf8.count < 3_000_000, "the index is \(indexText.utf8.count) bytes")
+        // Two budgets, since the index grows with the reference and that is
+        // no defect. A rate: 622 bytes a section on 2026-11-29 (4,824
+        // sections), which the project pages' words coming back, or an entry
+        // gaining a field, would pass at once. And a ceiling on the whole:
+        // 3.0 MB that day, which is 0.97 MB as a browser receives it, loaded
+        // when the search is first opened. At 4 MB the index wants splitting
+        // by section of the site, not a larger number here.
+        #expect(indexText.utf8.count < report.sections * 700,
+                "the index is \(indexText.utf8.count) bytes for \(report.sections) sections, \(indexText.utf8.count / max(report.sections, 1)) a section")
+        #expect(indexText.utf8.count < 4_000_000, "the index is \(indexText.utf8.count) bytes")
         let entries = try Self.searchEntries(in: indexText)
         #expect(entries.count == report.sections)
         var ids: [String: Set<String>] = [:]

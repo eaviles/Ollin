@@ -32,6 +32,50 @@ struct WebGateTests {
         #expect(HeadlessBrowser.budget(90, launch: 10_000) == 600)
     }
 
+    /// A stand-in for the browser: a script that writes nothing, and leaves
+    /// the way `ending` says when it is told to stop.
+    private func standIn(_ body: String) throws -> String {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ollin-stand-in-browser-\(UUID().uuidString).sh")
+        try ("#!/bin/sh\n" + body + "\n").write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        return file.path
+    }
+
+    private func failure(of browser: String, timeout: TimeInterval) async -> HeadlessBrowser.Failure? {
+        defer { try? FileManager.default.removeItem(atPath: browser) }
+        do {
+            _ = try await HeadlessBrowser.dom(of: "<p>nothing</p>", flags: [], timeout: timeout, browser: browser)
+            return nil
+        } catch {
+            return error as? HeadlessBrowser.Failure
+        }
+    }
+
+    /// A browser whose time ran out is tried again at a longer budget, and
+    /// what says its time ran out is the clock that stopped it. A browser told
+    /// to stop may catch the signal and leave with a status of its own, which
+    /// reads as an ordinary exit: read that way, six pages on a runner ran out
+    /// their first ninety seconds together and none got its second try.
+    @Test
+    func aBrowserStoppedByTheClockRanOutOfTimeHoweverItLeft() async throws {
+        // It catches the signal and exits with a status.
+        let polite = try #require(await failure(
+            of: standIn("trap 'exit 15' TERM\nsleep 20 &\nwait $!"), timeout: 0.5))
+        #expect(polite.ranOutOfTime, "a browser that exits when told to stop was not read as out of time: \(polite)")
+        // It dies of the signal.
+        let killed = try #require(await failure(of: standIn("exec sleep 20"), timeout: 0.5))
+        #expect(killed.ranOutOfTime, "a browser that died of the signal was not read as out of time: \(killed)")
+    }
+
+    /// A browser that leaves by itself having written nothing did not run out
+    /// of time, and a second try would say the same thing.
+    @Test
+    func aBrowserThatLeavesByItselfDidNot() async throws {
+        let quick = try #require(await failure(of: standIn("exit 3"), timeout: 20))
+        #expect(!quick.ranOutOfTime)
+    }
+
     /// A page that already asks for longer than the floor keeps its own ask.
     @Test
     func aLongerAskWins() {
