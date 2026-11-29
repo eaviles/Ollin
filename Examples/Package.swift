@@ -983,6 +983,11 @@ let package = Package(
         // of two dice, after Ryszard Winiarski.
         example("Recreations/RyszardWiniarski/Obszar"),
         example("Recreations/RyszardWiniarski/LosowanieDwiemaKostkami"),
+        // A hundred turned squares thrown one to a cell and cut by it, and his
+        // game of chance for two played by the machine, after Ryszard
+        // Winiarski's "Sto zdarzen" and "Gra nr 1".
+        example("Recreations/RyszardWiniarski/StoZdarzen"),
+        example("Recreations/RyszardWiniarski/GraNr1"),
         // One table of numbers drawn as dots, as lines, and as squares with the
         // lines inside, picked on a draft paper hung beside it; and sheets of
         // angular lines through numbered crossings, one painted large on a red

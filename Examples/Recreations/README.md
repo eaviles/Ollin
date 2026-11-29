@@ -21,7 +21,7 @@ These artists let chance make some of the decisions. They wrote a rule, then use
 | [![Zdeněk Sýkora](https://media.ollin.art/groups/Recreations-ZdenekSykora-640.jpg?v=d76f49c7)](ZdenekSykora/) | [![Vera Molnár](https://media.ollin.art/groups/Recreations-VeraMolnar-640.jpg?v=3681c702)](VeraMolnar/) | [![Hiroshi Kawano](https://media.ollin.art/groups/Recreations-HiroshiKawano-640.jpg?v=7a93b602)](HiroshiKawano/) | [![Georg Nees](https://media.ollin.art/groups/Recreations-GeorgNees-640.jpg?v=7288a62b)](GeorgNees/) |
 |---|---|---|---|
 | [**Zdeněk Sýkora**](ZdenekSykora/), 1920 to 2011. A painter who came to the computer by way of landscape. | [**Vera Molnár**](VeraMolnar/), 1924 to 2023. Drew strict grids and let a little disorder into them. | [**Hiroshi Kawano**](HiroshiKawano/), 1925 to 2012. A philosopher who went to the computer center to test a theory. | [**Georg Nees**](GeorgNees/), 1926 to 2016. His 1965 show is counted as the first exhibition of computer art. |
-| [![Ryszard Winiarski](https://media.ollin.art/groups/Recreations-RyszardWiniarski-640.jpg?v=0da31836)](RyszardWiniarski/) | [![Frieder Nake](https://media.ollin.art/groups/Recreations-FriederNake-640.jpg?v=30e5b30d)](FriederNake/) |  |  |
+| [![Ryszard Winiarski](https://media.ollin.art/groups/Recreations-RyszardWiniarski-640.jpg?v=9e8e8249)](RyszardWiniarski/) | [![Frieder Nake](https://media.ollin.art/groups/Recreations-FriederNake-640.jpg?v=30e5b30d)](FriederNake/) |  |  |
 | [**Ryszard Winiarski**](RyszardWiniarski/), 1936 to 2006. An engineer first, who let a coin or a die decide every square. | [**Frieder Nake**](FriederNake/), born 1938. A mathematician who drew on the same plotter as Nees and showed beside him. |  |  |
 
 #### Instructions

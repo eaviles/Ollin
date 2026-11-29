@@ -336,7 +336,9 @@
     ],
     "Recreations/RyszardWiniarski": [
       "Recreations/RyszardWiniarski/Obszar",
-      "Recreations/RyszardWiniarski/LosowanieDwiemaKostkami"
+      "Recreations/RyszardWiniarski/LosowanieDwiemaKostkami",
+      "Recreations/RyszardWiniarski/StoZdarzen",
+      "Recreations/RyszardWiniarski/GraNr1"
     ],
     "Recreations/SalouaRaoudaChoucair": [
       "Recreations/SalouaRaoudaChoucair/Poem",
@@ -955,10 +957,12 @@
     "Recreations/RyszardWiniarski": {
       "of": [
         "Recreations/RyszardWiniarski/Obszar",
-        "Recreations/RyszardWiniarski/LosowanieDwiemaKostkami"
+        "Recreations/RyszardWiniarski/LosowanieDwiemaKostkami",
+        "Recreations/RyszardWiniarski/StoZdarzen",
+        "Recreations/RyszardWiniarski/GraNr1"
       ],
-      "image": "groups/Recreations-RyszardWiniarski.jpg?v=23aeac9e",
-      "imageSmall": "groups/Recreations-RyszardWiniarski-640.jpg?v=0da31836"
+      "image": "groups/Recreations-RyszardWiniarski.jpg?v=8e20f517",
+      "imageSmall": "groups/Recreations-RyszardWiniarski-640.jpg?v=9e8e8249"
     },
     "Recreations/SalouaRaoudaChoucair": {
       "of": [
@@ -11227,6 +11231,28 @@
       "stillSmall": "examples/Recreations/RomanVerostko/Pathway/still-640.jpg?v=09cc52bc",
       "seed": 1
     },
+    "Recreations/RyszardWiniarski/GraNr1": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1500,
+      "motion": 32.298,
+      "sound": false,
+      "source": "cc0a81740bf66103",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 2269786,
+        "loopSmall": 483372,
+        "still": 133036,
+        "stillSmall": 55977
+      },
+      "loop": "examples/Recreations/RyszardWiniarski/GraNr1/loop.mp4?v=d8489a1a",
+      "loopSmall": "examples/Recreations/RyszardWiniarski/GraNr1/loop-640.mp4?v=b0eed4c2",
+      "still": "examples/Recreations/RyszardWiniarski/GraNr1/still.jpg?v=4be1018b",
+      "stillSmall": "examples/Recreations/RyszardWiniarski/GraNr1/still-640.jpg?v=0bc5459d",
+      "seed": 1
+    },
     "Recreations/RyszardWiniarski/LosowanieDwiemaKostkami": {
       "bytes": {
         "loop": 1454517,
@@ -11268,6 +11294,28 @@
       "still": "examples/Recreations/RyszardWiniarski/Obszar/still.jpg?v=34095fef",
       "stillSmall": "examples/Recreations/RyszardWiniarski/Obszar/still-640.jpg?v=c16d4630",
       "width": 1080
+    },
+    "Recreations/RyszardWiniarski/StoZdarzen": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 900,
+      "motion": 57.581,
+      "sound": false,
+      "source": "ef8515787ef0d980",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 2381272,
+        "loopSmall": 536241,
+        "still": 139845,
+        "stillSmall": 59033
+      },
+      "loop": "examples/Recreations/RyszardWiniarski/StoZdarzen/loop.mp4?v=d5de1a97",
+      "loopSmall": "examples/Recreations/RyszardWiniarski/StoZdarzen/loop-640.mp4?v=f8296277",
+      "still": "examples/Recreations/RyszardWiniarski/StoZdarzen/still.jpg?v=2e167c3d",
+      "stillSmall": "examples/Recreations/RyszardWiniarski/StoZdarzen/still-640.jpg?v=ef3e211e",
+      "seed": 1
     },
     "Recreations/SalouaRaoudaChoucair/Duals": {
       "width": 1080,
