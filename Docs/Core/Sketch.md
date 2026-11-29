@@ -412,4 +412,6 @@ override var installation: Installation { .on }
 
 Any sketch can also render headlessly. `--export` writes a single frame (`--frame N` picks it, or `--at S` names the moment in seconds, so nobody multiplies by the frame rate), and `--export-exr` writes that frame in linear light for a compositor. `--export-sequence <dir> (--frames N | --seconds D) [--fps F] [--skip S]` writes a deterministic numbered PNG sequence that assembles into a video, rendered at a fixed timestep. `--skip S` runs the sketch for a while first, so a stateful sketch settles before capture. See [export](../../README.md#export).
 
+A file named beside the flags reaches the sketch as `launchFiles`, as in `swift run MySketch photo.jpg --export out.png`. See [Input](../Helpers/Input.md#launchFiles).
+
 The same flags work on a loose watched file through the live host, as in `swift run OllinLive path/to/Sketch.swift --export-gif loop.gif --seconds 4`. That command compiles the file and exports instead of opening a window. The full flag set covers video, GIF, perfect loops, SVG, and render quality, and it is listed in [Export](../Output/Export.md).

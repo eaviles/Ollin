@@ -506,8 +506,9 @@ struct DrawingInvariantTests {
         for radius in [0.4 * texel, 1.2 * texel, 3.0 * texel] {
             // A five-by-five grid whose pitch is fractional in texels, so the
             // disks land at many phases, and wide enough that no box holds two.
-            var centers: [Vector2] = []
-            for j in 0..<5 { for i in 0..<5 { centers.append(Vector2(30.3 + 48.37 * Double(i), 30.3 + 48.37 * Double(j))) } }
+            let centers: [Vector2] = (0..<5).flatMap { j in
+                (0..<5).map { i in Vector2(30.3 + 48.37 * Double(i), 30.3 + 48.37 * Double(j)) }
+            }
             let frame = try coarseLayerFrame(divisor: divisor) { s in
                 s.noStroke(); s.fill(.black)
                 for c in centers { s.drawCircle(center: c, radius: radius) }
@@ -1290,7 +1291,7 @@ struct DrawingInvariantTests {
     /// softens it and the color space round-trips.
     @Test func aPictureDrawnAtItsSizeIsItsBytes() throws {
         let a = Color(red: 0.9, green: 0.2, blue: 0.1), b = Color(red: 0.1, green: 0.3, blue: 0.8)
-        var picture = Image(width: 48, height: 48, color: a)
+        let picture = Image(width: 48, height: 48, color: a)
         for y in 0..<48 { for x in 0..<48 where ((x / 8) + (y / 8)) % 2 == 1 { picture[x, y] = b } }
         let frame = try render { s in s.drawImage(picture, 40, 40) }
         var off = 0

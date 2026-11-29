@@ -185,7 +185,7 @@ import Testing
                                                      position: 0.4, positionJitter: 0.05,
                                                      speed: 0, panSpread: 1),
                                 envelope: .sustained, gain: 0.9))
-        synth.grainSource = try #require(GrainSource.builtIn)
+        synth.grainSource = GrainSource.builtIn
         let samples = record(synth, notes: [(at: 0.1, pitch: 60, length: 1.2)], seconds: 1.6)
         #expect(samples.contains { abs($0) > 0.02 }, "the cloud is in the file")
 

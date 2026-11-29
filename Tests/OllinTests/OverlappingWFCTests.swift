@@ -208,7 +208,7 @@ struct OverlappingWFCTests {
     /// three columns 6, 7, 0 by the three rows 6, 7, 0), each at a different
     /// place inside the patch: 9 patterns, plus all-dark, is 10.
     @Test func wrappingTheSampleCutsPatchesFromEveryPosition() {
-        var source = Image(width: 8, height: 8, color: Color(hex: 0x101820))
+        let source = Image(width: 8, height: 8, color: Color(hex: 0x101820))
         source[0, 0] = Color(hex: 0xF0F0F0)
 
         let bounded = OverlappingWFC(learningFrom: source, patternSize: 3, symmetry: .none,

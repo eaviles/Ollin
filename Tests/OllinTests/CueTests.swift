@@ -237,7 +237,7 @@ struct CueTests {
         #expect(s.currentCue == "poster")
         // The window path runs setup() itself and applies the pass after it.
         let window = Built()
-        try window.setup()
+        window.setup()
         window.applyCommandLineParams()
         #expect(window.size == 12 && window.count == 7)
     }

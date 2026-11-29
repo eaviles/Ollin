@@ -19,27 +19,19 @@ final class FilePlayer: Sketch {
     var player: AudioPlayer?
     let bars = 64
 
-    override func setup() {
+    override func setup() throws {
         noStroke()
-        let player = makePlayer()
-        player?.loops = true
-        player?.play()
+        let player = try makePlayer()
+        player.loops = true
+        player.play()
         self.player = player
     }
 
-    /// A readable file path passed on launch overrides the bundled clip.
-    private func makePlayer() -> AudioPlayer? {
-        let args = Array(CommandLine.arguments.dropFirst())
-        if let path = args.indices.first(where: { i in
-            // A bare path that exists, and not the value of a flag such as --export,
-            // nor the sketch's own file, which is the first argument when a host runs it.
-            !args[i].hasPrefix("-") && (i == 0 || !args[i - 1].hasPrefix("-"))
-                && !args[i].hasSuffix(".swift")
-                && FileManager.default.fileExists(atPath: args[i])
-        }).map({ args[$0] }) {
-            return try? AudioPlayer(path: path)
-        }
-        return try? AudioPlayer(resource: "fandanguito", withExtension: "m4a", in: .module)
+    /// A recording named on launch plays in place of the bundled one, and a
+    /// name that will not open stops the sketch with the reason.
+    private func makePlayer() throws -> AudioPlayer {
+        if let path = launchFiles.first { return try AudioPlayer(path: path) }
+        return try AudioPlayer(resource: "fandanguito", withExtension: "m4a", in: .module)
     }
 
     override func draw() {

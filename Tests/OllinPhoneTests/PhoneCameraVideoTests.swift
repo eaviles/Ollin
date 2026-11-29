@@ -385,7 +385,10 @@ extension PhoneMediaTests {
         }
         func picture(_ index: Int) throws -> PhoneCameraPicture {
             let frame = waiting.withLockUnchecked { $0[index].frame }
-            let header = try #require(PhoneHeader.parse(frame))
+            guard let header = PhoneHeader.parse(frame) else {
+                Issue.record("frame \(index) carries no header")
+                throw CancellationError()
+            }
             #expect(header.kind == .cameraPicture)
             let payload = frame.subdata(in: (frame.startIndex + PhoneWire.headerByteCount) ..< frame.endIndex)
             guard case .cameraPicture(let message)? = PhoneWire.decode(header: header, payload: payload) else {

@@ -81,6 +81,9 @@ struct NoiseFieldsTests {
         var heights = [Double](repeating: 0, count: count)
         flows.withUnsafeMutableBufferPointer { flow in
             heights.withUnsafeMutableBufferPointer { height in
+                // Each iteration writes the one slot that is its own, so the
+                // two buffers cross to the workers unchecked.
+                nonisolated(unsafe) let flow = flow, height = height
                 DispatchQueue.concurrentPerform(iterations: count) { i in
                     flow[i] = fields.curlNoise(points[i])
                     height[i] = fields.fbm(points[i].x, points[i].y, octaves: 3)

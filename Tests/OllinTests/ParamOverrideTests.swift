@@ -332,7 +332,7 @@ struct ParamOverrideTests {
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         let sketch = Builder()
-        try withOverrides([.init(name: "count", text: "12")]) {
+        withOverrides([.init(name: "count", text: "12")]) {
             let runner = SketchRunner(sketch: sketch, view: view, device: device)
             runner.draw(in: view)
         }
@@ -352,7 +352,7 @@ struct ParamOverrideTests {
         try #require(MTLCreateSystemDefaultDevice() != nil)
         func ink(_ overrides: [ParamOverride]) -> Int {
             var covered = 0
-            try withOverrides(overrides) {
+            withOverrides(overrides) {
                 guard let image = try? OllinApp.image(of: ParamSketch(), frame: 0, fps: 60) else { return }
                 covered = inkedPixels(of: image)
             }
@@ -375,7 +375,7 @@ struct ParamOverrideTests {
         let device = try #require(MTLCreateSystemDefaultDevice())
         func size(_ overrides: [ParamOverride]) -> (Int, Int) {
             var found = (0, 0)
-            try withOverrides(overrides) {
+            withOverrides(overrides) {
                 guard let image = try? OllinApp.image(of: CanvasPicker(), frame: 0, fps: 60) else { return }
                 found = (image.width, image.height)
             }
@@ -388,7 +388,7 @@ struct ParamOverrideTests {
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         let sketch = CanvasPicker()
-        try withOverrides([.init(name: "wide", text: "true")]) {
+        withOverrides([.init(name: "wide", text: "true")]) {
             _ = SketchRunner(sketch: sketch, view: view, device: device)
         }
         #expect(sketch.canvasSize.width == 96 && sketch.canvasSize.height == 48)
@@ -401,7 +401,7 @@ struct ParamOverrideTests {
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         let sketch = Opinionated()
-        try withOverrides([.init(name: "radius", text: "40")]) {
+        withOverrides([.init(name: "radius", text: "40")]) {
             let runner = SketchRunner(sketch: sketch, view: view, device: device)
             runner.draw(in: view)
             #expect(sketch.radius == 40, "the launch value must beat the sketch's own setup()")

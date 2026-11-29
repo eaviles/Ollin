@@ -478,10 +478,14 @@ enum InspectorTest {
 
     /// Ask SwiftUI for its accessibility tree. It builds one only for a
     /// client that asked, and setting these two attributes on the application
-    /// is how a client asks; without them the tree holds one node.
+    /// is how a client asks; without them the tree holds one node. The setter
+    /// is the informal protocol's, which the formal one replaced without a
+    /// method for either attribute, so the message is sent by name.
     private static func wakeAccessibility(_ app: NSApplication) {
+        let setter = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        guard app.responds(to: setter) else { return }
         for name in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
-            app.accessibilitySetValue(NSNumber(value: true), forAttribute: NSAccessibility.Attribute(rawValue: name))
+            app.perform(setter, with: NSNumber(value: true), with: name as NSString)
         }
     }
 

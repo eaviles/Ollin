@@ -23,6 +23,7 @@ Pointer and keyboard input are plain properties and overridable methods on the s
 - [typedText / textTyped / composingText](#typed-text): text the way a text field receives it
 - [droppedFiles / filesDropped](#droppedFiles)
 - [chooseFiles / chosenFiles / filesChosen](#chooseFiles): a file picked through the open panel
+- [launchFiles](#launchFiles): the files named on the command line
 - [pointerShape / hidePointer / showPointer](#pointer): the pointer over the canvas
 - [Keyboard focus in the hosts](#keyboardFocus)
 
@@ -369,6 +370,37 @@ override func filesChosen() {
 ```
 
 A pick is live input outside a take, like a drop: neither recorded nor replayed. The panel is a Mac window; on a phone or a tablet, and in an export, the call does nothing.
+
+<a name="launchFiles"></a>
+
+### launchFiles
+
+```swift
+launchFiles: [String]
+OllinApp.launchFiles(in arguments: [String]) -> [String]
+```
+
+The files named on the command line when the sketch was started, as `String` paths in the order typed. It is the third way a file reaches a sketch, beside a drop and the open panel. It is the one a script or an export can use. `swift run MySketch photo.jpg` gives `["photo.jpg"]`, and so does `ollin run Sketch.swift photo.jpg --export out.png`.
+
+```swift
+var photo: Image?
+
+override func setup() throws {
+    if let path = launchFiles.first { photo = try loadImage(path) }
+}
+```
+
+A word is a file unless it is a flag or the word a flag takes. Ollin knows what each of its own flags takes. So `--export out.png` and `--seed 7` are never read as files, and a file typed after `--denoise` still is one. Under a host that compiles the sketch's file (`ollin run`, the live window), the sketch's own source is the host's word and is left out. A host that takes no files for its sketches, the gallery among them, gives an empty list.
+
+A path comes back as typed, and nothing checks that it is there. A mistyped name fails in the loader that opens it, and `setup()` throws that. The sketch stops with the reason and never falls back to its default picture in silence. The list is the same for the whole run, and reading it does not empty it.
+
+Three rules cover the words Ollin does not know:
+
+- A flag of the sketch's own, such as `--mic`, is not a file and takes nothing. One that carries a value is written as one word, `--speed=2`, since nothing says the next word belongs to it.
+- A name with one dash takes the next word, the way the system's own launch arguments are written (`-AppleLanguages "(es)"`).
+- After a bare `--`, every word is a file.
+
+`OllinApp.launchFiles(in:)` is the same reading over any list of words, for a sketch that takes some of its own arguments out first.
 
 <a name="pointer"></a>
 

@@ -20,7 +20,7 @@ struct TextureWrapTests {
     /// Black for the left half of the image, white for the right, in 8 texels so
     /// linear filtering never smears one half into the other at a patch center.
     static func halfAndHalf() -> Image {
-        var image = Image(width: 8, height: 8, color: .black)
+        let image = Image(width: 8, height: 8, color: .black)
         for y in 0..<8 {
             for x in 4..<8 { image[x, y] = .white }
         }

@@ -180,6 +180,18 @@ Here `pictures` is a list the sketch keeps. Each entry is a pair, a picture with
 
 Reading `droppedFiles()` empties the list of dropped paths. So a sketch that would rather poll can call it in `draw()` instead and get each drop once. Anything the Finder can hand over comes through, a clip or a font as readily as a picture. A file the sketch cannot use is still a path it can name, the way the orange line in the figure does. Every host takes the drop wherever the sketch is running: the live window, the gallery, and the performance stage with its code hidden. A drop is live input that a recording does not keep, so a replay from [Chapter 45](45-Performing.md#playing-the-night-again-replay) never repeats one. [`Examples/Images/Dropped`](../Examples/Images/Dropped/Sketch.swift) starts as an empty frame and lands every picture where you drop it.
 
+A picture can also be named when the sketch starts. `launchFiles` holds the files typed on the command line, so `swift run Poster marigolds.jpg` opens on that picture:
+
+```swift
+var picture: Image?
+
+override func setup() throws {
+    if let path = launchFiles.first { picture = try loadImage(path) }
+}
+```
+
+A flag and the word it takes are never read as files. A mistyped name stops the sketch with the loader's reason, since `setup()` throws it. [`Examples/Video/VideoPlayback`](../Examples/Video/VideoPlayback/Sketch.swift) plays a clip named this way, and [Input](../Docs/Helpers/Input.md#launchFiles) has the rest.
+
 ### The box is never the right shape: `fit`
 
 The chapter's first `drawImage(photo, 0, 0, width, height)` did something quietly: it stretched. A photo is 3:2 or 4:3, your canvas is square or portrait, and squashing is only one of three answers. `fit:` names all three, and every one of them gives something up.

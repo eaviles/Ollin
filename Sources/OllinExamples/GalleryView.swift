@@ -481,10 +481,10 @@ final class GalleryModel {
 /// turn before touching observed state (the same rule as `StatsExtension`:
 /// mutating an observable inside the display cycle re-enters layout).
 private final class FirstFrameSignal: SketchExtension {
-    private let onFirstFrame: () -> Void
+    private let onFirstFrame: @MainActor @Sendable () -> Void
     private var fired = false
 
-    init(onFirstFrame: @escaping () -> Void) { self.onFirstFrame = onFirstFrame }
+    init(onFirstFrame: @escaping @MainActor @Sendable () -> Void) { self.onFirstFrame = onFirstFrame }
 
     func afterFrame(_ sketch: Sketch, _ info: FrameInfo) {
         guard !fired else { return }

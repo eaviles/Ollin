@@ -38,25 +38,20 @@ final class Tuner: Sketch {
     let span = 6.0
     let lowest = 43.0, highest = 91.0      // G2 to G6 on the strip: a bass voice to a violin's top
 
-    override func setup() {
+    override func setup() throws {
         noStroke()
-        let args = Array(CommandLine.arguments.dropFirst())
-        if args.contains("--mic") {
+        if CommandLine.arguments.contains("--mic") {
             let mic = AudioInput()
             try? mic.start()
             self.mic = mic
             sourceName = "the microphone"
-        } else if let path = args.indices.first(where: { i in
-            // A bare path that exists, and not the value of a flag such as --export,
-            // nor the sketch's own file, which is the first argument when a host runs it.
-            !args[i].hasPrefix("-") && (i == 0 || !args[i - 1].hasPrefix("-"))
-                && !args[i].hasSuffix(".swift")
-                && FileManager.default.fileExists(atPath: args[i])
-        }).map({ args[$0] }) {
-            player = try? AudioPlayer(path: path)
+        } else if let path = launchFiles.first {
+            // A recording named on launch; a name that will not open stops
+            // the sketch with the reason.
+            player = try AudioPlayer(path: path)
             sourceName = (path as NSString).lastPathComponent
         } else {
-            player = try? AudioPlayer(resource: "fandanguito", withExtension: "m4a", in: .module)
+            player = try AudioPlayer(resource: "fandanguito", withExtension: "m4a", in: .module)
             sourceName = "El Fandanguito, solo violin"
         }
         player?.loops = true

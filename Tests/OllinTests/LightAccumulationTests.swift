@@ -470,7 +470,7 @@ struct LightAccumulationTests {
         let sketch = ProjectionSketch()
         _ = try OllinApp.image(of: sketch, frame: 0)
         let particles = try #require(sketch.out.snapshot())
-        for (i, world) in sketch.points.enumerated() {
+        for i in sketch.points.indices {
             let expected = try #require(sketch.expected[i])
             let got = particles[i].position
             #expect(abs(Double(got.x) - expected.x) < 0.05 && abs(Double(got.y) - expected.y) < 0.05,

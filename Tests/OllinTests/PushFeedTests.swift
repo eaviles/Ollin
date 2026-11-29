@@ -11,10 +11,10 @@ import OllinTestSupport
 /// Each test claims its own path. A path holds one script per connection, so
 /// a test can say what the first dial gets and what the redial gets.
 ///
-/// Unchecked, like the carrier below: what the stub shares across threads is
-/// under its own lock, and `client` is read where the session reads it, on the
-/// delayed block that ends a connection.
-final class StreamStub: URLProtocol, @unchecked Sendable {
+/// It crosses to the delayed block that ends a connection unchecked, like the
+/// carrier below: what the stub shares across threads is under its own lock,
+/// and `client` is read where the session reads it, on that block.
+final class StreamStub: URLProtocol {
 
     enum Step: Sendable {
         /// Answer with this status, called a stream of events.
@@ -119,10 +119,11 @@ final class StreamStub: URLProtocol, @unchecked Sendable {
         // wait on its own 60-second idle redial, and a test's 20-second wait
         // for a redial a second away would read that as a feed that never
         // redialed (the runner's one flake here).
+        nonisolated(unsafe) let stub = self
         DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
-            guard let client = self.client else { return }
-            guard !self.stopped.withLock({ $0 }) else { return }
-            terminal(self, client)
+            guard let client = stub.client else { return }
+            guard !stub.stopped.withLock({ $0 }) else { return }
+            terminal(stub, client)
         }
     }
 

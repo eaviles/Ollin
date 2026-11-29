@@ -408,6 +408,17 @@ struct LayerReadbackTests {
 
     // MARK: The page
 
+    /// What stopped a page of `sketch` from being recorded, or `nil` if
+    /// nothing did.
+    private func refusal(_ sketch: Sketch) -> WebExportRefusal? {
+        do {
+            _ = try OllinApp.recordWebFrames(of: sketch, frames: 2, fps: 30)
+            return nil
+        } catch {
+            return error as? WebExportRefusal
+        }
+    }
+
     /// A web page has no frame before to read from, so it stops at each read
     /// and names the call.
     @Test func thePageRefusesALayerReadBackByName() throws {
@@ -436,11 +447,6 @@ struct LayerReadbackTests {
                 withTarget(layer) { fill(.white); drawCircle(32, 32, 10) }
                 drawImage(layer.filtered(.slitScan(history)).image, 0, 0)
             }
-        }
-        func refusal(_ sketch: Sketch) -> WebExportRefusal? {
-            do { _ = try OllinApp.recordWebFrames(of: sketch, frames: 2, fps: 30); return nil }
-            catch let refusal as WebExportRefusal { return refusal }
-            catch { return nil }
         }
         let snapshotting = try #require(refusal(Snapshotting()))
         #expect(snapshotting.call.contains("RenderTarget.snapshot()"), "\(snapshotting.call)")

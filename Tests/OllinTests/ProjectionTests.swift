@@ -165,7 +165,7 @@ struct ProjectionTests {
     // MARK: The corners between runs
 
     @Test func theCornersSurviveTheirFile() throws {
-        try withCalibrationDirectory { key in
+        withCalibrationDirectory { key in
             let corners = Installation.Projection.Corners(
                 topLeft: Vector2(0.02, 0.01), topRight: Vector2(0.98, 0.03),
                 bottomRight: Vector2(0.95, 0.99), bottomLeft: Vector2(0.05, 0.97))
@@ -176,7 +176,7 @@ struct ProjectionTests {
     }
 
     @Test func anUnknownDisplayHasNoCorners() throws {
-        try withCalibrationDirectory { _ in
+        withCalibrationDirectory { _ in
             #expect(ProjectionCalibration.corners(forDisplay: "nothing-here") == nil)
         }
     }
@@ -276,7 +276,7 @@ struct ProjectionTests {
     /// Closing the handles keeps them, because the alternative is dragging a
     /// wall square twice.
     @Test func closingTheHandlesKeepsTheCorners() throws {
-        try withCalibrationDirectory { key in
+        withCalibrationDirectory { key in
             let calibrator = ProjectionCalibrator(projection: .direct, canvas: Vector2(1000, 1000),
                                                   displayKey: key, hidesPointer: false)
             calibrator.outputSize = CGSize(width: 1000, height: 1000)

@@ -96,7 +96,7 @@ struct StrandBenchmarkTests {
         func measure(detail: Bool) -> (gpuMs: Double, blades: Int) {
             let sketch = StrandBenchScene()
             sketch.setCanvasSize(width: Double(res), height: Double(res))
-            try sketch.setup()
+            sketch.setup()
             sketch.detail = detail
             sketch.advance(time: 1, deltaTime: 1 / 60, frameRate: 60)
             sketch.performDraw()

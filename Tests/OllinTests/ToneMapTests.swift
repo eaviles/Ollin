@@ -25,7 +25,7 @@ struct ToneMapTests {
         let sketch = Flat()
         sketch.map = map
         sketch.color = color
-        let image = try #require(try OllinApp.image(of: sketch, frame: 0))
+        let image = try OllinApp.image(of: sketch, frame: 0)
         let bytes = pixels(of: image)
         let i = (8 * image.width + 8) * 4
         let r = Color.srgbToLinear(Double(bytes[i]) / 255)
@@ -64,7 +64,7 @@ struct ToneMapTests {
             let sketch = Flat()
             sketch.map = map
             sketch.color = dim
-            let bytes = pixels(of: try #require(try OllinApp.image(of: sketch, frame: 0)))
+            let bytes = pixels(of: try OllinApp.image(of: sketch, frame: 0))
             let i = (8 * 16 + 8) * 4
             return (0 ..< 3).map { Color.srgbToLinear(Double(bytes[i + $0]) / 255) }
         }

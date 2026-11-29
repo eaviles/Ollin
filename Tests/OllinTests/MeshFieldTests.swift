@@ -233,7 +233,7 @@ struct MeshFieldBenchmarkTests {
         func measure(culling: Bool) -> (gpuMs: Double, cpuMs: Double, copies: Int) {
             let sketch = FieldBenchScene()
             sketch.setCanvasSize(width: Double(res), height: Double(res))
-            try sketch.setup()
+            sketch.setup()
             sketch.fieldCulling = culling
             sketch.advance(time: 1, deltaTime: 1 / 60, frameRate: 60)
             sketch.performDraw()

@@ -691,7 +691,7 @@ struct FrameInvariantTests {
     /// video frame 3. A wide clip's frames and a recording's are now dithered
     /// as they are filled (`FrameBytes`), and the HEIC holds ten bits instead
     /// (`aWideHEICKeepsTenBits`).
-    @Test func anEightBitFileOfAWideFrameIsDithered() throws {
+    @Test func anEightBitFileOfAWideFrameIsDithered() async throws {
         func runs(_ values: [Int]) -> Int {
             var runs = 1
             for i in 1..<values.count where values[i] != values[i - 1] { runs += 1 }
@@ -708,7 +708,7 @@ struct FrameInvariantTests {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: clip)))
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        let still = try generator.copyCGImage(at: .zero, actualTime: nil)
+        let still = try await generator.image(at: .zero).image
         let frame = temporary("wide-frame.png")
         let destination = try #require(CGImageDestinationCreateWithURL(URL(fileURLWithPath: frame) as CFURL,
                                                                        "public.png" as CFString, 1, nil))

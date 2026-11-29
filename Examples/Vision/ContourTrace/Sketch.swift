@@ -35,11 +35,12 @@ final class ContourTrace: Sketch {
     /// Whether `contours` was made for the camera or for footage.
     var tracesTheCamera = false
 
-    override func setup() {
+    override func setup() throws {
         // A clip named on launch wins, then a camera, then the bundled film, so
-        // there is always something moving to trace.
-        if let path = clipPath(), let player = try? VideoPlayer(path: path) {
-            feed = playing(player)
+        // there is always something moving to trace. A name that will not open
+        // stops the sketch with the reason.
+        if let path = launchFiles.first {
+            feed = playing(try VideoPlayer(path: path))
         } else {
             feed = Camera.or { self.playing(try! VideoPlayer(url: SampleClip.dance.url)) }
         }
@@ -64,19 +65,6 @@ final class ContourTrace: Sketch {
                                    contrastFactor: tracesTheCamera ? 1 : 3)
         contours = made
         return made
-    }
-
-    /// A readable file path passed on launch, if any; it swaps the camera for a
-    /// video player. A flag's own value (an export path, say) is not a clip,
-    /// and neither is a sketch file, which a host that compiles this one
-    /// passes on its own command line.
-    private func clipPath() -> String? {
-        let arguments = Array(CommandLine.arguments.dropFirst())
-        return arguments.indices.first(where: { i in
-            !arguments[i].hasPrefix("-") && !arguments[i].hasSuffix(".swift")
-                && (i == 0 || !arguments[i - 1].hasPrefix("-"))
-                && FileManager.default.fileExists(atPath: arguments[i])
-        }).map { arguments[$0] }
     }
 
     override func draw() {

@@ -232,8 +232,8 @@ struct SpatialVideoTests {
             try? FileManager.default.removeItem(at: near)
             try? FileManager.default.removeItem(at: wide)
         }
-        let narrowDifference = try difference(between: near)
-        let wideDifference = try difference(between: wide)
+        let narrowDifference = try await difference(between: near)
+        let wideDifference = try await difference(between: wide)
         #expect(narrowDifference > 0)
         #expect(wideDifference > narrowDifference * 2)
     }
@@ -241,10 +241,10 @@ struct SpatialVideoTests {
     /// How much the two eyes of the first frame disagree, as a mean absolute
     /// difference per pixel. Both layers are decoded from the one sample, which
     /// is how a multi-layer file is read.
-    private func difference(between url: URL) throws -> Double {
+    private func difference(between url: URL) async throws -> Double {
         let asset = AVURLAsset(url: url)
         let reader = try AVAssetReader(asset: asset)
-        guard let track = reader.asset.tracks(withMediaType: .video).first else { return 0 }
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return 0 }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             AVVideoDecompressionPropertiesKey: [

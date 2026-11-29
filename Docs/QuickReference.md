@@ -101,7 +101,7 @@ The names a sketch reaches for first in each area. `ollin api <name>` gives any 
 | Layers and effects | `makeRenderTarget`, `withTarget`, `filtered`, `Filter`, `combined`, `postProcess`, `makeFeedback`, `withFeedback`, `generate` | [Effects](./Drawing/Effects.md) |
 | Your own shaders | `Shader`, `Filter`, `Generator`, `Visual`, `drawVisual`, `compute` | [Shaders](./Shaders/Shaders.md) |
 | 3D | `camera`, `Camera3D`, `cameraControl`, `drawBox`, `drawSphere`, `drawMesh`, `Mesh`, `material`, `Material`, `directionalLight`, `pointLight`, `environment`, `castShadows`, `temporalAntialiasing`, `motionBlur` | [3D](./3D/3D.md) |
-| Input | `mouseX`, `mouseY`, `mouse`, `mouseIsPressed`, `key`, `keyIsPressed`, `isKeyDown`, `droppedFiles`, `chooseFiles`, `pointerShape`, `hidePointer` | [Input](./Helpers/Input.md) |
+| Input | `mouseX`, `mouseY`, `mouse`, `mouseIsPressed`, `key`, `keyIsPressed`, `isKeyDown`, `droppedFiles`, `chooseFiles`, `launchFiles`, `pointerShape`, `hidePointer` | [Input](./Helpers/Input.md) |
 | Parameters | `Param`, `ParamGroup`, `Saved`, `variation` | [Parameters](./Helpers/Parameters.md) |
 | Techniques | `poissonDisk`, `voronoi`, `delaunay`, `flowField`, `drawLSystem`, `drawWFC`, `packCircles`, `drawTruchet`, `stipple` | [Generators](./Generators/README.md) |
 

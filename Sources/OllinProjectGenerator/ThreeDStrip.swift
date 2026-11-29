@@ -162,9 +162,10 @@ struct ThreeDStrip: View {
                 .padding(.top, 1)
             Group {
                 if let option {
-                    Text(option.title).font(.system(size: 10.5, weight: .medium))
-                        + Text(" \u{2014} ").font(.system(size: 10.5)).foregroundColor(.secondary)
-                        + Text(objection ?? option.summary).font(.system(size: 10.5)).foregroundColor(.secondary)
+                    let title = Text(option.title + ":").font(.system(size: 10.5, weight: .medium))
+                    let reason = Text(objection ?? option.summary).font(.system(size: 10.5))
+                        .foregroundColor(.secondary)
+                    Text("\(title) \(reason)")
                 } else {
                     Text("Hover a choice for what it does, or why it cannot be picked here.")
                         .font(.system(size: 10.5))

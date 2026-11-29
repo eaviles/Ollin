@@ -639,6 +639,32 @@ package struct SketchChoice: Sendable, Equatable {
         return (path, target)
     }
 
+    /// The sketch's share of a host's command line: every word but the one
+    /// `arguments(_:)` reads as the sketch to run, in the order typed. What a
+    /// host hands `OllinApp.declareSketchArguments(_:)`, so a file named
+    /// beside the sketch (`ollin run Sketch.swift song.m4a`) reaches the
+    /// sketch's `launchFiles` and the sketch's own source does not.
+    package static func sketchArguments(_ arguments: [String]) -> [String] {
+        var rest: [String] = []
+        var tookPath = false
+        var index = 0
+        while index < arguments.count {
+            let argument = arguments[index]
+            if argument == "--target" {
+                rest.append(contentsOf: arguments[index..<min(index + 2, arguments.count)])
+                index += 2
+                continue
+            }
+            if !tookPath, !argument.hasPrefix("-") {
+                tookPath = true
+            } else {
+                rest.append(argument)
+            }
+            index += 1
+        }
+        return rest
+    }
+
     /// The file to run for `path`, as typed. A file is run as it is. A folder
     /// is a package's folder, or one inside a package, and runs the one
     /// target there whose files declare a `Sketch` subclass; with several,

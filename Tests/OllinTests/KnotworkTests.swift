@@ -41,7 +41,6 @@ struct KnotworkTests {
     }
 
     @Test func everyCordAlternatesOverAndUnder() {
-        let knot = design(columns: 7, rows: 5)
         let curve = MirrorCurve(columns: 7, rows: 5, mirrors: [])
         for (number, walk) in curve.loops.enumerated() {
             let along = Knotwork.passes(along: walk, of: curve).map(\.isOver)

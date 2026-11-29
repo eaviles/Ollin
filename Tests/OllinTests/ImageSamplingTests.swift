@@ -51,7 +51,7 @@ struct ImageSamplingTests {
         sketch.sampling = sampling
         sketch.factor = factor
         sketch.insideState = insideState
-        let image = try #require(try OllinApp.image(of: sketch, frame: 0))
+        let image = try OllinApp.image(of: sketch, frame: 0)
         return (pixels(of: image), image.width)
     }
 

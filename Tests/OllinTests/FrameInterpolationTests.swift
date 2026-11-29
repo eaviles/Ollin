@@ -47,7 +47,7 @@ struct FrameInterpolationTests {
         camera.projection = .intrinsic(CameraIntrinsics(fx: 500, fy: 500, cx: 320, cy: 240,
                                                         width: 640, height: 480))
         let expected = 2 * atan(480.0 / 1000.0) * 180 / .pi
-        let intrinsic = try? #require(MetalRenderer.verticalFieldOfView(camera, aspect: 4.0 / 3))
+        let intrinsic = MetalRenderer.verticalFieldOfView(camera, aspect: 4.0 / 3)
         #expect(abs((intrinsic ?? 0) - expected) < 1e-9)
 
         // An orthographic camera has none, which is what turns the feature off.

@@ -42,6 +42,7 @@ enum OllinRunHost {
         if arguments.contains("--selftest") { RunSelfTest.run() }   // headless; exits
 
         let named = SketchChoice.arguments(arguments)
+        OllinApp.declareSketchArguments(SketchChoice.sketchArguments(arguments))
         guard let pathArgument = named.path else {
             fail("usage: swift run OllinRun <path/to/Sketch.swift | package folder> "
                  + "[--target <name>] [--installation]", code: 2)

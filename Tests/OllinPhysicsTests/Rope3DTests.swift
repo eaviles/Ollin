@@ -39,7 +39,7 @@ struct Rope3DTests {
         let rope = try world.addRope(through: Rope3DTests.hanging(20), at: Vector3(0, 3, 0))
         #expect(rope.particleCount == 20)
         #expect(rope.segmentCount == 19)
-        #expect(abs((rope.restLength ?? 0) - 1.9) < 1e-9)
+        #expect(abs(rope.restLength - 1.9) < 1e-9)
         // A rope has no surface, so the whole pressure story is inert on it.
         #expect(rope.isClosed == false)
         #expect(rope.volume == 0)

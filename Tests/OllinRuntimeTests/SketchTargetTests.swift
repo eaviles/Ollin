@@ -427,6 +427,26 @@ struct SketchTargetTests {
         #expect(SketchChoice.arguments(["--target"]) == (nil, nil))
     }
 
+    /// What a host hands the sketch as its own command line: every word but
+    /// the one the host read as the sketch to run, so a sketch asking for the
+    /// files its launch named never gets its own source.
+    @Test func theSketchsShareOfTheCommandLineLeavesOutTheSketch() {
+        #expect(SketchChoice.sketchArguments(["Sketch.swift"]).isEmpty)
+        #expect(SketchChoice.sketchArguments(["Sketch.swift", "song.m4a", "--export", "f.png"])
+                == ["song.m4a", "--export", "f.png"])
+        #expect(SketchChoice.sketchArguments(["--target", "Pond", "Garden", "notes.swift"])
+                == ["--target", "Pond", "notes.swift"])
+        #expect(SketchChoice.sketchArguments(["--keep-clock"]) == ["--keep-clock"])
+        #expect(SketchChoice.sketchArguments(["--target"]) == ["--target"])
+        // The word left out is the one `arguments(_:)` takes as the path.
+        for line in [["Garden", "a.png"], ["--target", "Pond", "Garden", "a.png"], ["--fresh", "Garden"]] {
+            let path = SketchChoice.arguments(line).path
+            var expected = line
+            if let path, let at = expected.firstIndex(of: path) { expected.remove(at: at) }
+            #expect(SketchChoice.sketchArguments(line) == expected)
+        }
+    }
+
     @Test func aFolderRunsItsOneSketchTargetAndAsksAmongSeveral() throws {
         let root = scratch()
         writePackage(root)

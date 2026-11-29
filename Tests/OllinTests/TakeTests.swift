@@ -53,7 +53,7 @@ struct TakeTests {
         let live = Performance()
         live.setCanvasSize(width: 400, height: 400)
         live.takeRecorder = TakeRecorder(sketch: live)
-        try live.setup()
+        live.setup()
         var t = 0.0
         for k in 0..<frames {
             let dt = 1.0 / 60 + Double(k % 7) * 0.0013   // a jittery real clock
@@ -88,7 +88,7 @@ struct TakeTests {
         let fresh = Performance()
         fresh.setCanvasSize(width: 400, height: 400)
         take.install(on: fresh)
-        try fresh.setup()
+        fresh.setup()
         for k in 0..<frames {
             fresh.advance(time: Double(k) * 99, deltaTime: 9.9, frameRate: 1)
             fresh.performDraw()
@@ -135,7 +135,7 @@ struct TakeTests {
         let fresh = Performance()
         fresh.setCanvasSize(width: 400, height: 400)
         take.install(on: fresh)
-        try fresh.setup()
+        fresh.setup()
         fresh.setMouse(x: 999, y: 999)          // a live pointer during replay
         fresh.handleMouseButton(pressed: true)
         #expect(fresh.mouseX == 0)
@@ -149,7 +149,7 @@ struct TakeTests {
         let fresh = Performance()
         fresh.setCanvasSize(width: 400, height: 400)
         take.install(on: fresh)
-        try fresh.setup()
+        fresh.setup()
         var lastTime = -Double.infinity
         for _ in 0..<15 {
             fresh.advance(time: 0, deltaTime: 1.0 / 60, frameRate: 60)
@@ -166,7 +166,7 @@ struct TakeTests {
         fresh.setCanvasSize(width: 400, height: 400)
         take.install(on: fresh)
         fresh.seed(take.seed &+ 1)              // the --seed override, after install
-        try fresh.setup()
+        fresh.setup()
         for k in 0..<60 {
             fresh.advance(time: Double(k), deltaTime: 9.9, frameRate: 1)
             fresh.performDraw()
@@ -227,7 +227,7 @@ struct TakeTests {
         // rendered every frame because `noClear` accumulates.
         live.setCanvasSize(width: 200, height: 200)
         live.takeRecorder = TakeRecorder(sketch: live)
-        try live.setup()
+        live.setup()
         var t = 0.0
         var original: CGImage?
         for k in 0..<30 {
@@ -249,7 +249,7 @@ struct TakeTests {
                                                pixelFormat: fresh.colorOutput.drawablePixelFormat,
                                                sampleCount: ollinPreferredSampleCount(device),
                                                encoding: fresh.colorOutput.presentEncoding)
-        try fresh.setup()
+        fresh.setup()
         var replayed: CGImage?
         for k in 0..<30 {
             fresh.advance(time: Double(k), deltaTime: 9.9, frameRate: 1)

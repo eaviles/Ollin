@@ -186,7 +186,7 @@ struct PathTraceTests {
     func theTracedLensFocusesAtTheDistanceFromTheEye() throws {
         OllinApp.pathTracedExport = PathTracing(samplesPerPixel: 64, denoises: false)
         defer { OllinApp.pathTracedExport = nil }
-        let image = try #require(try OllinApp.image(of: FocusProbe(), frame: 1))
+        let image = try OllinApp.image(of: FocusProbe(), frame: 1)
         let d = pixels(of: image)
         // The brightest column of each bar's row band, in the green channel.
         func peak(from x0: Int, to x1: Int) -> Int {

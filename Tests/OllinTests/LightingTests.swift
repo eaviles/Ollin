@@ -1074,7 +1074,7 @@ private final class LightShapingProbe: Sketch {
             pointLight(.white, at: Vector3(0, 0, 1.5), intensity: 1.2,
                        profile: profile, direction: Vector3(0, 0, -1))
         case .halfCookie, .halfCookieRolled:
-            var gobo = Image(width: 8, height: 8, color: .black)
+            let gobo = Image(width: 8, height: 8, color: .black)
             for y in 0..<8 { for x in 4..<8 { gobo[x, y] = .white } }
             spotLight(.white, at: Vector3(0, 0, 2), direction: Vector3(0, 0, -1),
                       coneAngle: 1.9, penumbra: 0.1, intensity: 1.2,

@@ -93,7 +93,7 @@ struct PrintSeparationTests {
     /// A translucent pixel composites over the stock before separating: fully
     /// transparent is bare paper, half-black is roughly half ink.
     @Test func translucencyCompositesOverPaper() {
-        var image = Image(width: 4, height: 4, color: .clear)
+        let image = Image(width: 4, height: 4, color: .clear)
         for y in 0..<4 {
             for x in 0..<4 {
                 image[x, y] = Color.black.withAlpha(x < 2 ? 0 : 0.5)
@@ -271,7 +271,7 @@ struct PrintSeparationTests {
     /// A horizontal white-to-color-to-black sweep with enough distinct colors
     /// to exercise the memoized search.
     private func gradient(width: Int, height: Int) -> Image {
-        var image = Image(width: width, height: height, color: .white)
+        let image = Image(width: width, height: height, color: .white)
         for y in 0..<height {
             for x in 0..<width {
                 let t = Double(x) / Double(width - 1)

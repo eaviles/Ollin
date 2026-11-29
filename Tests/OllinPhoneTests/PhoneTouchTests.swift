@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import simd
+import os
 @testable import Ollin
 @testable import OllinPhone
 
@@ -314,9 +315,10 @@ import simd
         let device = PhoneDevice()
         let sketch = Pointed()
         sketch.setCanvasSize(width: 800, height: 400)
-        var mode = PhoneCaptureMode.touch
+        let mode = OSAllocatedUnfairLock(initialState: PhoneCaptureMode.touch)
         let screen = PhoneScreen(device: device, frameRate: 60,
-                                 sender: PhonePictureSender(dials: false), phoneShowsSketch: { mode == .sketch })
+                                 sender: PhonePictureSender(dials: false),
+                                 phoneShowsSketch: { mode.withLock { $0 } == .sketch })
         device.touches.feel([PhoneTouch(id: 1, position: Vector2(0, 0))], at: 1)
         screen.beforeDraw(sketch)
         #expect(!sketch.mouseIsPressed && sketch.presses == 0)
@@ -324,11 +326,11 @@ import simd
         screen.beforeDraw(sketch)
         #expect(sketch.releases == 0)
 
-        mode = .sketch
+        mode.withLock { $0 = .sketch }
         device.touches.feel([PhoneTouch(id: 2, position: Vector2(0, 0))], at: 3)
         screen.beforeDraw(sketch)
         #expect(sketch.mouseIsPressed)
-        mode = .touch
+        mode.withLock { $0 = .touch }
         device.touches.feel([], at: 4)
         screen.beforeDraw(sketch)
         #expect(!sketch.mouseIsPressed && sketch.releases == 1)
@@ -347,9 +349,10 @@ import simd
         let device = PhoneDevice()
         let sketch = Pinched()
         sketch.setCanvasSize(width: 800, height: 400)
-        var mode = PhoneCaptureMode.sketch
+        let mode = OSAllocatedUnfairLock(initialState: PhoneCaptureMode.sketch)
         let screen = PhoneScreen(device: device, frameRate: 60,
-                                 sender: PhonePictureSender(dials: false), phoneShowsSketch: { mode == .sketch })
+                                 sender: PhonePictureSender(dials: false),
+                                 phoneShowsSketch: { mode.withLock { $0 } == .sketch })
         func frame() {
             screen.beforeDraw(sketch)
             sketch.advance(time: Double(sketch.frameCount + 1) / 60, deltaTime: 1.0 / 60, frameRate: 60)
@@ -376,7 +379,7 @@ import simd
         #expect(abs(turned[0] - 0.5) < 1e-12 && abs(turned[1] - .pi / 2) < 1e-12, "\(turned)")
 
         // Off the Sketch screen the glass is not the canvas, and nothing reaches it.
-        mode = .touch
+        mode.withLock { $0 = .touch }
         let seen = sketch.pinches
         device.touches.feel([PhoneTouch(id: 1, position: Vector2(-0.5, 0)),
                              PhoneTouch(id: 2, position: Vector2(-0.5, -0.9))], at: 3)

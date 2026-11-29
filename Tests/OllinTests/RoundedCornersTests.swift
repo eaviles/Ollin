@@ -112,7 +112,7 @@ struct RoundedCornersTests {
     @Test func thePDFTakesThePerCornerOutline() throws {
         // The same recording through CoreGraphics arcs: a document comes back
         // with its one page, and its size says the rectangles were drawn.
-        let data = try #require(try OllinApp.pdf(of: Rounded()))
+        let data = try OllinApp.pdf(of: Rounded())
         let provider = try #require(CGDataProvider(data: data as CFData))
         let document = try #require(CGPDFDocument(provider))
         #expect(document.numberOfPages == 1)

@@ -843,27 +843,28 @@ e0ad80b2704e  Docs/Helpers/Data.md:70  cannot find type 'Row' in scope
 d2e4dd12768b  Docs/Helpers/Data.md:85  cannot find 'row' in scope
 3497e1983058  Docs/Helpers/Data.md:99  cannot find 'row' in scope
 60a99bf62638  Docs/Helpers/Formula.md:183  cannot find '$radius' in scope
-b06014a03f48  Docs/Helpers/Input.md:108  consecutive statements on a line must be separated by ';'
-08d010246bba  Docs/Helpers/Input.md:117  cannot find 'brush' in scope
-f92b38359663  Docs/Helpers/Input.md:129  consecutive statements on a line must be separated by ';'
-1af200cf0112  Docs/Helpers/Input.md:155  consecutive statements on a line must be separated by ';'
-1b7813db3732  Docs/Helpers/Input.md:176  consecutive statements on a line must be separated by ';'
-79ee2cbf3f29  Docs/Helpers/Input.md:218  consecutive statements on a line must be separated by ';'
-1177688d0de2  Docs/Helpers/Input.md:249  cannot find 'paused' in scope
-c64f9f091aae  Docs/Helpers/Input.md:260  expected ',' separator
-f9bcf06f0aea  Docs/Helpers/Input.md:267  cannot find 'x' in scope
-3da996694044  Docs/Helpers/Input.md:280  consecutive statements on a line must be separated by ';'
-4eeafe0f61ad  Docs/Helpers/Input.md:286  cannot find 'position' in scope
-db6852f064f7  Docs/Helpers/Input.md:296  consecutive statements on a line must be separated by ';'
-950c0a9c5d80  Docs/Helpers/Input.md:327  expected type before '->'
-9908ad262265  Docs/Helpers/Input.md:33  consecutive statements on a line must be separated by ';'
-725ffd331515  Docs/Helpers/Input.md:334  cannot find 'pictures' in scope
-8fb44123b8d1  Docs/Helpers/Input.md:348  expected ',' separator
-e8797eca5985  Docs/Helpers/Input.md:377  expected ',' separator
-fb9dcf7906f1  Docs/Helpers/Input.md:407  cannot find 'sketch' in scope
-f0cd6be6aef9  Docs/Helpers/Input.md:54  consecutive statements on a line must be separated by ';'
-8367ed789b5b  Docs/Helpers/Input.md:61  unary operator cannot be separated from its operand
-8e0b26210e84  Docs/Helpers/Input.md:73  consecutive statements on a line must be separated by ';'
+b06014a03f48  Docs/Helpers/Input.md:109  consecutive statements on a line must be separated by ';'
+08d010246bba  Docs/Helpers/Input.md:118  cannot find 'brush' in scope
+f92b38359663  Docs/Helpers/Input.md:130  consecutive statements on a line must be separated by ';'
+1af200cf0112  Docs/Helpers/Input.md:156  consecutive statements on a line must be separated by ';'
+1b7813db3732  Docs/Helpers/Input.md:177  consecutive statements on a line must be separated by ';'
+79ee2cbf3f29  Docs/Helpers/Input.md:219  consecutive statements on a line must be separated by ';'
+1177688d0de2  Docs/Helpers/Input.md:250  cannot find 'paused' in scope
+c64f9f091aae  Docs/Helpers/Input.md:261  expected ',' separator
+f9bcf06f0aea  Docs/Helpers/Input.md:268  cannot find 'x' in scope
+3da996694044  Docs/Helpers/Input.md:281  consecutive statements on a line must be separated by ';'
+4eeafe0f61ad  Docs/Helpers/Input.md:287  cannot find 'position' in scope
+db6852f064f7  Docs/Helpers/Input.md:297  consecutive statements on a line must be separated by ';'
+950c0a9c5d80  Docs/Helpers/Input.md:328  expected type before '->'
+725ffd331515  Docs/Helpers/Input.md:335  cannot find 'pictures' in scope
+9908ad262265  Docs/Helpers/Input.md:34  consecutive statements on a line must be separated by ';'
+8fb44123b8d1  Docs/Helpers/Input.md:349  expected ',' separator
+82ffbc3f84a8  Docs/Helpers/Input.md:378  consecutive statements on a line must be separated by ';'
+e8797eca5985  Docs/Helpers/Input.md:409  expected ',' separator
+fb9dcf7906f1  Docs/Helpers/Input.md:439  cannot find 'sketch' in scope
+f0cd6be6aef9  Docs/Helpers/Input.md:55  consecutive statements on a line must be separated by ';'
+8367ed789b5b  Docs/Helpers/Input.md:62  unary operator cannot be separated from its operand
+8e0b26210e84  Docs/Helpers/Input.md:74  consecutive statements on a line must be separated by ';'
 d7ff958d42d5  Docs/Helpers/Listening.md:107  cannot find 'ears' in scope
 14edaccb0736  Docs/Helpers/Listening.md:128  cannot find 'mic' in scope
 7abdd4aad5ea  Docs/Helpers/Listening.md:141  'module' is inaccessible due to 'internal' protection level

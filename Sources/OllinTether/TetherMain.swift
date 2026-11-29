@@ -536,7 +536,7 @@ enum Shell {
 /// phone's parameter surface opens at `localhost` with no network between the
 /// two. Plain bytes both ways, one pair of threads per connection; the
 /// WebSocket the surface upgrades to passes through untouched.
-final class USBProxy {
+final class USBProxy: Sendable {
     private let listener: Int32
     private let phonePort: UInt16
 

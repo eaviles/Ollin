@@ -305,7 +305,7 @@ struct IESProfileTests {
     @Test func cookieResamplesAndCompares() {
         // A 2x2 quadrant image: the resampled 512² buffer keeps each quadrant's
         // color, and equality follows content.
-        var img = Image(width: 2, height: 2, color: .black)
+        let img = Image(width: 2, height: 2, color: .black)
         img[0, 0] = .white
         let a = LightCookie(img)
         let b = LightCookie(img)
@@ -315,7 +315,7 @@ struct IESProfileTests {
         #expect(a.pixels[0] > 250)
         let last = (LightCookie.resolution * LightCookie.resolution - 1) * 4
         #expect(a.pixels[last] < 5)
-        var other = Image(width: 2, height: 2, color: .black)
+        let other = Image(width: 2, height: 2, color: .black)
         other[1, 1] = .white
         #expect(LightCookie(other) != a)
     }

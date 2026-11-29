@@ -392,7 +392,7 @@ struct MeshPictureDirectionTests {
     /// round the picture went on and where that column landed.
     static func ramp(stripeAt u: Double? = nil) -> Image {
         let w = 256, h = 128
-        var image = Image(width: w, height: h, color: .black)
+        let image = Image(width: w, height: h, color: .black)
         for y in 0..<h {
             for x in 0..<w {
                 let onStripe = u.map { abs((Double(x) + 0.5) / Double(w) - $0) < 0.012 } ?? false

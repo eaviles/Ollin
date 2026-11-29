@@ -213,7 +213,7 @@ struct MeshInstanceBenchmarkTests {
         func measure(instanced: Bool) -> (cpuMs: Double, gpuMs: Double, copies: Int) {
             let sketch = InstancedBenchScene(instanced: instanced)
             sketch.setCanvasSize(width: Double(res), height: Double(res))
-            try sketch.setup()
+            sketch.setup()
             var t = 1.0
             sketch.advance(time: t, deltaTime: 1 / 60, frameRate: 60)
             sketch.performDraw()   // warm the arrays

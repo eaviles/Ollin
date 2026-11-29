@@ -36,6 +36,7 @@ struct LiveCodingApp: App {
         // an untitled buffer from the template.
         var fileURL: URL?
         let named = SketchChoice.arguments(arguments)
+        OllinApp.declareSketchArguments(SketchChoice.sketchArguments(arguments))
         if let pathArg = named.path {
             do {
                 let choice = try SketchChoice.resolve(pathArg, target: named.target)

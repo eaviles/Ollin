@@ -533,6 +533,11 @@ public struct SketchLoader: Sendable {
     /// nothing while `compile()` stays off-main.
     @MainActor
     public func instantiate(dylibPath: String) -> Result<Sketch, LoadError> {
+        // This process compiles sketch files, so its command line is its own:
+        // unless the host has said which words are the sketch's, none are
+        // (`Sketch.launchFiles`). Before the factory runs, since a stored
+        // property of the sketch may read the list as the object is made.
+        OllinApp.claimCommandLineForHost()
         guard let handle = dlopen(dylibPath, RTLD_NOW) else {
             return .failure(.loadFailed(String(cString: dlerror())))
         }

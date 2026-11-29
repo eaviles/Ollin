@@ -64,7 +64,7 @@ struct CheckpointTests {
         try inTemporaryStore {
             let saved = Reef()
             saved.seed(4242)
-            try saved.setup()
+            saved.setup()
             saved.polyps = [Vector2(10, 20), Vector2(30, 40)]
             saved.generation = 17
             saved.tint = Color(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.5)
@@ -75,7 +75,7 @@ struct CheckpointTests {
             let fresh = Reef()
             let checkpoint = try #require(Checkpoint.load(for: fresh, arguments: []))
             checkpoint.applyBeforeSetup(to: fresh)
-            try fresh.setup()
+            fresh.setup()
             checkpoint.applyAfterSetup(to: fresh)
 
             #expect(fresh.variation == 4242)
@@ -114,7 +114,7 @@ struct CheckpointTests {
 
             let fresh = Reef()
             let checkpoint = try #require(Checkpoint.load(for: fresh, arguments: []))
-            try fresh.setup()                       // sets polyps to one point
+            fresh.setup()                       // sets polyps to one point
             #expect(fresh.polyps.count == 1)
             checkpoint.applyAfterSetup(to: fresh)
             #expect(fresh.polyps.count == 3)

@@ -30,23 +30,23 @@ e06710580a51  Guide/06-GridsAndRepetition.md:70  cannot find 'cell' in scope
 c68684592154  Guide/07-Tiles.md:81  cannot find 'strands' in scope
 ee269dd9487b  Guide/08-Words.md:102  cannot find 'passage' in scope
 23e899676c54  Guide/09-Pictures.md:166  cannot find 'pictures' in scope
-399caa239353  Guide/09-Pictures.md:196  cannot find 'photo' in scope
-f1200033a436  Guide/09-Pictures.md:208  cannot find 'walk' in scope
-678b6b363dab  Guide/09-Pictures.md:226  cannot find 'picture' in scope
-ed123e551581  Guide/09-Pictures.md:236  cannot find 'picture' in scope
-8ca70252f031  Guide/09-Pictures.md:247  cannot find 'picture' in scope
-cd4b2fbdddc6  Guide/09-Pictures.md:298  cannot find 'photo' in scope
-31f2452ca60a  Guide/09-Pictures.md:326  cannot find 'poster' in scope
-94e632809a2c  Guide/09-Pictures.md:348  cannot find 'picture' in scope
+399caa239353  Guide/09-Pictures.md:208  cannot find 'photo' in scope
+f1200033a436  Guide/09-Pictures.md:220  cannot find 'walk' in scope
+678b6b363dab  Guide/09-Pictures.md:238  cannot find 'picture' in scope
+ed123e551581  Guide/09-Pictures.md:248  cannot find 'picture' in scope
+8ca70252f031  Guide/09-Pictures.md:259  cannot find 'picture' in scope
+cd4b2fbdddc6  Guide/09-Pictures.md:310  cannot find 'photo' in scope
+31f2452ca60a  Guide/09-Pictures.md:338  cannot find 'poster' in scope
 5b3e1eedfb8d  Guide/09-Pictures.md:36  cannot find 'photo' in scope
-c3c5db53cc82  Guide/09-Pictures.md:367  cannot find 'target' in scope
-6973e2fc08f1  Guide/09-Pictures.md:383  cannot find 'picture' in scope
-843a4fdf6a3f  Guide/09-Pictures.md:404  cannot find 'picture' in scope
-42f5e59331ce  Guide/09-Pictures.md:429  cannot find 'picture' in scope
-4bda4ace2c1f  Guide/09-Pictures.md:449  cannot find 'depthMap' in scope
-7363ccd01a5f  Guide/09-Pictures.md:474  'module' is inaccessible due to 'internal' protection level
-9335f3c2f125  Guide/09-Pictures.md:493  cannot find 'table' in scope
-aec7ca7fcac8  Guide/09-Pictures.md:508  'module' is inaccessible due to 'internal' protection level
+94e632809a2c  Guide/09-Pictures.md:360  cannot find 'picture' in scope
+c3c5db53cc82  Guide/09-Pictures.md:379  cannot find 'target' in scope
+6973e2fc08f1  Guide/09-Pictures.md:395  cannot find 'picture' in scope
+843a4fdf6a3f  Guide/09-Pictures.md:416  cannot find 'picture' in scope
+42f5e59331ce  Guide/09-Pictures.md:441  cannot find 'picture' in scope
+4bda4ace2c1f  Guide/09-Pictures.md:461  cannot find 'depthMap' in scope
+7363ccd01a5f  Guide/09-Pictures.md:486  'module' is inaccessible due to 'internal' protection level
+9335f3c2f125  Guide/09-Pictures.md:505  cannot find 'table' in scope
+aec7ca7fcac8  Guide/09-Pictures.md:520  'module' is inaccessible due to 'internal' protection level
 ae33653cb376  Guide/09-Pictures.md:70  cannot find 'c' in scope
 7856a82b5957  Guide/10-Vectors.md:105  cannot find 'target' in scope
 d7900de9175f  Guide/10-Vectors.md:187  cannot find 'target' in scope

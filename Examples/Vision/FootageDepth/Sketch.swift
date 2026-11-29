@@ -50,9 +50,9 @@ final class FootageDepth: Sketch {
     var player: VideoPlayer?
     var depth: DepthClip?
 
-    override func setup() {
+    override func setup() throws {
         noStroke()
-        guard let player = makePlayer() else { return }
+        let player = try makePlayer()
         player.loops = true
         player.play()
         self.player = player
@@ -63,22 +63,11 @@ final class FootageDepth: Sketch {
         }
     }
 
-    /// A readable file path passed on launch overrides the bundled clip.
-    private func makePlayer() -> VideoPlayer? {
-        // A flag's own value (an export path, say) is not a clip: skip each
-        // flag and the argument that follows it. Neither is a sketch file,
-        // which a host that compiles this one passes on its own command line.
-        let arguments = Array(CommandLine.arguments.dropFirst())
-        var isDirectory: ObjCBool = false
-        for (i, argument) in arguments.enumerated()
-        where !argument.hasPrefix("-") && !argument.hasSuffix(".swift") {
-            if i > 0, arguments[i - 1].hasPrefix("-") { continue }
-            if FileManager.default.fileExists(atPath: argument, isDirectory: &isDirectory),
-               !isDirectory.boolValue {
-                return try? VideoPlayer(path: argument)
-            }
-        }
-        return try? VideoPlayer(resource: "voladores", withExtension: "mp4", in: .module)
+    /// A clip named on launch plays in place of the bundled one, and a name
+    /// that will not open stops the sketch with the reason.
+    private func makePlayer() throws -> VideoPlayer {
+        if let path = launchFiles.first { return try VideoPlayer(path: path) }
+        return try VideoPlayer(resource: "voladores", withExtension: "mp4", in: .module)
     }
 
     override func draw() {

@@ -38,6 +38,7 @@ struct OllinLiveApp: App {
         if arguments.contains("--savetest") { SaveTest.run() }      // headless; exits
 
         let named = SketchChoice.arguments(arguments)
+        OllinApp.declareSketchArguments(SketchChoice.sketchArguments(arguments))
         guard let pathArg = named.path else {
             FileHandle.standardError.write(Data(
                 "usage: swift run OllinLive <path/to/Sketch.swift | package folder> [--target <name>]\n".utf8))

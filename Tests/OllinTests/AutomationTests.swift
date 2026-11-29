@@ -325,7 +325,7 @@ struct AutomationTests {
     @Test func theSketchReadsTheCurve() throws {
         let sketch = Directed()
         sketch.setCanvasSize(width: 64, height: 64)
-        try sketch.setup()
+        sketch.setup()
         #expect(sketch.automation?.tracks.count == 2)
         for frame in 1...8 {
             let t = Double(frame) / 2
@@ -345,7 +345,7 @@ struct AutomationTests {
         let sketch = Directed()
         sketch.setCanvasSize(width: 64, height: 64)
         sketch.takeRecorder = TakeRecorder(sketch: sketch)
-        try sketch.setup()
+        sketch.setup()
         for frame in 1...8 {
             sketch.advance(time: Double(frame) / 2, deltaTime: 0.5, frameRate: 2)
             sketch.draw()
@@ -369,7 +369,7 @@ struct AutomationTests {
     @Test func aTrackForAnUnknownParameterIsSkipped() throws {
         let sketch = Directed()
         sketch.setCanvasSize(width: 64, height: 64)
-        try sketch.setup()
+        sketch.setup()
         sketch.automate(.init(name: "notAParameter", keys: [.init(at: 0, .number(99))]))
         sketch.advance(time: 2, deltaTime: 0.5, frameRate: 2)
         #expect(abs(sketch.radius - 200) < 1e-9)
@@ -408,7 +408,7 @@ struct FormulaTrackTests {
     @Test func theSketchReadsTheFormula() throws {
         let sketch = Driven()
         sketch.setCanvasSize(width: 64, height: 64)
-        try sketch.setup()
+        sketch.setup()
         #expect(sketch.automation?.tracks.count == 4)
         for frame in 1...8 {
             let t = Double(frame) / 4
@@ -493,7 +493,7 @@ struct FormulaTrackTests {
         }
         let sketch = Counting()
         sketch.setCanvasSize(width: 64, height: 64)
-        try sketch.setup()
+        sketch.setup()
         for frame in 1...5 {
             sketch.advance(time: Double(frame) / 10, deltaTime: 0.1, frameRate: 10)
             sketch.draw()
@@ -529,7 +529,7 @@ struct FormulaTrackTests {
             let sketch = Wandering()
             sketch.setCanvasSize(width: 64, height: 64)
             sketch.noiseSeed(seed)
-            try sketch.setup()
+            sketch.setup()
             sketch.advance(time: 0.7, deltaTime: 0.1, frameRate: 10)
             return sketch.drift
         }
@@ -598,7 +598,7 @@ struct FormulaTrackTests {
         }
         let sketch = Mistyped()
         sketch.setCanvasSize(width: 64, height: 64)
-        try sketch.setup()
+        sketch.setup()
         #expect(sketch.automation == nil)
         sketch.advance(time: 1, deltaTime: 0.1, frameRate: 10)
         #expect(sketch.radius == 42)
@@ -713,7 +713,7 @@ struct FormulaPartTests {
         }
         let sketch = Keyed()
         sketch.setCanvasSize(width: 64, height: 64)
-        try sketch.setup()
+        sketch.setup()
         sketch.advance(time: 0.5, deltaTime: 0.5, frameRate: 2)
         #expect(sketch.spot == Vector2(50, 20))
         #expect(sketch.radius == 25)

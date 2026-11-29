@@ -41,8 +41,8 @@ struct VariationTests {
         b.seed(4242)
         #expect(a.variation == 4242)
         #expect(b.variation == 4242)
-        try a.setup()
-        try b.setup()
+        a.setup()
+        b.setup()
         #expect(a.samples == b.samples)          // same seed, same piece
         #expect(!a.samples.isEmpty)
     }
@@ -51,8 +51,8 @@ struct VariationTests {
         let a = Rolls(), b = Rolls()
         a.seed(100)
         b.seed(101)
-        try a.setup()
-        try b.setup()
+        a.setup()
+        b.setup()
         #expect(a.samples != b.samples)
     }
 

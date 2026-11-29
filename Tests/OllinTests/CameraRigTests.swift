@@ -223,7 +223,7 @@ struct CameraRigTests {
 
     // MARK: Scene inspection views
 
-    /// The true isometric elevation, `asin(1/√3)` — what `.corner` snaps to.
+    /// The true isometric elevation, `asin(1/√3)`, which `.isometric` snaps to.
     private let isoElevation = 0.6154797086703873
 
     /// A cut (animated: false) snaps the orbit angle to the canonical view at once,
@@ -242,10 +242,10 @@ struct CameraRigTests {
         #expect(rig.elevation > 1.5 && rig.elevation < .pi / 2)   // near the pole, never on it
     }
 
-    /// `.corner` is the isometric three-quarter angle (45° around, `asin(1/√3)` up).
-    @Test func cornerViewIsIsometric() {
+    /// `.isometric` is the three-quarter angle (45° around, `asin(1/√3)` up).
+    @Test func theIsometricViewIsTheThreeQuarterAngle() {
         let rig = fresh()
-        rig.requestView(.corner, animated: false, duration: 0)
+        rig.requestView(.isometric, animated: false, duration: 0)
         #expect(abs(rig.azimuth - .pi / 4) < 1e-9)
         #expect(abs(rig.elevation - isoElevation) < 1e-9)
     }

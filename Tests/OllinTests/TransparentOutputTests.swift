@@ -287,10 +287,10 @@ struct TransparentOutputTests {
     // MARK: Clips
 
     /// The first frame of a clip, as BGRA bytes and its row stride.
-    private func firstFrame(of path: String) throws -> (bytes: [UInt8], bytesPerRow: Int, width: Int) {
+    private func firstFrame(of path: String) async throws -> (bytes: [UInt8], bytesPerRow: Int, width: Int) {
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         let reader = try AVAssetReader(asset: asset)
-        let track = try #require(reader.asset.tracks(withMediaType: .video).first)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
         ])
@@ -306,11 +306,11 @@ struct TransparentOutputTests {
         return (Array(UnsafeRawBufferPointer(start: base, count: count)), stride, CVPixelBufferGetWidth(pixels))
     }
 
-    private func clip(codec: VideoCodec, ext: String) throws -> (corner: (r: Int, a: Int), center: (r: Int, a: Int)) {
+    private func clip(codec: VideoCodec, ext: String) async throws -> (corner: (r: Int, a: Int), center: (r: Int, a: Int)) {
         let path = NSTemporaryDirectory() + "ollin-transparent-\(UUID().uuidString).\(ext)"
         defer { try? FileManager.default.removeItem(atPath: path) }
         try OllinApp.exportVideo(Disk(), to: path, frames: 3, fps: 30, codec: codec)
-        let frame = try firstFrame(of: path)
+        let frame = try await firstFrame(of: path)
         let at = { (x: Int, y: Int) -> (r: Int, a: Int) in
             let i = y * frame.bytesPerRow + x * 4
             return (Int(frame.bytes[i + 2]), Int(frame.bytes[i + 3]))
@@ -318,22 +318,22 @@ struct TransparentOutputTests {
         return (at(4, 4), at(64, 64))
     }
 
-    @Test func proRes4444KeepsTheAlpha() throws {
-        let read = try clip(codec: .proRes4444, ext: "mov")
+    @Test func proRes4444KeepsTheAlpha() async throws {
+        let read = try await clip(codec: .proRes4444, ext: "mov")
         #expect(read.corner.a <= 2)
         #expect(read.center.a >= 253 && read.center.r >= 240)
     }
 
-    @Test func hevcWithAlphaKeepsTheAlpha() throws {
-        let read = try clip(codec: .hevcWithAlpha, ext: "mov")
+    @Test func hevcWithAlphaKeepsTheAlpha() async throws {
+        let read = try await clip(codec: .hevcWithAlpha, ext: "mov")
         #expect(read.corner.a <= 2)
         #expect(read.center.a >= 253 && read.center.r >= 230)
     }
 
     /// A codec with no alpha channel shows the canvas over black, as the window
     /// does, and never over the last frame a pooled buffer held.
-    @Test func aCodecWithoutAlphaCompositesOverBlack() throws {
-        let read = try clip(codec: .h264, ext: "mp4")
+    @Test func aCodecWithoutAlphaCompositesOverBlack() async throws {
+        let read = try await clip(codec: .h264, ext: "mp4")
         #expect(read.corner.a == 255 && read.corner.r <= 8)
         #expect(read.center.r >= 230)
     }

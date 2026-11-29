@@ -226,7 +226,7 @@ import Testing
     }
 
     @Test func apictureRowIsReadAsBrightness() {
-        var image = Image(width: 4, height: 2, color: .black)
+        let image = Image(width: 4, height: 2, color: .black)
         image[0, 0] = .black
         image[1, 0] = Color(white: 0.25)
         image[2, 0] = Color(white: 0.5)
@@ -244,7 +244,7 @@ import Testing
     /// Brightness is weighed the way the eye weighs it, so two colors of the
     /// same numeric size do not read as the same note.
     @Test func brightnessIsWeighedTheWayTheEyeWeighsIt() {
-        var image = Image(width: 2, height: 1, color: .black)
+        let image = Image(width: 2, height: 1, color: .black)
         image[0, 0] = Color(red: 0, green: 1, blue: 0)
         image[1, 0] = Color(red: 0, green: 0, blue: 1)
         let reading = Sonification(image, row: 0, pitches: "C3"..."C6")

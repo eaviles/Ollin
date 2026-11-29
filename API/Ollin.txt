@@ -418,6 +418,8 @@ enum OllinApp: Sendable
   @discardableResult static func exportHEIC(_: CoreGraphics.CGImage, to: String) throws -> OllinApp.StillExport
   @discardableResult static func exportWidget(to: String, from: Foundation.Date = default, size: CanvasSize? = default, count: Int? = default, of: () -> Sketch) throws -> [String]
   @discardableResult static func handleCommandLine(_: [String] = default, makeSketch: () -> Sketch) -> Bool
+  nonisolated static func launchFiles(in: [String]) -> [String]
+  nonisolated static var launchFiles: [String] { get }
   static func configureTransport(_: [String], for: Sketch)
   static func contactSheet(of: () -> S, sweeping: KeyPath<S, Param<Double>>, values: [Double], seed: Int? = default, frame: Int = default, fps: FrameRate = default, columns: Int? = default, tileWidth: Int = default, quality: RenderQuality = default) throws -> CoreGraphics.CGImage
   static func contactSheet(of: () -> S, sweeping: KeyPath<S, Param<Int>>, values: [Int], seed: Int? = default, frame: Int = default, fps: FrameRate = default, columns: Int? = default, tileWidth: Int = default, quality: RenderQuality = default) throws -> CoreGraphics.CGImage
@@ -2858,6 +2860,7 @@ open class Sketch: Sendable
   func withoutLights(_: () -> Void)
   func worley(_: Double, _: Double, _: Double, feature: WorleyFeature = default, jitter: Double = default) -> Double
   func worley(_: Double, _: Double, feature: WorleyFeature = default, jitter: Double = default) -> Double
+  nonisolated var launchFiles: [String] { get }
   open func draw()
   open func filesChosen()
   open func filesDropped()
