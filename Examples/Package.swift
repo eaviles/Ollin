@@ -1137,6 +1137,11 @@ let package = Package(
         // you walk between them, after Carlos Cruz-Diez.
         example("Recreations/CarlosCruzDiez/Physichromie"),
         example("Recreations/CarlosCruzDiez/Chromosaturation"),
+        // A panel of blue, black, and white lines built to bring out a yellow
+        // that is not on it, and a sheet of black lines that a motor slides over
+        // fine colored lines, after Carlos Cruz-Diez.
+        example("Recreations/CarlosCruzDiez/InductionChromatique"),
+        example("Recreations/CarlosCruzDiez/Chromointerference"),
         // One structure of a square, two circles, and six lines, laid as a
         // tabla of wool yarn whose strands follow the nearest edge of their
         // field, and a sheet of drawings that each change its lines or the

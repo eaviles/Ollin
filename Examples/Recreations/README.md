@@ -80,7 +80,7 @@ These pictures are built out of letters, typed characters, and signs. Some of th
 
 These works change while you look at them. Lines seem to move, and the picture changes as you walk past it. Part of the work happens in your eye.
 
-| [![Jesús Rafael Soto](https://media.ollin.art/groups/Recreations-JesusRafaelSoto-640.jpg?v=290c62d5)](JesusRafaelSoto/) | [![Carlos Cruz-Diez](https://media.ollin.art/groups/Recreations-CarlosCruzDiez-640.jpg?v=9b2a9b55)](CarlosCruzDiez/) | [![Bridget Riley](https://media.ollin.art/groups/Recreations-BridgetRiley-640.jpg?v=a2555ef2)](BridgetRiley/) |  |
+| [![Jesús Rafael Soto](https://media.ollin.art/groups/Recreations-JesusRafaelSoto-640.jpg?v=290c62d5)](JesusRafaelSoto/) | [![Carlos Cruz-Diez](https://media.ollin.art/groups/Recreations-CarlosCruzDiez-640.jpg?v=785a5d07)](CarlosCruzDiez/) | [![Bridget Riley](https://media.ollin.art/groups/Recreations-BridgetRiley-640.jpg?v=a2555ef2)](BridgetRiley/) |  |
 |---|---|---|---|
 | [**Jesús Rafael Soto**](JesusRafaelSoto/), 1923 to 2005. His works hardly move. What moves is the person looking. | [**Carlos Cruz-Diez**](CarlosCruzDiez/), 1923 to 2019. His pictures change as you walk past them. | [**Bridget Riley**](BridgetRiley/), born 1931. Black and white paintings that seem to move. |  |
 

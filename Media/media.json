@@ -451,7 +451,9 @@
     ],
     "Recreations/CarlosCruzDiez": [
       "Recreations/CarlosCruzDiez/Physichromie",
-      "Recreations/CarlosCruzDiez/Chromosaturation"
+      "Recreations/CarlosCruzDiez/Chromosaturation",
+      "Recreations/CarlosCruzDiez/InductionChromatique",
+      "Recreations/CarlosCruzDiez/Chromointerference"
     ],
     "Recreations/EduardoTerrazas": [
       "Recreations/EduardoTerrazas/Cosmos",
@@ -754,10 +756,12 @@
     "Recreations/CarlosCruzDiez": {
       "of": [
         "Recreations/CarlosCruzDiez/Physichromie",
-        "Recreations/CarlosCruzDiez/Chromosaturation"
+        "Recreations/CarlosCruzDiez/Chromosaturation",
+        "Recreations/CarlosCruzDiez/InductionChromatique",
+        "Recreations/CarlosCruzDiez/Chromointerference"
       ],
-      "image": "groups/Recreations-CarlosCruzDiez.jpg?v=8dd0bcbe",
-      "imageSmall": "groups/Recreations-CarlosCruzDiez-640.jpg?v=9b2a9b55"
+      "image": "groups/Recreations-CarlosCruzDiez.jpg?v=2c9f60e6",
+      "imageSmall": "groups/Recreations-CarlosCruzDiez-640.jpg?v=785a5d07"
     },
     "Recreations/CaseyReas": {
       "of": [
@@ -9927,6 +9931,28 @@
       "stillSmall": "examples/Recreations/BridgetRiley/Fragment3/still-640.jpg?v=bf51efdf",
       "width": 1080
     },
+    "Recreations/CarlosCruzDiez/Chromointerference": {
+      "width": 1920,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 6.834,
+      "sound": false,
+      "source": "9eead6750603c323",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 13471370,
+        "loopSmall": 2042898,
+        "still": 390699,
+        "stillSmall": 96037
+      },
+      "loop": "examples/Recreations/CarlosCruzDiez/Chromointerference/loop.mp4?v=63d0cccb",
+      "loopSmall": "examples/Recreations/CarlosCruzDiez/Chromointerference/loop-640.mp4?v=381fbc58",
+      "still": "examples/Recreations/CarlosCruzDiez/Chromointerference/still.jpg?v=aa48142a",
+      "stillSmall": "examples/Recreations/CarlosCruzDiez/Chromointerference/still-640.jpg?v=8b9c0b9b",
+      "seed": 1
+    },
     "Recreations/CarlosCruzDiez/Chromosaturation": {
       "width": 1080,
       "height": 1080,
@@ -9947,6 +9973,28 @@
       "loopSmall": "examples/Recreations/CarlosCruzDiez/Chromosaturation/loop-640.mp4?v=31906ebd",
       "still": "examples/Recreations/CarlosCruzDiez/Chromosaturation/still.jpg?v=ee73f11a",
       "stillSmall": "examples/Recreations/CarlosCruzDiez/Chromosaturation/still-640.jpg?v=2fe003c4",
+      "seed": 1
+    },
+    "Recreations/CarlosCruzDiez/InductionChromatique": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 60,
+      "motion": 77.539,
+      "sound": false,
+      "source": "f165c96488f381c0",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 4259263,
+        "loopSmall": 1481120,
+        "still": 326636,
+        "stillSmall": 140813
+      },
+      "loop": "examples/Recreations/CarlosCruzDiez/InductionChromatique/loop.mp4?v=a0f3c6f1",
+      "loopSmall": "examples/Recreations/CarlosCruzDiez/InductionChromatique/loop-640.mp4?v=92ff09d2",
+      "still": "examples/Recreations/CarlosCruzDiez/InductionChromatique/still.jpg?v=073b1a71",
+      "stillSmall": "examples/Recreations/CarlosCruzDiez/InductionChromatique/still-640.jpg?v=49960c47",
       "seed": 1
     },
     "Recreations/CarlosCruzDiez/Physichromie": {
