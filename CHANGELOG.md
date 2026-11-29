@@ -4,6 +4,10 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-29
+
+This release takes a sketch into a real room. It plays a recording of the phone's camera, draws on a wall the phone saw, and turns the phone into a viewfinder. Filters now measure in canvas pixels and read grays as written, layers draw in the order they read each other, and found things hold steady. Several looks moved and a few calls changed, so read **Changed** before you update.
+
 ### Added
 
 **The phone and real surfaces**
@@ -1592,7 +1596,8 @@ The first tagged release. Ollin grew in one repository from May 2026 to this tag
 - **The Guide.** [Thirty-two chapters and four appendices](Guide/README.md): a practical introduction to creative coding taught through Ollin.
 - **For contributors.** [CAPABILITIES.md](CAPABILITIES.md) inventories every capability's invariants, [ARCHITECTURE.md](ARCHITECTURE.md) explains the internals, and [ATTRIBUTION.md](ATTRIBUTION.md) credits the influences and the techniques.
 
-[Unreleased]: https://github.com/eaviles/Ollin/compare/0.18.0...HEAD
+[Unreleased]: https://github.com/eaviles/Ollin/compare/0.19.0...HEAD
+[0.19.0]: https://github.com/eaviles/Ollin/compare/0.18.0...0.19.0
 [0.18.0]: https://github.com/eaviles/Ollin/compare/0.17.0...0.18.0
 [0.17.0]: https://github.com/eaviles/Ollin/compare/0.16.0...0.17.0
 [0.16.0]: https://github.com/eaviles/Ollin/compare/0.15.0...0.16.0
