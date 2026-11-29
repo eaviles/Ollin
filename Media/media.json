@@ -256,7 +256,9 @@
     ],
     "Recreations/AlmaThomas": [
       "Recreations/AlmaThomas/Rings",
-      "Recreations/AlmaThomas/Columns"
+      "Recreations/AlmaThomas/Columns",
+      "Recreations/AlmaThomas/RedAzaleas",
+      "Recreations/AlmaThomas/GrassyMelodicChant"
     ],
     "Recreations/BridgetRiley": [
       "Recreations/BridgetRiley/Current",
@@ -306,7 +308,8 @@
     "Recreations/ManuelFelguerez": [
       "Recreations/ManuelFelguerez/EspacioMultiple",
       "Recreations/ManuelFelguerez/MaquinaEstetica",
-      "Recreations/ManuelFelguerez/RelieveLacado"
+      "Recreations/ManuelFelguerez/RelieveLacado",
+      "Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion"
     ],
     "Recreations/MohamedMelehi": [
       "Recreations/MohamedMelehi/Waves",
@@ -732,10 +735,12 @@
     "Recreations/AlmaThomas": {
       "of": [
         "Recreations/AlmaThomas/Rings",
-        "Recreations/AlmaThomas/Columns"
+        "Recreations/AlmaThomas/Columns",
+        "Recreations/AlmaThomas/RedAzaleas",
+        "Recreations/AlmaThomas/GrassyMelodicChant"
       ],
-      "image": "groups/Recreations-AlmaThomas.jpg?v=27c2e83b",
-      "imageSmall": "groups/Recreations-AlmaThomas-640.jpg?v=b24a323f"
+      "image": "groups/Recreations-AlmaThomas.jpg?v=dddfe867",
+      "imageSmall": "groups/Recreations-AlmaThomas-640.jpg?v=e25a99ff"
     },
     "Recreations/AnwarJalalShemza": {
       "of": [
@@ -900,10 +905,11 @@
       "of": [
         "Recreations/ManuelFelguerez/EspacioMultiple",
         "Recreations/ManuelFelguerez/MaquinaEstetica",
-        "Recreations/ManuelFelguerez/RelieveLacado"
+        "Recreations/ManuelFelguerez/RelieveLacado",
+        "Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion"
       ],
-      "image": "groups/Recreations-ManuelFelguerez.jpg?v=ecdd9c75",
-      "imageSmall": "groups/Recreations-ManuelFelguerez-640.jpg?v=7c958a19"
+      "image": "groups/Recreations-ManuelFelguerez.jpg?v=c134684d",
+      "imageSmall": "groups/Recreations-ManuelFelguerez-640.jpg?v=5d78fe9d"
     },
     "Recreations/MohamedMelehi": {
       "of": [
@@ -9783,6 +9789,50 @@
       "stillSmall": "examples/Recreations/AlmaThomas/Columns/still-640.jpg?v=8af7f837",
       "width": 1080
     },
+    "Recreations/AlmaThomas/GrassyMelodicChant": {
+      "width": 1080,
+      "height": 1380,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1000,
+      "motion": 33.066,
+      "sound": false,
+      "source": "abe073a733927449",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 2776547,
+        "loopSmall": 1017241,
+        "still": 493945,
+        "stillSmall": 182291
+      },
+      "loop": "examples/Recreations/AlmaThomas/GrassyMelodicChant/loop.mp4?v=5acb0301",
+      "loopSmall": "examples/Recreations/AlmaThomas/GrassyMelodicChant/loop-640.mp4?v=e712cf72",
+      "still": "examples/Recreations/AlmaThomas/GrassyMelodicChant/still.jpg?v=33afc1e6",
+      "stillSmall": "examples/Recreations/AlmaThomas/GrassyMelodicChant/still-640.jpg?v=1497deb4",
+      "seed": 1
+    },
+    "Recreations/AlmaThomas/RedAzaleas": {
+      "width": 1935,
+      "height": 900,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 400,
+      "motion": 13.536,
+      "sound": false,
+      "source": "94b7abf012eb36c4",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 10464208,
+        "loopSmall": 3169599,
+        "still": 466131,
+        "stillSmall": 177411
+      },
+      "loop": "examples/Recreations/AlmaThomas/RedAzaleas/loop.mp4?v=ef6bd057",
+      "loopSmall": "examples/Recreations/AlmaThomas/RedAzaleas/loop-640.mp4?v=23410442",
+      "still": "examples/Recreations/AlmaThomas/RedAzaleas/still.jpg?v=cfc1f258",
+      "stillSmall": "examples/Recreations/AlmaThomas/RedAzaleas/still-640.jpg?v=5e94d713",
+      "seed": 1
+    },
     "Recreations/AlmaThomas/Rings": {
       "bytes": {
         "loop": 4851391,
@@ -10922,6 +10972,50 @@
       "still": "examples/Recreations/ManuelFelguerez/EspacioMultiple/still.jpg?v=d5066600",
       "stillSmall": "examples/Recreations/ManuelFelguerez/EspacioMultiple/still-640.jpg?v=84947186",
       "width": 1296
+    },
+    "Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 300,
+      "motion": 1.613,
+      "sound": false,
+      "source": "3ef7cf3f758a5aba",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 914281,
+        "loopSmall": 189614,
+        "still": 70851,
+        "stillSmall": 29372
+      },
+      "loop": "examples/Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion/loop.mp4?v=bbed6201",
+      "loopSmall": "examples/Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion/loop-640.mp4?v=94b68c3b",
+      "still": "examples/Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion/still.jpg?v=b4f7cfe7",
+      "stillSmall": "examples/Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion/still-640.jpg?v=73199800",
+      "seed": 1
+    },
+    "Recreations/ManuelFelguerez/InteraccionLineal": {
+      "width": 1440,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 9.82,
+      "sound": false,
+      "source": "9e9f2cfee1f65426",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 2699870,
+        "loopSmall": 625570,
+        "still": 66032,
+        "stillSmall": 27303
+      },
+      "loop": "examples/Recreations/ManuelFelguerez/InteraccionLineal/loop.mp4?v=fc1298d7",
+      "loopSmall": "examples/Recreations/ManuelFelguerez/InteraccionLineal/loop-640.mp4?v=6d1c56e5",
+      "still": "examples/Recreations/ManuelFelguerez/InteraccionLineal/still.jpg?v=b8e2fb5d",
+      "stillSmall": "examples/Recreations/ManuelFelguerez/InteraccionLineal/still-640.jpg?v=06f18e7b",
+      "seed": 1
     },
     "Recreations/ManuelFelguerez/MaquinaEstetica": {
       "bytes": {

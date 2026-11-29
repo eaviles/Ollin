@@ -948,6 +948,11 @@ let package = Package(
         // raking light, after Manuel Felguérez.
         example("Recreations/ManuelFelguerez/EspacioMultiple"),
         example("Recreations/ManuelFelguerez/RelieveLacado"),
+        // A folded mirror turning at the bottom of a painted well, each
+        // reflection worked out as geometry; and one red iron piece rebuilt from
+        // its catalog photograph and seen on a walk past, after Manuel Felguerez.
+        example("Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion"),
+        example("Recreations/ManuelFelguerez/InteraccionLineal"),
         // The cube as an instrument: its twelve lines as an alphabet, and the
         // diagonal paths of its four-dimensional relative, after Manfred Mohr.
         example("Recreations/ManfredMohr/CubicLimit"),
@@ -1056,6 +1061,11 @@ let package = Package(
         // columns with the ground showing between them, after Alma Thomas.
         example("Recreations/AlmaThomas/Rings"),
         example("Recreations/AlmaThomas/Columns"),
+        // Two late paintings of 1976: red marks on three canvases that come
+        // apart from left to right and dance in place, and a green pavement
+        // cut into stones around eight whorls, after Alma Thomas.
+        example("Recreations/AlmaThomas/RedAzaleas"),
+        example("Recreations/AlmaThomas/GrassyMelodicChant"),
         // The modular sculptures: a block cut by a rule into verses that are
         // lifted apart and set back, and a block cut once into two parts that
         // slide apart and lock, after Saloua Raouda Choucair.

@@ -4,9 +4,11 @@
 
 ## Manuel Felguérez
 
-| [![EspacioMultiple](https://media.ollin.art/examples/Recreations/ManuelFelguerez/EspacioMultiple/still-640.jpg?v=84947186)](EspacioMultiple/) | [![MaquinaEstetica](https://media.ollin.art/examples/Recreations/ManuelFelguerez/MaquinaEstetica/still-640.jpg?v=5cd791a2)](MaquinaEstetica/) | [![RelieveLacado](https://media.ollin.art/examples/Recreations/ManuelFelguerez/RelieveLacado/still-640.jpg?v=272a87e6)](RelieveLacado/) |  |
+| [![EspacioMultiple](https://media.ollin.art/examples/Recreations/ManuelFelguerez/EspacioMultiple/still-640.jpg?v=84947186)](EspacioMultiple/) | [![ImagenRitmicaPorRotacion](https://media.ollin.art/examples/Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion/still-640.jpg?v=73199800)](ImagenRitmicaPorRotacion/) | [![InteraccionLineal](https://media.ollin.art/examples/Recreations/ManuelFelguerez/InteraccionLineal/still-640.jpg?v=06f18e7b)](InteraccionLineal/) | [![MaquinaEstetica](https://media.ollin.art/examples/Recreations/ManuelFelguerez/MaquinaEstetica/still-640.jpg?v=5cd791a2)](MaquinaEstetica/) |
 |---|---|---|---|
-| [EspacioMultiple](EspacioMultiple/) | [MaquinaEstetica](MaquinaEstetica/) | [RelieveLacado](RelieveLacado/) |  |
+| [EspacioMultiple](EspacioMultiple/) | [ImagenRitmicaPorRotacion](ImagenRitmicaPorRotacion/) | [InteraccionLineal](InteraccionLineal/) | [MaquinaEstetica](MaquinaEstetica/) |
+| [![RelieveLacado](https://media.ollin.art/examples/Recreations/ManuelFelguerez/RelieveLacado/still-640.jpg?v=272a87e6)](RelieveLacado/) |  |  |  |
+| [RelieveLacado](RelieveLacado/) |  |  |  |
 
 | Born | Died | Wing |
 |---|---|---|
@@ -24,9 +26,13 @@
 
 The machine made drawings, not pictures. Felguérez kept the ones he wanted and painted them afterward, and by 1975 the designs he kept were also going into relief: lacquered cardboard, aluminum and metal, each element cut out and set a step above the last. He saw the choosing as putting the person back at the center of the work. He is a rare case, a Mexican geometrist who was also a computer artist. His way of working was to let a machine propose and a person choose.
 
+**"Interacción lineal" (1976)** is one of the small pieces in metal he made in the years of the machine. It is polychromed iron, 30.5 by 41 by 10.5 centimeters, and the artist gave it to the MUAC in 2018. Every part of it is the same red. A band of sheet iron is bent into an open box, with a tall plate, a block and a triangle inside it. Two disks hang outside, and three frames of square bar run around it all, rectangles drawn in the air. His essay of 1974 on the multiple space had already said what such a piece is. Part the relief wholly from its ground, he wrote, and it is born without supports. Yet its own material obliges it to make new ones and stand on the earth again, keeping its geometry of the air. The essay says what the one red is for, too. Once a form has volume its color answers to the laws of optics, and a red cube will show at least five tones of red.
+
+**"Imagen rítmica por rotación" (1971)** belongs to the years before all of this. Around 1967 Felguérez had begun making kinetic pieces, moved by a motor, by a light, or by the viewer's hand. Mirrors became central to them. Pilar García, who curated his retrospective at the MUAC, writes that the mirror works in these pieces as a device that multiplies spaces. It gives the work one more dimension, and it brings the viewer into it. This one is an eight-sided box, 61.5 by 61 by 22.5 centimeters, in acrylic on wood with aluminum, mirrors and an electric motor. A square frame opens at its middle, and four half-disk windows around the frame are backed with mirror. Behind the frame a disk turns, folded along a diameter, each half of it a mirror. A smaller sibling of the same year, *Imagen rítmica*, has the same form in red, striped black and silver inside, with no motor. Both were shown at Proyectos Monclova in Mexico City in 2022. Many of the pieces in that show had been part of his solo exhibition at the Galería Juan Martín in 1971.
+
 ### Rebuilding his work
 
-The machine's rules are short and they were published: a field of six by eight units, an alphabet of eight elements, every edge touched, and a test of balance. A sketch can carry all four, with the seed as the design. The alphabet itself was never published, so the eight elements here are a reading of his shapes.
+Felguérez wrote his methods down, and that is what a sketch can follow. The machine's rules are short and they were published: a field of six by eight units, an alphabet of eight elements, every edge touched, and a test of balance. A sketch can carry all four, with the seed as the design. The alphabet itself was never published, so the eight elements here are a reading of his shapes. The multiple space has his own recipe, from the plane to the relief to the standing piece. He left no recipe for the mirror box of 1971 or the small iron sculpture of 1976. Those two are measured off photographs, and each sketch says which parts are measured and which are a reading.
 
 - [**EspacioMultiple**](EspacioMultiple/): one form-idea in its three states.
 
@@ -60,6 +66,47 @@ The machine's rules are short and they were published: a field of six by eight u
   swift run Example-Recreations-ManuelFelguerez-RelieveLacado --param view=drawing --param showRule=true --export-svg plan.svg
   ```
 
+- [**ImagenRitmicaPorRotacion**](ImagenRitmicaPorRotacion/): a folded mirror turning at the bottom of a painted well, after Felguérez's *Imagen rítmica por rotación* (1971).
+
+  Each half of the disk is a flat mirror. The sketch works out where every wall of the well lands in it, as a parallelogram, and where the open mouth lets the room in. It cuts those shapes to the half disk, and nothing is traced. As the motor turns, the walls slide across both halves and a corner of the well sweeps through as a straight seam. The room opens at the rim each time a half looks into a corner. `inside` switches from the color fields of the motor piece to the stripes of its still sibling. There the rings of the well come back as a herringbone. `fold` and `depth` change how much of the room gets in, `seconds` is one turn, `motor` stops the disk, and `turn` sets where it stands. The seed deals the paint on the walls, and a click deals again. An original Ollin interpretation, read off photographs of the two pieces. The body, the frame, the windows and the fold are theirs; the well, its depth and its paint are a reading.
+
+  ```sh
+  swift run Example-Recreations-ManuelFelguerez-ImagenRitmicaPorRotacion
+  ```
+
+  The still sibling, striped, with the disk standing where you put it:
+
+  ```sh
+  swift run Example-Recreations-ManuelFelguerez-ImagenRitmicaPorRotacion --param inside=stripes --param motor=false --param turn=0.3
+  ```
+
+  One lap, half a turn of the motor, which loops exactly:
+
+  ```sh
+  swift run Example-Recreations-ManuelFelguerez-ImagenRitmicaPorRotacion --export-loop rhythm.mp4
+  ```
+
+- [**InteraccionLineal**](InteraccionLineal/): one red, a few planes and three frames of bar, seen on a walk past, after Felguérez's *Interacción lineal* (1976).
+
+  The piece is rebuilt in centimeters from the one photograph in the MUAC's catalog. Every part takes the same paint, so each tone on screen is the light's doing; `unlit` turns the lights off and leaves one flat red shape. The default view walks to one side, to the other, and back, and the frames slide over the planes because they stand at different depths. The middle of the walk is where the catalog's photographer stood. `view` also gives the piece flat from the `front`, with the light moving instead of the eye, and a `plan` in ink lines. `swing` is how far the walk goes, `seconds` how long it takes, and `depth` picks another volume for the same plan. The seed is the visit: where the walk begins and where the light stands. An original Ollin interpretation, read off that photograph and written from his 1974 essay. The outlines are measured and the camera is worked out from the picture; where a part sits front to back is partly a reading.
+
+  ```sh
+  swift run Example-Recreations-ManuelFelguerez-InteraccionLineal
+  ```
+
+  The plan, every outline as a line for a pen:
+
+  ```sh
+  swift run Example-Recreations-ManuelFelguerez-InteraccionLineal --param view=plan --export-svg plan.svg
+  ```
+
+  The catalog's own view, held still, and the same view with the lights off:
+
+  ```sh
+  swift run Example-Recreations-ManuelFelguerez-InteraccionLineal --param swing=0
+  swift run Example-Recreations-ManuelFelguerez-InteraccionLineal --param swing=0 --param unlit=true
+  ```
+
 ### Further reading
 
 - [Manuel Felguérez on Wikipedia](https://en.wikipedia.org/wiki/Manuel_Felgu%C3%A9rez)
@@ -69,6 +116,9 @@ The machine's rules are short and they were published: a field of six by eight u
 - [*Manuel Felguérez: una máquina estética*](https://cultura.uam.mx/manuel-felguerez-una-maquina-estetica/), the exhibition of the project at the UAM
 - [*La máquina estética*](https://books.google.com/books/about/La_m%C3%A1quina_est%C3%A9tica.html?id=MbVPAAAAMAAJ), the book he and Mayer Sasson published on it (UNAM, 1983)
 - ["La máquina estética de Manuel Felguérez"](https://casadeltiempo.uam.mx/index.php/36-ct-vi-21/681-ct-vi-21-la-maquina-estetica-de-manuel-felguerez-louise-noelle-gras), an account of the project by Louise Noelle Gras
+- [*Conceptos estéticos, encuentros científicos*](https://proyectosmonclova.com/exhibitions-gallery/manuel-felguerez), Proyectos Monclova's 2022 show of the kinetic pieces and the machine's sculptures, with Pilar García's text and photographs of the mirror boxes
+- [*Manuel Felguérez: Trayectorias*](https://muac.unam.mx/assets/docs/folio_082_manuel_felguerez.pdf), the MUAC's catalog of the 2019 retrospective, with *Interacción lineal*, the list of works, and a long conversation with the artist
+- ["Origen y desarrollo del espacio múltiple"](https://www.revistadelauniversidad.mx/downloads/6526b86e-8524-4da7-8e4a-c6f74f68f4da/rum-FEB.1974-art%C3%ADculos-origen-y-desarrollo-del-espacio-multiple.pdf), his own essay on the method, in the *Revista de la Universidad de México*, February 1974
 
 ### About these homages
 

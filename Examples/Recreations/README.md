@@ -36,7 +36,7 @@ These artists wrote the instructions first. Then they followed them by hand, or 
 
 The artists in this wing start with a few parts and show the ways they can go together. The parts might be the twelve edges of a cube, a small set of shapes, or one structure and a few moves. The work is the whole series.
 
-| [![Manuel Felguérez](https://media.ollin.art/groups/Recreations-ManuelFelguerez-640.jpg?v=7c958a19)](ManuelFelguerez/) | [![Eduardo Terrazas](https://media.ollin.art/groups/Recreations-EduardoTerrazas-640.jpg?v=c1111454)](EduardoTerrazas/) | [![Dóra Maurer](https://media.ollin.art/groups/Recreations-DoraMaurer-640.jpg?v=aa3f7cdb)](DoraMaurer/) | [![Manfred Mohr](https://media.ollin.art/groups/Recreations-ManfredMohr-640.jpg?v=28d6a0af)](ManfredMohr/) |
+| [![Manuel Felguérez](https://media.ollin.art/groups/Recreations-ManuelFelguerez-640.jpg?v=5d78fe9d)](ManuelFelguerez/) | [![Eduardo Terrazas](https://media.ollin.art/groups/Recreations-EduardoTerrazas-640.jpg?v=c1111454)](EduardoTerrazas/) | [![Dóra Maurer](https://media.ollin.art/groups/Recreations-DoraMaurer-640.jpg?v=aa3f7cdb)](DoraMaurer/) | [![Manfred Mohr](https://media.ollin.art/groups/Recreations-ManfredMohr-640.jpg?v=28d6a0af)](ManfredMohr/) |
 |---|---|---|---|
 | [**Manuel Felguérez**](ManuelFelguerez/), 1928 to 2020. A painter who had a computer compose in his own geometric language. | [**Eduardo Terrazas**](EduardoTerrazas/), born 1936. An architect who has worked one structure again and again. | [**Dóra Maurer**](DoraMaurer/), 1937 to 2026. Kept asking what happens to a form when a rule moves it. | [**Manfred Mohr**](ManfredMohr/), born 1938. Took a cube apart and used its twelve lines as an alphabet. |
 
@@ -62,7 +62,7 @@ The work in this wing is made of lines. Some are ruled by hand and some are draw
 
 These painters worked with flat areas of color placed side by side. Each of them kept to a simple format, such as a square, a wave, or a single brushstroke. They painted it again and again in different colors.
 
-| [![Josef Albers](https://media.ollin.art/groups/Recreations-JosefAlbers-640.jpg?v=2ba8a030)](JosefAlbers/) | [![Alma Thomas](https://media.ollin.art/groups/Recreations-AlmaThomas-640.jpg?v=b24a323f)](AlmaThomas/) | [![Kazuya Sakai](https://media.ollin.art/groups/Recreations-KazuyaSakai-640.jpg?v=db452603)](KazuyaSakai/) | [![Mohamed Melehi](https://media.ollin.art/groups/Recreations-MohamedMelehi-640.jpg?v=c95b06a0)](MohamedMelehi/) |
+| [![Josef Albers](https://media.ollin.art/groups/Recreations-JosefAlbers-640.jpg?v=2ba8a030)](JosefAlbers/) | [![Alma Thomas](https://media.ollin.art/groups/Recreations-AlmaThomas-640.jpg?v=e25a99ff)](AlmaThomas/) | [![Kazuya Sakai](https://media.ollin.art/groups/Recreations-KazuyaSakai-640.jpg?v=db452603)](KazuyaSakai/) | [![Mohamed Melehi](https://media.ollin.art/groups/Recreations-MohamedMelehi-640.jpg?v=c95b06a0)](MohamedMelehi/) |
 |---|---|---|---|
 | [**Josef Albers**](JosefAlbers/), 1888 to 1976. Taught color for fifty years and painted the same square for the last twenty-six of them. | [**Alma Thomas**](AlmaThomas/), 1891 to 1978. Found her painting at seventy-four and made it in the twelve years she had left. | [**Kazuya Sakai**](KazuyaSakai/), 1927 to 2001. A painter, a critic, and a jazz man on the radio. | [**Mohamed Melehi**](MohamedMelehi/), 1936 to 2020. Painted one wave for fifty years. |
 
