@@ -46,8 +46,8 @@ final class BodyPose3D: Sketch {
         drawSideView(body)
 
         drawCaption(body?.distance.map {
-            String(format: "BodyPose3D — %.1f m from the camera", $0)
-        } ?? "BodyPose3D — no one in view")
+            String(format: "BodyPose3D: %.1f m from the camera", $0)
+        } ?? "BodyPose3D: no one in view")
     }
 
     /// The same skeleton seen from the person's side: model space `(z, y)` onto

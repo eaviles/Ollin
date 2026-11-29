@@ -61,6 +61,6 @@ final class SyphonLoopback: Sketch {
         fill(Color(white: 0.6))
         textSize(22 * scale)
         let status = feed.isConnected ? "live" : "connecting…"
-        drawText("Syphon ↺ \"\(sourceName)\" — \(status)", 30 * scale, 50 * scale)
+        drawText("Syphon ↺ \"\(sourceName)\": \(status)", 30 * scale, 50 * scale)
     }
 }

@@ -37,7 +37,7 @@ final class SyphonViewer: Sketch {
                                            in: bounds))
             fill(Color(white: 0.7))
             textSize(22 * scale)
-            let title = [feed.serverName, feed.appName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+            let title = [feed.serverName, feed.appName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             drawText("◉ \(title.isEmpty ? "Syphon source" : title)", 30 * scale, 50 * scale)
         } else {
             drawWaiting()
@@ -53,7 +53,7 @@ final class SyphonViewer: Sketch {
         fill(Color(white: 0.45))
         textSize(20 * scale)
         if sources.isEmpty {
-            drawText("(none found — start one and it'll appear)", 30 * scale, 100 * scale)
+            drawText("(none found: start one and it'll appear)", 30 * scale, 100 * scale)
         } else {
             for (i, source) in sources.enumerated() {
                 drawText("• \(source.label)", 30 * scale, (100 + Double(i) * 28) * scale)

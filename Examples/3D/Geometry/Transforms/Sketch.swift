@@ -74,7 +74,7 @@ final class Transforms3D: Sketch {
             }
         }
 
-        drawCaption("3D transform stack — orbits within orbits, one blob placed many ways")
+        drawCaption("3D transform stack: orbits within orbits, one blob placed many ways")
     }
 
     /// A fuzzy unit sphere of points (radius ≈ 1, centered at the origin), so a

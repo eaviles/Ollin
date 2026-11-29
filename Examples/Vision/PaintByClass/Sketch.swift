@@ -98,8 +98,8 @@ final class PaintByClass: Sketch {
         // The cursor reads the class under it.
         let cursor = mouse
         let pointed = rect.contains(cursor) ? classes.label(at: cursor, in: rect) : nil
-        drawCaption(pointed.map { "PaintByClass — under the cursor: \($0)" }
-            ?? "PaintByClass — every pixel named: sit in frame with the everyday things it knows")
+        drawCaption(pointed.map { "PaintByClass, under the cursor: \($0)" }
+            ?? "PaintByClass, every pixel named: sit in frame with the everyday things it knows")
     }
 
     /// One steady, vivid color per class index, frame after frame — equal

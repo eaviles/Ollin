@@ -123,6 +123,7 @@ Then the export flag does the rest:
 swift run Poster --export-plates poster.png
 swift run Poster --export-plates poster.png --screen halftone --pitch 8
 swift run Poster --export-plates poster.png --profile ~/Profiles/press.icc --intent perceptual
+swift run Poster --export-plates poster.png --profile "Generic CMYK Profile"
 ```
 
 This renders one frame headlessly, and `--frame N` picks which frame. It separates that frame and writes one grayscale PNG per channel plus a proof of the finished print:

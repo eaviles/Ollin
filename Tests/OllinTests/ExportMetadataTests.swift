@@ -13,13 +13,36 @@ import Testing
 @MainActor
 struct ExportMetadataTests {
 
-    /// The recipe names the framework's own commit beside the sketch package's:
-    /// run from this repository, both read the same tree.
+    /// The recipe names the framework commit the binary was built from: a
+    /// commit of this repository, read out of the checkout these tests were
+    /// built in. The checkout's own commit rides beside it only when it is
+    /// another answer (`FrameworkCommitTests` has the cases).
     @Test func theRecipeNamesTheFrameworkCommit() throws {
         let meta = ExportMetadata.capture(from: Sketch(), frame: 0, fps: 60)
-        let tree = try #require(ExportMetadata.workingTreeHash)
-        #expect(meta.frameworkHash == tree)
-        #expect(meta.recipe.contains("\"ollin\":\"\(tree)\""))
+        let built = try #require(meta.frameworkHash)
+        let commit = built.replacingOccurrences(of: "-dirty", with: "")
+        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+        #expect(FrameworkCommit.git(["cat-file", "-e", commit + "^{commit}"], in: here) != nil,
+                "\(commit) is no commit of this repository")
+        #expect(meta.recipe.contains("\"ollin\":\"\(built)\""))
+        if let checkout = meta.frameworkCheckout {
+            #expect(checkout != built)
+            #expect(meta.recipe.contains("\"ollin\":\"\(built)\",\"ollinCheckout\":\"\(checkout)\""))
+        } else {
+            #expect(!meta.recipe.contains("ollinCheckout"))
+        }
+    }
+
+    /// A binary run after its checkout moved names both: what it was built
+    /// from, and where the checkout stood when it ran.
+    @Test func aRecipeNamesBothCommitsWhenTheCheckoutMoved() {
+        var meta = ExportMetadata.capture(from: Sketch(), frame: 0, fps: 60)
+        meta.frameworkHash = "aaaa1111"
+        meta.frameworkCheckout = "bbbb2222-dirty"
+        #expect(meta.recipe.contains(#""ollin":"aaaa1111","ollinCheckout":"bbbb2222-dirty""#))
+        meta.frameworkCheckout = nil
+        #expect(meta.recipe.contains(#""ollin":"aaaa1111""#))
+        #expect(!meta.recipe.contains("ollinCheckout"))
     }
 
     /// A traced frame's recipe names what it was traced with, in the flags' terms,

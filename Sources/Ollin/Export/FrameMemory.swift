@@ -57,7 +57,9 @@ extension MetalRenderer {
         }
         let page = Int(getpagesize())
         let length = (byteCount + page - 1) / page * page
-        let pointer = memory.allocate(byteCount: length)
+        // The pointer is handed back by the one closure that holds it, once,
+        // when Metal lets the buffer go.
+        nonisolated(unsafe) let pointer = memory.allocate(byteCount: length)
         return device.makeBuffer(bytesNoCopy: pointer, length: length, options: .storageModeShared) { _, _ in
             memory.release(pointer, byteCount: length)
         }

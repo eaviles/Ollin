@@ -6,6 +6,7 @@
 #   Scripts/media.sh --category Patterns                      # a whole folder
 #   Scripts/media.sh --all                                    # every example
 #   Scripts/media.sh --no-upload Patterns/Dendrite            # render only
+#   Scripts/media.sh --settle Motion/Spokes                   # read as current, film nothing
 #   Scripts/media.sh --held                                   # what is held, and why
 #   Scripts/media.sh --selftest                               # a hold must hold
 #
@@ -20,6 +21,17 @@
 # this sketch do" before the reader moves on; an example whose arc wants
 # longer carries `seconds` in its manifest row, and that row is kept across
 # runs. The still is the frame at eight seconds unless the row names another.
+#
+# An example is filmed again when its own folder changed since its row, and
+# that test sees half of what can change a picture. A change to the
+# framework's drawing moves pictures whose folders never changed, and an edit
+# to a comment changes a folder whose picture never moved. The other half is
+# measured: Scripts/check-determinism.sh `--stills` draws every example as the
+# framework draws it today, and Scripts/media-moved.py reads each against the
+# still the site serves. What moved is filmed with `--force`; what read the
+# same with a changed folder is passed to `--settle`, which writes the folder
+# as it stands into the row and films nothing, so a plain run means "what
+# changed since" again.
 #
 # No clip runs past thirty seconds. A row that asks for more is filmed for
 # thirty, and a lap longer than that shows its first thirty: the clip then
@@ -119,6 +131,7 @@ source $ROOT/Scripts/example-devices.zsh
 upload=1
 force=0
 missing=0
+settle=0
 selftest=0
 only_held=0
 list=()
@@ -133,6 +146,7 @@ while [[ $# -gt 0 ]]; do
     --all) list=($(examples_under)) ;;
     --category) shift; list+=($(examples_under $1)) ;;
     --no-upload) upload=0 ;;
+    --settle) settle=1; upload=0 ;;
     --force) force=1 ;;
     --missing) missing=1 ;;
     --held) only_held=1 ;;
@@ -324,6 +338,23 @@ print('absent' if r is None else json.dumps(r, sort_keys=True))" $W/Media/media.
   reaches "what is missing" Planted/HeldNew --missing --all
   reaches "everything, with no upload" Planted/Held --no-upload --all
 
+  # Settling writes the folder into a row and films nothing. Under the hold it
+  # leaves the held pair alone like any other run, and with nothing held it
+  # changes the row's digest, says when, and touches nothing else: no tool is
+  # called, and what the row says was filmed stays as it was.
+  plant "$both"; holds "settling everything" --settle --all
+  [[ ! -s $W/calls.log ]] || fail "a settling run built, rendered, or uploaded"
+  current="settling, with nothing held"
+  plant ""; go --settle Planted/Held
+  settled_row=$(row Planted/Held)
+  [[ $settled_row == *'"settled": "'* && $settled_row != *'"source": "0000000000000000"'* ]] \
+    || fail "the row did not take the folder as it stands"
+  [[ $settled_row == *'"rendered": "2026-01-01"'* && $settled_row == *'still.jpg?v=planted0'* ]] \
+    || fail "settling changed what the row says was filmed"
+  [[ ! -s $W/calls.log ]] || fail "settling built, rendered, or uploaded"
+  [[ $(shasum < $W/bucket/examples/Planted/Held/still.jpg) == $held_file ]] || fail "settling changed a hosted file"
+  said "1 settled" || fail "the last line does not count what was settled"
+
   plant "$both"; rm $W/Media/held.txt
   refuses "the list is missing" "Media/held.txt is missing"
   plant "Planted/Held"$'\n'
@@ -370,7 +401,7 @@ if (( only_held )); then
   exit 0
 fi
 
-[[ ${#list} -gt 0 ]] || { echo "usage: Scripts/media.sh [--all|--category C] [--no-upload] [--force] [--missing] <Group/Name> ... | --held | --selftest" >&2; exit 2; }
+[[ ${#list} -gt 0 ]] || { echo "usage: Scripts/media.sh [--all|--category C] [--no-upload] [--force] [--missing] [--settle] <Group/Name> ... | --held | --selftest" >&2; exit 2; }
 
 named=($list)
 list=()
@@ -457,7 +488,7 @@ render() {
   return $code
 }
 
-made=0 passed=0 held=0
+made=0 passed=0 held=0 settled=0
 for example in $list; do
   # A held example is left exactly as it stands, whatever kind of run this
   # is. It is asked first, before the folder is read or its row looked up, so
@@ -480,6 +511,21 @@ for example in $list; do
   if (( ! force )) && (( ! missing )) && [[ $digest == $had_digest ]]; then
     echo "--- $example: unchanged since its last run ($standing)"
     (( passed += 1 ))
+    continue
+  fi
+
+  # Settling films nothing: the caller read this example's picture against
+  # the site's and found it the same, so the row takes the folder as it
+  # stands and the next plain run passes it by.
+  if (( settle )); then
+    if [[ $standing == media ]]; then
+      python3 $ROOT/Scripts/media-manifest.py settle $MANIFEST "$example" "$digest"
+      echo "--- $example: settled, its picture read the same with the folder as it stands"
+      (( settled += 1 ))
+    else
+      echo "--- $example: no media to settle ($standing)"
+      (( passed += 1 ))
+    fi
     continue
   fi
 
@@ -614,4 +660,8 @@ for example in $list; do
   (( made += 1 ))
 done
 
-echo "media: $made rendered, $passed passed over or unchanged, $held held"
+if (( settle )); then
+  echo "media: $settled settled, $passed passed over or unchanged, $held held"
+else
+  echo "media: $made rendered, $passed passed over or unchanged, $held held"
+fi

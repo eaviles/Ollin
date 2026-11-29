@@ -1241,119 +1241,101 @@
       "still": "Images/15-ShapesAsMaterial/Plate.jpg",
       "width": 1080
     },
-    "16-LayersAndEffects": {
-      "clip": "guide/16-LayersAndEffects.mp4?v=ccd1053d",
-      "height": 1080,
-      "still": "Images/16-LayersAndEffects/Comets.jpg",
-      "width": 1080
-    },
-    "17-YourFirstShader": {
+    "18-YourFirstShader": {
       "clip": "guide/17-YourFirstShader.mp4?v=076a0ddf",
       "height": 1080,
-      "still": "Images/17-YourFirstShader/Aurora.jpg",
+      "still": "Images/18-YourFirstShader/Aurora.jpg",
       "width": 1080
     },
-    "18-IteratedForms": {
-      "clip": "guide/18-IteratedForms.mp4?v=c4f64df5",
+    "19-LayersAndEffects": {
+      "clip": "guide/16-LayersAndEffects.mp4?v=ccd1053d",
       "height": 1080,
-      "still": "Images/18-IteratedForms/OrbitPlate.jpg",
+      "still": "Images/19-LayersAndEffects/Comets.jpg",
       "width": 1080
     },
-    "19-GridSimulations": {
-      "clip": "guide/19-GridSimulations.mp4?v=1402c584",
-      "height": 1080,
-      "still": "Images/19-GridSimulations/Organism.jpg",
-      "width": 1080
-    },
-    "20-ParticleSimulations": {
-      "clip": "guide/20-ParticleSimulations.mp4?v=94a6e27c",
-      "height": 1080,
-      "still": "Images/20-ParticleSimulations/Drift.jpg",
-      "width": 1080
-    },
-    "21-3DGently": {
-      "clip": "guide/21-3DGently.mp4?v=410d7ebb",
-      "height": 1080,
-      "still": "Images/21-3DGently/Plaza.jpg",
-      "width": 1080
-    },
-    "22-IteratedForms": {
+    "23-IteratedForms": {
       "clip": "guide/22-IteratedForms.mp4?v=3843b6dd",
       "height": 1080,
-      "still": "Images/22-IteratedForms/OrbitPlate.jpg",
+      "still": "Images/23-IteratedForms/OrbitPlate.jpg",
       "width": 1080
     },
-    "22-Meshes": {
+    "24-GridSimulations": {
+      "clip": "guide/19-GridSimulations.mp4?v=1402c584",
+      "height": 1080,
+      "still": "Images/24-GridSimulations/Organism.jpg",
+      "width": 1080
+    },
+    "26-ParticleSimulations": {
+      "clip": "guide/20-ParticleSimulations.mp4?v=94a6e27c",
+      "height": 1080,
+      "still": "Images/26-ParticleSimulations/Drift.jpg",
+      "width": 1080
+    },
+    "27-3DGently": {
+      "clip": "guide/21-3DGently.mp4?v=410d7ebb",
+      "height": 1080,
+      "still": "Images/27-3DGently/Plaza.jpg",
+      "width": 1080
+    },
+    "29-MaterialsAndSurroundings": {
       "clip": "guide/22-Meshes.mp4?v=1481b342",
       "height": 1080,
-      "still": "Images/22-Meshes/Bench.jpg",
+      "still": "Images/29-MaterialsAndSurroundings/Bench.jpg",
       "width": 1080
     },
-    "23-Landscapes": {
-      "clip": "guide/23-Landscapes.mp4?v=975bde40",
-      "height": 1080,
-      "still": "Images/23-Landscapes/Valley.jpg",
-      "width": 1080
-    },
-    "24-WorldsWithWeight": {
-      "clip": "guide/24-WorldsWithWeight.mp4?v=843e4835",
-      "height": 1080,
-      "still": "Images/24-WorldsWithWeight/Contraption.jpg",
-      "width": 1080
-    },
-    "25-CharactersAndCloth": {
-      "clip": "guide/25-CharactersAndCloth.mp4?v=c4a85930",
-      "height": 1080,
-      "still": "Images/25-CharactersAndCloth/Yard.jpg",
-      "width": 1080
-    },
-    "26-SculptingWithFields": {
-      "clip": "guide/26-SculptingWithFields.mp4?v=286a551c",
-      "height": 1080,
-      "still": "Images/26-SculptingWithFields/Molten.jpg",
-      "width": 1080
-    },
-    "27-DepthAndThePhone": {
-      "clip": "guide/27-DepthAndThePhone.mp4?v=62759e32",
-      "height": 1080,
-      "still": "Images/27-DepthAndThePhone/GhostRoom.jpg",
-      "width": 1080
-    },
-    "28-SoundAndControl": {
-      "clip": "guide/28-SoundAndControl.mp4?v=352c0e43",
-      "height": 1080,
-      "still": "Images/28-SoundAndControl/Resonator.jpg",
-      "width": 1080
-    },
-    "29-Landscapes": {
+    "30-Landscapes": {
       "clip": "guide/29-Landscapes.mp4?v=defb9b9c",
       "height": 1080,
-      "still": "Images/29-Landscapes/Valley.jpg",
+      "still": "Images/30-Landscapes/Valley.jpg",
       "width": 1080
     },
-    "29-MakingSound": {
-      "clip": "guide/29-MakingSound.mp4?v=80f843d4",
+    "31-WorldsWithWeight": {
+      "clip": "guide/24-WorldsWithWeight.mp4?v=843e4835",
       "height": 1080,
-      "still": "Images/29-MakingSound/MusicBox.jpg",
+      "still": "Images/31-WorldsWithWeight/Contraption.jpg",
       "width": 1080
     },
-    "30-Seeing": {
+    "32-CharactersAndCloth": {
+      "clip": "guide/25-CharactersAndCloth.mp4?v=c4a85930",
+      "height": 1080,
+      "still": "Images/32-CharactersAndCloth/Yard.jpg",
+      "width": 1080
+    },
+    "33-SculptingWithFields": {
+      "clip": "guide/26-SculptingWithFields.mp4?v=286a551c",
+      "height": 1080,
+      "still": "Images/33-SculptingWithFields/Molten.jpg",
+      "width": 1080
+    },
+    "36-Seeing": {
       "clip": "guide/30-Seeing.mp4?v=7f67a97c",
       "height": 1080,
-      "still": "Images/30-Seeing/MotionBrush.jpg",
+      "still": "Images/36-Seeing/MotionBrush.jpg",
       "width": 1080
     },
-    "31-SharingAndPerforming": {
+    "37-Depth": {
+      "clip": "guide/27-DepthAndThePhone.mp4?v=62759e32",
+      "height": 1080,
+      "still": "Images/37-Depth/GhostRoom.jpg",
+      "width": 1080
+    },
+    "39-Listening": {
+      "clip": "guide/28-SoundAndControl.mp4?v=352c0e43",
+      "height": 1080,
+      "still": "Images/39-Listening/Resonator.jpg",
+      "width": 1080
+    },
+    "42-MusicByRule": {
+      "clip": "guide/29-MakingSound.mp4?v=80f843d4",
+      "height": 1080,
+      "still": "Images/42-MusicByRule/MusicBox.jpg",
+      "width": 1080
+    },
+    "45-Performing": {
       "clip": "guide/31-SharingAndPerforming.mp4?v=ba900a49",
       "height": 1080,
-      "still": "Images/31-SharingAndPerforming/Finale.jpg",
+      "still": "Images/45-Performing/Finale.jpg",
       "width": 1080
-    },
-    "32-Installations": {
-      "clip": "guide/32-Installations.mp4?v=ec68411d",
-      "height": 720,
-      "still": "Images/32-Installations/WallPiece.jpg",
-      "width": 1280
     }
   },
   "examples": {
@@ -1742,10 +1724,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "3620c2d15d191fec",
+      "source": "8938dcd7983dcc76",
       "still": "examples/3D/Effects/Upscaling/still.jpg?v=62edac1a",
       "stillSmall": "examples/3D/Effects/Upscaling/still-640.jpg?v=6140b5b2",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Effects/Volumes": {
       "width": 1080,
@@ -1904,10 +1887,11 @@
       "motion": 3.559,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "64572c6fa1dffc89",
+      "source": "0a6012ffcbc75f9e",
       "still": "examples/3D/Geometry/AnimatedScene/still.jpg?v=86316ed1",
       "stillSmall": "examples/3D/Geometry/AnimatedScene/still-640.jpg?v=d2631355",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/Carved": {
       "bytes": {
@@ -1966,10 +1950,11 @@
       "motion": 9.521,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "f41df96ee41e2fb5",
+      "source": "2862f4954ea79351",
       "still": "examples/3D/Geometry/Fabrication/still.jpg?v=4287ea5c",
       "stillSmall": "examples/3D/Geometry/Fabrication/still-640.jpg?v=aca68699",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/FieldLines": {
       "width": 1080,
@@ -2023,7 +2008,7 @@
       "frame": 480,
       "motion": 18.97,
       "sound": false,
-      "source": "7caa31a03429fbf7",
+      "source": "c707a05e7d11bfe1",
       "rendered": "2026-10-07",
       "bytes": {
         "loop": 12535599,
@@ -2035,7 +2020,8 @@
       "loopSmall": "examples/3D/Geometry/HiddenLines/loop-640.mp4?v=8f40a2fc",
       "still": "examples/3D/Geometry/HiddenLines/still.jpg?v=b63a33f4",
       "stillSmall": "examples/3D/Geometry/HiddenLines/still-640.jpg?v=534ecaec",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/HopfFibration": {
       "bytes": {
@@ -2089,11 +2075,12 @@
       "length": "still",
       "motion": 0.019,
       "rendered": "2026-09-10",
-      "source": "f631594f7297a30c",
+      "source": "d74262cc6e56fa13",
       "still": "examples/3D/Geometry/LoadedScene/still.jpg?v=62020f15",
       "stillBecause": "holds still",
       "stillSmall": "examples/3D/Geometry/LoadedScene/still-640.jpg?v=9e509559",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/LoftedVessels": {
       "width": 1080,
@@ -2154,10 +2141,11 @@
       "motion": 18.953,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "06ebe32da4039b5d",
+      "source": "97d635b12223a573",
       "still": "examples/3D/Geometry/Metaballs/still.jpg?v=8eef7829",
       "stillSmall": "examples/3D/Geometry/Metaballs/still-640.jpg?v=4507ba55",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/Ocean": {
       "bytes": {
@@ -2187,7 +2175,7 @@
       "frame": 480,
       "motion": 8.334,
       "sound": false,
-      "source": "7230d9d65d02660d",
+      "source": "e3d2c9ab0a221ac5",
       "rendered": "2026-11-15",
       "bytes": {
         "loop": 6194281,
@@ -2199,7 +2187,8 @@
       "loopSmall": "examples/3D/Geometry/Planet/loop-640.mp4?v=1292cf56",
       "still": "examples/3D/Geometry/Planet/still.jpg?v=a256bd88",
       "stillSmall": "examples/3D/Geometry/Planet/still-640.jpg?v=ac0a348a",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/PointCloud": {
       "bytes": {
@@ -2216,10 +2205,11 @@
       "motion": 16.645,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "33b45be5c7548b05",
+      "source": "553ef59e58133ab6",
       "still": "examples/3D/Geometry/PointCloud/still.jpg?v=1fa17d65",
       "stillSmall": "examples/3D/Geometry/PointCloud/still-640.jpg?v=c8438425",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/SceneExplorer": {
       "width": 1080,
@@ -2318,10 +2308,11 @@
       "motion": 5.932,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "33666fccc2fc1366",
+      "source": "8cb0658509b9e73f",
       "still": "examples/3D/Geometry/SkinnedScene/still.jpg?v=d97eca8d",
       "stillSmall": "examples/3D/Geometry/SkinnedScene/still-640.jpg?v=2605b9da",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/SolidType": {
       "bytes": {
@@ -2393,11 +2384,12 @@
       "length": "still",
       "motion": 0.832,
       "rendered": "2026-09-10",
-      "source": "11221d2ff3e74419",
+      "source": "9f357707fa89149b",
       "still": "examples/3D/Geometry/SpatialVideo/still.jpg?v=5c995ba1",
       "stillBecause": "holds still",
       "stillSmall": "examples/3D/Geometry/SpatialVideo/still-640.jpg?v=4909ec0c",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/StrangeAttractor": {
       "width": 1080,
@@ -2476,10 +2468,11 @@
       "motion": 11.958,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "75641dab72543d66",
+      "source": "fdcdc3b222598791",
       "still": "examples/3D/Geometry/SurfaceScatter/still.jpg?v=e774c517",
       "stillSmall": "examples/3D/Geometry/SurfaceScatter/still-640.jpg?v=9ce4eb54",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/SweptKnot": {
       "width": 1080,
@@ -2518,10 +2511,11 @@
       "motion": 15.353,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "7baa568d7ba5c567",
+      "source": "29189f0f48e30d02",
       "still": "examples/3D/Geometry/Terrain/still.jpg?v=388aa9de",
       "stillSmall": "examples/3D/Geometry/Terrain/still-640.jpg?v=ad2260c6",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Geometry/TexturedMesh": {
       "bytes": {
@@ -2683,10 +2677,11 @@
       "motion": 1.643,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "77870456fa9b806f",
+      "source": "4353e49043de5374",
       "still": "examples/3D/Lighting/LightShaping/still.jpg?v=332735db",
       "stillSmall": "examples/3D/Lighting/LightShaping/still-640.jpg?v=03521fd0",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Lighting/Lighting": {
       "bytes": {
@@ -2764,10 +2759,11 @@
       "rendered": "2026-09-15",
       "seconds": 10.0,
       "sound": false,
-      "source": "afe9ea934896d53b",
+      "source": "94d90755bbf0ba10",
       "still": "examples/3D/Lighting/ManyLights/still.jpg?v=9621fe8d",
       "stillSmall": "examples/3D/Lighting/ManyLights/still-640.jpg?v=7e7b9fae",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Lighting/PointShadow": {
       "bytes": {
@@ -2864,10 +2860,11 @@
       "motion": 4.6,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "8e08a49c1926b513",
+      "source": "ebcbcb99570253df",
       "still": "examples/3D/Materials/BrushedMetal/still.jpg?v=cd74de29",
       "stillSmall": "examples/3D/Materials/BrushedMetal/still-640.jpg?v=819826df",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Materials/CoatAndCloth": {
       "bytes": {
@@ -2884,10 +2881,11 @@
       "motion": 3.324,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "97f7c05483144a86",
+      "source": "a198362bc9d58ed8",
       "still": "examples/3D/Materials/CoatAndCloth/still.jpg?v=93cedb81",
       "stillSmall": "examples/3D/Materials/CoatAndCloth/still-640.jpg?v=9dc6bd1e",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Materials/Decals": {
       "bytes": {
@@ -3051,10 +3049,11 @@
       "motion": 3.944,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "46f50a7d15dc9c13",
+      "source": "d442c006b69a4ec9",
       "still": "examples/3D/Materials/Matcap/still.jpg?v=adc772a8",
       "stillSmall": "examples/3D/Materials/Matcap/still-640.jpg?v=907c3afc",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Materials/Materials": {
       "bytes": {
@@ -3071,10 +3070,11 @@
       "motion": 11.683,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "4aeeb95bc59db4af",
+      "source": "51d9c7d1da8ab9e7",
       "still": "examples/3D/Materials/Materials/still.jpg?v=09d950e6",
       "stillSmall": "examples/3D/Materials/Materials/still-640.jpg?v=136060de",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Materials/NormalMaps": {
       "bytes": {
@@ -3131,10 +3131,11 @@
       "motion": 2.44,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "ae0a5a990ca39256",
+      "source": "32dc84d82c405b70",
       "still": "examples/3D/Materials/PhysicalMaterials/still.jpg?v=cce3a4de",
       "stillSmall": "examples/3D/Materials/PhysicalMaterials/still-640.jpg?v=efde6f57",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Materials/SeeThrough": {
       "bytes": {
@@ -3215,10 +3216,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "28968c142a94af08",
+      "source": "9923b2de682ae2e3",
       "still": "examples/3D/Materials/ThinFilm/still.jpg?v=acd10834",
       "stillSmall": "examples/3D/Materials/ThinFilm/still-640.jpg?v=e9f731f4",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Materials/Triplanar": {
       "bytes": {
@@ -3235,10 +3237,11 @@
       "motion": 4.771,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "bd0954ae79d1fcb1",
+      "source": "8779560b5db8c881",
       "still": "examples/3D/Materials/Triplanar/still.jpg?v=2eb651f2",
       "stillSmall": "examples/3D/Materials/Triplanar/still-640.jpg?v=800a89ba",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Phone/PhonePoster": {
       "width": 1080,
@@ -3271,7 +3274,7 @@
       "frame": 480,
       "motion": 10.424,
       "sound": false,
-      "source": "0a9894d47bb5dfd9",
+      "source": "3689809905fc57e0",
       "rendered": "2026-11-14",
       "bytes": {
         "loop": 663536,
@@ -3284,7 +3287,8 @@
       "still": "examples/3D/Phone/PhoneRecordingPins/still.jpg?v=1a6afd54",
       "stillSmall": "examples/3D/Phone/PhoneRecordingPins/still-640.jpg?v=dffbda60",
       "seed": 1,
-      "staged": "a recording that ships with the sketch plays in place of the phone"
+      "staged": "a recording that ships with the sketch plays in place of the phone",
+      "settled": "2026-11-29"
     },
     "3D/Phone/PhoneViewfinder": {
       "width": 1080,
@@ -3349,10 +3353,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "51fcbe825a19e50e",
+      "source": "2a5101c3dd10849d",
       "still": "examples/3D/Physics/Bagatelle/still.jpg?v=28421555",
       "stillSmall": "examples/3D/Physics/Bagatelle/still-640.jpg?v=215720f2",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Burst": {
       "width": 1080,
@@ -3362,7 +3367,7 @@
       "frame": 480,
       "motion": 18.01,
       "sound": false,
-      "source": "4a077e3760623c0f",
+      "source": "99b5d1c618ad1f6d",
       "rendered": "2026-10-14",
       "bytes": {
         "loop": 2798994,
@@ -3374,7 +3379,8 @@
       "loopSmall": "examples/3D/Physics/Burst/loop-640.mp4?v=e41416a2",
       "still": "examples/3D/Physics/Burst/still.jpg?v=2de5d2bb",
       "stillSmall": "examples/3D/Physics/Burst/still-640.jpg?v=a6cca01c",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Cape": {
       "width": 1080,
@@ -3408,11 +3414,12 @@
       "length": "still",
       "motion": 0.02,
       "rendered": "2026-09-10",
-      "source": "f061eb06e91544f0",
+      "source": "16b84aa9aad12256",
       "still": "examples/3D/Physics/Chain/still.jpg?v=f4ee3398",
       "stillBecause": "holds still",
       "stillSmall": "examples/3D/Physics/Chain/still-640.jpg?v=429fabf7",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Contraption": {
       "bytes": {
@@ -3429,10 +3436,11 @@
       "motion": 1.901,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "000d6e1fecea5826",
+      "source": "bee684f94c4c707a",
       "still": "examples/3D/Physics/Contraption/still.jpg?v=c8e6e924",
       "stillSmall": "examples/3D/Physics/Contraption/still-640.jpg?v=84107917",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Crawler": {
       "width": 1080,
@@ -3644,10 +3652,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "90c3c683d2bd5c3a",
+      "source": "c891615848a22f10",
       "still": "examples/3D/Physics/Sieve/still.jpg?v=4171479e",
       "stillSmall": "examples/3D/Physics/Sieve/still-640.jpg?v=31dc6be0",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Sightlines": {
       "bytes": {
@@ -3666,10 +3675,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "d7b044a3e7b3ecf2",
+      "source": "ff87abf7f7e3354d",
       "still": "examples/3D/Physics/Sightlines/still.jpg?v=d72cfb46",
       "stillSmall": "examples/3D/Physics/Sightlines/still-640.jpg?v=992e8408",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Stack": {
       "bytes": {
@@ -3686,10 +3696,11 @@
       "motion": 1.265,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "74dd4b87568b0724",
+      "source": "65fb0ad95d58cf54",
       "still": "examples/3D/Physics/Stack/still.jpg?v=293de04b",
       "stillSmall": "examples/3D/Physics/Stack/still-640.jpg?v=0cec8b06",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Stroll": {
       "width": 1080,
@@ -3752,10 +3763,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "b741f3e958197921",
+      "source": "89aabe65d550e6c4",
       "still": "examples/3D/Physics/Trigger/still.jpg?v=eb87ae07",
       "stillSmall": "examples/3D/Physics/Trigger/still-640.jpg?v=f11d0604",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Tumble": {
       "width": 1080,
@@ -3765,7 +3777,7 @@
       "frame": 480,
       "motion": 6.033,
       "sound": false,
-      "source": "3e7b5de7fbafc428",
+      "source": "4b50da612055e18a",
       "rendered": "2026-10-14",
       "bytes": {
         "loop": 1136821,
@@ -3777,7 +3789,8 @@
       "loopSmall": "examples/3D/Physics/Tumble/loop-640.mp4?v=52d6dbb2",
       "still": "examples/3D/Physics/Tumble/still.jpg?v=71c9d9ef",
       "stillSmall": "examples/3D/Physics/Tumble/still-640.jpg?v=df58bc6f",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Windmill": {
       "bytes": {
@@ -3796,10 +3809,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "791e7e1fc82ed08f",
+      "source": "cc7f536fdb84c965",
       "still": "examples/3D/Physics/Windmill/still.jpg?v=6464d398",
       "stillSmall": "examples/3D/Physics/Windmill/still-640.jpg?v=dbecf303",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "3D/Physics/Yard": {
       "width": 1080,
@@ -4351,10 +4365,11 @@
       "rendered": "2026-09-10",
       "seconds": 10.0,
       "sound": false,
-      "source": "d98979171a7cd3e2",
+      "source": "90dbb1ce420edd60",
       "still": "examples/Audio/FilePlayer/still.jpg?v=89a709a7",
       "stillSmall": "examples/Audio/FilePlayer/still-640.jpg?v=75561170",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Audio/Generative": {
       "width": 1080,
@@ -4416,10 +4431,11 @@
       "rendered": "2026-09-13",
       "seconds": 10.0,
       "sound": false,
-      "source": "3d471a6d09bdfff2",
+      "source": "7390f150b1ad8724",
       "still": "examples/Audio/GuitarTuner/still.jpg?v=529aeffe",
       "stillSmall": "examples/Audio/GuitarTuner/still-640.jpg?v=80113198",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Audio/Levels": {
       "width": 1080,
@@ -4503,10 +4519,11 @@
       "rendered": "2026-09-10",
       "seconds": 10.0,
       "sound": true,
-      "source": "fe98df1d8bfde350",
+      "source": "df9402dbf816f427",
       "still": "examples/Audio/Movement/still.jpg?v=b2eb9005",
       "stillSmall": "examples/Audio/Movement/still-640.jpg?v=eb5c98b5",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Audio/OwnSampler": {
       "width": 1080,
@@ -4568,10 +4585,11 @@
       "rendered": "2026-09-10",
       "seconds": 10.0,
       "sound": true,
-      "source": "c70ccaeed20e9728",
+      "source": "e3a9aa865b81b47d",
       "still": "examples/Audio/Rooms/still.jpg?v=baf7d20d",
       "stillSmall": "examples/Audio/Rooms/still-640.jpg?v=6d3036ed",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Audio/Sampler": {
       "width": 1080,
@@ -4830,10 +4848,11 @@
       "rendered": "2026-09-13",
       "seconds": 10.0,
       "sound": false,
-      "source": "2be1d61640a1a426",
+      "source": "71b1add07506e080",
       "still": "examples/Audio/Tuner/still.jpg?v=dfd248e8",
       "stillSmall": "examples/Audio/Tuner/still-640.jpg?v=aed2f8d2",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Audio/Tunings": {
       "width": 1080,
@@ -4894,10 +4913,11 @@
       "motion": 35.04,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "e77bdd312b755b48",
+      "source": "d6748e1b2261d412",
       "still": "examples/Basic/Describing/still.jpg?v=e342c310",
       "stillSmall": "examples/Basic/Describing/still-640.jpg?v=614673a6",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Basic/Guides": {
       "bytes": {
@@ -4992,10 +5012,11 @@
       "motion": 33.769,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "3d3453e4f60d2b06",
+      "source": "8926b079ae86ccb8",
       "still": "examples/Color/ColorWaves/still.jpg?v=da17413e",
       "stillSmall": "examples/Color/ColorWaves/still-640.jpg?v=c29d2429",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Color/Colormaps": {
       "bytes": {
@@ -5027,11 +5048,12 @@
       "length": "still",
       "motion": 0.0,
       "rendered": "2026-09-10",
-      "source": "5bb708f810293636",
+      "source": "5da3654c2f1f2fde",
       "still": "examples/Color/Dithering/still.jpg?v=1a16374a",
       "stillBecause": "holds still",
       "stillSmall": "examples/Color/Dithering/still-640.jpg?v=0d647cc9",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Color/Gradients": {
       "bytes": {
@@ -5145,10 +5167,11 @@
       "motion": 1.262,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "3df5d06a3830e45f",
+      "source": "a85c899265585bec",
       "still": "examples/Color/PaletteFile/still.jpg?v=ee5c4bc9",
       "stillSmall": "examples/Color/PaletteFile/still-640.jpg?v=baf88afa",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Color/PaletteFromImage": {
       "bytes": {
@@ -5165,10 +5188,11 @@
       "motion": 6.459,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "1e313fcb495bdb7f",
+      "source": "4fa723c1030224c1",
       "still": "examples/Color/PaletteFromImage/still.jpg?v=f8609789",
       "stillSmall": "examples/Color/PaletteFromImage/still-640.jpg?v=3f3d36fc",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Color/PearlStrokes": {
       "width": 1080,
@@ -5178,7 +5202,7 @@
       "frame": 480,
       "motion": 19.152,
       "sound": false,
-      "source": "3c368eceac5beb0e",
+      "source": "c7cb3875d4727f2f",
       "rendered": "2026-10-19",
       "bytes": {
         "loop": 2560422,
@@ -5190,7 +5214,8 @@
       "loopSmall": "examples/Color/PearlStrokes/loop-640.mp4?v=a881edfb",
       "still": "examples/Color/PearlStrokes/still.jpg?v=63169394",
       "stillSmall": "examples/Color/PearlStrokes/still-640.jpg?v=6bfe8af0",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Color/PrintSeparation": {
       "bytes": {
@@ -5302,10 +5327,11 @@
       "motion": 19.549,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "07676e424b1aa795",
+      "source": "717a7aefff403d4d",
       "still": "examples/Compute/NeighborSearch/still.jpg?v=22f4be3a",
       "stillSmall": "examples/Compute/NeighborSearch/still-640.jpg?v=437d677f",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Compute/ReactionDiffusion": {
       "bytes": {
@@ -5322,10 +5348,11 @@
       "motion": 8.752,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "282e652f5659a75f",
+      "source": "2b95c4bcd05ac5ac",
       "still": "examples/Compute/ReactionDiffusion/still.jpg?v=c7c64050",
       "stillSmall": "examples/Compute/ReactionDiffusion/still-640.jpg?v=5685b4e6",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Compute/SteeredByAPicture": {
       "width": 1080,
@@ -5391,11 +5418,12 @@
       "length": "still",
       "motion": 0.201,
       "rendered": "2026-09-10",
-      "source": "30236b93117e3065",
+      "source": "a55ae0c9a811e568",
       "still": "examples/Data/Places/still.jpg?v=39d9b9ea",
       "stillBecause": "holds still",
       "stillSmall": "examples/Data/Places/still-640.jpg?v=9840da9a",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Data/Quakes": {
       "bytes": {
@@ -5423,11 +5451,12 @@
       "length": "still",
       "motion": 0.0,
       "rendered": "2026-09-10",
-      "source": "7bf81b2bf084ed50",
+      "source": "8f35c80c4d44af15",
       "still": "examples/Data/Readings/still.jpg?v=4b5cdbc9",
       "stillBecause": "holds still",
       "stillSmall": "examples/Data/Readings/still-640.jpg?v=5fb2928c",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/Antialias": {
       "bytes": {
@@ -5643,10 +5672,11 @@
       "motion": 15.362,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "a1f9821dd0abb030",
+      "source": "e9430e28e3d7d0ab",
       "still": "examples/Effects/DistanceField/still.jpg?v=d2fce1a7",
       "stillSmall": "examples/Effects/DistanceField/still-640.jpg?v=a22c39b5",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/DomainColoring": {
       "bytes": {
@@ -5705,10 +5735,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "9183120e5b03749d",
+      "source": "26b433d5ad2e6c49",
       "still": "examples/Effects/EscapeTime/still.jpg?v=c0598767",
       "stillSmall": "examples/Effects/EscapeTime/still-640.jpg?v=736dac7c",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/Feedback": {
       "bytes": {
@@ -5768,10 +5799,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "43be96d60ca97e6a",
+      "source": "d929c45b488596ac",
       "still": "examples/Effects/FilterCatalog/still.jpg?v=1125de20",
       "stillSmall": "examples/Effects/FilterCatalog/still-640.jpg?v=a55061dd",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/FlowStreaks": {
       "width": 1080,
@@ -5888,10 +5920,11 @@
       "motion": 10.656,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "b89bff2209d05bdc",
+      "source": "106a26e8f1c5d040",
       "still": "examples/Effects/Hatching/still.jpg?v=2f994559",
       "stillSmall": "examples/Effects/Hatching/still-640.jpg?v=d795995b",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/InkDrawing": {
       "bytes": {
@@ -5946,10 +5979,11 @@
       "motion": 13.312,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "77da9a4f268d8bf5",
+      "source": "2705f7496ce89bcf",
       "still": "examples/Effects/Layers/still.jpg?v=d96b8a4f",
       "stillSmall": "examples/Effects/Layers/still-640.jpg?v=c3655ef8",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/Light": {
       "bytes": {
@@ -6006,10 +6040,11 @@
       "motion": 13.558,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "c5249dad385cf1cf",
+      "source": "6a2cd075185b80e9",
       "still": "examples/Effects/NewtonBasins/still.jpg?v=bbf65f31",
       "stillSmall": "examples/Effects/NewtonBasins/still-640.jpg?v=61035e7b",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/Phenomena": {
       "width": 1080,
@@ -6110,10 +6145,11 @@
       "motion": 1.946,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "862b8c9fa1f3b160",
+      "source": "e27fcb2d77de9fe8",
       "still": "examples/Effects/SeamlessClone/still.jpg?v=8c429b15",
       "stillSmall": "examples/Effects/SeamlessClone/still-640.jpg?v=7a00749e",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Effects/SoapFilm": {
       "bytes": {
@@ -6332,10 +6368,11 @@
       "motion": 5.382,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "6d0d24d2eed85564",
+      "source": "be65ba2195a777ce",
       "still": "examples/Export/LineDrawing/still.jpg?v=3a7d8aa0",
       "stillSmall": "examples/Export/LineDrawing/still-640.jpg?v=877697b7",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Export/LinearFrame": {
       "bytes": {
@@ -6442,11 +6479,12 @@
       "length": "still",
       "motion": 0.0,
       "rendered": "2026-09-10",
-      "source": "45a83bce6404c1bb",
+      "source": "34d833eefb323885",
       "still": "examples/Images/Dropped/still.jpg?v=ab001b11",
       "stillBecause": "holds still",
       "stillSmall": "examples/Images/Dropped/still-640.jpg?v=bf8292af",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Images/Fit": {
       "bytes": {
@@ -6779,11 +6817,12 @@
       "length": "still",
       "motion": 0.001,
       "rendered": "2026-09-10",
-      "source": "344478df3e2a446b",
+      "source": "7870ed2e31954733",
       "still": "examples/Input/Keys/still.jpg?v=59c595d3",
       "stillBecause": "holds still",
       "stillSmall": "examples/Input/Keys/still-640.jpg?v=dcc31a0b",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Input/PanAndZoom": {
       "bytes": {
@@ -6828,11 +6867,12 @@
       "length": "still",
       "motion": 0.0,
       "rendered": "2026-09-10",
-      "source": "8a74e3259d93f278",
+      "source": "7e4c6935f0bcb444",
       "still": "examples/Input/RepelGrid/still.jpg?v=575737e4",
       "stillBecause": "holds still",
       "stillSmall": "examples/Input/RepelGrid/still-640.jpg?v=8cfa1fd9",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Input/TypedText": {
       "width": 1080,
@@ -7110,11 +7150,12 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "7836cf91b736df80",
+      "source": "b340dc5afe857d54",
       "staged": "a stand-in tracker on this Mac sends the touches",
       "still": "examples/Integration/TUIOSurface/still.jpg?v=660b4877",
       "stillSmall": "examples/Integration/TUIOSurface/still-640.jpg?v=feb1fa97",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Integration/VirtualCamera": {
       "bytes": {
@@ -7180,7 +7221,7 @@
       "frame": 480,
       "motion": 3.922,
       "sound": false,
-      "source": "908ceae12493ed3c",
+      "source": "d822812c9688e4df",
       "rendered": "2026-10-17",
       "bytes": {
         "loop": 835364,
@@ -7192,7 +7233,8 @@
       "loopSmall": "examples/Live/Parameters/loop-640.mp4?v=0730453a",
       "still": "examples/Live/Parameters/still.jpg?v=c2d98bf0",
       "stillSmall": "examples/Live/Parameters/still-640.jpg?v=1b645c90",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Motion/ArcModes": {
       "bytes": {
@@ -7251,10 +7293,11 @@
       "motion": 22.488,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "b49d24ddc93ded1d",
+      "source": "dc3773d91288fd7f",
       "still": "examples/Motion/Automation/still.jpg?v=a24adce9",
       "stillSmall": "examples/Motion/Automation/still-640.jpg?v=62c9ce7c",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/Beats": {
       "bytes": {
@@ -7309,10 +7352,11 @@
       "motion": 3.25,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "e8eec23ed8e6407d",
+      "source": "a34c7d616399fcd2",
       "still": "examples/Motion/DerivedCurves/still.jpg?v=f9d2896d",
       "stillSmall": "examples/Motion/DerivedCurves/still-640.jpg?v=c87473e4",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/DoublePendulum": {
       "bytes": {
@@ -7369,10 +7413,11 @@
       "motion": 1.365,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "e509431c03282b2c",
+      "source": "e126867d519af893",
       "still": "examples/Motion/EasingGallery/still.jpg?v=4facac01",
       "stillSmall": "examples/Motion/EasingGallery/still-640.jpg?v=0133e381",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/EllipseField": {
       "bytes": {
@@ -7406,11 +7451,12 @@
       "length": "still",
       "motion": 0.459,
       "rendered": "2026-09-10",
-      "source": "ee04c66c2f858ca7",
+      "source": "035fb36b46a13718",
       "still": "examples/Motion/Epicycles/still.jpg?v=f9091f5d",
       "stillBecause": "holds still",
       "stillSmall": "examples/Motion/Epicycles/still-640.jpg?v=dbcbb645",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/FlowField": {
       "bytes": {
@@ -7533,10 +7579,11 @@
       "motion": 6.326,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "9db2fa5f5fec3aa6",
+      "source": "d373c0884498c846",
       "still": "examples/Motion/Lissajous/still.jpg?v=4437ce43",
       "stillSmall": "examples/Motion/Lissajous/still-640.jpg?v=e3148a87",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/Mandala": {
       "width": 1080,
@@ -7658,10 +7705,11 @@
       "loopSmall": "examples/Motion/PerfectLoop/loop-640.mp4?v=26b4196d",
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "dfe396ff3937589c",
+      "source": "481e75e456326dbb",
       "still": "examples/Motion/PerfectLoop/still.jpg?v=8aa0325e",
       "stillSmall": "examples/Motion/PerfectLoop/still-640.jpg?v=503423ed",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/Petals": {
       "bytes": {
@@ -7690,7 +7738,7 @@
         "still": 14773,
         "stillSmall": 5383
       },
-      "frame": 480,
+      "frame": 396,
       "height": 1080,
       "length": "10s",
       "loop": "examples/Motion/SineSweep/loop.mp4?v=774a2a3c",
@@ -7718,10 +7766,11 @@
       "motion": 1.79,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "8dc5f7a3aa38ace2",
+      "source": "11eca2ca64061d98",
       "still": "examples/Motion/Smoothing/still.jpg?v=c6e4486e",
       "stillSmall": "examples/Motion/Smoothing/still-640.jpg?v=deb36c3e",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/Spokes": {
       "bytes": {
@@ -7773,11 +7822,12 @@
       "length": "still",
       "motion": 0.895,
       "rendered": "2026-09-10",
-      "source": "0437b2815ecbb171",
+      "source": "4d78f0dea578dd0e",
       "still": "examples/Motion/Steering/still.jpg?v=a17d7e25",
       "stillBecause": "holds still",
       "stillSmall": "examples/Motion/Steering/still-640.jpg?v=6573ac1f",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/Sway": {
       "bytes": {
@@ -7809,11 +7859,12 @@
       "length": "still",
       "motion": 0.943,
       "rendered": "2026-09-10",
-      "source": "b1b3c9c5a23b6b3d",
+      "source": "bd0e4eb087aa2434",
       "still": "examples/Motion/Timeline/still.jpg?v=8a1a3184",
       "stillBecause": "holds still",
       "stillSmall": "examples/Motion/Timeline/still-640.jpg?v=01088d88",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Motion/Trail": {
       "bytes": {
@@ -7841,11 +7892,12 @@
       "length": "still",
       "motion": 0.0,
       "rendered": "2026-09-10",
-      "source": "bc3eff5c544d3182",
+      "source": "d9df009b504853af",
       "still": "examples/Patterns/Anamorphosis/still.jpg?v=4f66b7d3",
       "stillBecause": "holds still",
       "stillSmall": "examples/Patterns/Anamorphosis/still-640.jpg?v=b206285e",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Patterns/AntColony": {
       "bytes": {
@@ -7862,10 +7914,11 @@
       "motion": 3.014,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "de0a590632f9ab19",
+      "source": "cf57e810db48a5f3",
       "still": "examples/Patterns/AntColony/still.jpg?v=cb9b1e34",
       "stillSmall": "examples/Patterns/AntColony/still-640.jpg?v=d8d552dd",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Patterns/Apollonian": {
       "bytes": {
@@ -8253,10 +8306,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "e4b6efc1122d481a",
+      "source": "56d7c8009af0e481",
       "still": "examples/Patterns/ForceGraph/still.jpg?v=42ce377f",
       "stillSmall": "examples/Patterns/ForceGraph/still-640.jpg?v=58b3d9df",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Patterns/FordCircles": {
       "bytes": {
@@ -8308,7 +8362,7 @@
       "frame": 480,
       "motion": 23.932,
       "sound": false,
-      "source": "104dbac4a608273c",
+      "source": "40d286ef008735e9",
       "rendered": "2026-10-26",
       "bytes": {
         "loop": 11412279,
@@ -8320,7 +8374,8 @@
       "loopSmall": "examples/Patterns/GatherIntoLetters/loop-640.mp4?v=bd784384",
       "still": "examples/Patterns/GatherIntoLetters/still.jpg?v=616df47d",
       "stillSmall": "examples/Patterns/GatherIntoLetters/still-640.jpg?v=000b9cac",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Patterns/GestureMarks": {
       "width": 1080,
@@ -8330,7 +8385,7 @@
       "frame": 480,
       "motion": 3.528,
       "sound": false,
-      "source": "d64a957c227a736f",
+      "source": "da20c1f3d08d6d01",
       "rendered": "2026-10-21",
       "bytes": {
         "loop": 561448,
@@ -8342,7 +8397,8 @@
       "loopSmall": "examples/Patterns/GestureMarks/loop-640.mp4?v=68d98471",
       "still": "examples/Patterns/GestureMarks/still.jpg?v=6aa63e48",
       "stillSmall": "examples/Patterns/GestureMarks/still-640.jpg?v=5c146074",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Patterns/Girih": {
       "bytes": {
@@ -8878,10 +8934,11 @@
       "motion": 103.232,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "7c6e731f7703678d",
+      "source": "80fd03c5fba2a15d",
       "still": "examples/Patterns/Phyllotaxis/still.jpg?v=49943cc4",
       "stillSmall": "examples/Patterns/Phyllotaxis/still-640.jpg?v=406e105c",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Patterns/PowerDiagram": {
       "bytes": {
@@ -8955,11 +9012,12 @@
       "length": "still",
       "motion": 0.0,
       "rendered": "2026-09-10",
-      "source": "7a722327c6cda4ee",
+      "source": "7daafff1d911eca8",
       "still": "examples/Patterns/Rivers/still.jpg?v=e19b843f",
       "stillBecause": "holds still",
       "stillSmall": "examples/Patterns/Rivers/still-640.jpg?v=956bc445",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Patterns/Roses": {
       "bytes": {
@@ -9074,10 +9132,11 @@
       "motion": 8.324,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "3ba32034502e4e97",
+      "source": "bcb43c528d2d5092",
       "still": "examples/Patterns/Spectre/still.jpg?v=cd0c152d",
       "stillSmall": "examples/Patterns/Spectre/still-640.jpg?v=3fde6662",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Patterns/Spirograph": {
       "bytes": {
@@ -9456,10 +9515,11 @@
       "motion": 1.418,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "cc9815fddc620794",
+      "source": "79564a163f8bc17b",
       "still": "examples/Patterns/Wavefront/still.jpg?v=a1111845",
       "stillSmall": "examples/Patterns/Wavefront/still-640.jpg?v=8a15c1da",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Physics/Blobs": {
       "width": 1080,
@@ -9520,10 +9580,11 @@
       "motion": 2.609,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "4e34ae46fbc1b0ce",
+      "source": "23c0c2bf2e0803ed",
       "still": "examples/Physics/Chain/still.jpg?v=d00e72bc",
       "stillSmall": "examples/Physics/Chain/still-640.jpg?v=b17eb398",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Physics/Forces": {
       "width": 1080,
@@ -9882,10 +9943,11 @@
       "seconds": 30.0,
       "seed": 1,
       "sound": false,
-      "source": "5a74b4afcace3bb1",
+      "source": "bf6f3ec3a1b89e49",
       "still": "examples/Recreations/AlmaThomas/Rings/still.jpg?v=bea6f497",
       "stillSmall": "examples/Recreations/AlmaThomas/Rings/still-640.jpg?v=4b78273d",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Recreations/AnwarJalalShemza/ChessmenOne": {
       "width": 834,
@@ -10047,7 +10109,7 @@
       "frame": 480,
       "motion": 40.089,
       "sound": false,
-      "source": "b6a07cfbaf77beee",
+      "source": "bc41d2b1621a8232",
       "rendered": "2026-10-26",
       "bytes": {
         "loop": 7003642,
@@ -10059,7 +10121,8 @@
       "loopSmall": "examples/Recreations/CarlosCruzDiez/Chromosaturation/loop-640.mp4?v=31906ebd",
       "still": "examples/Recreations/CarlosCruzDiez/Chromosaturation/still.jpg?v=ee73f11a",
       "stillSmall": "examples/Recreations/CarlosCruzDiez/Chromosaturation/still-640.jpg?v=2fe003c4",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Recreations/CarlosCruzDiez/InductionChromatique": {
       "width": 1080,
@@ -10667,7 +10730,7 @@
       "frame": 972,
       "motion": 33.226,
       "sound": false,
-      "source": "68482b259c0a0dab",
+      "source": "8db1c8d3b955f9f9",
       "rendered": "2026-11-13",
       "bytes": {
         "loop": 1649603,
@@ -10679,7 +10742,8 @@
       "loopSmall": "examples/Recreations/HiroshiKawano/Flow/loop-640.mp4?v=cdd06d86",
       "still": "examples/Recreations/HiroshiKawano/Flow/still.jpg?v=15f3e37d",
       "stillSmall": "examples/Recreations/HiroshiKawano/Flow/still-640.jpg?v=a0e7e43c",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Recreations/HiroshiKawano/SimulatedColorMosaic": {
       "width": 1080,
@@ -10689,7 +10753,7 @@
       "frame": 480,
       "motion": 65.088,
       "sound": false,
-      "source": "78aab661208bfc11",
+      "source": "0bf7bc28827547b5",
       "rendered": "2026-11-13",
       "bytes": {
         "loop": 6107850,
@@ -10701,7 +10765,8 @@
       "loopSmall": "examples/Recreations/HiroshiKawano/SimulatedColorMosaic/loop-640.mp4?v=87f0e6d6",
       "still": "examples/Recreations/HiroshiKawano/SimulatedColorMosaic/still.jpg?v=bbcc609d",
       "stillSmall": "examples/Recreations/HiroshiKawano/SimulatedColorMosaic/still-640.jpg?v=393b4323",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Recreations/JaredTarbell/HappyPlace": {
       "width": 1080,
@@ -11088,10 +11153,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "9fae2b94a71d29ff",
+      "source": "7aae09056cd24e33",
       "still": "examples/Recreations/ManuelFelguerez/EspacioMultiple/still.jpg?v=d5066600",
       "stillSmall": "examples/Recreations/ManuelFelguerez/EspacioMultiple/still-640.jpg?v=84947186",
-      "width": 1296
+      "width": 1296,
+      "settled": "2026-11-29"
     },
     "Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion": {
       "width": 1080,
@@ -11176,10 +11242,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "c74b873461c4b019",
+      "source": "19ab4b88c13d654d",
       "still": "examples/Recreations/ManuelFelguerez/RelieveLacado/still.jpg?v=ee0f2c17",
       "stillSmall": "examples/Recreations/ManuelFelguerez/RelieveLacado/still-640.jpg?v=272a87e6",
-      "width": 1440
+      "width": 1440,
+      "settled": "2026-11-29"
     },
     "Recreations/MathiasGoeritz/Mensaje": {
       "width": 1080,
@@ -11242,10 +11309,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "b0d236a41b40c057",
+      "source": "8364e9c8fcc5a333",
       "still": "examples/Recreations/MohamedMelehi/Flamme/still.jpg?v=9e23e440",
       "stillSmall": "examples/Recreations/MohamedMelehi/Flamme/still-640.jpg?v=09bb9f7d",
-      "width": 940
+      "width": 940,
+      "settled": "2026-11-29"
     },
     "Recreations/MohamedMelehi/Soleil": {
       "width": 940,
@@ -11308,10 +11376,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "0683064086f2bd8c",
+      "source": "67d909316db005ea",
       "still": "examples/Recreations/MohamedMelehi/Waves/still.jpg?v=39a57df4",
       "stillSmall": "examples/Recreations/MohamedMelehi/Waves/still-640.jpg?v=4fe2fc40",
-      "width": 940
+      "width": 940,
+      "settled": "2026-11-29"
     },
     "Recreations/MonirFarmanfarmaian/BehindGlass": {
       "bytes": {
@@ -11454,10 +11523,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "3c292a001d03ee3b",
+      "source": "9a708bc7cc9ae640",
       "still": "examples/Recreations/NasreenMohamedi/Registers/still.jpg?v=e7b2eff4",
       "stillSmall": "examples/Recreations/NasreenMohamedi/Registers/still-640.jpg?v=3767a131",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Recreations/NasreenMohamedi/Strands": {
       "width": 1080,
@@ -11840,10 +11910,11 @@
       "rendered": "2026-09-13",
       "seconds": 22.0,
       "sound": false,
-      "source": "586eeee6ce81066a",
+      "source": "a7d59f5eb2f78dc0",
       "still": "examples/Recreations/SolLeWitt/FiftyPoints/still.jpg?v=0eb54c27",
       "stillSmall": "examples/Recreations/SolLeWitt/FiftyPoints/still-640.jpg?v=878f8441",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Recreations/VeraMolnar/DesOrdres": {
       "bytes": {
@@ -11939,10 +12010,11 @@
       "seconds": 24.0,
       "seed": 1,
       "sound": false,
-      "source": "89e92e980525454f",
+      "source": "525b13c22b1b34b8",
       "still": "examples/Recreations/VicenteRojo/PiramidesYVolcanes/still.jpg?v=030a6ccb",
       "stillSmall": "examples/Recreations/VicenteRojo/PiramidesYVolcanes/still-640.jpg?v=79fd10ae",
-      "width": 1100
+      "width": 1100,
+      "settled": "2026-11-29"
     },
     "Recreations/VicenteRojo/Senales": {
       "bytes": {
@@ -12005,10 +12077,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": true,
-      "source": "2fd80c1e6020a031",
+      "source": "d69afbed81b38b97",
       "still": "examples/Recreations/VladimirBonacic/GFE164/still.jpg?v=ce1ef5c1",
       "stillSmall": "examples/Recreations/VladimirBonacic/GFE164/still-640.jpg?v=ce95a1c2",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Recreations/VladimirBonacic/NamaFrieze": {
       "bytes": {
@@ -12153,11 +12226,12 @@
       "length": "still",
       "motion": 0.795,
       "rendered": "2026-09-10",
-      "source": "09034b5cb40b0dc8",
+      "source": "76cf47efb7cdeceb",
       "still": "examples/Rendering/Accumulation/still.jpg?v=a2801582",
       "stillBecause": "holds still",
       "stillSmall": "examples/Rendering/Accumulation/still-640.jpg?v=da9d2e69",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Rendering/ColorOutput": {
       "bytes": {
@@ -12170,11 +12244,12 @@
       "motion": 0.0,
       "rendered": "2026-09-26",
       "seed": 1,
-      "source": "a7d9bc89180a887c",
+      "source": "8137bbbeaca34ea3",
       "still": "examples/Rendering/ColorOutput/still.jpg?v=3ea9c80d",
       "stillBecause": "films in HDR, which the page's standard-range clip would play dim",
       "stillSmall": "examples/Rendering/ColorOutput/still-640.jpg?v=77208b6b",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Rendering/DepthOfField": {
       "bytes": {
@@ -12186,11 +12261,12 @@
       "length": "still",
       "motion": 0.084,
       "rendered": "2026-09-10",
-      "source": "05dc5f286a8972fe",
+      "source": "f078fcd7d2f2f906",
       "still": "examples/Rendering/DepthOfField/still.jpg?v=7a5892d2",
       "stillBecause": "holds still",
       "stillSmall": "examples/Rendering/DepthOfField/still-640.jpg?v=43c520e8",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Rendering/Grassland": {
       "width": 1080,
@@ -12267,10 +12343,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "74f2a15ab9053506",
+      "source": "b0c9c4809fef1ceb",
       "still": "examples/Rendering/MeshField/still.jpg?v=fbdb8f1a",
       "stillSmall": "examples/Rendering/MeshField/still-640.jpg?v=1a6f4607",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Rendering/RetainedBatch": {
       "width": 1080,
@@ -12309,10 +12386,11 @@
       "motion": 67.758,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "e2eff99c93bc9ece",
+      "source": "f6d5eddb87ac92c6",
       "still": "examples/Rendering/ToneMapping/still.jpg?v=152040e6",
       "stillSmall": "examples/Rendering/ToneMapping/still-640.jpg?v=96c4a92f",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Rendering/ViewBoxes": {
       "bytes": {
@@ -12453,10 +12531,11 @@
       "rendered": "2026-09-16",
       "seconds": 10.0,
       "sound": false,
-      "source": "92ed38d31dc6837c",
+      "source": "24bd558e5439afac",
       "still": "examples/Shaders/Meromorphic/still.jpg?v=29b95137",
       "stillSmall": "examples/Shaders/Meromorphic/still-640.jpg?v=cddb858d",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Shaders/ShaderBlend": {
       "bytes": {
@@ -12575,10 +12654,11 @@
       "motion": 5.05,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "30f79cec583acd13",
+      "source": "895bbc961c903aff",
       "still": "examples/Shapes/Arrows/still.jpg?v=91351446",
       "stillSmall": "examples/Shapes/Arrows/still-640.jpg?v=7129651c",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Shapes/Booleans": {
       "bytes": {
@@ -12888,11 +12968,12 @@
       "length": "still",
       "motion": 0.695,
       "rendered": "2026-09-10",
-      "source": "51a451ff92420ce9",
+      "source": "24f08ce43932231b",
       "still": "examples/Shapes/Hulls/still.jpg?v=f31d211b",
       "stillBecause": "holds still",
       "stillSmall": "examples/Shapes/Hulls/still-640.jpg?v=0851621d",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Shapes/InkPen": {
       "width": 1080,
@@ -13028,7 +13109,7 @@
       "frame": 480,
       "motion": 7.056,
       "sound": false,
-      "source": "01962121e716ae53",
+      "source": "0403bda25b680829",
       "rendered": "2026-10-24",
       "bytes": {
         "loop": 2347539,
@@ -13040,7 +13121,8 @@
       "loopSmall": "examples/Shapes/PaintedFills/loop-640.mp4?v=fa725666",
       "still": "examples/Shapes/PaintedFills/still.jpg?v=f69f9172",
       "stillSmall": "examples/Shapes/PaintedFills/still-640.jpg?v=931d1bcf",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Shapes/Polygons": {
       "bytes": {
@@ -13096,10 +13178,11 @@
       "motion": 1.731,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "8bab67700232f179",
+      "source": "4bc4d4572620fa78",
       "still": "examples/Shapes/SVGImport/still.jpg?v=ed3f838d",
       "stillSmall": "examples/Shapes/SVGImport/still-640.jpg?v=d457d6d3",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Shapes/Scattered": {
       "bytes": {
@@ -13559,10 +13642,11 @@
       "motion": 3.974,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "288db257996b2ae6",
+      "source": "6b7856d575a334e2",
       "still": "examples/Simulation/LifeQuilt/still.jpg?v=bce63072",
       "stillSmall": "examples/Simulation/LifeQuilt/still-640.jpg?v=2a13e774",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Simulation/MultiScaleTuring": {
       "width": 1080,
@@ -13863,10 +13947,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "85ba824490f57148",
+      "source": "584bbe12b59ed264",
       "still": "examples/Simulation/Wind/still.jpg?v=ed216964",
       "stillSmall": "examples/Simulation/Wind/still-640.jpg?v=3019f0fc",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Text/Columns": {
       "bytes": {
@@ -13919,10 +14004,11 @@
       "motion": 7.84,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "c601f127f0985bcd",
+      "source": "b386bc2c99abb3e7",
       "still": "examples/Text/GlyphWave/still.jpg?v=c3b201b9",
       "stillSmall": "examples/Text/GlyphWave/still-640.jpg?v=0bca0f69",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Text/HangingStops": {
       "bytes": {
@@ -13955,10 +14041,11 @@
       "motion": 7.19,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "759d07396e7cc358",
+      "source": "9892ae46c8b9b6b9",
       "still": "examples/Text/HelloText/still.jpg?v=bbc63fbd",
       "stillSmall": "examples/Text/HelloText/still-640.jpg?v=719a7cba",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Text/MongolianColumns": {
       "bytes": {
@@ -13991,10 +14078,11 @@
       "motion": 4.757,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "9afbb3fb4ed7b4b4",
+      "source": "824e0fbe6f9deffd",
       "still": "examples/Text/PlaydateFont/still.jpg?v=4ac4be82",
       "stillSmall": "examples/Text/PlaydateFont/still-640.jpg?v=fb1b8844",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Text/Scripts": {
       "bytes": {
@@ -14027,10 +14115,11 @@
       "motion": 2.998,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "72a964ffb35e1f26",
+      "source": "376d13f968d31636",
       "still": "examples/Text/StrokeText/still.jpg?v=02045bc5",
       "stillSmall": "examples/Text/StrokeText/still-640.jpg?v=b62bbb34",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Text/TextBox": {
       "bytes": {
@@ -14087,10 +14176,11 @@
       "motion": 6.425,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "246bc3491757e210",
+      "source": "75c931c0d4edcd84",
       "still": "examples/Text/TextOnPath/still.jpg?v=ff8cf139",
       "stillSmall": "examples/Text/TextOnPath/still-640.jpg?v=aa8a4bcd",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Text/TextVolume": {
       "bytes": {
@@ -14189,10 +14279,11 @@
       "motion": 8.013,
       "rendered": "2026-09-10",
       "seconds": 10.0,
-      "source": "3325c69e3ac327e3",
+      "source": "e9144ddd0d785757",
       "still": "examples/Video/VideoPlayback/still.jpg?v=d9fdccd9",
       "stillSmall": "examples/Video/VideoPlayback/still-640.jpg?v=617a629f",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Vision/BarcodeReader": {
       "bytes": {
@@ -14251,7 +14342,7 @@
       "frame": 480,
       "motion": 2.96,
       "sound": false,
-      "source": "01606e109b172bea",
+      "source": "553765e6c8170af7",
       "rendered": "2026-11-19",
       "bytes": {
         "loop": 2033835,
@@ -14263,7 +14354,8 @@
       "loopSmall": "examples/Vision/ContourTrace/loop-640.mp4?v=1a3ffdbe",
       "still": "examples/Vision/ContourTrace/still.jpg?v=1106d477",
       "stillSmall": "examples/Vision/ContourTrace/still-640.jpg?v=f45cb072",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Vision/DepthContours": {
       "width": 1080,
@@ -14460,7 +14552,7 @@
       "frame": 480,
       "motion": 11.999,
       "sound": false,
-      "source": "e952a7b0be9fd0b0",
+      "source": "2b927032444d3021",
       "rendered": "2026-10-17",
       "bytes": {
         "loop": 1782244,
@@ -14472,7 +14564,8 @@
       "loopSmall": "examples/Vision/ObjectTracking/loop-640.mp4?v=95ec6cba",
       "still": "examples/Vision/ObjectTracking/still.jpg?v=81512bdb",
       "stillSmall": "examples/Vision/ObjectTracking/still-640.jpg?v=e24f4ce9",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Vision/OpticalFlow": {
       "width": 1080,
@@ -14482,7 +14575,7 @@
       "frame": 480,
       "motion": 11.509,
       "sound": false,
-      "source": "25b474f4ef8245b9",
+      "source": "54d4899fe9415d2c",
       "rendered": "2026-11-19",
       "bytes": {
         "loop": 8062091,
@@ -14494,7 +14587,8 @@
       "loopSmall": "examples/Vision/OpticalFlow/loop-640.mp4?v=1f0a35b7",
       "still": "examples/Vision/OpticalFlow/still.jpg?v=addfd7e2",
       "stillSmall": "examples/Vision/OpticalFlow/still-640.jpg?v=e229c9ea",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-11-29"
     },
     "Vision/PaintByClass": {
       "bytes": {
@@ -14527,11 +14621,12 @@
       "length": "still",
       "motion": 0.0,
       "rendered": "2026-09-10",
-      "source": "474afba5174fbc40",
+      "source": "64516c967a7bfaa3",
       "still": "examples/Vision/PointLift/still.jpg?v=930d43be",
       "stillBecause": "holds still",
       "stillSmall": "examples/Vision/PointLift/still-640.jpg?v=2047b174",
-      "width": 1080
+      "width": 1080,
+      "settled": "2026-11-29"
     },
     "Vision/RectangleScan": {
       "width": 1080,

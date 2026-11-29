@@ -577,7 +577,15 @@ The fields are:
 - the short git commit of the directory the export ran in,
 - and the frame and fps that produced the file.
 
-When `randomSeed` and `noiseSeed` were set individually, they appear as separate fields instead. `git` is the sketch package's commit and `ollin` the framework's, read from the checkout the sketch depends on (a package SwiftPM fetched sits at its tag's commit); a sketch that depends on the framework by path can change its frame with no change of its own, so the pair is what reproduces a frame. A `-dirty` suffix marks uncommitted changes on either, and a commit field is absent where its repository cannot be read. Every sketch starts from a seed, so even an unseeded run records the number that reproduces it. Each format keeps the recipe in a different place:
+When `randomSeed` and `noiseSeed` were set individually, they appear as separate fields instead. `git` is the sketch package's commit and `ollin` the framework's, read from the checkout the sketch depends on (a package SwiftPM fetched sits at its tag's commit); a sketch that depends on the framework by path can change its frame with no change of its own, so the pair is what reproduces a frame. A `-dirty` suffix marks uncommitted changes on either, and a commit field is absent where its repository cannot be read.
+
+`ollin` names the commit the running binary was built from. That is usually where the framework's checkout stands, and not always. A gallery left open while the checkout was updated was built from an earlier commit, and so was a product built last week and run today. The recipe then carries both: the commit that reproduces the frame, and the one the checkout had moved to.
+
+```json
+{"tool":"Ollin","seed":42,"git":"8167de3","ollin":"dde11f8a","ollinCheckout":"4be07c21","frame":0,"fps":60}
+```
+
+The framework's `-dirty` marks a binary built with changes to the framework's sources that no commit holds. A change made after the build, or one to a page or a test, does not mark it. Every sketch starts from a seed, so even an unseeded run records the number that reproduces it. Each format keeps the recipe in a different place:
 
 | Format | Where |
 |---|---|

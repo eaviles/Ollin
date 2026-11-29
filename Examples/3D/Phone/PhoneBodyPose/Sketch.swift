@@ -52,6 +52,6 @@ final class PhoneBodyPose: Sketch {
         drawPointCloud(body.cloud(jointSize: 0.055, boneSize: 0.018, color: tint))
 
         let state = body.isTracked ? "tracking" : "extrapolating"
-        drawCaption("PhoneBodyPose — \(state), \(body.positions.count) joints; drag to spin")
+        drawCaption("PhoneBodyPose: \(state), \(body.positions.count) joints; drag to spin")
     }
 }

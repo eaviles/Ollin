@@ -56,6 +56,6 @@ final class PhoneSegmentation: Sketch {
         // The person, lifted off their real background.
         drawImage(cutout, in: rect)
 
-        drawCaption("PhoneSegmentation — \(cutout.width)×\(cutout.height) cutout on a live backdrop")
+        drawCaption("PhoneSegmentation: \(cutout.width)×\(cutout.height) cutout on a live backdrop")
     }
 }

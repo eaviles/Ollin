@@ -332,13 +332,3 @@ extension Voice {
         gain: 0.6
     )
 }
-
-/// Where a grain cloud's reading was dragged to, and when.
-///
-/// A scrub is a control rather than an onset, so it is written down only when
-/// it changes and applied at the next block during an export, the way a
-/// placing is.
-struct RecordedScrub: Equatable {
-    var at: Double
-    var value: Double
-}

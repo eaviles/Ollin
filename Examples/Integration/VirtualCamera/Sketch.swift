@@ -83,7 +83,7 @@ final class VirtualCamera: Sketch {
         } else if publishing {
             fill(Color(white: 0.75))
             textSize(20)
-            drawText("Publishing to \"\(camera.deviceName)\" — open Photo Booth and pick it.", 40, height - 36)
+            drawText("Publishing to \"\(camera.deviceName)\". Open Photo Booth and pick it.", 40, height - 36)
         }
     }
 }

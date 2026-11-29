@@ -100,7 +100,7 @@ final class DepthContours: Sketch {
         }
 
         drawCaption(perFrame
-            ? "DepthContours — the single-image model: the lines crawl on a still scene"
-            : "DepthContours — depth that holds still: the lines move only with the scene (R re-anchors)")
+            ? "DepthContours, the single-image model: the lines crawl on a still scene"
+            : "DepthContours, depth that holds still: the lines move only with the scene (R re-anchors)")
     }
 }

@@ -61,6 +61,6 @@ final class SceneDefocus: Sketch {
                                  .defocus(focus: focus, range: 0.05, maxBlur: 34))
         drawImage(dof.image, 0, 0)
 
-        drawCaption("3D depth of field — focus \(String(format: "%.2f", focus)) (drag to rack)")
+        drawCaption("3D depth of field: focus \(String(format: "%.2f", focus)) (drag to rack)")
     }
 }

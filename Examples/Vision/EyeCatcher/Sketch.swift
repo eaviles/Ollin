@@ -90,6 +90,6 @@ final class EyeCatcher: Sketch {
 
         let mode = showingAttention ? "attention (where the eye goes)"
                                     : "objectness (where the objects are)"
-        drawCaption("EyeCatcher — \(mode) · click to switch")
+        drawCaption("EyeCatcher: \(mode) · click to switch")
     }
 }

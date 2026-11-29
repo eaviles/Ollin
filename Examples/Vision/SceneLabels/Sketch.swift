@@ -81,10 +81,10 @@ final class SceneLabels: Sketch {
         if bars.isEmpty {
             fill(Color(white: 0.45))
             textAlign(.center, .middle)
-            drawText("Nothing recognized yet — show it something",
+            drawText("Nothing recognized yet: show it something",
                      width / 2, barArea.y + 60 * scale)
         }
 
-        drawCaption("SceneLabels — the picture, named live")
+        drawCaption("SceneLabels: the picture, named live")
     }
 }

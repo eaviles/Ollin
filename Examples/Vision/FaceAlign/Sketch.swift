@@ -74,7 +74,7 @@ final class FaceAlign: Sketch {
 
         guard hasLock else {
             drawFrame(feed)
-            drawCaption("FaceAlign — looking for a face…")
+            drawCaption("FaceAlign: looking for a face…")
             return
         }
 
@@ -89,6 +89,6 @@ final class FaceAlign: Sketch {
             drawFrame(feed, in: bounds)
         }
 
-        drawCaption("FaceAlign — eyes locked level; the room does the moving")
+        drawCaption("FaceAlign: eyes locked level; the room does the moving")
     }
 }

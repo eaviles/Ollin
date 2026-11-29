@@ -73,6 +73,6 @@ final class Solids3D: Sketch {
             }
         }
 
-        drawCaption("Solid 3D primitives — sixteen shapes, shaded by the auto-lit default")
+        drawCaption("Solid 3D primitives: sixteen shapes, shaded by the auto-lit default")
     }
 }

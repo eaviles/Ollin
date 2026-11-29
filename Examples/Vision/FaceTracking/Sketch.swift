@@ -56,6 +56,6 @@ final class FaceTracking: Sketch {
         }
 
         let n = detected.count
-        drawCaption("FaceTracking — \(n) face\(n == 1 ? "" : "s")")
+        drawCaption("FaceTracking: \(n) face\(n == 1 ? "" : "s")")
     }
 }

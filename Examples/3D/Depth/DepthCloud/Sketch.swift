@@ -78,6 +78,6 @@ final class DepthCloud: Sketch {
                     elevation: 0.1, fieldOfView: .pi / 3.2)
         drawPointCloud(cloud)
 
-        drawCaption("DepthCloud — a live 3D point cloud from one webcam; drag to orbit")
+        drawCaption("DepthCloud: a live 3D point cloud from one webcam; drag to orbit")
     }
 }

@@ -51,9 +51,17 @@ public final class Synth: AudioSource {
     /// How far the instrument carried, whenever the sketch changed that. Empty
     /// unless it did, for the same reason the poses are.
     var recordedRanges: [RecordedRange] = []
-    /// Where a grain cloud's reading was dragged to, whenever it moved. Empty
-    /// unless the sketch scrubbed one, for the same reason the poses are.
-    var recordedScrubs: [RecordedScrub] = []
+    /// A control moved while the frames went by, whenever it changed: the
+    /// overall level, how hard a driven voice is bowed or blown, and where a
+    /// grain cloud's reading was dragged to. Empty unless the sketch moved
+    /// one, for the same reason the poses are.
+    var recordedControls: [RecordedControl] = []
+    /// The effect chain whenever the sketch changed it during an export. Empty
+    /// unless it did.
+    var recordedChains: [RecordedChain] = []
+    /// What each control was last written down as, so a value repeated every
+    /// frame is written once.
+    private var lastRecorded: [RecordedControl.Kind: Double] = [:]
     var exportClock: Double = 0
     /// The offline machine, once an export has asked for a soundtrack.
     var offline: OfflineRender?
@@ -176,29 +184,52 @@ public final class Synth: AudioSource {
     public var grainScrub: Double {
         get { renderer.grainScrub }
         set {
+            let old = renderer.grainScrub
             renderer.grainScrub = newValue
             // An export drives the sketch on a clock of its own with nothing
             // playing, so a drag made while the frames go by has to be written
             // down to be heard, exactly as a placing is.
-            if OllinApp.isRenderingHeadless { recordScrub(newValue) }
+            if OllinApp.isRenderingHeadless { record(.grainScrub, renderer.grainScrub, replacing: old) }
         }
     }
 
-    /// Writes down where the reading was dragged to, if it moved.
-    private func recordScrub(_ value: Double) {
-        if let last = recordedScrubs.last, last.value == value { return }
-        // A sketch dragging every frame for an hour should not grow without
-        // bound; past this it is a stuck loop rather than a drag.
-        guard recordedScrubs.count < 200_000 else { return }
-        let scrub = RecordedScrub(at: exportClock, value: value)
-        recordedScrubs.append(scrub)
-        offline?.pendingScrubs.append(scrub)
+    /// Writes down what a control was moved to during an export, if it moved.
+    ///
+    /// The live renderer reads these once a block from a word the sketch
+    /// writes, which leaves nothing behind for the export's own renderer to
+    /// read later: a bow eased off over a phrase, a level faded out, a drag
+    /// through a cloud would each come out held at one value. So each move is
+    /// written against the export's clock and applied at its block.
+    private func record(_ kind: RecordedControl.Kind, _ value: Double, replacing old: Double) {
+        if let last = lastRecorded[kind] {
+            guard last != value else { return }
+        } else {
+            guard old != value else { return }
+            // The first move also writes down what it replaced, at the start,
+            // so the export opens with the value it began with whenever its
+            // machine comes to be built.
+            if exportClock > 0 { keep(RecordedControl(at: 0, kind: kind, value: old)) }
+        }
+        lastRecorded[kind] = value
+        keep(RecordedControl(at: exportClock, kind: kind, value: value))
+    }
+
+    private func keep(_ control: RecordedControl) {
+        // A sketch moving a control every frame for an hour should not grow
+        // without bound; past this it is a stuck loop rather than a hand.
+        guard recordedControls.count < 200_000 else { return }
+        recordedControls.append(control)
+        offline?.pendingControls.append(control)
     }
 
     /// Overall level, `0...1`.
     public var gain: Double {
         get { renderer.gain }
-        set { renderer.gain = newValue }
+        set {
+            let old = renderer.gain
+            renderer.gain = newValue
+            if OllinApp.isRenderingHeadless { record(.gain, renderer.gain, replacing: old) }
+        }
     }
 
     /// How many notes are sounding right now, tails included.
@@ -231,7 +262,11 @@ public final class Synth: AudioSource {
     /// (``press(_:_:)``) is driven by that instead, from then on.
     public var pressure: Double {
         get { renderer.pressure }
-        set { renderer.pressure = newValue }
+        set {
+            let old = renderer.pressure
+            renderer.pressure = newValue
+            if OllinApp.isRenderingHeadless { record(.pressure, renderer.pressure, replacing: old) }
+        }
     }
 
     /// A bend on every note at once, in semitones: the wheel on a keyboard,
@@ -284,7 +319,28 @@ public final class Synth: AudioSource {
     /// which effects are in the chain rewires it, which the engine does without
     /// interrupting what is playing.
     public var effects: [Effect] = [] {
-        didSet { applyEffects() }
+        didSet {
+            applyEffects()
+            // A setting moved while the frames go by is a control like the
+            // level: written down against the export's clock, or the file
+            // keeps the chain as it stood when its soundtrack was asked for.
+            if OllinApp.isRenderingHeadless, effects != oldValue { recordChain(replacing: oldValue) }
+        }
+    }
+
+    /// Writes down the chain as the sketch just set it. The first change also
+    /// writes the chain it replaced, at the start, so the export opens with
+    /// the settings it began with whenever its machine comes to be built.
+    private func recordChain(replacing old: [Effect]) {
+        guard recordedChains.count < 200_000 else { return }
+        if recordedChains.isEmpty, exportClock > 0 {
+            let opening = RecordedChain(at: 0, effects: old)
+            recordedChains.append(opening)
+            offline?.pendingChains.append(opening)
+        }
+        let chain = RecordedChain(at: exportClock, effects: effects)
+        recordedChains.append(chain)
+        offline?.pendingChains.append(chain)
     }
 
     /// An echo on everything the synth plays, or nil for none.

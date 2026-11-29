@@ -74,6 +74,6 @@ final class SpotShadow3D: Sketch {
             drawCone(radius: 0.95, height: 2.0)
         }
 
-        drawCaption("Spot shadows — castShadows() from a sweeping spot light")
+        drawCaption("Spot shadows: castShadows() from a sweeping spot light")
     }
 }

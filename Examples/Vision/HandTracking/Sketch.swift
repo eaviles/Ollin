@@ -53,6 +53,6 @@ final class HandTracking: Sketch {
         }
 
         let n = detected.count
-        drawCaption("HandTracking — \(n) hand\(n == 1 ? "" : "s")")
+        drawCaption("HandTracking: \(n) hand\(n == 1 ? "" : "s")")
     }
 }

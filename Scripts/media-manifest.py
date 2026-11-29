@@ -4,6 +4,7 @@ address is written down.
 
     media-manifest.py read  <manifest> <example>
     media-manifest.py skip  <manifest> <example> <reason> [digest]
+    media-manifest.py settle <manifest> <example> <digest>
     media-manifest.py still <manifest> <example> <WxH> <frame> <motion> \
                             <still> <stillSmall> <digest> <reason>
     media-manifest.py write <manifest> <example> <WxH> <seconds> <frame> \
@@ -14,6 +15,10 @@ address is written down.
 the row says nothing, so a run keeps a per-example override that somebody set
 by hand and can tell an example it has already answered for from a new one.
 `standing` is `media`, `over`, or `-`.
+`settle` records that an example's picture was read against the site's and
+found the same after its folder changed: the row takes the folder's digest and
+the day it was read (`settled`), and keeps the day it was filmed, its files,
+and everything else, so a plain run leaves the example alone again.
 `still` records an example that draws one picture and holds it: it keeps a
 still at both sizes and no clip, since ten seconds of a print that does not
 move is worth nobody's bytes. `write` merges a full row and `skip` records why
@@ -94,6 +99,15 @@ def main():
             row = {}
         print(f"{row.get('seconds', '-')} {row.get('frame', '-')} "
               f"{row.get('source', '-')} {standing}")
+        return
+
+    if action == "settle":
+        row = data["examples"].get(example)
+        if row is None:
+            sys.exit(f"{example} has no row to settle")
+        row["source"] = sys.argv[4]
+        row["settled"] = date.today().isoformat()
+        save(path, data)
         return
 
     if action == "still":

@@ -65,7 +65,7 @@ final class MIDILoopback: Sketch {
         // Labels.
         fill(Color(white: 0.95))
         textSize(30 * scale)
-        drawText("MIDI loopback — sending CC 1 to myself", 40 * scale, 70 * scale)
+        drawText("MIDI loopback: sending CC 1 to myself", 40 * scale, 70 * scale)
         fill(Color(white: 0.55))
         textSize(20 * scale)
         drawText("raw \(received)   →   radius \(Int(radius)) (smoothed)", 40 * scale, 105 * scale)

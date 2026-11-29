@@ -44,7 +44,7 @@ final class BarcodeReader: Sketch {
         }
 
         let n = codes.count
-        drawCaption("BarcodeReader — \(n) code\(n == 1 ? "" : "s")")
+        drawCaption("BarcodeReader: \(n) code\(n == 1 ? "" : "s")")
     }
 
     /// A QR code on a dark card, drawn with Core Image: the stand-in for a

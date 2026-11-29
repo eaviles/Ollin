@@ -100,7 +100,7 @@ final class DepthLiftedPose: Sketch {
         let joints = poses.reduce(0) { $0 + $1.positions.count }
         let status = n == 0 ? "step into frame"
             : "\(n) \(n == 1 ? "person" : "people"), \(joints) joints lifted"
-        drawCaption("DepthLiftedPose — \(tuning.label), \(status); drag to spin")
+        drawCaption("DepthLiftedPose: \(tuning.label), \(status); drag to spin")
     }
 
     /// Per-camera point-cloud settings, derived from which camera is streaming.

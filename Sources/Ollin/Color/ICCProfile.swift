@@ -210,6 +210,16 @@ public extension ICCProfile {
         return installed().first { fold($0.name) == key }
     }
 
+    /// The profile a command line names: a path to a profile's file, or the
+    /// description of one installed on this machine, tried in that order.
+    /// `nil` when it is neither. The export flag's own lookup, kept off the
+    /// public surface: a sketch names a file or an installed profile itself.
+    internal static func named(_ name: String) -> ICCProfile? {
+        let path = (name as NSString).expandingTildeInPath
+        if let file = try? ICCProfile(contentsOf: URL(fileURLWithPath: path)) { return file }
+        return installed(named: name)
+    }
+
     /// The profiles matching the canvas of a sketch with this color output, so
     /// a proof knows what it is starting from.
     static func canvas(_ output: ColorOutput) -> ICCProfile {

@@ -19,9 +19,15 @@ struct ExportMetadata {
     var noiseSeed: Int?
     var params: [(name: String, value: ParamStored)]
     var gitHash: String?
-    /// The framework's own commit, with `-dirty` the same way (`frameworkHash`);
-    /// `nil` where it cannot be read.
+    /// The framework commit this binary was built from, with `-dirty` when it
+    /// was built with changes no commit holds (`FrameworkCommit`); `nil` where
+    /// it cannot be read.
     var frameworkHash: String? = nil
+    /// The commit the framework's checkout stood at when the export ran, when
+    /// that is another answer: the checkout moved on, or changed, after this
+    /// binary was built. `nil` when the two agree, which is every run of a
+    /// binary built from the checkout as it stands.
+    var frameworkCheckout: String? = nil
     var frame: Int?
     var fps: Double?
     /// The ink names of a print-separation export, in print order; `nil`
@@ -68,7 +74,8 @@ struct ExportMetadata {
                        noiseSeed: sketch.recordedNoiseSeed,
                        params: sketch.parameters().map { ($0.name, $0.param.stored) },
                        gitHash: ExportMetadata.workingTreeHash,
-                       frameworkHash: ExportMetadata.frameworkHash,
+                       frameworkHash: ExportMetadata.framework?.built,
+                       frameworkCheckout: ExportMetadata.framework?.checkout,
                        frame: frame, fps: fps,
                        captureCommit: ExportMetadata.capturedCommit,
                        settle: OllinApp.exportSettle,
@@ -101,6 +108,7 @@ struct ExportMetadata {
         }
         if let gitHash { fields.append("\"git\":\(jsonString(gitHash))") }
         if let frameworkHash { fields.append("\"ollin\":\(jsonString(frameworkHash))") }
+        if let frameworkCheckout { fields.append("\"ollinCheckout\":\(jsonString(frameworkCheckout))") }
         if let captureCommit { fields.append("\"capture\":\(jsonString(captureCommit))") }
         if let frame { fields.append("\"frame\":\(frame)") }
         if let fps { fields.append("\"fps\":\(jsonNumber(fps))") }
@@ -176,7 +184,7 @@ struct ExportMetadata {
         var fields: [String] = ["\"tool\":\"Ollin\""]
         fields.append("\"seeds\":[\(seeds.map(String.init).joined(separator: ","))]")
         if let hash = workingTreeHash { fields.append("\"git\":\(jsonString(hash))") }
-        if let hash = frameworkHash { fields.append("\"ollin\":\(jsonString(hash))") }
+        fields += frameworkFields
         if let capture = capturedCommit { fields.append("\"capture\":\(jsonString(capture))") }
         fields.append("\"frame\":\(frame)")
         fields.append("\"fps\":\(jsonNumber(fps))")
@@ -194,7 +202,7 @@ struct ExportMetadata {
         fields.append("\"values\":[\(values.map { jsonNumber($0) }.joined(separator: ","))]")
         fields.append("\"seed\":\(seed)")
         if let hash = workingTreeHash { fields.append("\"git\":\(jsonString(hash))") }
-        if let hash = frameworkHash { fields.append("\"ollin\":\(jsonString(hash))") }
+        fields += frameworkFields
         if let capture = capturedCommit { fields.append("\"capture\":\(jsonString(capture))") }
         fields.append("\"frame\":\(frame)")
         fields.append("\"fps\":\(jsonNumber(fps))")
@@ -209,46 +217,43 @@ struct ExportMetadata {
     /// and the field stays out of the metadata.
     static let workingTreeHash: String? = gitState(in: nil)
 
-    /// The framework's own commit, the same way, read in the directory this
-    /// source file was compiled from: the checkout a sketch depends on by path,
-    /// or the package checkout SwiftPM made for a dependency by URL, which sits
-    /// at the tag's commit. A sketch that depends on the framework by path can
-    /// change its frame with no change of its own, so its own commit alone does
-    /// not reproduce a frame; `nil` when that directory is gone (a binary built
-    /// elsewhere) or is not a repository.
-    static let frameworkHash: String? = {
+    /// The framework commit this binary was built from, read out of the
+    /// directory this source file was compiled from: the checkout a sketch
+    /// depends on by path, or the package checkout SwiftPM made for a
+    /// dependency by URL, which sits at the tag's commit. A sketch that depends
+    /// on the framework by path can change its frame with no change of its own,
+    /// so its own commit alone does not reproduce a frame. The checkout may
+    /// have moved on since the binary was linked, so this is not simply where
+    /// the checkout stands (`FrameworkCommit` says how the two are told
+    /// apart); `nil` when that directory is gone (a binary built elsewhere) or
+    /// is not a repository. Looked up once per process.
+    static let framework: FrameworkCommit? = {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
-        #if os(macOS)
-        guard FileManager.default.fileExists(atPath: directory) else { return nil }
-        #endif
-        return gitState(in: directory)
+        guard FileManager.default.fileExists(atPath: directory),
+              let linked = FrameworkCommit.linkDate else { return nil }
+        return FrameworkCommit.read(in: directory, linked: linked)
     }()
+
+    /// The framework's fields of a recipe: the commit the binary was built
+    /// from, and the checkout's own beside it when that is another answer.
+    private static var frameworkFields: [String] {
+        guard let framework else { return [] }
+        var fields = ["\"ollin\":\(jsonString(framework.built))"]
+        if let checkout = framework.checkout { fields.append("\"ollinCheckout\":\(jsonString(checkout))") }
+        return fields
+    }
 
     /// The short git commit of `directory` (the process's working directory when
     /// nil), with a `-dirty` suffix when the tree has uncommitted changes; `nil`
-    /// outside a repository (or without git). Each is looked up once per process,
-    /// so a sequence or video export reuses the answer for every frame. A phone
-    /// or a tablet runs no other program, so there is nothing to ask and the
-    /// field stays out of the metadata.
+    /// outside a repository (or without git). Looked up once per process, so a
+    /// sequence or video export reuses the answer for every frame. A phone or a
+    /// tablet runs no other program, so there is nothing to ask and the field
+    /// stays out of the metadata.
     private static func gitState(in directory: String?) -> String? {
         #if os(macOS)
-        func git(_ arguments: [String]) -> String? {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["git"] + arguments
-            if let directory { process.currentDirectoryURL = URL(fileURLWithPath: directory) }
-            let out = Pipe()
-            process.standardOutput = out
-            process.standardError = Pipe()   // a non-repo directory stays quiet
-            guard (try? process.run()) != nil else { return nil }
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
-            return String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        guard let hash = git(["rev-parse", "--short", "HEAD"]), !hash.isEmpty else { return nil }
-        let dirty = git(["status", "--porcelain"]).map { !$0.isEmpty } ?? false
+        guard let hash = FrameworkCommit.git(["rev-parse", "--short", "HEAD"], in: directory),
+              !hash.isEmpty else { return nil }
+        let dirty = FrameworkCommit.git(["status", "--porcelain"], in: directory).map { !$0.isEmpty } ?? false
         return dirty ? hash + "-dirty" : hash
         #else
         _ = directory

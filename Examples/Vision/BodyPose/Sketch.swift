@@ -43,6 +43,6 @@ final class BodyPose: Sketch {
         }
 
         let n = detected.count
-        drawCaption("BodyPose — \(n) \(n == 1 ? "person" : "people")")
+        drawCaption("BodyPose: \(n) \(n == 1 ? "person" : "people")")
     }
 }

@@ -543,7 +543,7 @@ private func sdRoundedX(_ p: Vector2, _ w: Double, _ r: Double) -> Double {
 
 private func sdBlobbyCross(_ pos: Vector2, _ he: Double) -> Double {
     let a = Vector2(abs(pos.x), abs(pos.y))
-    var p = Vector2(abs(a.x - a.y), 1 - a.x - a.y) / 2.0.squareRoot()
+    let p = Vector2(abs(a.x - a.y), 1 - a.x - a.y) / 2.0.squareRoot()
     let pp = (he - p.y - 0.25 / he) / (6 * he)
     let q = p.x / (he * he * 16)
     let h = q * q - pp * pp * pp

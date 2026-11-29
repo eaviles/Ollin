@@ -67,12 +67,21 @@ extension Synth: @MainActor FrameAdvancing, @MainActor ExportAudioSource {
                 offline.pendingRanges.removeFirst()
             }
 
-            // A drag through a grain cloud is a control too, quantized to the
-            // same block for the same reason.
-            while let next = offline.pendingScrubs.first,
+            // The level, the bow or the breath, and a drag through a grain
+            // cloud are controls too, quantized to the same block for the same
+            // reason.
+            while let next = offline.pendingControls.first,
                   Int(next.at * sampleRate) <= offline.rendered {
-                offline.renderer.grainScrub = next.value
-                offline.pendingScrubs.removeFirst()
+                offline.apply(next)
+                offline.pendingControls.removeFirst()
+            }
+
+            // An effect's settings move the same way, onto the units the
+            // export's own chain was built from.
+            while let next = offline.pendingChains.first,
+                  Int(next.at * sampleRate) <= offline.rendered {
+                offline.apply(next.effects)
+                offline.pendingChains.removeFirst()
             }
 
             // Rendered up to the next note rather than in fixed blocks, so a
@@ -144,7 +153,16 @@ extension Synth: @MainActor FrameAdvancing, @MainActor ExportAudioSource {
         var pendingPoses: [RecordedPose]
         /// How far it carried, whenever the sketch changed that, still to come.
         var pendingRanges: [RecordedRange]
-        var pendingScrubs: [RecordedScrub]
+        /// The level, the pressure, and the scrub, wherever the sketch moved
+        /// one, still to come.
+        var pendingControls: [RecordedControl]
+        /// The chain's settings, wherever the sketch moved one, still to come.
+        var pendingChains: [RecordedChain]
+        /// The export's own effect units, in the chain's order, and the kinds
+        /// they were built as: a setting can move onto a unit, and a chain of
+        /// other kinds cannot.
+        private var units: [AVAudioUnit] = []
+        private var kinds: [Effect.Kind] = []
         var rendered = 0
         private var started = false
         /// The listener, built only for an instrument the sketch actually
@@ -160,7 +178,10 @@ extension Synth: @MainActor FrameAdvancing, @MainActor ExportAudioSource {
             pending = synth.recorded.sorted { $0.at < $1.at }
             pendingPoses = synth.recordedPoses.sorted { $0.at < $1.at }
             pendingRanges = synth.recordedRanges.sorted { $0.at < $1.at }
-            pendingScrubs = synth.recordedScrubs.sorted { $0.at < $1.at }
+            // Already in order: the clock only moves forward, and a first
+            // move's opening value is written before the move itself.
+            pendingControls = synth.recordedControls
+            pendingChains = synth.recordedChains
 
             guard let stereo = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
                   let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
@@ -172,7 +193,12 @@ extension Synth: @MainActor FrameAdvancing, @MainActor ExportAudioSource {
                 voice: synth.startingVoice, polyphony: synth.polyphony,
                 sampleRate: sampleRate, events: events
             )
+            // The controls as they stand: what the sketch set before the
+            // export began and never moved is in no list, and what it moved
+            // since is applied over these from the first block on.
             renderer.gain = synth.gain
+            renderer.pressure = synth.pressure
+            renderer.grainScrub = synth.grainScrub
             // What the live renderer holds by reference travels here too, or
             // a sampled, wavetable, or granular note renders as silence.
             renderer.instrument = synth.instrument
@@ -199,6 +225,9 @@ extension Synth: @MainActor FrameAdvancing, @MainActor ExportAudioSource {
                 effect.apply(to: unit, sampleRate: sampleRate)
                 chain.append(unit)
             }
+
+            units = chain
+            kinds = synth.effects.map(\.kind)
 
             // Whatever the chain hangs from: the listener where there is one.
             var head: AVAudioNode = source
@@ -276,6 +305,29 @@ extension Synth: @MainActor FrameAdvancing, @MainActor ExportAudioSource {
             source.position = audioPoint(pose.position ?? pose.listener.eye)
         }
 
+        /// Puts the chain's settings where the sketch had them. A chain of
+        /// other effects than the export began with cannot be followed: the
+        /// offline machine is wired once, so the file keeps the effects it
+        /// started with and the sketch is told.
+        func apply(_ effects: [Effect]) {
+            guard effects.map(\.kind) == kinds else {
+                audioNoteOnce("an export keeps the effects it began with. The sketch changed which "
+                              + "effects are in a chain while the frames went by, and the file "
+                              + "carries the ones it started with; a setting of those still moves.")
+                return
+            }
+            for (unit, effect) in zip(units, effects) { effect.apply(to: unit, sampleRate: sampleRate) }
+        }
+
+        /// Moves a control to where the sketch had it.
+        func apply(_ control: RecordedControl) {
+            switch control.kind {
+            case .gain: renderer.gain = control.value
+            case .pressure: renderer.pressure = control.value
+            case .grainScrub: renderer.grainScrub = control.value
+            }
+        }
+
         /// Sets how far a sound carries, from the frame that changed it.
         func apply(_ range: ClosedRange<Double>) {
             guard let environment else { return }
@@ -298,6 +350,31 @@ extension Synth {
     struct RecordedNote {
         var at: Double
         var event: SynthEvent
+    }
+
+    /// The effect chain as the sketch set it while it was being exported, and
+    /// when.
+    struct RecordedChain {
+        var at: Double
+        var effects: [Effect]
+    }
+
+    /// A control moved while a sketch was being exported, and when.
+    ///
+    /// A control is not an onset, so it is written down only when it changes
+    /// and applied at the next block, the way a placing is.
+    struct RecordedControl: Equatable {
+        enum Kind: Hashable {
+            /// The overall level (`gain`).
+            case gain
+            /// How hard a driven voice is bowed or blown (`pressure`).
+            case pressure
+            /// Where a grain cloud's reading was dragged to (`grainScrub`).
+            case grainScrub
+        }
+        var at: Double
+        var kind: Kind
+        var value: Double
     }
 
     /// How far the instrument carried from one moment on, while a sketch was

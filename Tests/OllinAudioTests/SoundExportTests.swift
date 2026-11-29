@@ -224,4 +224,101 @@ import Testing
         #expect(still != dragged, "the drag is in the file")
         #expect(dragged.contains { abs($0) > 0.02 })
     }
+
+    // MARK: - A control moved while the frames went by
+
+    /// One bowed note held for the whole file, with whatever is done to the
+    /// instrument before the export begins and on each frame of it.
+    @MainActor
+    private func bowed(before: (Synth) -> Void = { _ in },
+                       eachFrame: (Synth, Int) -> Void = { _, _ in }) -> [Float] {
+        let synth = Synth(.violin)
+        before(synth)
+        exporting {
+            synth.play(55, velocity: 0.9, for: 1.4)
+            for frame in 0..<90 {
+                eachFrame(synth, frame)
+                synth.advance(by: 1.0 / 60)
+            }
+        }
+        return synth.renderExportAudio(upTo: 1.5, sampleRate: Self.sampleRate)
+    }
+
+    /// The samples of an interleaved file between two times.
+    private func span(_ samples: [Float], _ from: Double, _ to: Double) -> ArraySlice<Float> {
+        samples[(Int(from * Self.sampleRate) * 2) ..< (Int(to * Self.sampleRate) * 2)]
+    }
+
+    @MainActor
+    @Test func aBowEasedOffWhileTheFramesWentByIsInTheFile() {
+        // The pressure is a control rather than a note: the live renderer reads
+        // it once a block from a word the sketch writes, so unless each move is
+        // written down the export plays the whole note at one pressure.
+        let held = bowed()
+        let eased = bowed(eachFrame: { synth, frame in synth.pressure = frame < 45 ? 1 : 0.25 })
+        #expect(held.count == eased.count)
+        // Up to the frame that eased it (0.75 s) the two are one performance.
+        #expect(span(held, 0, 0.7) == span(eased, 0, 0.7), "the bow moved before the sketch moved it")
+        // After it the lighter bow is the quieter one.
+        let after = rms(span(eased, 1.0, 1.3)), full = rms(span(held, 1.0, 1.3))
+        #expect(full > 0.01)
+        #expect(after < 0.8 * full, "the eased bow reads \(after) against \(full) held")
+    }
+
+    @MainActor
+    @Test func thePressureAnExportBeginsWithIsTheOneItPlaysAt() {
+        // Set once before the export and never moved: no move was written
+        // down, so the export's own renderer has to be handed it.
+        let full = bowed()
+        let light = bowed(before: { $0.pressure = 0.25 })
+        #expect(rms(span(light, 0.5, 1.3)) < 0.8 * rms(span(full, 0.5, 1.3)),
+                "a bow set light before the export played at full pressure")
+        // And it is the same file as setting it on the first frame.
+        let lightFromTheFirstFrame = bowed(eachFrame: { synth, frame in if frame == 0 { synth.pressure = 0.25 } })
+        #expect(light == lightFromTheFirstFrame)
+        // Moved later, the export opens at the pressure it began with.
+        let late = bowed(before: { $0.pressure = 0.25 },
+                         eachFrame: { synth, frame in if frame == 60 { synth.pressure = 1 } })
+        #expect(span(late, 0, 0.9) == span(light, 0, 0.9), "the opening took the later pressure")
+        #expect(rms(span(late, 1.15, 1.35)) > 1.2 * rms(span(light, 1.15, 1.35)))
+    }
+
+    @MainActor
+    @Test func aFadeMadeWhileTheFramesWentByIsInTheFile() {
+        // The level is the same kind of control. Faded frame by frame, the
+        // file starts near the full level and ends near silence; rendered at
+        // one level, whichever the instrument held when its soundtrack was
+        // asked for, it would be quiet from its first sample.
+        let level = bowed()
+        let faded = bowed(eachFrame: { synth, frame in synth.gain = 0.7 * (1 - Double(frame) / 90) })
+        let head = rms(span(faded, 0.2, 0.4)) / rms(span(level, 0.2, 0.4))
+        let tail = rms(span(faded, 1.15, 1.35)) / rms(span(level, 1.15, 1.35))
+        #expect(head > 0.6, "the head of the fade reads \(head) of the level file")
+        #expect(tail < 0.35, "the tail of the fade reads \(tail) of the level file")
+    }
+
+    @MainActor
+    @Test func aChainSettingMovedWhileTheFramesWentByIsInTheFile() {
+        // An effect's setting is the third control of the kind. The export's
+        // own chain is built once, from the list as it stands when the
+        // soundtrack is asked for, so a setting moved at a frame has to be
+        // written down to land at that frame.
+        func exported(deepening: Bool) -> [Float] {
+            let synth = Synth(.violin)
+            synth.effects = [.tremolo(Tremolo(rate: 9, depth: 0))]
+            exporting {
+                synth.play(55, velocity: 0.9, for: 1.4)
+                for frame in 0..<90 {
+                    if deepening, frame == 45 { synth.effects = [.tremolo(Tremolo(rate: 9, depth: 1))] }
+                    synth.advance(by: 1.0 / 60)
+                }
+            }
+            return synth.renderExportAudio(upTo: 1.5, sampleRate: Self.sampleRate)
+        }
+        let steady = exported(deepening: false)
+        let deepened = exported(deepening: true)
+        #expect(steady.contains { abs($0) > 0.02 })
+        #expect(span(steady, 0, 0.7) == span(deepened, 0, 0.7), "the tremolo deepened before the sketch deepened it")
+        #expect(span(steady, 0.9, 1.3) != span(deepened, 0.9, 1.3), "the deeper tremolo never reached the file")
+    }
 }

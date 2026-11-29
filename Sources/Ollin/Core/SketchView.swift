@@ -4942,9 +4942,7 @@ public extension OllinApp {
             let (frame, fps) = stillFlags(args)
             var profile: ICCProfile?
             if let named = value("--profile") {
-                let expanded = (named as NSString).expandingTildeInPath
-                profile = try? ICCProfile(contentsOf: URL(fileURLWithPath: expanded))
-                    ?? ICCProfile.installed(named: named)
+                profile = ICCProfile.named(named)
                 guard profile != nil else {
                     let installed = ICCProfile.installed().filter { $0.space == .cmyk }
                     FileHandle.standardError.write(Data("""

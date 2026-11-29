@@ -1107,7 +1107,7 @@ public struct ParametersListView: View {
     /// reads it as the marks' sum. Nothing where no row is turned, so an
     /// untouched card keeps its plain header.
     @ViewBuilder private func groupReset(_ tuned: [String]) -> some View {
-        if let reset, !tuned.isEmpty {
+        if reset != nil, !tuned.isEmpty {
             Button("Reset") { noteClearingReset?.perform(tuned) }
                 .buttonStyle(.plain)
                 .font(.system(size: 11, weight: .medium))
@@ -1136,7 +1136,7 @@ public struct ParametersListView: View {
                     }
                     .help("Write the parameters you changed into the @Param lines they were declared on.")
                 }
-                if let reset {
+                if reset != nil {
                     Button("Reset all") {
                         noteClearingReset?.perform(nil)
                     }

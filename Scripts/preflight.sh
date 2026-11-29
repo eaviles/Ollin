@@ -68,12 +68,15 @@
 #          read as a version: the bump the release needs and the shim rule,
 #          a rehearsal count before 1.0 and a gate from 1.0 on; its self-test
 #          runs first; about a second)
-#     the media script, the manifest writer, or either of its lists changed
+#     the media script, the manifest writer, the measure, or a list changed
 #       -> Scripts/media.sh --selftest (the script run over a planted
 #          repository with stand-ins for the build, the render, and the
 #          upload: a held example comes through every kind of run untouched
 #          and is reached once nothing is held; about 25 s, which is why it
 #          is the last of these)
+#       -> Scripts/media-moved.py --selftest (the measure that says whose
+#          picture on the site is out of date reads a picture against itself
+#          as the same and each planted change as moved; about a second)
 #   building. A gate marked "reaches" runs on a change under Sources/,
 #   External/, or to Package.* only when that change can move what the gate
 #   reads: the changed file's target is the one the gate builds or one it
@@ -367,7 +370,7 @@ fi
 # run. The list is read on any change that could strand one of its lines (an
 # example moved or renamed, the list, the script). The script's proof of the
 # hold itself runs further down, after everything that reports in a second.
-media_tools=$(grep -E '^(Media/held\.txt|Scripts/(media\.sh|media-manifest\.py|example-devices\.zsh))$' <<<"$changed")
+media_tools=$(grep -E '^(Media/held\.txt|Scripts/(media\.sh|media-manifest\.py|media-moved\.py|example-devices\.zsh))$' <<<"$changed")
 if [[ -n "$examples" || -n "$media_tools" || $milestone -eq 1 ]]; then
     run "media --held" Scripts/media.sh --held
 else
@@ -422,6 +425,10 @@ fi
 # that build nothing, since it takes about 25 s where the others take one.
 if [[ -n "$media_tools" || $milestone -eq 1 ]]; then
     run "media (selftest)" Scripts/media.sh --selftest
+    # The measure that says whose picture on the site is out of date: a
+    # picture against itself as the site stores it must read as the same, and
+    # a tenth of it redrawn or a few levels of tone must read as moved.
+    run "media-moved (selftest)" Scripts/media-moved.py --selftest
 fi
 
 # From here on every gate builds something, in the main build folder unless it

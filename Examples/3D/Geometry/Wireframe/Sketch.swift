@@ -36,6 +36,6 @@ final class WireframeExample: Sketch {
             }
         }
 
-        drawCaption("Wireframe — meshes drawn as their triangle edges; drag to spin")
+        drawCaption("Wireframe: meshes drawn as their triangle edges; drag to spin")
     }
 }

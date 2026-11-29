@@ -75,6 +75,6 @@ final class Shadows3D: Sketch {
             drawCone(radius: 1.1, height: 2.2)
         }
 
-        drawCaption("Cast shadows — castShadows() from a directional key light")
+        drawCaption("Cast shadows: castShadows() from a directional key light")
     }
 }

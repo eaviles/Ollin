@@ -70,6 +70,22 @@ struct PrintColorTests {
         #expect(ICCProfile.installed(named: "no such profile anywhere") == nil)
     }
 
+    /// `--export-plates --profile` takes a path to a profile's file or the
+    /// name of one installed on this machine. The name never resolved: the
+    /// lookup read `try? file ?? installed`, which is `try? (file ?? installed)`,
+    /// and a name that is no file throws before the installed set is asked,
+    /// so the flag answered "unknown profile" and listed the very name it was
+    /// given.
+    @Test func aCommandLineNamesAProfileByItsPathOrItsName() throws {
+        let generic = try #require(ICCProfile.installed(named: "Generic CMYK Profile"))
+        #expect(ICCProfile.named("Generic CMYK Profile") == generic)
+        #expect(ICCProfile.named("generic cmyk profile") == generic)
+        let file = "/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc"
+        try #require(FileManager.default.fileExists(atPath: file), "the system's own profile moved")
+        #expect(ICCProfile.named(file) == generic)
+        #expect(ICCProfile.named("no such profile anywhere") == nil)
+    }
+
     @Test func canvasProfileFollowsColorOutput() {
         #expect(ICCProfile.canvas(.standard) == .sRGB)
         #expect(ICCProfile.canvas(.wide) == .displayP3)

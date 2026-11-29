@@ -113,7 +113,7 @@ final class PanAndZoom: Sketch {
         textSize(22)
         textAlign(.right, .center)
         let zoom = String(format: "%.2f", viewZoom)
-        drawText("\(zoom)x   nearest: \(nearest?.name ?? "—")", 1040, 46)
+        drawText("\(zoom)x   nearest: \(nearest?.name ?? "none")", 1040, 46)
     }
 
     // MARK: Building the chart once

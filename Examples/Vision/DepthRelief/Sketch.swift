@@ -74,6 +74,6 @@ final class DepthRelief: Sketch {
             y += step
         }
 
-        drawCaption("DepthRelief — depth from one webcam: nearer is bigger and warmer")
+        drawCaption("DepthRelief, depth from one webcam: nearer is bigger and warmer")
     }
 }

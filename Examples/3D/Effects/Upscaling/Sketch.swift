@@ -45,10 +45,8 @@ final class Upscaling: Sketch {
         }
 
         // A ring of glossy columns and spheres for the mirror to work on. Each
-        // stands a hair above the floor rather than on it: a reflection ray that
-        // reaches the floor where a base sits meets two surfaces at one distance,
-        // and which one the ray tracer answers with can change from run to run,
-        // so a same-seed export would differ by a pixel about one time in three.
+        // stands a hair above the floor rather than on it, so a base and the
+        // floor under it are never two surfaces in one place.
         let lift = 0.001
         for i in 0..<10 {
             let a = Double(i) / 10 * .tau

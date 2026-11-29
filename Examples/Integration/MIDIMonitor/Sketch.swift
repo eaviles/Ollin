@@ -23,7 +23,7 @@ final class MIDIMonitor: Sketch {
         do { try midi.start() }
         catch { print("could not start MIDI input: \(error)") }
         let names = midi.availableSources().map(\.name).joined(separator: ", ")
-        print("Listening to MIDI sources: \(names.isEmpty ? "(none yet — plug one in)" : names)")
+        print("Listening to MIDI sources: \(names.isEmpty ? "(none yet: plug one in)" : names)")
         noStroke()
     }
 
@@ -54,7 +54,7 @@ final class MIDIMonitor: Sketch {
         drawText("MIDI monitor", 40 * scale, 70 * scale)
         fill(Color(white: 0.5))
         textSize(20 * scale)
-        drawText(names.isEmpty ? "no devices yet — plug one in" : names, 40 * scale, 105 * scale)
+        drawText(names.isEmpty ? "no devices yet: plug one in" : names, 40 * scale, 105 * scale)
 
         // The rolling message log.
         textSize(22 * scale)

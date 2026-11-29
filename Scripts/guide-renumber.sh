@@ -13,7 +13,8 @@
 # per chapter, the part ranges in the Guide's "How to read it", the section
 # pointers in CAPABILITIES.md, the chapter credits
 # in ATTRIBUTION.md, the snippet preamble
-# and its recorded gaps, the Guide hero's list of finished sketches, and the
+# and its recorded gaps, the Guide hero's list of finished sketches, the rows
+# of the media manifest that key each chapter's clip, and the
 # chapter links in the changelog's old entries. Doing that by hand
 # once is a long afternoon. Doing it eleven times is how a Guide quietly stops
 # matching itself, so it is a command instead.
@@ -118,6 +119,12 @@ FORMS = (
     # (`16-Simulations/ArtificialLife`). Gated on the stem matching a chapter,
     # so an ordinary number followed by a slash cannot be caught by accident.
     r"|(?<![\w/-])(?P<dnum>\d\d)-(?P<dname>[A-Za-z0-9]+)(?=/)"
+    # The media manifest keys a chapter's clip by the chapter's stem, written
+    # as a JSON key with nothing after it but the colon. The site finds the
+    # clip by that key, so a row left under an old number plays nowhere. The
+    # clip's own address (`guide/NN-Name.mp4`) is a file already hosted under
+    # that name, and no form here reaches it.
+    r"|(?<=\")(?P<knum>\d\d)-(?P<kname>[A-Za-z0-9]+)(?=\":)"
     r"|\[Chapter (?P<label>\d+)(?=[,:\]])"
     r"|\[Ch (?P<short>\d+)\]"
     r"|\bGuide(?:'s)? Ch\.? *(?P<named>\d+)"
@@ -181,6 +188,9 @@ def substitute(m):
         return f"{g['atree']}{renumbered(n, name)}" if stems.get(n) == name else m.group(0)
     if g["dnum"] is not None:
         n, name = int(g["dnum"]), g["dname"]
+        return renumbered(n, name) if stems.get(n) == name else m.group(0)
+    if g["knum"] is not None:
+        n, name = int(g["knum"]), g["kname"]
         return renumbered(n, name) if stems.get(n) == name else m.group(0)
     if g["label"] is not None:
         return f"[Chapter {moved(g['label'])}"

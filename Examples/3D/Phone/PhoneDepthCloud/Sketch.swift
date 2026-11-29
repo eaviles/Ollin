@@ -80,7 +80,7 @@ final class PhoneDepthCloud: Sketch {
         drawPointCloud(cloud)
 
         if let frame = device.latestFrame {
-            drawCaption("PhoneDepthCloud — \(frame.depthWidth)×\(frame.depthHeight) depth, " +
+            drawCaption("PhoneDepthCloud: \(frame.depthWidth)×\(frame.depthHeight) depth, " +
                         "\(cloud.count) pts; drag to spin")
         }
     }

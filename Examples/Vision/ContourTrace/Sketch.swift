@@ -67,11 +67,16 @@ final class ContourTrace: Sketch {
     }
 
     /// A readable file path passed on launch, if any; it swaps the camera for a
-    /// video player.
+    /// video player. A flag's own value (an export path, say) is not a clip,
+    /// and neither is a sketch file, which a host that compiles this one
+    /// passes on its own command line.
     private func clipPath() -> String? {
-        CommandLine.arguments.dropFirst().first(where: {
-            !$0.hasPrefix("-") && FileManager.default.fileExists(atPath: $0)
-        })
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        return arguments.indices.first(where: { i in
+            !arguments[i].hasPrefix("-") && !arguments[i].hasSuffix(".swift")
+                && (i == 0 || !arguments[i - 1].hasPrefix("-"))
+                && FileManager.default.fileExists(atPath: arguments[i])
+        }).map { arguments[$0] }
     }
 
     override func draw() {

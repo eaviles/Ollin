@@ -41,6 +41,13 @@
 # DIR` keeps both pictures of every example that differs, and `--log FILE`
 # appends one tab-separated line per example.
 #
+# `--stills DIR` keeps the first picture of every example, differing or not,
+# at `DIR/<Group>/<Name>.png`. Under `--seed 1`, the seed the site's media is
+# rendered with, that picture is the frame the example's still on the site was
+# taken at, drawn by the framework as it is today, which is what
+# Scripts/media-moved.py reads to say whose picture on the site is out of
+# date. One pass then answers both questions.
+#
 # Exit status: 0 when every example drew the same picture twice, 1 when any
 # differed or drew nothing, 2 on a usage error.
 
@@ -71,6 +78,7 @@ NOT_EXACT=(Vision/TrajectoryTracking)
 
 frame_override=""
 keep=""
+stills=""
 log=""
 selftest=0
 list=()
@@ -89,9 +97,10 @@ while [[ $# -gt 0 ]]; do
     --frame) shift; frame_override=$1 ;;
     --seed) shift; SEED=$1 ;;
     --keep) shift; keep=${1:A}; mkdir -p $keep ;;
+    --stills) shift; stills=${1:A}; mkdir -p $stills ;;
     --log) shift; log=${1:A} ;;
     --selftest) selftest=1 ;;
-    -h|--help) sed -n '3,40p' $0 | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,48p' $0 | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "unknown flag: $1" >&2; exit 2 ;;
     *) list+=($1) ;;
   esac
@@ -175,6 +184,10 @@ check() {
     failing+=($name); (( failed += 1 ))
     return
   fi
+  if [[ -n $stills ]]; then
+    mkdir -p $stills/${name:h}
+    cp $OUT/first.png $stills/$name.png
+  fi
   render $HOST $sketch --export $OUT/second.png --frame $frame --seed $SEED --photo $extra || true
   if [[ ! -f $OUT/second.png ]]; then
     echo "  no picture the second time"
@@ -217,12 +230,17 @@ EOF
 }
 
 if (( selftest )); then
-  # Four sketches the check must tell apart: one that reads the wall clock
+  # Six sketches the check must tell apart: one that reads the wall clock
   # and one that walks a Set must differ between two processes, and the same
   # drawing from the seeded generator must not, nor a solid cut into pieces
   # that touch under the bounce (the probe rays meet two coincident faces at
   # one distance, and before the probe trace settled that tie by a fixed
-  # order the lit face came back a level apart, 2026-10-25).
+  # order the lit face came back a level apart, 2026-10-25). The last two are
+  # the same tie in the walks every pixel traces: a glass block cut into
+  # pieces that touch, and boxes doubled in one place over a mirror. Before
+  # the reflection and refraction walks took the tie's order too, each drew
+  # six pictures in six runs, thousands of pixels and up to 200 levels apart
+  # (2026-11-29).
   mkdir -p $OUT/selftest
   cat > $OUT/selftest/Clock.swift <<'EOF'
 import Foundation
@@ -287,13 +305,66 @@ final class Touching: Sketch {
     }
 }
 EOF
-  for name in Clock HashOrder Seeded Touching; do
+  cat > $OUT/selftest/CutGlass.swift <<'EOF'
+import Ollin
+
+final class CutGlass: Sketch {
+    let pieces = Mesh.box(size: 2).fractured(into: 48, seed: 3)
+    override var canvasSize: CanvasSize { .square(192) }
+    override func draw() {
+        background(Color(white: 0.03))
+        camera(.orbiting(target: Vector3(0, 1, 0), radius: 6.5, azimuth: 0.5, elevation: 0.35,
+                         fieldOfView: .pi / 3.2, near: 0.5, far: 40))
+        environment(.sky(turbidity: 3, sunElevation: 0.5))
+        directionalLight(.white, direction: Vector3(0.6, -1, -0.4), intensity: 1.2)
+        rayTracedReflections()
+        fill(Color(hue: 0.08, saturation: 0.6, brightness: 0.8))
+        withState { translate(0, -0.1, 0); drawBox(width: 10, height: 0.2, depth: 10) }
+        fill(.white)
+        material(.glass())
+        withState {
+            translate(0, 1.02, 0)
+            for piece in pieces { drawMesh(piece) }
+        }
+    }
+}
+EOF
+  cat > $OUT/selftest/Doubled.swift <<'EOF'
+import Ollin
+
+final class Doubled: Sketch {
+    override var canvasSize: CanvasSize { .square(192) }
+    override func draw() {
+        background(Color(white: 0.03))
+        camera(.orbiting(target: Vector3(0, 1, 0), radius: 9, azimuth: 0.5, elevation: 0.3,
+                         fieldOfView: .pi / 3.2, near: 0.5, far: 60))
+        environment(.sky(turbidity: 3, sunElevation: 0.5))
+        rayTracedReflections()
+        withState {
+            fill(Color(white: 0.85)); material(.metal(roughness: 0.02))
+            translate(0, -0.09, 0); drawBox(width: 15, height: 0.18, depth: 15)
+        }
+        for i in 0 ..< 12 {
+            let a = Double(i) / 12 * .tau
+            for color in [Color.red, Color.blue] {
+                withState {
+                    fill(color)
+                    translate(cos(a) * 3.2, 0.8, sin(a) * 3.2)
+                    rotate(a, axis: .unitY)
+                    drawBox(width: 0.9, height: 1.4, depth: 0.9)
+                }
+            }
+        }
+    }
+}
+EOF
+  for name in Clock HashOrder Seeded Touching CutGlass Doubled; do
     echo "=== selftest/$name"
     check selftest/$name $OUT/selftest/$name.swift 30
   done
   wanted=(selftest/Clock selftest/HashOrder)
-  if [[ ${differing[*]} == ${wanted[*]} && $same == 2 && $failed == 0 ]]; then
-    echo "selftest: the clock and the hash order go red, the seeded sketch and the touching pieces stay green"
+  if [[ ${differing[*]} == ${wanted[*]} && $same == 4 && $failed == 0 ]]; then
+    echo "selftest: the clock and the hash order go red; the seeded sketch, the touching pieces, the cut glass, and the doubled boxes stay green"
     exit 0
   fi
   echo "selftest: FAILED (differed: ${differing[*]:-none}; same: $same; no picture: ${failing[*]:-none})" >&2

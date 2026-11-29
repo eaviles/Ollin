@@ -82,6 +82,6 @@ final class ShapeFactory: Sketch {
             }
         }
 
-        drawCaption("Parametric & profile shapes — supershape and superellipsoid morph; extrude & lathe build from 2D")
+        drawCaption("Parametric & profile shapes: supershape and superellipsoid morph; extrude & lathe build from 2D")
     }
 }

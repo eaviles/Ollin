@@ -28,7 +28,7 @@ public extension BitmapFont {
     /// with `init(fntContentsOf:)` instead. Throws an `unreadable` `FileError`
     /// when the text has no usable glyphs or its strike can't be decoded.
     init(fnt text: String) throws {
-        guard let font = try? BitmapFont(fnt: text, externalStrike: { nil }) else {
+        guard let font = BitmapFont(fnt: text, externalStrike: { nil }) else {
             throw FileError.unreadable(nil, "holds no Playdate glyphs, or a strike that can't be decoded")
         }
         self = font
@@ -53,7 +53,7 @@ public extension BitmapFont {
         }
         let directory = url.deletingLastPathComponent()
         let base = url.deletingPathExtension().lastPathComponent
-        guard let font = try? BitmapFont(fnt: text, externalStrike: {
+        guard let font = BitmapFont(fnt: text, externalStrike: {
             BitmapFont.findExternalStrike(base: base, in: directory)
         }) else {
             throw FileError.unreadable(url, "holds no Playdate glyphs, or a strike that can't be decoded")

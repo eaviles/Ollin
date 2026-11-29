@@ -2359,42 +2359,45 @@ static inline float2 ollin_rt_cone(constant OllinLighting &light, float3 origin,
     return float2(width, max(pixel, 0.0) + 4.0 * minRough * minRough);
 }
 
-// Run one closest-hit query: reset, drain the candidates, and report whether a triangle
-// committed. The three ray walks below (reflection first + second bounce, refraction)
-// share it so their traversal loops cannot drift.
-static inline bool ollin_rt_query(thread OllinRayQuery &q, ray r,
-                                  instance_acceleration_structure accel) {
-    intersection_params params = ollin_rt_params();   // closest hit (no accept_any)
-    q.reset(r, accel, params);
-    while (q.next()) {
-        if (q.get_candidate_intersection_type() == intersection_type::triangle)
-            q.commit_triangle_intersection();
-    }
-    return q.get_committed_intersection_type() == intersection_type::triangle;
-}
-
-// The order an exact tie is settled in: the back face first, then the lower instance,
-// geometry, and primitive. `key` is (front facing, instance, geometry, primitive).
+// The order an exact tie is settled in: the back face first, then the surface drawn
+// later (the higher instance, geometry, and primitive). `key` is (front facing,
+// instance, geometry, primitive). The back face first, since a ray between two
+// coincident faces is still inside matter: it leaves one piece before it enters the
+// next. The later surface next, since that is the one the rasterized view shows where
+// two surfaces share a depth (its depth test passes on equal), so a mirror shows of
+// two solids in one place the one the eye sees directly.
 static inline bool ollin_rt_key_before(uint4 key, uint4 than) {
     if (key.x != than.x) return key.x < than.x;
-    if (key.y != than.y) return key.y < than.y;
-    if (key.z != than.z) return key.z < than.z;
-    return key.w < than.w;
+    if (key.y != than.y) return key.y > than.y;
+    if (key.z != than.z) return key.z > than.z;
+    return key.w > than.w;
 }
 
-// A closest-hit query whose exact ties come out the same in every process. Two
-// coincident faces (a solid cut into pieces that touch, a box standing flush on a
-// floor) meet a ray at one distance, and an opaque traversal commits whichever of the
-// two it reaches first, which is not the same one from process to process (measured
-// 2026-10-25: a fractured cube's probe rays flipped between the face one shard leaves
-// by and the face the next one is entered by, and the field moved a level on a bright
-// face). Here every candidate is reported, the strictly nearer one is kept, and a tie
-// goes to the back face (a ray between two coincident faces stays inside matter), then
-// by `ollin_rt_key_before`. A ray with no tie commits the triangle the opaque query
-// does. The price is a candidate call for each triangle met on the way to the closest,
-// which suits the probe trace's few thousand rays and not a walk for every pixel.
-static inline bool ollin_rt_query_ordered(thread OllinRayQuery &q,
-                                          ray r, instance_acceleration_structure accel) {
+// Run one closest-hit query: reset, read every candidate, and report whether a triangle
+// committed. Every walk shares it (the reflection's first and second bounce and its
+// tail, the refraction walk, the probe trace, the caustic photons, the path tracer), so
+// their traversal loops cannot drift and an exact tie comes out one way everywhere.
+//
+// A tie is two faces met at one distance: a ray through the edge where a solid's side
+// meets its top (the side from the front, the top from behind), a ray leaving one piece
+// of a cut solid and entering the next, two surfaces laid in one place. An opaque
+// traversal commits whichever of the two it reaches first, and that follows the
+// acceleration structure the driver built for the process, so the same sketch drew a
+// different picture in the next one: one pixel on a reflected outline, a few thousand
+// pixels through a glass block cut into touching pieces (measured 2026-11-29: six runs,
+// six pictures, up to 177 levels apart). Here every candidate is reported, the strictly
+// nearer one is kept, and a tie goes by `ollin_rt_key_before`. A ray with no tie
+// commits the triangle an opaque traversal does.
+//
+// The price is a candidate handed back for each triangle met on the way to the closest,
+// measured at 1080 squared on a GPU that traces in software: with eighteen solids over
+// a mirror floor the queries of a frame went from 2.4 ms to 3.7 ms of 53, and with four
+// hundred and ten from about 16 ms to about 30 of 127, so a crowded traced scene pays
+// about a tenth. A second query held to a short interval around the first one's
+// distance settles the same ties and was measured no cheaper on either scene (4.9 ms
+// and about 32), since it descends the structure twice.
+static inline bool ollin_rt_query(thread OllinRayQuery &q, ray r,
+                                  instance_acceleration_structure accel) {
     intersection_params params;
     params.assume_geometry_type(geometry_type::triangle);
     params.force_opacity(forced_opacity::non_opaque);

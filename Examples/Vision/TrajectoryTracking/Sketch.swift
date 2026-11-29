@@ -89,7 +89,7 @@ final class TrajectoryTracking: Sketch {
             }
         }
 
-        drawCaption("TrajectoryTracking — ballistic arcs detected in a synthetic feed (a FrameSource of our own)")
+        drawCaption("TrajectoryTracking: ballistic arcs detected in a synthetic feed (a FrameSource of our own)")
     }
 
     /// Sample the arc's fitted parabola (`y = ax² + bx + c`, normalized space)

@@ -17,7 +17,7 @@
 # blind spots it grew out of, Docs-to-Docs links and the catalog table, are
 # exactly where real breaks hid.)
 #
-# This is that gate. Eleven checks, in the order a reader would trip over them:
+# This is that gate. Twelve checks, in the order a reader would trip over them:
 #
 #   1. Every relative link target exists, from the file that names it. This
 #      now reads every Guide page, every Docs page, the root README, and the
@@ -50,6 +50,12 @@
 #      rows point at `Name/Sketch.swift` or at the folder, and either counts.
 #      Nothing checked this, and 102 sketches across eleven groups had
 #      shipped with no row by the time anybody looked.
+#  12. Every chapter row in Media/media.json is keyed by a chapter on disk and
+#      names the picture that chapter opens on. The site finds a chapter's
+#      clip by that key and plays it over that picture, so a row left under an
+#      old number, or one whose chapter now opens on another sketch, plays
+#      nowhere and says nothing: nineteen of thirty-four rows were in that
+#      state after two renumberings before anybody looked.
 #
 # Check 9 is the one worth having. A pointer that carries a section heading
 # survives a renumber looking correct and aiming at nothing, and that is
@@ -66,7 +72,7 @@ cd "$(dirname "$0")/.." || exit 1
 emulate -L zsh
 setopt no_nomatch
 
-[[ "$1" == "--help" || "$1" == "-h" ]] && { sed -n '3,55p' "$0" | sed 's|^# \?||'; exit 0 }
+[[ "$1" == "--help" || "$1" == "-h" ]] && { sed -n '3,61p' "$0" | sed 's|^# \?||'; exit 0 }
 
 python3 - "$@" <<'PY'
 import pathlib, re, sys, collections
@@ -658,6 +664,29 @@ for sentence in re.split(r"(?<=[.!?])\s+", text[root_readme]):
         if int(digits) != sketch_count:
             fail("README.md", f"says {digits} sketches, and Examples/ holds "
                               f"{sketch_count}")
+
+
+# ------------------------- 12: a chapter's clip is keyed to the chapter it plays in
+# The site looks a chapter's clip up by the chapter's stem and swaps it in for
+# the first picture on the page when the row names that picture. A row under a
+# stem no chapter has, or naming a picture the chapter no longer opens on,
+# matches nothing, and the page shows its still with no word said.
+import json
+manifest_path = ROOT / "Media" / "media.json"
+if manifest_path.exists():
+    stems = {c.stem: c for c in chapters}
+    for key, row in sorted(json.loads(manifest_path.read_text()).get("chapters", {}).items()):
+        where = f"Media/media.json: chapters[{key}]"
+        if key not in stems:
+            fail(where, "no chapter has this stem; the site finds a chapter's clip by its stem "
+                        "(Scripts/guide-renumber.sh moves these rows with the chapters)")
+            continue
+        opening = re.search(r'<img src="([^"]+)"', text[stems[key]])
+        if not opening:
+            fail(where, f"{stems[key]} opens on no picture for the clip to play over")
+        elif opening.group(1) != row.get("still"):
+            fail(where, f"names {row.get('still')}, and {stems[key]} opens on {opening.group(1)}; "
+                        f"record the chapter again (Scripts/guide-clips.sh {key[:2]}) or drop the row")
 
 
 # ------------------------------------------------------------------- report

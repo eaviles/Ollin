@@ -25,7 +25,7 @@ final class OSCMonitor: Sketch {
     override func setup() {
         do { try osc.start() }
         catch { print("could not start receiver: \(error)") }
-        print("Listening for OSC on :\(listenPort) — point a sender at this Mac's IP on port \(listenPort)")
+        print("Listening for OSC on :\(listenPort). Point a sender at this Mac's IP on port \(listenPort)")
         noStroke()
     }
 
@@ -51,7 +51,7 @@ final class OSCMonitor: Sketch {
         // Header.
         fill(Color(white: 0.95))
         textSize(30 * scale)
-        drawText("OSC monitor — listening :\(listenPort)", 40 * scale, 70 * scale)
+        drawText("OSC monitor, listening :\(listenPort)", 40 * scale, 70 * scale)
         fill(Color(white: 0.5))
         textSize(20 * scale)
         drawText("send OSC to this Mac's IP, port \(listenPort)", 40 * scale, 105 * scale)

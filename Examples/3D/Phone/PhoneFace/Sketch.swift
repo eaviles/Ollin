@@ -54,7 +54,7 @@ final class PhoneFace3D: Sketch {
 
         let n = ordered.count
         let tracking = ordered.filter { $0.isTracked }.count
-        drawCaption("PhoneFace — \(n) \(n == 1 ? "face" : "faces"), \(tracking) tracking; drag to spin")
+        drawCaption("PhoneFace: \(n) \(n == 1 ? "face" : "faces"), \(tracking) tracking; drag to spin")
     }
 
     /// All tracked face meshes, each drawn as a wireframe net at its head position so

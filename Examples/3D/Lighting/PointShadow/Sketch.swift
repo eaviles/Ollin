@@ -65,6 +65,6 @@ final class PointShadow3D: Sketch {
             drawBox(size: 1.3)
         }
 
-        drawCaption("Point shadows — castShadows() from an omnidirectional point light")
+        drawCaption("Point shadows: castShadows() from an omnidirectional point light")
     }
 }

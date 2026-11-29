@@ -427,7 +427,6 @@ extension Drawer {
         guard n >= 2 else { return }
 
         let fw = fringeWidth                    // ~1px AA fringe in screen space
-        let miterLimit = 8.0
         // Half-width per path vertex. A uniform stroke keeps one constant, which is
         // what makes its geometry and coverage identical to the pre-profile path.
         let profiled = strokeHalfWidths(for: pts, closed: closed, fractions: ts)

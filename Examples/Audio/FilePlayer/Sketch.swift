@@ -31,8 +31,10 @@ final class FilePlayer: Sketch {
     private func makePlayer() -> AudioPlayer? {
         let args = Array(CommandLine.arguments.dropFirst())
         if let path = args.indices.first(where: { i in
-            // A bare path that exists, and not the value of a flag such as --export.
+            // A bare path that exists, and not the value of a flag such as --export,
+            // nor the sketch's own file, which is the first argument when a host runs it.
             !args[i].hasPrefix("-") && (i == 0 || !args[i - 1].hasPrefix("-"))
+                && !args[i].hasSuffix(".swift")
                 && FileManager.default.fileExists(atPath: args[i])
         }).map({ args[$0] }) {
             return try? AudioPlayer(path: path)

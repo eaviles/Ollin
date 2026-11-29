@@ -12,8 +12,9 @@ import Ollin
 /// stretches the rest — the checkerboard breathes horizontally under the mouse.
 ///
 /// Demonstrates `drawRect`: every cell is one `drawRect(x, y, width, height)`, filled
-/// black or white by an `(i + j)` parity rule. The columns sit at zero width
-/// until the mouse first moves (`mouseX` starts at 0, making the exponent 0).
+/// black or white by an `(i + j)` parity rule. Until the mouse first moves the
+/// grid breathes by itself, on a slow sweep that stands in for the cursor, so
+/// a window nobody has touched and an export both show it at work.
 @main
 final class WarpGrid: Sketch {
     override func setup() {
@@ -23,11 +24,15 @@ final class WarpGrid: Sketch {
     override func draw() {
         background(.black)
         let cellHeight = width / 30
+        // What drives the power: the cursor once it has moved (`mouseX` starts
+        // at 0, which would leave every column at zero width), and a sweep of
+        // its own before that.
+        let drive = mouseX > 0 ? mouseX : map(sin(time * 0.6), -1, 1, 0.12, 0.88) * width
         for i in 0..<30 {
-            // Column edges, warped by a mouseX-driven power curve. `i`-only, so
-            // hoisted out of the inner loop.
-            let leftPct  = pow(map(Double(i),     0, 30, 0, 1), mouseX * 0.01)
-            let rightPct = pow(map(Double(i + 1), 0, 30, 0, 1), mouseX * 0.01)
+            // Column edges, warped by that power curve. `i`-only, so hoisted out
+            // of the inner loop.
+            let leftPct  = pow(map(Double(i),     0, 30, 0, 1), drive * 0.01)
+            let rightPct = pow(map(Double(i + 1), 0, 30, 0, 1), drive * 0.01)
             let left  = map(leftPct,  0, 1, 0, width)
             let right = map(rightPct, 0, 1, 0, width)
             for j in 0..<30 {

@@ -75,10 +75,10 @@ final class DigitReader: Sketch {
         drawText("Draw a digit", padRect.x, padRect.y - 60 * scale)
         fill(Color(white: 0.55))
         textSize(19 * scale)
-        drawText("big, in the box — any key clears", padRect.x, padRect.y - 24 * scale)
+        drawText("big, in the box; any key clears", padRect.x, padRect.y - 24 * scale)
 
         drawGuesses()
-        drawCaption("DigitReader — a model reading the sketch's own pixels")
+        drawCaption("DigitReader: a model reading the sketch's own pixels")
     }
 
     /// While the button is down inside the pad, stamp the stroke into the
