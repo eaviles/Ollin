@@ -447,7 +447,9 @@
     ],
     "Recreations/JesusRafaelSoto": [
       "Recreations/JesusRafaelSoto/Vibracion",
-      "Recreations/JesusRafaelSoto/Penetrable"
+      "Recreations/JesusRafaelSoto/Penetrable",
+      "Recreations/JesusRafaelSoto/CuadradosOlivaYNegro",
+      "Recreations/JesusRafaelSoto/Extension"
     ],
     "Recreations/CarlosCruzDiez": [
       "Recreations/CarlosCruzDiez/Physichromie",
@@ -847,10 +849,12 @@
     "Recreations/JesusRafaelSoto": {
       "of": [
         "Recreations/JesusRafaelSoto/Vibracion",
-        "Recreations/JesusRafaelSoto/Penetrable"
+        "Recreations/JesusRafaelSoto/Penetrable",
+        "Recreations/JesusRafaelSoto/CuadradosOlivaYNegro",
+        "Recreations/JesusRafaelSoto/Extension"
       ],
-      "image": "groups/Recreations-JesusRafaelSoto.jpg?v=d7ee845d",
-      "imageSmall": "groups/Recreations-JesusRafaelSoto-640.jpg?v=290c62d5"
+      "image": "groups/Recreations-JesusRafaelSoto.jpg?v=b44cbc73",
+      "imageSmall": "groups/Recreations-JesusRafaelSoto-640.jpg?v=03d73a31"
     },
     "Recreations/JohnWhitney": {
       "of": [
@@ -10592,6 +10596,50 @@
       "still": "examples/Recreations/JaredTarbell/Substrate/still.jpg?v=60d1c10b",
       "stillSmall": "examples/Recreations/JaredTarbell/Substrate/still-640.jpg?v=eb89a361",
       "width": 1080
+    },
+    "Recreations/JesusRafaelSoto/CuadradosOlivaYNegro": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 1.545,
+      "sound": false,
+      "source": "c3afb34c53c85b4d",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 1239952,
+        "loopSmall": 363248,
+        "still": 75905,
+        "stillSmall": 53366
+      },
+      "loop": "examples/Recreations/JesusRafaelSoto/CuadradosOlivaYNegro/loop.mp4?v=31c1034c",
+      "loopSmall": "examples/Recreations/JesusRafaelSoto/CuadradosOlivaYNegro/loop-640.mp4?v=d9426841",
+      "still": "examples/Recreations/JesusRafaelSoto/CuadradosOlivaYNegro/still.jpg?v=261776b6",
+      "stillSmall": "examples/Recreations/JesusRafaelSoto/CuadradosOlivaYNegro/still-640.jpg?v=5f9921f0",
+      "seed": 1
+    },
+    "Recreations/JesusRafaelSoto/Extension": {
+      "width": 1620,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 4.123,
+      "sound": false,
+      "source": "1a7e603acd1f552b",
+      "rendered": "2026-11-28",
+      "bytes": {
+        "loop": 11643524,
+        "loopSmall": 1306392,
+        "still": 89001,
+        "stillSmall": 22207
+      },
+      "loop": "examples/Recreations/JesusRafaelSoto/Extension/loop.mp4?v=66cd5649",
+      "loopSmall": "examples/Recreations/JesusRafaelSoto/Extension/loop-640.mp4?v=dcb36551",
+      "still": "examples/Recreations/JesusRafaelSoto/Extension/still.jpg?v=cd114976",
+      "stillSmall": "examples/Recreations/JesusRafaelSoto/Extension/still-640.jpg?v=be678d2b",
+      "seed": 1
     },
     "Recreations/JesusRafaelSoto/Penetrable": {
       "width": 1080,

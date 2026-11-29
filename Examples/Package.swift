@@ -1132,6 +1132,11 @@ let package = Package(
         // that you walk through, after Jesús Rafael Soto.
         example("Recreations/JesusRafaelSoto/Vibracion"),
         example("Recreations/JesusRafaelSoto/Penetrable"),
+        // Squares standing off fine lines, their black edges lost over the
+        // black lines as you move, and a floor field of painted rods whose
+        // pale aisles follow you, after Jesus Rafael Soto.
+        example("Recreations/JesusRafaelSoto/CuadradosOlivaYNegro"),
+        example("Recreations/JesusRafaelSoto/Extension"),
         // Blades standing over strips of color, so the picture is made where
         // you stand, and three rooms of colored light the eye adapts to as
         // you walk between them, after Carlos Cruz-Diez.
