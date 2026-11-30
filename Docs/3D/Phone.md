@@ -528,7 +528,7 @@ camera(view)
 occluding { drawMesh(device.planes.mesh) }  // the room's surfaces hide what goes behind them
 
 withPlane(wall) {                           // x along the wall, y up it, z out of it, in meters
-    translate(0.5, 0.2)                     // a place on the wall
+    translate(0.5, 0.2, 0)                  // a place on the wall
     painted(with: view) {                   // what is drawn here carries the picture's pixels
         translate(0, 0, 0.1)                // ten centimeters out of the wall
         drawBox(width: 0.25, height: 0.25, depth: 0.01)
@@ -559,7 +559,7 @@ override func mousePressed() {
 
 A pin made on one frame holds for the whole recording, because every frame carries where the camera stood. Four of them are a poster's corners, and [`drawImage(_:topLeft:topRight:bottomRight:bottomLeft:)`](Surfaces.md#an-image-on-four-points) lays a layer on the four. Hold the recording (`recording.pause()`) while you click, so the frame under the pointer is the one the pin is made on.
 
-Two bundled examples play a small recording that ships with them. `swift run --package-path Examples Example-3D-Phone-PhoneWallTiles` pushes the wall's own tiles out of it in time with a beat. `swift run --package-path Examples Example-3D-Phone-PhonePoster` lays a layer on a poster's four corners and sends three balls through the wall.
+Two bundled examples play a small recording that ships with them. `swift run --package-path Examples Example-3D-Phone-PhoneWallTiles` pushes the wall's own tiles out of it in time with a beat. `swift run --package-path Examples Example-3D-Phone-PhonePoster` lays a layer on a poster's four corners and sends three balls through the wall. The Guide's [Chapter 39](../../Guide/39-AugmentedReality.md) builds a sketch on the same recording, a step at a time.
 
 ## World depth
 
@@ -756,7 +756,7 @@ Room mode also reports the flat surfaces in the room. ARKit finds a floor, a wal
 
 The mesh is the whole shape of the room, down to the clutter. The flat surfaces are the few places worth putting something on or hanging something from. They also need **no LiDAR**, because plane detection runs on any phone the capture app installs on.
 
-<img src="../../Guide/Images/38-ThePhoneAsASensor/RoomAsPlanes.jpg" alt="Left, three flat surfaces of a staged room corner drawn as outlined polygons: a green floor, a blue-gray wall, a tan table top. Right, the same three in plain gray with a metal ball resting on the table. Below, three color swatches labeled lamp 480 lm 2700 K, room 1000 lm 5000 K, window 900 lm 9000 K, running from warm brown through cream to pale blue" width="680">
+<img src="../../Guide/Images/39-AugmentedReality/RoomAsPlanes.jpg" alt="Left, three flat surfaces of a staged room corner drawn as outlined polygons: a green floor, a blue-gray wall, a tan table top. Right, the same three in plain gray with a metal ball resting on the table. Below, three color swatches labeled lamp 480 lm 2700 K, room 1000 lm 5000 K, window 900 lm 9000 K, running from warm brown through cream to pale blue" width="680">
 
 ```swift
 device.planes                        // PhonePlanes, every flat surface found so far

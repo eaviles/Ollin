@@ -16,7 +16,7 @@ let wall = device.planes.largest(of: .wall)!
 occluding { drawMesh(wall.mesh) }           // the real wall hides what goes behind it
 
 withPlane(wall) {                           // x along the wall, y up it, z out of it, in meters
-    translate(0.5, 0.2)                     // a place on the wall
+    translate(0.5, 0.2, 0)                  // a place on the wall
     painted(with: view) {                   // what is drawn here carries the picture's pixels
         translate(0, 0, 0.1)                // ten centimeters out of the wall
         drawBox(width: 0.25, height: 0.25, depth: 0.01)
@@ -65,7 +65,7 @@ withPlane(wall) {
 }
 ```
 
-It is the 3D transform `wall.matrix`, scoped the way `withState` scopes one. Everything 3D follows it: meshes, [lines between `Vector3` points](Lines.md), [solid type](3D.md#solid-type). A 2D call such as `drawCircle` still draws on the canvas. A flat composition goes onto a surface through a layer, [laid on four points](#an-image-on-four-points).
+It is the 3D transform `wall.matrix`, scoped the way `withState` scopes one. Everything 3D follows it: meshes, [lines between `Vector3` points](Lines.md), [solid type](3D.md#solid-type). A 2D call such as `drawCircle` still draws on the canvas. So does `translate` with two numbers, which moves the canvas in pixels. Give it three inside the block, with 0 for a place on the surface itself. A flat composition goes onto a surface through a layer, [laid on four points](#an-image-on-four-points).
 
 <a id="pinned-points"></a>
 ### A point that stays put
@@ -97,7 +97,7 @@ Drawn over the same picture through the same camera, a painted mesh left where i
 
 ```swift
 withPlane(wall) {
-    translate(tile.x, tile.y)               // before the block: where the tile is on the wall
+    translate(tile.x, tile.y, 0)            // before the block: where the tile is on the wall
     painted(with: picture, from: lens) {
         translate(0, 0, push)               // inside it: the move, pixels and all
         drawBox(width: 0.25, height: 0.25, depth: 0.01)
@@ -160,11 +160,11 @@ The image is unlit and outside the lighting. `tint(_:)` tints it like any image.
 ### What it does not do
 
 - **A lifted piece leaves its picture behind.** The camera's picture is still flat on the canvas, so a piece lifted clear of the wall shows again, flat, on the wall behind it when seen from the side. A block that stays joined to the wall by its sides covers its own place and has no such double. For a piece that floats, draw something over the place it left.
-- **2D calls do not follow `withPlane(_:)`.** A flat composition reaches a surface through a layer.
+- **2D calls do not follow `withPlane(_:)`.** A flat composition reaches a surface through a layer. The two-number `translate`, `rotate` with no axis, and the two-number `scale` are 2D calls as well.
 - **Nothing here finds a surface.** The surface is one the phone reported, or one you fit through points with `Plane3(through:)`.
 - **A drawn thing is only as steady as the camera's place.** A phone's sense of where it is drifts a little over a long walk, and what is drawn slides against the picture by that much.
 - **Not carried:** a vector export has no picture to paint with and draws none of this. A spatial export writes a painted mesh as a plain surface and leaves an occluding one out. A web page export names the call and stops.
 
 ---
 
-See also [Phone](Phone.md#drawing-on-what-the-phone-saw) for the forms that take a `PhoneCamera` and a `PhonePlane`, and [a recording](Phone.md#a-recording) for where the picture and the camera come from. [Depth compositing](DepthCompositing.md) places flat 2D drawing at one depth in a scene, and [decals](3D.md#decals) stamp a picture onto lit surfaces. The [`PhoneWallTiles`](../../Examples/3D/Phone/PhoneWallTiles/Sketch.swift) example pushes a wall's own tiles out of it, and [`PhonePoster`](../../Examples/3D/Phone/PhonePoster/Sketch.swift) lays a layer on a poster and sends balls through the wall.
+See also [Phone](Phone.md#drawing-on-what-the-phone-saw) for the forms that take a `PhoneCamera` and a `PhonePlane`, and [a recording](Phone.md#a-recording) for where the picture and the camera come from. [Depth compositing](DepthCompositing.md) places flat 2D drawing at one depth in a scene, and [decals](3D.md#decals) stamp a picture onto lit surfaces. The [`PhoneWallTiles`](../../Examples/3D/Phone/PhoneWallTiles/Sketch.swift) example pushes a wall's own tiles out of it, and [`PhonePoster`](../../Examples/3D/Phone/PhonePoster/Sketch.swift) lays a layer on a poster and sends balls through the wall. The Guide teaches these calls in order, on a recording that ships with Ollin, in [Chapter 39](../../Guide/39-AugmentedReality.md).

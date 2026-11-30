@@ -229,7 +229,7 @@ public extension Sketch {
     /// drawPhonePicture(view)
     /// camera(view)
     /// withPlane(wall) {
-    ///     translate(tile.x, tile.y)           // where the tile is on the wall
+    ///     translate(tile.x, tile.y, 0)        // where the tile is on the wall
     ///     painted(with: view) {
     ///         translate(0, 0, 0.1)            // ten centimeters out of it
     ///         drawBox(width: 0.2, height: 0.2, depth: 0.01)

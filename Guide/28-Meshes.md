@@ -416,7 +416,7 @@ What comes back is an ordinary mesh. It draws the same and takes a material and 
 
 Before you cut, check these.
 
-**Both sides have to close.** A boolean asks what is inside each solid, so a surface with a hole in it has no answer to give. What comes back is meaningless rather than merely ugly. Most built-in generators close, but a plane, a Möbius strip, and a cylinder without caps do not. If you are unsure, `printCheck()` will tell you, the same examination [Chapter 44](44-MakingItPhysical.md#something-you-can-hold-a-3d-print) runs before it writes a mesh for a printer.
+**Both sides have to close.** A boolean asks what is inside each solid, so a surface with a hole in it has no answer to give. What comes back is meaningless rather than merely ugly. Most built-in generators close, but a plane, a Möbius strip, and a cylinder without caps do not. If you are unsure, `printCheck()` will tell you, the same examination [Chapter 45](45-MakingItPhysical.md#something-you-can-hold-a-3d-print) runs before it writes a mesh for a printer.
 
 **A cutter has to be the right way out.** Mirroring a mesh turns it inside out. So does swapping two of its coordinates, or scaling an axis by a negative number. An inside-out cutter takes away everything it should have left. Turn it instead. `mapPositions` hands you every vertex position and keeps what the closure returns, so swapping two coordinates with one sign flipped is a quarter turn:
 

@@ -6,7 +6,7 @@
 
 <img src="Images/38-ThePhoneAsASensor/SolidDancer.jpg" alt="A figure built from pale capsules with a round head stands with its knees bent on a dark floor, one arm reaching up and out, seen from the side and a little above, its shadow falling across the floor. A trail of orange beads curls down from the raised hand and darkens toward its old end, a short one sits at the other hand, and blue trails lie at both feet. A small square in the top-left corner shows the film it was read from, a man in the same lunge on a pale ground" width="560">
 
-An iPhone carries a depth sensor, cameras, microphones, a touch screen, and a barometer, and it can stream what each senses to your sketch. Here you connect the phone, as depth footage or through its capture app, and the app reads a person as a skeleton in meters. The dancer at the top dresses that skeleton in solids, and it reads a film that ships with Ollin when no phone is connected. After it come the phone's other streams: the room, hands and a gaze, what its picture shows, and the phone in your hand.
+An iPhone carries a depth sensor, cameras, microphones, a touch screen, and a barometer, and it can stream what each senses to your sketch. Here you connect the phone, as depth footage or through its capture app, and the app reads a person as a skeleton in meters. The dancer at the top dresses that skeleton in solids, and it reads a film that ships with Ollin when no phone is connected. After it come the phone's other streams: hands and a gaze, what its picture shows, and the phone in your hand.
 
 ## The real sensors: a recorded clip, a live stream, and the capture app
 
@@ -60,35 +60,7 @@ The depth and the pose land in the types [Chapter 37](37-Depth.md) used, and the
 
 On the phone, the app runs one of these streams at a time, as a **mode** you tap by name on its screen. Two switches, Hear and Air, run beside whichever mode is on. The app is built onto the phone from its Xcode project, since an iOS app cannot run from `swift run`. It needs an iPhone with an A12 chip or later on iOS 17 or later. The LiDAR streams need a Pro model, and the face and gaze streams the front TrueDepth camera. The [Record3D](../Docs/3D/Record3D.md) and [Phone](../Docs/3D/Phone.md) references cover the setup, and the `3D/Depth` and `3D/Phone` example groups are live starting points for each stream.
 
-The app also **records**. Press Record, with no cable, and the phone writes its stream to a folder, with the camera's video beside it. A sketch plays that recording back through the same `PhoneDevice`, so a piece can be worked on with no phone in the room:
-
-```swift
-let device = PhoneDevice(playing: try! PhoneRecording(path: "~/Movies/Walk.ollinrecording"))
-device.start()                  // in setup()
-// …in draw():
-guard let view = device.latestCamera else { return }
-drawPhonePicture(view)          // the camera's picture, covering the canvas
-camera(view)                    // a 3D camera that matches the phone's
-```
-
-A recording keeps where the camera stood on every frame. Whatever you draw in 3D after those two calls stays in its place in the room as the camera moves. The recording plays on the sketch's clock, so an export shows the same frames every time. The [`PhoneRecordingPins`](../Examples/3D/Phone/PhoneRecordingPins/Sketch.swift) example plays a small recording that ships with it and stands five pins in its room. The [Phone reference](../Docs/3D/Phone.md#a-recording) covers making a recording of your own.
-
-The same two calls work with the phone plugged in. Reading the picture asks the phone to send it up the cable as video, each frame with where the camera stood for it. [Chapter 46](46-HandingItOver.md#a-viewfinder-the-cameras-picture-under-the-sketch) sends the result back to the phone's screen, which makes the phone a viewfinder.
-
-A recording made in Room mode also carries the room's flat surfaces, and a sketch can work on one of them. `withPlane(_:)` draws in a wall's own meters. `painted(with:)` paints what is drawn inside it with the camera's picture, so a piece of the wall can lift off still showing its own pixels:
-
-```swift
-guard let wall = device.planes.largest(of: .wall) else { return }
-withPlane(wall) {
-    translate(0.5, 0.2)                 // a place on the wall, in meters
-    painted(with: view) {
-        translate(0, 0, 0.1)            // ten centimeters out, pixels and all
-        drawBox(width: 0.25, height: 0.25, depth: 0.01)
-    }
-}
-```
-
-The block takes its pixels where it stands when `painted` opens, flat on the wall, and the `translate` inside moves it afterwards. The [`PhoneWallTiles`](../Examples/3D/Phone/PhoneWallTiles/Sketch.swift) example pushes a wall's own tiles out this way, in time with a beat. [`PhonePoster`](../Examples/3D/Phone/PhonePoster/Sketch.swift) lays a layer on a poster's four pinned corners, and lets the real wall hide a ball that goes behind it. [Drawing on a real surface](../Docs/3D/Surfaces.md) is the reference for all of it.
+The app also **records**. Press Record, with no cable, and the phone writes its stream to a folder, with the camera's video beside it. A sketch plays that recording back through the same `PhoneDevice`, with no phone in the room. [Chapter 39](39-AugmentedReality.md) starts from such a recording and draws in the room it shows.
 
 ## A pose you can dress in solids: the body
 
@@ -113,7 +85,7 @@ if let body = device.latestBody {
 
 `bones()` gives the skeleton as pairs of points in meters. They are measured from the pelvis, which the stream calls the root, with y pointing up and z toward the camera.
 
-The camera never saw the blue forearm's joints. ARKit's rig, the standard skeleton it fits to a person, filled them in, and `isObserved(_:)` says so, part by part. Two more readings come with it. `scaleFactor` sizes the figure to the person in front of the camera. And `worldTransform` stands the skeleton where the person is, in the same ARKit world as a swept cloud and [the room mesh](#a-surface-the-phone-already-built-the-room-mesh). Walking across the room walks the figure across the sketch. The `3D/Phone/PhoneBodyFigure` example runs it live, a mannequin that follows you around the room.
+The camera never saw the blue forearm's joints. ARKit's rig, the standard skeleton it fits to a person, filled them in, and `isObserved(_:)` says so, part by part. Two more readings come with it. `scaleFactor` sizes the figure to the person in front of the camera. And `worldTransform` stands the skeleton where the person is, in the same ARKit world as a swept cloud and [the room mesh](39-AugmentedReality.md#a-surface-the-phone-already-built-the-room-mesh). Walking across the room walks the figure across the sketch. The `3D/Phone/PhoneBodyFigure` example runs it live, a mannequin that follows you around the room.
 
 ### When no phone is streaming: the film
 
@@ -286,86 +258,9 @@ Then make it yours:
 
 The sketch reads a playing film through a tracker, and an export reads it the same way. Each frame of the film is measured before the frame that shows it is drawn. So `--export-video` draws the dancer from the same frames every run. Each measurement takes a fraction of a second, so the export runs slower than the window. To keep a run as the window showed it, `swift run OllinLive MySketches/SolidDancer.swift --record` records the window from the first frame until you quit.
 
-## The room from the phone: its mesh, its surfaces, and its light
-
-The dancer read one of the phone's streams, and the rest follow here in groups, starting with the room around the person. [Chapter 37's ghost room](37-Depth.md#putting-it-together-the-ghost-room) built a room out of points you fused yourself. A LiDAR phone builds the room on the device as you walk, and streams it. The flat surfaces in it and the light it is lit by come along.
-
-### A surface the phone already built: the room mesh
-
-[From the cloud to a surface](37-Depth.md#from-the-cloud-to-a-surface-surface-reconstruction) rebuilt a surface on the Mac. ARKit reconstructs the room on the phone instead, and Ollin Capture streams the result. It is for a room to light, to hide things behind, or to bounce something off. Tap **Room** and what arrives already has faces and normals, and every triangle already knows what it is.
-
-<img src="Images/38-ThePhoneAsASensor/RoomAsSurface.jpg" alt="Three copies of a small staged room corner side by side: the whole room in one pale material, the same room painted green for floor, blue-gray for walls, tan for a table and pink for a seat, and the same room with the walls dropped so only the floor, table and seat slabs float in place" width="680">
-
-```swift
-var room = Mesh(positions: [], indices: [])
-var built: Int?
-
-override func draw() {
-    if device.sceneMeshVersion != built {      // only when a block changed
-        built = device.sceneMeshVersion
-        room = device.sceneMesh.mesh
-    }
-    drawMesh(room)
-}
-```
-
-The `sceneMeshVersion` check matters. The room arrives in **blocks**. ARKit cuts the space into pieces and keeps improving each piece as you look at it again. So a piece turns up many times, and the newest reading replaces the last. `sceneMeshVersion` changes whenever that happens. A scanned room reaches hundreds of thousands of triangles, and `draw()` runs 60 or 120 times a second. Rebuilding the mesh every frame is the mistake to avoid here.
-
-Then the labels. Every triangle carries a `PhoneSurface`, one of wall, floor, ceiling, table, seat, window, door, or unclassified. So the same room can be asked for three ways, as the three copies in the picture show:
-
-```swift
-let scan = device.sceneMesh
-scan.mesh                          // all of it, one mesh
-scan.mesh { surface in            // a color per triangle
-    switch surface {
-    case .floor: return Color(hex: 0x5FB681)
-    case .wall:  return Color(hex: 0x9AA4BC)
-    case .table: return Color(hex: 0xE8B25A)
-    case .seat:  return Color(hex: 0xDD7A66)
-    default:     return .white
-    }
-}
-scan.mesh(of: .floor, .table, .seat)   // only the labels you ask for
-```
-
-A real scan has far more blocks than the picture.
-
-Early in a scan almost everything reads `unclassified`, because ARKit decides what a surface is only once it has seen enough of it. `foundSurfaces` tells you which labels have appeared so far, so a sketch that keys off labels can say so while the room fills in.
-
-So which do you want, points or a surface? Both come off the same sensor. The points are what the camera saw, and the mesh is what the phone decided was there. Take the points when you want to scatter, drift, or reconstruct them yourself. Take the mesh when you want something to light, to hide things behind, or to bounce something off. The `3D/Phone/PhoneRoomMesh` example paints the room by label, with a keyboard key to keep only the flat things you could set something down on.
-
-### Somewhere to stand: flat surfaces
-
-The mesh is the whole shape of the room, clutter and all. Most of the time you want far less than that, one flat surface to put something on. Room mode reports those too. ARKit finds a floor, a table top, or a wall as a single flat patch, and grows it as you look around. This needs no LiDAR, so it works on any phone that runs the app.
-
-<img src="Images/38-ThePhoneAsASensor/RoomAsPlanes.jpg" alt="Left, three flat surfaces of a staged room corner drawn as outlined polygons: a green floor, a blue-gray wall, a tan table top. Right, the same three in plain gray with a metal ball resting on the table. Below, three color swatches labeled lamp 480 lm 2700 K, room 1000 lm 5000 K, window 900 lm 9000 K, running from warm brown through cream to pale blue" width="680">
-
-```swift
-if let table = device.planes.largest(of: .table) {
-    withState {
-        translate(table.center + table.normal * 0.15)
-        drawSphere(radius: 0.15)
-    }
-}
-```
-
-`largest(of:)` picks by real area, measured on the outline rather than on the box around it, so a long thin shelf never wins. For the ground, `floor` is the one to reach for, because it answers early. It gives you the labeled floor once ARKit has decided, and the lowest flat surface until then.
-
-Every surface carries that outline: a convex polygon around everything the phone has seen of it. `plane.mesh` fills it in, and `plane.outline` is the same loop closed, ready for `drawTube`.
-
-### The light in the room: PhoneLight
-
-The phone also measures how bright and how warm the room is, a few times a second. It does this in every mode that runs the camera through ARKit. That leaves out Touch, Selfie, which is the front camera's matte, and Sketch, where the phone shows a sketch the Mac runs. It is for a sketch whose light follows the room's.
-
-```swift
-ambientLight(device.latestLight?.ambient ?? Color(white: 0.4))
-```
-
-`ambient` is the room's own white, turned down by how bright the room is. The three swatches under the flat-surfaces picture above are three readings, a lamp, a working room, and a window. Switch a lamp on and the sketch warms with it.
-
-Only Face mode knows where the light comes from, because ARKit works that out from the shading on a face. A world-facing camera has no face to read, so Room mode gives you brightness and color, and you aim your own key light.
-
 ## More of a person from the phone: hands and a gaze
+
+The dancer read one of the phone's streams, and the rest follow here in groups. The room the phone builds, with its flat surfaces and its light, is [Chapter 39](39-AugmentedReality.md)'s, which draws in that room.
 
 The phone sends more of a person than the body. Hands and faces arrive in the same world as the body and the room mesh, in meters. [Chapter 36](36-Seeing.md#the-body-as-a-controller-hands-faces-and-bodies) read both from a webcam, and the phone places them in the room, hands by LiDAR and faces by the front TrueDepth camera.
 
@@ -507,7 +402,7 @@ Dropping files into the phone's folder leaves the sketch in two halves, the sket
 
 ## The phone in your hand: a wand, its ears, the glass, and the air
 
-The streams so far look at the room and the people in it. The wand, the ears, the glass, and the air use the phone itself as the input. None of them needs LiDAR.
+The streams so far look at the people in front of the phone and at what its picture shows. The wand, the ears, the glass, and the air use the phone itself as the input. None of them needs LiDAR.
 
 ### Pointing at it with the phone: the wand
 
@@ -553,7 +448,7 @@ Before you build on it, know where the room's origin is. It is wherever the phon
 
 The phone has ears as well as eyes. Switch **Hear** on, under the modes, and it names the sounds around it, a dog, a kettle, applause, or a knock at the door. It is for a sketch that answers what happens in the room. Apple's sound classifier runs on the phone, so only the names cross the cable, never the audio. It needs no camera, which is why it is a switch and not a mode. It runs beside whichever mode is on.
 
-[Chapter 39](39-Listening.md#sounds-with-names-soundclassifier) teaches the Mac's own `SoundClassifier`, and the phone's ears give the same two kinds of read. One is a level, for a question that rises and falls:
+[Chapter 40](40-Listening.md#sounds-with-names-soundclassifier) teaches the Mac's own `SoundClassifier`, and the phone's ears give the same two kinds of read. One is a level, for a question that rises and falls:
 
 <img src="Images/38-ThePhoneAsASensor/HeardAsMarks.jpg" alt="Four rows on a dark panel, one per sound: speech, dog bark, clapping, music. Each row is a stepped, filled curve of the phone's confidence over eight seconds with a dashed threshold line across it. A warm ring sits on the line a moment after each climb over it: one for speech, which then stays up, two for the dog, one for the clap, none for music, which hovers just under" width="680">
 
@@ -629,13 +524,12 @@ The entries name their own sources as they go. Recorded clips and the live strea
 
 - [Record3D](../Docs/3D/Record3D.md): recorded `.r3d` clips and the live USB stream, frame by frame.
 - [The iPhone capture app](../Docs/3D/Phone.md): setup, body, faces and gaze, hands, world depth with pose, the room mesh, the flat surfaces, the room's light, segmentation, text, attention, flow, markers, the wand, what the phone hears, touches, the air, and world fusion.
-- [A recording of the phone's stream](../Docs/3D/Phone.md#a-recording): the Record button, playing a recording on the sketch's clock, any frame by its number, and [the camera's place and lens](../Docs/3D/Phone.md#the-cameras-place-and-lens) that a sketch draws in the room through.
 - [BodyTracker3D](../Docs/Vision/Vision.md#bodytracker3d): a body in meters from a webcam or a film, in place of the phone's body when no phone is there.
 - [Sample photos and the film](../Docs/Drawing/SamplePhotos.md#film): the dance clip the finished sketch reads, with its credit.
 - [RGBD frames](../Docs/3D/RGBD.md): the frame type both sources hand over, the same one [Chapter 37](37-Depth.md) read from a pretend camera.
-- Worked examples: [`Examples/3D/Depth/Record3DCloud`](../Examples/3D/Depth/Record3DCloud/Sketch.swift), [`Examples/3D/Phone/PhoneRecordingPins`](../Examples/3D/Phone/PhoneRecordingPins/Sketch.swift), [`Examples/3D/Phone/PhoneDepthCloud`](../Examples/3D/Phone/PhoneDepthCloud/Sketch.swift), [`Examples/3D/Phone/PhoneWorldScan`](../Examples/3D/Phone/PhoneWorldScan/Sketch.swift), [`Examples/3D/Phone/PhoneRoomMesh`](../Examples/3D/Phone/PhoneRoomMesh/Sketch.swift), [`Examples/3D/Phone/PhoneRoomPlanes`](../Examples/3D/Phone/PhoneRoomPlanes/Sketch.swift), [`Examples/3D/Phone/PhoneSounds`](../Examples/3D/Phone/PhoneSounds/Sketch.swift), [`Examples/3D/Phone/PhoneFlow`](../Examples/3D/Phone/PhoneFlow/Sketch.swift), [`PhoneBodyFigure`](../Examples/3D/Phone/PhoneBodyFigure/Sketch.swift), [`PhoneHands`](../Examples/3D/Phone/PhoneHands/Sketch.swift), [`PhoneGaze`](../Examples/3D/Phone/PhoneGaze/Sketch.swift), [`PhoneWorldText`](../Examples/3D/Phone/PhoneWorldText/Sketch.swift), [`PhoneAttention`](../Examples/3D/Phone/PhoneAttention/Sketch.swift), [`PhoneMarkers`](../Examples/3D/Phone/PhoneMarkers/Sketch.swift), [`PhonePointer`](../Examples/3D/Phone/PhonePointer/Sketch.swift), and [`PhoneTouches`](../Examples/3D/Phone/PhoneTouches/Sketch.swift).
+- Worked examples: [`Examples/3D/Depth/Record3DCloud`](../Examples/3D/Depth/Record3DCloud/Sketch.swift), [`Examples/3D/Phone/PhoneDepthCloud`](../Examples/3D/Phone/PhoneDepthCloud/Sketch.swift), [`Examples/3D/Phone/PhoneWorldScan`](../Examples/3D/Phone/PhoneWorldScan/Sketch.swift), [`Examples/3D/Phone/PhoneSounds`](../Examples/3D/Phone/PhoneSounds/Sketch.swift), [`Examples/3D/Phone/PhoneFlow`](../Examples/3D/Phone/PhoneFlow/Sketch.swift), [`PhoneBodyFigure`](../Examples/3D/Phone/PhoneBodyFigure/Sketch.swift), [`PhoneHands`](../Examples/3D/Phone/PhoneHands/Sketch.swift), [`PhoneGaze`](../Examples/3D/Phone/PhoneGaze/Sketch.swift), [`PhoneWorldText`](../Examples/3D/Phone/PhoneWorldText/Sketch.swift), [`PhoneAttention`](../Examples/3D/Phone/PhoneAttention/Sketch.swift), [`PhoneMarkers`](../Examples/3D/Phone/PhoneMarkers/Sketch.swift), [`PhonePointer`](../Examples/3D/Phone/PhonePointer/Sketch.swift), and [`PhoneTouches`](../Examples/3D/Phone/PhoneTouches/Sketch.swift).
 - [`Examples/Vision/BodyPose3D`](../Examples/Vision/BodyPose3D/Sketch.swift) draws a webcam's body from the side, with the tracker the finished sketch reads the film through.
 
 ---
 
-[Contents](README.md#contents) · Previous: [Chapter 37, Depth](37-Depth.md) · Next: [Chapter 39, Listening](39-Listening.md)
+[Contents](README.md#contents) · Previous: [Chapter 37, Depth](37-Depth.md) · Next: [Chapter 39, Augmented reality](39-AugmentedReality.md)

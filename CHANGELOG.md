@@ -4,6 +4,14 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- **The Guide's Chapter 38 is two chapters.** *The iPhone as a sensor* keeps the body, the hands, the gaze, what the picture shows, and the phone in your hand. The new Chapter 39, [Augmented reality](Guide/39-AugmentedReality.md), plays a recording and draws in the room it shows. Chapters 39 to 47 are now 40 to 48.
+
+### Fixed
+
+- **A place on a wall takes three numbers.** The reference placed a slab on a wall with `translate(0.5, 0.2)`, which is the 2D call and leaves the slab at the wall's middle. Its listings now read `translate(0.5, 0.2, 0)`. [Drawing on a real surface](Docs/3D/Surfaces.md#withPlane)
+
 ## [0.19.0] - 2026-11-29
 
 This release takes a sketch into a real room. It plays a recording of the phone's camera, draws on a wall the phone saw, and turns the phone into a viewfinder. Filters now measure in canvas pixels and read grays as written, layers draw in the order they read each other, and found things hold steady. Several looks moved and a few calls changed, so read **Changed** before you update.

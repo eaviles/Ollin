@@ -79,7 +79,7 @@ cd52aa432ca6  Docs/3D/Phone.md:388  cannot find 'device' in scope
 99be21e026a2  Docs/3D/Phone.md:406  cannot find 'balls' in scope
 e4e7eeba3939  Docs/3D/Phone.md:427  cannot find 'device' in scope
 b5157808a548  Docs/3D/Phone.md:444  cannot find 'view' in scope
-b7a28da1847b  Docs/3D/Phone.md:522  cannot find 'device' in scope
+41365afb836d  Docs/3D/Phone.md:522  cannot find 'device' in scope
 b02f11246782  Docs/3D/Phone.md:546  cannot find 'device' in scope
 e5dc2ea249e1  Docs/3D/Phone.md:568  cannot find 'device' in scope
 09c01475e157  Docs/3D/Phone.md:592  cannot find 'device' in scope
@@ -130,13 +130,13 @@ fbf920eccea7  Docs/3D/Scenes.md:179  cannot find 'scene' in scope
 46b3aaaa1676  Docs/3D/Scenes.md:87  cannot find 'stage' in scope
 41d4c4f9c184  Docs/3D/Strands.md:11  cannot convert value of type '(UnboundedRange_) -> ()' to expected argument type 'Camera3D'
 0f2d9a50c363  Docs/3D/Strands.md:42  unary operator cannot be separated from its operand
-ea3bd1d2121f  Docs/3D/Surfaces.md:11  cannot find 'drawPhonePicture' in scope
+b9d806343d7d  Docs/3D/Surfaces.md:11  cannot find 'drawPhonePicture' in scope
 7e155423f1e4  Docs/3D/Surfaces.md:128  cannot find 'drawPhonePicture' in scope
 9ebf03153a4e  Docs/3D/Surfaces.md:145  cannot find 'pins' in scope
 4beaee7bec44  Docs/3D/Surfaces.md:42  cannot find 'corners' in scope
 187253034898  Docs/3D/Surfaces.md:60  cannot find 'wall' in scope
 0aefa6f0ac0a  Docs/3D/Surfaces.md:77  cannot find 'wall' in scope
-7bf123fb6ebb  Docs/3D/Surfaces.md:98  cannot find 'wall' in scope
+bbf085b3d39a  Docs/3D/Surfaces.md:98  cannot find 'wall' in scope
 1a03c91d853b  Docs/3D/Sweeps.md:32  cannot find 'knot' in scope
 5d8b350196a0  Docs/Concepts/Values.md:13  cannot find 'x' in scope
 a692fef14436  Docs/Concepts/Values.md:37  cannot find 'x' in scope
