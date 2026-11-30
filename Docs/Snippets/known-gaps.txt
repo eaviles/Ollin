@@ -15,20 +15,20 @@
 
 a5b3460feb06  Docs/3D/3D.md:1049  cannot find 'e' in scope
 59a8691ecc04  Docs/3D/3D.md:1115  overriding declaration requires an 'override' keyword
-76ba2c72194a  Docs/3D/3D.md:1491  cannot find 'ribbon' in scope
-344f7f4b3cc6  Docs/3D/3D.md:1701  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
-b315a31afeb9  Docs/3D/3D.md:1740  cannot find 'planks' in scope
-e0187f40506d  Docs/3D/3D.md:1785  cannot find 'rockColor' in scope
-677c77a8c73e  Docs/3D/3D.md:1803  cannot find 'h' in scope
-d51355214a9e  Docs/3D/3D.md:1830  cannot find 'paint' in scope
-e74d2eeb069f  Docs/3D/3D.md:1847  cannot find 'ribbon' in scope
-2a67d7fc8d2c  Docs/3D/3D.md:1869  cannot find 'brickColor' in scope
-5193d7f3850b  Docs/3D/3D.md:1885  cannot find 'reliefImage' in scope
-124899510ce1  Docs/3D/3D.md:1905  cannot find 'rock' in scope
-d1a6a8c0f0eb  Docs/3D/3D.md:1936  cannot find 'rock' in scope
-b0d19a4efbe1  Docs/3D/3D.md:1960  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
+76ba2c72194a  Docs/3D/3D.md:1493  cannot find 'ribbon' in scope
+344f7f4b3cc6  Docs/3D/3D.md:1703  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
+b315a31afeb9  Docs/3D/3D.md:1742  cannot find 'planks' in scope
+e0187f40506d  Docs/3D/3D.md:1787  cannot find 'rockColor' in scope
+677c77a8c73e  Docs/3D/3D.md:1805  cannot find 'h' in scope
+d51355214a9e  Docs/3D/3D.md:1832  cannot find 'paint' in scope
+e74d2eeb069f  Docs/3D/3D.md:1849  cannot find 'ribbon' in scope
+2a67d7fc8d2c  Docs/3D/3D.md:1871  cannot find 'brickColor' in scope
+5193d7f3850b  Docs/3D/3D.md:1887  cannot find 'reliefImage' in scope
+124899510ce1  Docs/3D/3D.md:1907  cannot find 'rock' in scope
+d1a6a8c0f0eb  Docs/3D/3D.md:1938  cannot find 'rock' in scope
+b0d19a4efbe1  Docs/3D/3D.md:1962  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
 f120c3e411c4  Docs/3D/3D.md:197  cannot find 'x' in scope
-945a0d5a84a5  Docs/3D/3D.md:2006  cannot find 'blob' in scope
+945a0d5a84a5  Docs/3D/3D.md:2008  cannot find 'blob' in scope
 7d5e1e905641  Docs/3D/3D.md:251  cannot find 'x' in scope
 f6d0fb32d6d9  Docs/3D/3D.md:290  cannot find 'block' in scope
 16f7145339d7  Docs/3D/3D.md:493  'module' is inaccessible due to 'internal' protection level
@@ -56,12 +56,12 @@ fec8f6d8ac5d  Docs/3D/Instancing.md:83  cannot find 'stone' in scope
 bec1cad205c6  Docs/3D/LineDrawing.md:53  for-in loop requires 'LineDrawing' to conform to 'Sequence'
 53deb147e8de  Docs/3D/LineDrawing.md:85  cannot find 'scene' in scope
 03afe1b01e53  Docs/3D/LineDrawing.md:9  for-in loop requires 'LineDrawing' to conform to 'Sequence'
-aa6b39505d99  Docs/3D/Phone.md:1003  cannot find 'device' in scope
-cfacfcd36d59  Docs/3D/Phone.md:1018  cannot find 'device' in scope
-c1dfed3638ac  Docs/3D/Phone.md:1030  cannot find 'device' in scope
-3f5172e9e50d  Docs/3D/Phone.md:1084  cannot find 'device' in scope
-b6794226e9fd  Docs/3D/Phone.md:1147  cannot find 'device' in scope
-499b37412097  Docs/3D/Phone.md:1170  cannot find 'device' in scope
+aa6b39505d99  Docs/3D/Phone.md:1009  cannot find 'device' in scope
+cfacfcd36d59  Docs/3D/Phone.md:1024  cannot find 'device' in scope
+c1dfed3638ac  Docs/3D/Phone.md:1036  cannot find 'device' in scope
+3f5172e9e50d  Docs/3D/Phone.md:1090  cannot find 'device' in scope
+b6794226e9fd  Docs/3D/Phone.md:1153  cannot find 'device' in scope
+499b37412097  Docs/3D/Phone.md:1176  cannot find 'device' in scope
 89e4d2ea37de  Docs/3D/Phone.md:120  cannot find 'device' in scope
 df2b7a61c936  Docs/3D/Phone.md:134  cannot find 'body' in scope
 5992515a7f38  Docs/3D/Phone.md:149  cannot find 'body' in scope
@@ -82,37 +82,39 @@ b5157808a548  Docs/3D/Phone.md:444  cannot find 'view' in scope
 41365afb836d  Docs/3D/Phone.md:522  cannot find 'device' in scope
 b02f11246782  Docs/3D/Phone.md:546  cannot find 'device' in scope
 e5dc2ea249e1  Docs/3D/Phone.md:568  cannot find 'device' in scope
-09c01475e157  Docs/3D/Phone.md:592  cannot find 'device' in scope
-b052fb9b5d7e  Docs/3D/Phone.md:621  cannot find 'world' in scope
-cf3d32b543b2  Docs/3D/Phone.md:639  cannot find 'world' in scope
-ecbd4c6ff46d  Docs/3D/Phone.md:654  cannot find 'cameraCloud' in scope
-0916b30d362c  Docs/3D/Phone.md:670  cannot find 'update' in scope
-8b328b4bd70a  Docs/3D/Phone.md:705  cannot find 'device' in scope
-0fa742730514  Docs/3D/Phone.md:715  cannot find 'device' in scope
-47781ccd5094  Docs/3D/Phone.md:730  unary operator cannot be separated from its operand
-d4aeba848259  Docs/3D/Phone.md:741  cannot find 'scan' in scope
-f6f39e6371ff  Docs/3D/Phone.md:761  cannot find 'device' in scope
-5ec7c06e7733  Docs/3D/Phone.md:769  cannot find 'device' in scope
-16fc91318be5  Docs/3D/Phone.md:784  unary operator cannot be separated from its operand
-3ada032ec232  Docs/3D/Phone.md:799  cannot find 'device' in scope
-4b39ac917156  Docs/3D/Phone.md:815  cannot find 'device' in scope
-5f30c7ac01bb  Docs/3D/Phone.md:827  cannot find 'device' in scope
-9fa280ebe85c  Docs/3D/Phone.md:835  value of type '@MainActor (Light) -> ()' has no member 'direction'
-73798537a0b5  Docs/3D/Phone.md:842  cannot find 'device' in scope
-6e76d190e7fe  Docs/3D/Phone.md:848  cannot find 'device' in scope
-a265e10930ee  Docs/3D/Phone.md:862  cannot find 'device' in scope
-90f5c5e41eec  Docs/3D/Phone.md:869  cannot find 'device' in scope
-b04a39d51409  Docs/3D/Phone.md:886  cannot find 'device' in scope
-5891ba6f04a9  Docs/3D/Phone.md:915  cannot find 'device' in scope
-ef5ff4dcdc03  Docs/3D/Phone.md:931  cannot find 'device' in scope
-abd0d3efd585  Docs/3D/Phone.md:954  cannot find 'device' in scope
-dfcb15f63246  Docs/3D/Phone.md:962  cannot find 'device' in scope
-0efaf3e1b543  Docs/3D/Phone.md:971  cannot find 'device' in scope
-ce2562f59ad4  Docs/3D/Phone.md:981  cannot find 'device' in scope
-cf446431401d  Docs/3D/RGBD.md:105  cannot find 'bodies' in scope
-afc9b452945e  Docs/3D/RGBD.md:54  expected ',' separator
-480ac8fd57b4  Docs/3D/RGBD.md:80  cannot find 'frame' in scope
-4a52e2b0935d  Docs/3D/RGBD.md:95  cannot find 'body' in scope
+09c01475e157  Docs/3D/Phone.md:594  cannot find 'device' in scope
+b052fb9b5d7e  Docs/3D/Phone.md:623  cannot find 'world' in scope
+cf3d32b543b2  Docs/3D/Phone.md:641  cannot find 'world' in scope
+ecbd4c6ff46d  Docs/3D/Phone.md:656  cannot find 'cameraCloud' in scope
+0916b30d362c  Docs/3D/Phone.md:672  cannot find 'update' in scope
+8b328b4bd70a  Docs/3D/Phone.md:707  cannot find 'device' in scope
+0fa742730514  Docs/3D/Phone.md:717  cannot find 'device' in scope
+47781ccd5094  Docs/3D/Phone.md:732  unary operator cannot be separated from its operand
+d4aeba848259  Docs/3D/Phone.md:743  cannot find 'scan' in scope
+f6f39e6371ff  Docs/3D/Phone.md:763  cannot find 'device' in scope
+5ec7c06e7733  Docs/3D/Phone.md:771  cannot find 'device' in scope
+f98e8f0d86d8  Docs/3D/Phone.md:786  unary operator cannot be separated from its operand
+3ada032ec232  Docs/3D/Phone.md:805  cannot find 'device' in scope
+4b39ac917156  Docs/3D/Phone.md:821  cannot find 'device' in scope
+5f30c7ac01bb  Docs/3D/Phone.md:833  cannot find 'device' in scope
+9fa280ebe85c  Docs/3D/Phone.md:841  value of type '@MainActor (Light) -> ()' has no member 'direction'
+73798537a0b5  Docs/3D/Phone.md:848  cannot find 'device' in scope
+6e76d190e7fe  Docs/3D/Phone.md:854  cannot find 'device' in scope
+a265e10930ee  Docs/3D/Phone.md:868  cannot find 'device' in scope
+90f5c5e41eec  Docs/3D/Phone.md:875  cannot find 'device' in scope
+b04a39d51409  Docs/3D/Phone.md:892  cannot find 'device' in scope
+5891ba6f04a9  Docs/3D/Phone.md:921  cannot find 'device' in scope
+ef5ff4dcdc03  Docs/3D/Phone.md:937  cannot find 'device' in scope
+abd0d3efd585  Docs/3D/Phone.md:960  cannot find 'device' in scope
+dfcb15f63246  Docs/3D/Phone.md:968  cannot find 'device' in scope
+0efaf3e1b543  Docs/3D/Phone.md:977  cannot find 'device' in scope
+ce2562f59ad4  Docs/3D/Phone.md:987  cannot find 'device' in scope
+04997e5e0b32  Docs/3D/RGBD.md:110  cannot find 'frame' in scope
+4a52e2b0935d  Docs/3D/RGBD.md:128  cannot find 'body' in scope
+cf446431401d  Docs/3D/RGBD.md:138  cannot find 'bodies' in scope
+afc9b452945e  Docs/3D/RGBD.md:55  expected ',' separator
+480ac8fd57b4  Docs/3D/RGBD.md:81  cannot find 'frame' in scope
+4f4f5480c3ae  Docs/3D/RGBD.md:96  cannot find 'clip' in scope
 17480a764a3b  Docs/3D/Record3D.md:103  cannot find type 'simd_float4x4' in scope
 e0a6fe4e5e6d  Docs/3D/Record3D.md:137  expected ',' separator
 f597ef94e666  Docs/3D/Record3D.md:160  expected ',' separator
@@ -131,12 +133,14 @@ fbf920eccea7  Docs/3D/Scenes.md:179  cannot find 'scene' in scope
 41d4c4f9c184  Docs/3D/Strands.md:11  cannot convert value of type '(UnboundedRange_) -> ()' to expected argument type 'Camera3D'
 0f2d9a50c363  Docs/3D/Strands.md:42  unary operator cannot be separated from its operand
 b9d806343d7d  Docs/3D/Surfaces.md:11  cannot find 'drawPhonePicture' in scope
-7e155423f1e4  Docs/3D/Surfaces.md:128  cannot find 'drawPhonePicture' in scope
-9ebf03153a4e  Docs/3D/Surfaces.md:145  cannot find 'pins' in scope
-4beaee7bec44  Docs/3D/Surfaces.md:42  cannot find 'corners' in scope
-187253034898  Docs/3D/Surfaces.md:60  cannot find 'wall' in scope
-0aefa6f0ac0a  Docs/3D/Surfaces.md:77  cannot find 'wall' in scope
-bbf085b3d39a  Docs/3D/Surfaces.md:98  cannot find 'wall' in scope
+c7015477bc3c  Docs/3D/Surfaces.md:118  cannot find 'device' in scope
+bbf085b3d39a  Docs/3D/Surfaces.md:144  cannot find 'wall' in scope
+7e155423f1e4  Docs/3D/Surfaces.md:174  cannot find 'drawPhonePicture' in scope
+9ebf03153a4e  Docs/3D/Surfaces.md:191  cannot find 'pins' in scope
+4beaee7bec44  Docs/3D/Surfaces.md:43  cannot find 'corners' in scope
+187253034898  Docs/3D/Surfaces.md:61  cannot find 'wall' in scope
+0aefa6f0ac0a  Docs/3D/Surfaces.md:78  cannot find 'wall' in scope
+da187b2b7151  Docs/3D/Surfaces.md:95  cannot find type 'PhonePlane' in scope
 1a03c91d853b  Docs/3D/Sweeps.md:32  cannot find 'knot' in scope
 5d8b350196a0  Docs/Concepts/Values.md:13  cannot find 'x' in scope
 a692fef14436  Docs/Concepts/Values.md:37  cannot find 'x' in scope
@@ -932,15 +936,15 @@ c1f052f4e696  Docs/Helpers/Synthesis.md:459  cannot find 'synth' in scope
 71128f7d3f0d  Docs/Helpers/Synthesis.md:62  cannot find 'synth' in scope
 4667fec266a8  Docs/Helpers/Synthesis.md:667  cannot find 'synth' in scope
 704965646449  Docs/Helpers/Synthesis.md:70  cannot find 'synth' in scope
-c23316c59aa8  Docs/Helpers/Synthesis.md:779  cannot find 'synth' in scope
 a0885de8f8fa  Docs/Helpers/Synthesis.md:78  cannot find 'wasDown' in scope
-6ec305c76a35  Docs/Helpers/Synthesis.md:810  cannot find 'synth' in scope
-4934577a32f3  Docs/Helpers/Synthesis.md:847  'module' is inaccessible due to 'internal' protection level
-2f022144c85f  Docs/Helpers/Synthesis.md:910  cannot find 'synth' in scope
-68ea1f03622c  Docs/Helpers/Synthesis.md:930  cannot find 'synth' in scope
-b011e4ff81ce  Docs/Helpers/Synthesis.md:949  cannot find 'synth' in scope
-f7bf5ddf5ce5  Docs/Helpers/Synthesis.md:969  cannot find 'synth' in scope
-5ecdb5057d19  Docs/Helpers/Synthesis.md:987  reference to member 'custom' cannot be resolved without a contextual type
+c23316c59aa8  Docs/Helpers/Synthesis.md:780  cannot find 'synth' in scope
+6ec305c76a35  Docs/Helpers/Synthesis.md:811  cannot find 'synth' in scope
+4934577a32f3  Docs/Helpers/Synthesis.md:848  'module' is inaccessible due to 'internal' protection level
+2f022144c85f  Docs/Helpers/Synthesis.md:911  cannot find 'synth' in scope
+68ea1f03622c  Docs/Helpers/Synthesis.md:931  cannot find 'synth' in scope
+b011e4ff81ce  Docs/Helpers/Synthesis.md:950  cannot find 'synth' in scope
+f7bf5ddf5ce5  Docs/Helpers/Synthesis.md:970  cannot find 'synth' in scope
+5ecdb5057d19  Docs/Helpers/Synthesis.md:988  reference to member 'custom' cannot be resolved without a contextual type
 c190ec5bfb0a  Docs/Helpers/Weather.md:123  expected ',' separator
 9b223ddfebe9  Docs/Helpers/Weather.md:129  cannot find 'place' in scope
 9d603649dae6  Docs/Helpers/Weather.md:150  cannot find 'sky' in scope
@@ -1069,8 +1073,8 @@ c1560bc3ed9b  Docs/Output/Export.md:469  'canvasSize' has already been overridde
 9cce5cca05b5  Docs/Output/Export.md:524  cannot find 'MySketch' in scope
 69e3179f9546  Docs/Output/Export.md:531  cannot find 'someShape' in scope
 63d4bbf9aef5  Docs/Output/Export.md:543  cannot find 'sketch' in scope
-d687b05f736d  Docs/Output/Export.md:758  cannot find 'MySketch' in scope
-b050cb53bae3  Docs/Output/Export.md:785  cannot find 'MySketch' in scope
+d687b05f736d  Docs/Output/Export.md:766  cannot find 'MySketch' in scope
+b050cb53bae3  Docs/Output/Export.md:793  cannot find 'MySketch' in scope
 5d07534919d9  Docs/Output/Fabrication.md:104  expected expression in list of expressions
 bea28874882f  Docs/Output/Fabrication.md:21  cannot find 'sculpture' in scope
 ab8b301ea87b  Docs/Output/Fabrication.md:62  cannot find 'sculpture' in scope
@@ -1083,7 +1087,7 @@ a40222f7916b  Docs/Output/MenuBar.md:30  '@main' attribute cannot be applied to 
 79619800883b  Docs/Output/PathTraced.md:183  cannot find 'sketch' in scope
 1929c6458bd3  Docs/Output/PathTraced.md:203  cannot find 'sketch' in scope
 999b20ae038d  Docs/Output/PrintColor.md:101  cannot find 'plates' in scope
-b13f0cfd765a  Docs/Output/PrintColor.md:142  cannot find 'sketch' in scope
+b13f0cfd765a  Docs/Output/PrintColor.md:143  cannot find 'sketch' in scope
 ceadd572010a  Docs/Output/PrintColor.md:23  cannot find 'url' in scope
 79f5c5017900  Docs/Output/PrintColor.md:56  cannot find 'artwork' in scope
 dec15e2daf9c  Docs/Output/PrintColor.md:65  cannot find 'artwork' in scope

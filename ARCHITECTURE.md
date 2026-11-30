@@ -10013,6 +10013,48 @@ Blending is by kind, which is where the semantics live rather than the math. Num
 
 The curve set is the shipped `Easing` catalog plus one editable curve, a unit cubic Bezier through two handle points, solved by Newton with a bisection fallback. The non-obvious part is that its handles bend the *clock* as well as the value: reading it means finding the parameter whose x is the progress and only then taking that parameter's y. A test that only checked symmetry could not see the difference, and passed while the solver was skipped entirely; the test that catches it measures against an independent bisection written in the test itself.
 
+## A recording of the phone's stream: the writer's start, a lighter depth map, and a wall from depth
+
+The shipped behavior and its invariants are in `CAPABILITIES.md` under **A recording of the phone's stream** and **A surface from depth**. This section is what was measured on the way, so the next change starts from numbers.
+
+### Why a recording used to lose its first half second
+
+A phone's recordings each lost frames in their first tenth to half second. The cause was read off a bench of the shared writer, compiled alone and fed a 1920 by 1440 picture every sixtieth of a second, as a camera feeds it.
+
+The video file was opened inside the first frame's own write. Making the asset writer and its inputs took 205 ms in a cold process on the M2, 9 to 24 ms once warm, and starting it 28 ms cold and 1 to 2 ms warm. The first append took 3 to 6 ms and every later one a tenth of a millisecond. While the opening ran, the camera kept delivering, and the writer lets three pictures wait, since a waiting picture holds one of the camera's own buffers. So the first frame was kept, the next three waited, and every frame after them was dropped until the opening ended. On the Mac that was frames 4 and 5 of 180, in the cold run only. A phone's opening is longer.
+
+A live writer now opens the video off the first picture it is offered and keeps none until the video is open. The pictures of the opening are before the recording. The session starts on the first kept frame, at that frame's time, so the file opens on it.
+
+The same bench was run with a depth map handed over beside every frame (World mode's load) and with three 14,000-vertex blocks of a room five times a second (Room mode's). Neither lost a frame after the start. So the writer's own queue is not what dropped 48 frames in one second of a Room recording on a phone. That cause is not known. Each dropped frame is named for it, with how late it reached the writer, which is the one number that tells a frame held up before the writer from a writer that fell behind.
+
+### What each stored form of a depth map weighs and loses
+
+A depth map on the cable is a 32-bit float for every sample. Nine stored forms were measured on a 256 by 192 map shaped like a room (a wall at an angle, a floor, a box) with noise that grows with distance, at six noise levels. The table is the middle one, 2 mm at a meter, in KB a frame after LZFSE, with the worst error over every sample.
+
+| Stored form | KB a frame | Worst error |
+|---|---|---|
+| 32-bit floats, as the cable carries them | 162.5 | none |
+| 16-bit floats | 51.4 | 0.98 mm, growing with distance |
+| 16-bit millimeters, as they are | 60.6 | 0.5 mm |
+| 16-bit millimeters, each against the sample to its left | 31.4 | 0.5 mm |
+| 16-bit millimeters, each against the plane through three neighbors | 33.5 | 0.5 mm |
+| 16-bit millimeters, each against the median of the three | 31.2 | 0.5 mm |
+| the same, compressed with LZMA | 30.6 | 0.5 mm |
+| 16-bit half millimeters, against the median | 36.9 | 0.25 mm |
+| 16-bit quarter millimeters, against the median | 42.9 | 0.125 mm |
+
+The float form's weight barely moves with the noise (162 KB from half a millimeter of noise up), because a float's low bits are noise at any amplitude. The millimeter forms run from 22 KB at half a millimeter of noise to 43 KB at eight. The median predictor was taken: it is never worse than the sample to the left, and on a real depth camera's frames (a front depth camera's, 640 by 480, read for this measure) it was 8% lighter. LZMA's gain did not pay for its time. Finer steps buy precision no depth sensor has. Packing a frame took about a millisecond on the M2.
+
+Every map stands alone. A difference against the map before it would shrink a still scene further, and a recording would no longer open on any frame.
+
+The weight on a phone's own depth is not measured. The phone's one number is 10.6 MB a second for World mode's stream stored as floats, which is 177 KB a frame and agrees with the table's first row.
+
+### A wall from depth: what the fit was held to
+
+The fit is a region grown from a seed, refitted from running sums as it grows. It was held to a room whose depth is worked out from the room's own numbers, sample by sample, with nothing of the framework's projection asked. With 3 mm of noise at a meter, the wall two and a half meters away came back within a centimeter and a degree on four frames of a walk, from about 20,000 samples a frame.
+
+Two things were found by a test that failed. Random depths gave a surface at first: a plane seen edge-on holds every sample along one line of the map whatever its depth, because their lines of sight all lie in it. The bar on the seed's window (two fifths of its samples have to agree) keeps that plane out, since a line is nine samples of eighty-one. A second guard, on how squarely a surface faces the camera, was added beside the bar and then removed. A planted defect showed the bar alone carried the test, and the guard refused a table top seen from a low angle, which is a surface someone will want.
+
 ## Spatial video (the stereo pair and its file)
 
 `--export-spatial` writes stereo MV-HEVC, the format Apple's platforms play with

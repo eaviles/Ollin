@@ -622,6 +622,103 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// phone keeps its own, so they return as it re-reports them.
     public func resetPlanes() { reader.resetPlanes() }
 
+    // MARK: - A surface to draw on
+
+    /// The flat surface under a point of the canvas, for a canvas of `size`
+    /// that the camera's picture covers: the surface under a click.
+    ///
+    /// Where the phone found surfaces (Room mode), it is the nearest one the
+    /// line of sight through the point meets. Where it found none there and
+    /// the frame carries depth (World mode), the surface is fitted from the
+    /// depth under the point: started there and grown over every sample that
+    /// lies on the same plane (`RGBDFrame.surface(atColumn:row:pose:tolerance:minConfidence:)`,
+    /// which says what `tolerance` is). So a World-mode recording, which
+    /// carries no surface of its own, can still be drawn on.
+    ///
+    /// ```swift
+    /// override func mousePressed() {
+    ///     if let clicked = device.surface(under: mouse, covering: Vector2(width, height)) {
+    ///         wall = clicked          // kept in the sketch from here on
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// A fitted surface is one frame's reading. Keep the one you were handed
+    /// in a property of the sketch, and it stays put; ask again on every frame
+    /// and it trembles with the depth's noise. Returns `nil` when there is no
+    /// camera yet, or neither a found surface nor a flat stretch of depth
+    /// under the point.
+    public func surface(under canvasPoint: Vector2, covering size: Vector2,
+                        tolerance: Double = 0.02) -> PhonePlane? {
+        guard let view = latestCamera else { return nil }
+        let ray = view.ray(through: canvasPoint, covering: size)
+        if let found = planes.nearest(along: ray) { return found }
+        return fittedSurface(toward: ray.direction, expecting: nil, tolerance: tolerance)
+    }
+
+    /// The flat surface a point of the room lies on: the found surface it is
+    /// on (within five centimeters), or failing that one fitted from the
+    /// frame's depth around the point, as `surface(under:covering:tolerance:)`
+    /// fits one.
+    ///
+    /// A point of the room is the way to name a surface that lasts: it does
+    /// not depend on the frame or on where the camera stood, so it can sit in
+    /// a `@Param` and choose the same wall in every run.
+    ///
+    /// Returns `nil` when no found surface passes through the point and the
+    /// depth cannot place one there: the point is out of the camera's view on
+    /// this frame, something stands in front of it, or what is there is not
+    /// flat.
+    public func surface(at point: Vector3, tolerance: Double = 0.02) -> PhonePlane? {
+        if let found = planes.nearest(to: point), found.distance(to: point) <= 0.05 { return found }
+        guard let box = reader.latestDepth else { return nil }
+        let eye = box.transform.columns.3
+        let toward = point - Vector3(Double(eye.x), Double(eye.y), Double(eye.z))
+        guard toward.lengthSquared > 1e-12 else { return nil }
+        return fittedSurface(toward: toward, expecting: point, tolerance: tolerance)
+    }
+
+    /// The surface fitted from the newest depth frame along a direction from
+    /// that frame's camera. With `expecting`, the depth measured there has to
+    /// agree with that point and the surface has to pass through it.
+    private func fittedSurface(toward direction: Vector3, expecting point: Vector3?,
+                               tolerance: Double) -> PhonePlane? {
+        guard let box = reader.latestDepth else { return nil }
+        // The direction in the depth camera's own axes: x right, y up, -z ahead.
+        let pose = box.transform
+        func along(_ axis: SIMD4<Float>, _ v: Vector3) -> Double {
+            v.x * Double(axis.x) + v.y * Double(axis.y) + v.z * Double(axis.z)
+        }
+        let x = along(pose.columns.0, direction), y = along(pose.columns.1, direction)
+        let ahead = -along(pose.columns.2, direction)
+        guard ahead > 1e-9 else { return nil }
+        let lens = box.intrinsics
+        let column = lens.cx + lens.fx * x / ahead
+        let row = lens.cy - lens.fy * y / ahead
+        guard column >= -0.5, column <= Double(box.depthWidth) - 0.5,
+              row >= -0.5, row <= Double(box.depthHeight) - 0.5,
+              box.depth.count >= box.depthWidth * box.depthHeight else { return nil }
+
+        if let point {
+            // The depth there has to be the point's own, or the point is
+            // behind whatever the camera really saw.
+            let eye = pose.columns.3
+            let offset = point - Vector3(Double(eye.x), Double(eye.y), Double(eye.z))
+            let expected = -along(pose.columns.2, offset)
+            let index = min(box.depthHeight - 1, max(0, Int(row.rounded()))) * box.depthWidth
+                + min(box.depthWidth - 1, max(0, Int(column.rounded())))
+            let measured = Double(box.depth[index])
+            guard measured > 0, measured.isFinite,
+                  abs(measured - expected) <= max(0.05, 0.03 * expected) else { return nil }
+        }
+        guard let found = DepthSurface.grown(
+            depth: box.depth, confidence: box.confidence, width: box.depthWidth, height: box.depthHeight,
+            intrinsics: lens, column: column, row: row, pose: pose, tolerance: tolerance,
+            minConfidence: .medium) else { return nil }
+        if let point, abs(found.plane.distance(to: point)) > max(0.05, 2 * tolerance) { return nil }
+        return PhonePlane(fitted: found)
+    }
+
     // MARK: - The room's light (every mode)
 
     /// How bright and how warm the room is, or `nil` before the first reading. The

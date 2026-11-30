@@ -130,6 +130,11 @@ final class RoomStreamer: NSObject, ARSessionDelegate, LightReporting, @unchecke
 
     // MARK: ARSessionDelegate
 
+    /// A session that fails stops delivering frames and says so only here.
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        lightSampler.failed(error)
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         frameTime = frame.timestamp
         if case .normal = frame.camera.trackingState { tracking = true } else { tracking = false }

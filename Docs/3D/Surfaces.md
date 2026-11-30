@@ -29,6 +29,7 @@ withPlane(wall) {                           // x along the wall, y up it, z out 
 - [A surface: `Plane3`](#a-surface) - a wall or a floor as a value, with coordinates of its own
 - [Drawing in a surface's coordinates](#withPlane) - `withPlane(_:)`
 - [A point that stays put](#pinned-points) - `unproject(_:onto:)`, `cameraRay(through:)`, pins kept as values
+- [The surface under a click](#found-from-depth) - `surface(under:covering:)`, `surface(at:)`, a wall fitted from depth
 - [The picture as paint](#painted) - `painted(with:from:)`, a piece of the picture that moves
 - [A real thing that hides a drawn one](#occluding) - `occluding { }`
 - [An image on four points](#an-image-on-four-points) - `drawImage(_:topLeft:topRight:bottomRight:bottomLeft:)`, a layer on a wall
@@ -85,6 +86,51 @@ override func mousePressed() {
 A pin is a plain `Vector3`, kept in the sketch. Draw at it on any later frame and it lands on the same spot of the wall. `wall.coordinates(of: spot)` is the same place as two numbers on the wall, if that is the form you want to keep.
 
 `cameraRay(through:)` works through every kind of camera, a real lens included (`Camera3D.intrinsic(_:)`, and the camera a phone reports). It returns a `Ray3`.
+
+<a id="found-from-depth"></a>
+### The surface under a click
+
+A phone in Room mode finds surfaces and labels them. Which one a piece wants is the artist's to say, and a click says it. A phone in World mode finds none: its recording holds the picture, the depth, and the camera's place. `surface(under:covering:)` answers both. It returns the found surface the line of sight through the point meets first. Where the phone found none there and the frame carries depth, it fits one from the depth under the point.
+
+```swift
+var wall: PhonePlane?
+
+override func mousePressed() {
+    if let clicked = device.surface(under: mouse, covering: Vector2(width, height)) {
+        wall = clicked                  // kept in the sketch from here on
+    }
+}
+
+override func draw() {
+    guard let view = device.latestCamera else { return }
+    drawPhonePicture(view)
+    camera(view)
+    if let wall {
+        withPlane(wall) { drawBox(size: 0.2) }
+    }
+}
+```
+
+The fit is [`RGBDFrame.surface(atColumn:row:pose:tolerance:minConfidence:)`](RGBD.md#surface): it starts at the sample under the point and grows over every sample that lies on the same plane. The answer is a `PhonePlane` like the ones the phone finds, unlabeled, with the patch's outline and its box. So `withPlane`, `mesh`, and `plane` read as they do for a found surface. **Keep the one you were handed.** A fitted surface is one frame's reading, and fitted again on every frame it trembles with the depth's noise.
+
+**A point of the room names a surface that lasts.** `surface(at:)` takes a point in meters and returns the surface it lies on. That is the found surface within five centimeters of it, or one fitted from the depth around it. A click turned into the point it fell on does not depend on the frame or on where the camera stood. It can sit in a `@Param`, be saved into the sketch, and choose the same wall in an export:
+
+```swift
+@Param(x: -30...30, y: -30...30, z: -30...30) var chosen = Vector3.zero
+
+override func mousePressed() {
+    let canvas = Vector2(width, height)
+    guard let view = device.latestCamera,
+          let clicked = device.surface(under: mouse, covering: canvas),
+          let spot = clicked.plane.intersection(with: view.ray(through: mouse, covering: canvas))
+    else { return }
+    chosen = spot
+}
+```
+
+`surface(at:)` returns `nil` in three cases. The point is out of the camera's view on this frame, something stands in front of it, or what is there is not flat. Both calls take a `tolerance`, which the fit explains.
+
+The found surfaces answer the same questions on their own. `device.planes.nearest(along: ray)` is the surface a line of sight meets first, inside its outline. `device.planes.nearest(to: point)` is the one nearest a point of the room. On a single surface, `intersection(with: ray)` is where the line of sight meets it inside its outline. `distance(to: point)` is how far a point is from the outlined patch.
 
 <a id="painted"></a>
 ### The picture as paint
@@ -161,7 +207,7 @@ The image is unlit and outside the lighting. `tint(_:)` tints it like any image.
 
 - **A lifted piece leaves its picture behind.** The camera's picture is still flat on the canvas, so a piece lifted clear of the wall shows again, flat, on the wall behind it when seen from the side. A block that stays joined to the wall by its sides covers its own place and has no such double. For a piece that floats, draw something over the place it left.
 - **2D calls do not follow `withPlane(_:)`.** A flat composition reaches a surface through a layer. The two-number `translate`, `rotate` with no axis, and the two-number `scale` are 2D calls as well.
-- **Nothing here finds a surface.** The surface is one the phone reported, or one you fit through points with `Plane3(through:)`.
+- **A fitted surface is flat, and one frame's.** A wall with a deep relief or a curve is fitted as the plane nearest to it, and the fit is as steady as that frame's depth.
 - **A drawn thing is only as steady as the camera's place.** A phone's sense of where it is drifts a little over a long walk, and what is drawn slides against the picture by that much.
 - **Not carried:** a vector export has no picture to paint with and draws none of this. A spatial export writes a painted mesh as a plain surface and leaves an occluding one out. A web page export names the call and stops.
 

@@ -238,6 +238,12 @@ final class SensorStreamer {
     private let recorder = Recorder()
     /// The camera's frames of this run of the app, counted for the cable.
     private var cameraFrames: UInt32 = 0
+    /// Why the running mode's session failed, or `nil` while it has not. The
+    /// mode's status shows it until a frame arrives or the mode changes.
+    private var cameraFailure: String?
+    /// The mode's own status sentence, to go back to when a failed session
+    /// delivers a frame again.
+    private var statusBeforeFailure = ""
 
     /// How many blocks of the room have gone out, and how many were dropped for
     /// being too big to carry, so the screen can report both.
@@ -517,6 +523,17 @@ final class SensorStreamer {
                                         sample.ambientIntensity, sample.colorTemperature)
                 if sample.hasDirection { self.lightInfo += " · with direction" }
             }
+            // A session that failed delivers nothing more. The mode's own
+            // sentence says why, on the screen and to a sketch on the cable,
+            // and a recording being written ends with the same reason.
+            reporter.lightSampler.onFailure = { [weak self] reason in
+                guard let self else { return }
+                if self.cameraFailure == nil { self.statusBeforeFailure = self.status }
+                self.cameraFailure = reason
+                self.status = reason
+                self.sendState(force: true)
+                self.recorder.cameraFailed(reason)
+            }
         }
 
         recorder.onChange = { [weak self] in
@@ -543,6 +560,13 @@ final class SensorStreamer {
     /// goes to the cable here; the recorder takes the frame's picture with the
     /// same record, and writes both or neither.
     private func frameArrived(_ frame: ARFrame) {
+        // A frame after a failure is a session that came back: the mode's own
+        // sentence returns.
+        if cameraFailure != nil {
+            cameraFailure = nil
+            status = statusBeforeFailure
+            sendState(force: true)
+        }
         let camera = frame.camera
         let lens = camera.intrinsics
         let size = camera.imageResolution
@@ -720,6 +744,10 @@ final class SensorStreamer {
         // Only one camera session at a time, so every switch stops them all and then
         // starts the one it wants. One list, so a new mode can never forget one.
         stopAllSessions()
+        // A new mode is a new session: the last one's failure is over, and the
+        // light it read is not this one's to open a recording with.
+        cameraFailure = nil
+        recorder.forgetLight()
         switch mode {
         case .body:
             ar.start()

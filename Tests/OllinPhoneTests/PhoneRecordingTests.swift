@@ -228,8 +228,9 @@ extension PhoneMediaTests {
     // MARK: The stream reads back as the cable's
 
     /// Every message handed to the writer comes back from the file equal to
-    /// what the cable would have delivered, a depth frame without its JPEG,
-    /// and a big one stored smaller than it is.
+    /// what the cable would have delivered, a depth frame without its JPEG
+    /// and with its depths within half a millimeter, and a big one stored
+    /// smaller than it is.
     @Test func theFilesMessagesDecodeAsTheCables() async throws {
         let depth = PhoneDepthSample(
             isTracked: true, timestamp: 1000, depthWidth: 64, depthHeight: 48,
@@ -277,7 +278,19 @@ extension PhoneMediaTests {
             expected.append(.camera(camera))
             if frame == 1 { expected += [.depth(stripped), .light(light), .motion(motion)] }
         }
-        #expect(read == expected)
+        #expect(read.count == expected.count)
+        for (got, want) in zip(read, expected) {
+            guard case .depth(var gotDepth) = got, case .depth(let wantDepth) = want else {
+                #expect(got == want)
+                continue
+            }
+            // A depth map is stored packed: every depth within half a
+            // millimeter, and the rest of the frame bit for bit.
+            for (a, b) in zip(gotDepth.depth, wantDepth.depth) { #expect(abs(a - b) <= 0.000_5 + 2 * b.ulp) }
+            #expect(gotDepth.depth.count == wantDepth.depth.count)
+            gotDepth.depth = wantDepth.depth
+            #expect(gotDepth == wantDepth)
+        }
         #expect(times == times.sorted())
         #expect(depthStored < depthFull / 2)
         // And each is what the cable's own round trip gives.

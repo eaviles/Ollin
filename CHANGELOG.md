@@ -4,12 +4,23 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **A wall from depth, and the surface under a click.** `device.surface(under: mouse, covering: canvas)` returns the surface the phone found under a point, or fits one from the frame's depth, so a World-mode recording can be drawn on. `surface(at:)` asks with a point of the room. [The surface under a click](Docs/3D/Surfaces.md#found-from-depth)
+- **A flat surface from any depth frame.** `frame.surface(atColumn:row:)` grows a plane from one sample of an `RGBDFrame` and returns a `DepthSurface`: the plane, its outline, and how well it fits. [A flat surface from depth](Docs/3D/RGBD.md#surface)
+- **A recording names the frames it lost.** `recording.droppedFrames` lists each dropped frame with its time and why, beside `droppedFrameCount`. [A recording](Docs/3D/Phone.md#a-recording)
+
 ### Changed
 
+- **Recordings are format 2, and their depth is lighter.** Ollin Capture stores a depth map as 16-bit millimeters, within half a millimeter of what the phone measured, at a fraction of the weight. Older recordings still play. A new recording needs this Ollin on the Mac, so update both together. [What is in the folder](Docs/3D/Phone.md#what-is-in-the-folder)
+- **`PhoneWallTiles` and `PhonePoster` let you choose the surface.** Click a wall to play on it, in a Room or a World recording. The choice is a parameter (`chosen`, and the poster's four corners), so it can be saved or passed with `--param`.
 - **The Guide's Chapter 38 is two chapters.** *The iPhone as a sensor* keeps the body, the hands, the gaze, what the picture shows, and the phone in your hand. The new Chapter 39, [Augmented reality](Guide/39-AugmentedReality.md), plays a recording and draws in the room it shows. Chapters 39 to 47 are now 40 to 48.
 
 ### Fixed
 
+- **A recording starts whole.** Ollin Capture dropped frames in the first half second of every recording, while its video opened. A recording now begins on the first frame the video can take and holds every frame from there. [Making one](Docs/3D/Phone.md#making-one)
+- **A recording's first frames are lit, and its room is there.** The room's light and the surfaces found before Record was pressed are written with the first frame. They used to arrive 4 to 11 frames in.
+- **A camera that does not start says why.** Ollin Capture shows the reason in a sentence, and a recording that gets no picture ends after five seconds and leaves no empty folder.
 - **A place on a wall takes three numbers.** The reference placed a slab on a wall with `translate(0.5, 0.2)`, which is the 2D call and leaves the slab at the wall's middle. Its listings now read `translate(0.5, 0.2, 0)`. [Drawing on a real surface](Docs/3D/Surfaces.md#withPlane)
 
 ## [0.19.0] - 2026-11-29

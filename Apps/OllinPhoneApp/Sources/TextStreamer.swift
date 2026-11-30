@@ -68,6 +68,11 @@ final class TextStreamer: NSObject, ARSessionDelegate, LightReporting, @unchecke
 
     // MARK: ARSessionDelegate
 
+    /// A session that fails stops delivering frames and says so only here.
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        lightSampler.failed(error)
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         // Before the busy gate, so the room's light keeps arriving while a
         // reading pass is in flight.

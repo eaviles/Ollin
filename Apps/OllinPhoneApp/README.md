@@ -68,6 +68,12 @@ recording, after asking, and so does leaving the app. The folder ends in `.ollin
 Finder both show it, and a sketch on the Mac plays it back through `PhoneRecording`
 (see [the Phone reference](../../Docs/3D/Phone.md#a-recording)).
 
+A recording begins on the first frame its video can take, a moment after the press, and holds every
+frame from there. The room's light and, in Room mode, the room built so far go in with that first
+frame. A frame the phone has to drop is counted on the Record line with its reason, and named in the
+recording. When the camera does not start, the mode's line says why, and a recording that gets no
+picture ends after five seconds and leaves no folder behind.
+
 ## How it fits together
 
 - **The wire format is shared, not duplicated.** [`PhoneWire.swift`](../../Sources/OllinPhone/PhoneWire.swift)

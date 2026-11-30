@@ -17,6 +17,10 @@ import UIKit
 /// it is handed over. That is the frame a sketch on the cable would first have
 /// seen it on, so a recording plays back with the delays the phone really had.
 ///
+/// A recording that gets no frame says so after a second and gives up after
+/// five, leaving nothing behind: a camera that never started has nothing to
+/// record, and a Record row that sits on "starting…" says nothing about why.
+///
 /// Main-actor bound, like the ARKit callbacks that feed it. The microphone
 /// delivers on a queue of its own, and what it delivers goes straight to the
 /// writer, which is safe to call from any thread.
@@ -36,10 +40,23 @@ final class Recorder {
     private var sound: SoundCapture?
     private var name = ""
     private var startedAt: TimeInterval = 0
-    /// The newest camera frame's time, which stamps every other message. Zero
-    /// until the first frame of this recording has been taken.
+    /// The newest camera frame's time, which stamps every other message.
     private var frameTime: TimeInterval = 0
     private var lastReport: TimeInterval = 0
+    /// Looks, twice a second, whether a recording that has just started has
+    /// its first frame yet.
+    private var watch: Timer?
+    /// The newest reading of the room's light, kept while nothing is being
+    /// recorded. A reading goes out five times a second, so without it a
+    /// recording's first frames would have none.
+    private var latestLight: PhoneMessage?
+
+    init() {
+        // A recording the app was stopped in before its first frame left an
+        // empty folder. Nothing is being written at launch, so they can go.
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        PhoneRecordingFile.removeEmptyRecordings(in: documents)
+    }
 
     /// Start a recording of `mode`, held the way the phone is held now.
     func start(mode: PhoneCaptureMode, quarterTurnsCW: UInt8) {
@@ -72,11 +89,47 @@ final class Recorder {
             lastReport = 0
             startedAt = ProcessInfo.processInfo.systemUptime
             info = granted ? "starting…" : "starting… (no microphone: recording without sound)"
+            // The light as it stands goes in with the first frame.
+            if let latestLight { writer.append(latestLight, at: 0) }
+            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.lookForTheFirstFrame() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            watch = timer
         } catch {
             info = "\(error)"
         }
         onChange?()
     }
+
+    /// A recording that has no frame yet: say so after a second, and give up
+    /// after five. The watch ends with the first frame.
+    private func lookForTheFirstFrame() {
+        guard isRecording, let writer, writer.frameCount == 0 else {
+            watch?.invalidate()
+            watch = nil
+            return
+        }
+        let waited = ProcessInfo.processInfo.systemUptime - startedAt
+        if waited >= PhoneRecordingFile.givesUpAfter {
+            stop(because: "the camera delivered no picture in \(Int(PhoneRecordingFile.givesUpAfter)) seconds. "
+                 + "Switch to another mode and back, then record again.")
+        } else if waited >= PhoneRecordingFile.saysNoFrameAfter {
+            info = "no picture from the camera yet…"
+            onChange?()
+        }
+    }
+
+    /// The camera's session said it failed. A recording being written ends
+    /// here, with the reason on the screen.
+    func cameraFailed(_ reason: String) {
+        guard isRecording else { return }
+        stop(because: reason)
+    }
+
+    /// Forget the light kept for the next recording. A mode change calls it:
+    /// the next mode's session reads the light its own way.
+    func forgetLight() { latestLight = nil }
 
     /// One frame of the camera: its picture and where the camera stood.
     func record(picture: CVPixelBuffer, camera: PhoneCameraSample) {
@@ -94,33 +147,53 @@ final class Recorder {
         }
     }
 
-    /// Any other message the cable would have carried.
+    /// Any other message the cable would have carried. Before the recording's
+    /// first frame the writer keeps only what still stands when it begins (the
+    /// light, the state, the room's surfaces and blocks).
     func record(_ message: PhoneMessage) {
-        guard isRecording, let writer, frameTime > 0 else { return }
+        if case .light = message { latestLight = message }
+        guard isRecording, let writer else { return }
         writer.append(message, at: frameTime)
     }
 
     /// Close the recording. The files are finished off the main thread and the
-    /// screen says so when they are.
-    func stop() {
+    /// screen says so when they are. `reason` is why it ended, when it was not
+    /// the Record button: it is said on the screen beside what was saved, or in
+    /// place of it when nothing was.
+    func stop(because reason: String? = nil) {
         guard isRecording, let writer else { return }
         isRecording = false
+        watch?.invalidate()
+        watch = nil
         sound?.stop()
         sound = nil
         self.writer = nil
         info = "saving…"
         onChange?()
         let name = name
+        let lost = Self.said(writer.droppedFramesByReason)
         Task { @MainActor [weak self] in
             do {
                 let saved = try await writer.finish()
                 self?.info = "saved \(name) · \(saved.frameCount) frames"
-                    + (saved.droppedFrames > 0 ? " · \(saved.droppedFrames) dropped" : "")
+                    + (saved.droppedFrames > 0 ? " · \(saved.droppedFrames) dropped\(lost)" : "")
+                    + (reason.map { " · the recording ended: \($0)" } ?? "")
+            } catch PhoneRecordingWriteError.noFrames {
+                self?.info = reason.map { "Nothing was recorded: \($0)" }
+                    ?? "\(PhoneRecordingWriteError.noFrames)"
             } catch {
                 self?.info = "\(error)"
             }
             self?.onChange?()
         }
+    }
+
+    /// Why the dropped frames were dropped, for the saved line: " (44 the
+    /// recorder was behind, 4 the video was not ready for it)".
+    private static func said(_ reasons: [PhoneRecordingDropReason: Int]) -> String {
+        guard !reasons.isEmpty else { return "" }
+        let parts = reasons.sorted { $0.value > $1.value }.map { "\($0.value) \($0.key.said)" }
+        return " (" + parts.joined(separator: ", ") + ")"
     }
 }
 

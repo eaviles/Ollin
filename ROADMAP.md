@@ -122,7 +122,8 @@ See the [design notes](DESIGN-NOTES.md#swift-playgrounds-and-ios).
 
 - **A surface that stays locked.** The phone's sense of where it is drifts a little, and a drawn thing slides against the picture by that much. The picture itself can correct it on a flat surface.
 - **More of the live loop.** A vision tracker run over the camera's picture off the cable, as one runs over a recording's. Record pressed from the viewfinder. The size the picture crosses at, as the sketch's choice.
-- **More of a surface.** A scope that takes plain 2D calls onto a wall with no layer in the sketch. A surface found in a recording that carries none, from its depth. The room's own shape, beyond its flat surfaces, hiding what goes behind it. The wall filled in behind a piece that floats clear of it.
+- **More of a surface.** A scope that takes plain 2D calls onto a wall with no layer in the sketch. The room's own shape, beyond its flat surfaces, hiding what goes behind it. The wall filled in behind a piece that floats clear of it.
+- **More of a recording.** Its own sound, heard with the sketch and carried into an export. A World-mode recording bundled with an example, so the depth examples run with no phone. What a recording weighs and what it loses, measured on a phone.
 - **Faces.** The front camera with the face mesh: paint that follows the skin, things worn on a head and hidden behind it, and a blink or an open mouth as an event.
 - **The sketch on the phone, with the phone's own sensors.** The same sketch that read a recording at the desk, built as an app, with the camera behind it.
 - **Capture and share.** The effect's own output saved as a video or a still on the phone.

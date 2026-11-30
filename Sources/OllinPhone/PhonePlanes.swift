@@ -110,6 +110,51 @@ public struct PhonePlane: Sendable, Identifiable {
     /// own once the surface has settled if a drawing must not shift.
     public var plane: Plane3 { Plane3(origin: center, normal: normal) }
 
+    /// Where a line of sight meets this surface inside its outline, or `nil`
+    /// when it misses the outline, runs along the surface, or points away
+    /// from it. Either side counts, as it does for a `Plane3`.
+    ///
+    /// ```swift
+    /// let ray = view.ray(through: mouse, covering: Vector2(width, height))
+    /// if let spot = wall.intersection(with: ray) { pins.append(spot) }
+    /// ```
+    public func intersection(with ray: Ray3) -> Vector3? {
+        let surface = plane
+        guard let spot = surface.intersection(with: ray),
+              outlineDistance(from: surface.coordinates(of: spot), on: surface) == 0 else { return nil }
+        return spot
+    }
+
+    /// How far a point of the room is from this surface, in meters: zero for
+    /// a point on it inside its outline, and otherwise the distance to the
+    /// nearest point of the outlined patch.
+    public func distance(to point: Vector3) -> Double {
+        let surface = plane
+        let off = surface.distance(to: point)
+        let along = outlineDistance(from: surface.coordinates(of: point), on: surface)
+        return (off * off + along * along).squareRoot()
+    }
+
+    /// How far a place on the surface, in its own coordinates, lies outside
+    /// the outline: zero inside it or on its edge.
+    private func outlineDistance(from place: Vector2, on surface: Plane3) -> Double {
+        let corners = boundary.map(surface.coordinates(of:))
+        guard corners.count >= 3 else { return .infinity }
+        // The outline is convex and runs counter-clockwise seen from the
+        // front, so a place inside is on the left of every edge.
+        var isInside = true
+        var nearest = Double.infinity
+        for i in corners.indices {
+            let a = corners[i], b = corners[(i + 1) % corners.count]
+            let edge = b - a, toPlace = place - a
+            if edge.x * toPlace.y - edge.y * toPlace.x < 0 { isInside = false }
+            let length = edge.lengthSquared
+            let t = length > 0 ? min(1, max(0, toPlace.dot(edge) / length)) : 0
+            nearest = min(nearest, place.distance(to: a + edge * t))
+        }
+        return isInside ? 0 : nearest
+    }
+
     /// The outline as a closed loop of points, the first point repeated at the end,
     /// ready to draw as a line around the edge.
     ///
@@ -119,6 +164,19 @@ public struct PhonePlane: Sendable, Identifiable {
     public var outline: [Vector3] {
         guard let first = boundary.first else { return [] }
         return boundary + [first]
+    }
+}
+
+extension PhonePlane {
+    /// A surface fitted from a depth map, as the kind of surface the phone
+    /// finds: unlabeled, upright or flat by the way it faces, with the fit's
+    /// own outline and box.
+    init(fitted surface: DepthSurface) {
+        let facing = surface.plane.normal
+        self.init(id: UUID(), surface: .unclassified,
+                  alignment: abs(facing.y) > 0.8 ? .horizontal : .vertical,
+                  center: surface.plane.origin, normal: facing,
+                  width: surface.width, height: surface.height, boundary: surface.boundary)
     }
 }
 
@@ -224,6 +282,29 @@ public struct PhonePlanes: Sendable {
     /// you want an answer straight away.
     public func largest(of wanted: PhoneSurface...) -> PhonePlane? {
         planes(of: Set(wanted)).max { $0.area < $1.area }
+    }
+
+    /// The surface a line of sight meets first, inside its outline, or `nil`
+    /// when it meets none: the surface under a click, with the ray through it.
+    ///
+    /// ```swift
+    /// let ray = view.ray(through: mouse, covering: Vector2(width, height))
+    /// if let clicked = device.planes.nearest(along: ray) { wallID = clicked.id }
+    /// ```
+    public func nearest(along ray: Ray3) -> PhonePlane? {
+        var best: (plane: PhonePlane, distance: Double)?
+        for plane in planes {
+            guard let spot = plane.intersection(with: ray) else { continue }
+            let distance = ray.distanceAlong(spot)
+            if best == nil || distance < best!.distance { best = (plane, distance) }
+        }
+        return best?.plane
+    }
+
+    /// The surface nearest a point of the room, by `PhonePlane.distance(to:)`,
+    /// or `nil` in an empty room. Its distance says whether the point is on it.
+    public func nearest(to point: Vector3) -> PhonePlane? {
+        planes.min { $0.distance(to: point) < $1.distance(to: point) }
     }
 
     /// The floor: the biggest surface the phone labeled as one, or failing that the

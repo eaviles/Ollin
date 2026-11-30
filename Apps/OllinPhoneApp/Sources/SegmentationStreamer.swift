@@ -47,6 +47,11 @@ final class SegmentationStreamer: NSObject, ARSessionDelegate, LightReporting {
 
     // MARK: ARSessionDelegate
 
+    /// A session that fails stops delivering frames and says so only here.
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        lightSampler.failed(error)
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         // Before the matte guard, so the room's light keeps arriving on a frame with
         // nobody in it.

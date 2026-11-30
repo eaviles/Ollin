@@ -25,12 +25,21 @@ import OllinPhone
 /// reads a rhythm.
 ///
 /// The recording bundled here is a stand-in: a small room drawn on the Mac
-/// and written with the writer the phone runs. To play one of your own, make
-/// it in **Room** mode, which is the mode that finds surfaces, bring its
-/// folder over, and set `OLLIN_PHONE_RECORDING` to its path. Then set
+/// and written with the writer the phone runs. To play one of your own, bring
+/// its folder over and set `OLLIN_PHONE_RECORDING` to its path. Then set
 /// `tileSize` and the two offsets until the grid sits on your tiles.
 ///
-/// Key: **space** holds the recording and carries on.
+/// The surface is yours to choose: click the wall in the picture. In a
+/// **Room** recording the click takes the surface the phone found there. In a
+/// **World** recording, which carries depth and no surfaces, the wall is
+/// fitted from the depth under the click. The click is kept as a point of the
+/// room in the `chosen` parameter, so it can be saved into the sketch or
+/// passed to an export (`--param chosen=0.4,1.7,-1.5`). With nothing chosen
+/// the piece takes the largest wall, or the surface under the middle of the
+/// picture when the recording carries none.
+///
+/// Keys: **space** holds the recording and carries on, **R** forgets the
+/// chosen surface.
 @main
 final class PhoneWallTiles: Sketch {
 
@@ -56,6 +65,16 @@ final class PhoneWallTiles: Sketch {
     /// How much of a tile a block takes, across: under 1 leaves the grout on
     /// the wall and puts the block's sides on the tile's own color.
     @Param(0.6...1) var cover = 0.9
+    /// A point of the room on the surface the piece plays on, in meters. A
+    /// click sets it. At zero, which no wall passes through (it is where the
+    /// phone was when the session began), the piece chooses for itself.
+    @Param(x: -30...30, y: -30...30, z: -30...30) var chosen = Vector3.zero
+
+    /// A surface fitted from depth, and the choice it was fitted for. It is
+    /// one frame's reading, so it is kept: fitted again on every frame, the
+    /// wall would tremble with the depth's noise and the tiles with it.
+    private var fitted: PhonePlane?
+    private var fittedFor = Vector3.zero
 
     /// The part of the wall the piece plays on, in the wall's own meters from
     /// its middle. The bundled room has furniture standing in front of the
@@ -100,8 +119,8 @@ final class PhoneWallTiles: Sketch {
         }
         drawPhonePicture(view)
         camera(view)
-        guard let wall = device.planes.largest(of: .wall) ?? device.planes.largest else {
-            return drawCaption("This recording carries no surface. Record in Room mode to get one.")
+        guard let wall = surface() else {
+            return drawCaption("No surface here yet. Click a wall in the picture to play on it.")
         }
 
         noStroke()
@@ -124,6 +143,42 @@ final class PhoneWallTiles: Sketch {
             }
         }
         drawCaption("The wall's own tiles, pushed out by the beat")
+    }
+
+    // MARK: The surface
+
+    /// The surface the piece plays on this frame. One the phone found is read
+    /// fresh, since it grows as the recording plays. One fitted from depth is
+    /// kept from the frame it could first be fitted on.
+    private func surface() -> PhonePlane? {
+        if chosen != .zero {
+            if let found = device.planes.nearest(to: chosen), found.distance(to: chosen) <= 0.05 {
+                return found
+            }
+            if fitted == nil || fittedFor != chosen {
+                fitted = device.surface(at: chosen)
+                fittedFor = chosen
+            }
+            return fitted
+        }
+        if let found = device.planes.largest(of: .wall) ?? device.planes.largest { return found }
+        if fitted == nil || fittedFor != .zero {
+            fitted = device.surface(under: Vector2(width / 2, height / 2), covering: Vector2(width, height))
+            fittedFor = .zero
+        }
+        return fitted
+    }
+
+    /// A click chooses the surface under it, kept as the point of the room
+    /// the click fell on.
+    override func mousePressed() {
+        let canvas = Vector2(width, height)
+        guard let view = device.latestCamera,
+              let clicked = device.surface(under: mouse, covering: canvas),
+              let spot = clicked.plane.intersection(with: view.ray(through: mouse, covering: canvas))
+        else { return }
+        chosen = spot
+        fitted = nil
     }
 
     // MARK: A block of the wall
@@ -218,6 +273,10 @@ final class PhoneWallTiles: Sketch {
     }
 
     override func keyPressed() {
+        if key == "r" {
+            chosen = .zero
+            fitted = nil
+        }
         guard key == " ", let recording = device.recording else { return }
         if recording.isPlaying { recording.pause() } else { recording.play() }
     }

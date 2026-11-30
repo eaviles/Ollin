@@ -217,6 +217,55 @@ final class SyntheticRoom: Sketch {
         return Vector2(lens.fx * right / ahead + lens.cx, lens.cy - lens.fy * above / ahead)
     }
 
+    // MARK: The room's depth
+
+    /// The room's depth as a depth camera at `pose` with `lens` would measure
+    /// it, row by row from the top left, in meters along the camera's own
+    /// forward: the floor, the back wall's face, and the solids, met by the
+    /// line of sight through each sample. Written out here from the room's own
+    /// numbers, with nothing of the framework's projection asked.
+    ///
+    /// `noise` is the spread of a reading at one meter, in meters, growing
+    /// with distance as a depth camera's does. It comes from a fixed sequence,
+    /// so a map is the same every time.
+    static func depth(pose: simd_float4x4, lens: CameraIntrinsics, noise: Double = 0,
+                      seed: UInt64 = 1) -> [Float] {
+        func axis(_ c: SIMD4<Float>) -> SIMD3<Double> { SIMD3<Double>(Double(c.x), Double(c.y), Double(c.z)) }
+        let right = axis(pose.columns.0), up = axis(pose.columns.1), back = axis(pose.columns.2)
+        let eye = axis(pose.columns.3)
+        var state = seed &* 0x9E37_79B9_7F4A_7C15 &+ 1
+        func unit() -> Double {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(state >> 40) / Double(1 << 24)
+        }
+        var map = [Float](repeating: 0, count: lens.width * lens.height)
+        for row in 0..<lens.height {
+            for column in 0..<lens.width {
+                // The line of sight through this sample, one meter forward.
+                let d = right * ((Double(column) - lens.cx) / lens.fx)
+                    + up * (-(Double(row) - lens.cy) / lens.fy) - back
+                var nearest = Double.infinity
+                if d.y < -1e-9 { nearest = min(nearest, -eye.y / d.y) }                 // the floor
+                if d.z < -1e-9 { nearest = min(nearest, (wallZ - eye.z) / d.z) }        // the wall's face
+                for solid in solids {
+                    let c = SIMD3<Double>(solid.center.x, solid.center.y, solid.center.z)
+                    let h = SIMD3<Double>(solid.size.x, solid.size.y, solid.size.z) / 2
+                    var enter = -Double.infinity, leave = Double.infinity
+                    for k in 0..<3 {
+                        let a = (c[k] - h[k] - eye[k]) / d[k], b = (c[k] + h[k] - eye[k]) / d[k]
+                        enter = max(enter, min(a, b))
+                        leave = min(leave, max(a, b))
+                    }
+                    if enter <= leave, enter > 0 { nearest = min(nearest, enter) }
+                }
+                guard nearest.isFinite, nearest > 0 else { continue }
+                let bell = (unit() + unit() + unit() + unit() - 2) * 1.73
+                map[row * lens.width + column] = Float(nearest * (1 + bell * noise))
+            }
+        }
+        return map
+    }
+
     override func draw() {
         let (eye, target, up) = Self.walk(at: walkFrame, of: frameTotal, loop: isLoop, wall: facesWall)
         background(Color(hex: 0x1B1D21))
@@ -409,6 +458,29 @@ struct SyntheticRecording {
     }
 
     func remove() { try? FileManager.default.removeItem(at: folder) }
+
+    /// The depth frame a phone in World mode would send with a frame of the
+    /// walk: the room's depth on a grid of `width` by `height`, measured from
+    /// where the sensor stood, with the sensor's own lens brought to that grid.
+    func depthMessage(at frame: Int, width: Int = 256, height: Int = 192,
+                      noise: Double = 0.003) -> PhoneMessage {
+        let camera = sensorCamera(at: frame)
+        // The grid's long side follows the sensor picture's long side.
+        let turned = camera.imageWidth < camera.imageHeight
+        let w = turned ? min(width, height) : max(width, height)
+        let h = turned ? max(width, height) : min(width, height)
+        let lens = CameraIntrinsics(fx: Double(camera.fx), fy: Double(camera.fy),
+                                    cx: Double(camera.cx), cy: Double(camera.cy),
+                                    width: camera.imageWidth, height: camera.imageHeight)
+            .scaled(toWidth: w, height: h)
+        return .depth(PhoneDepthSample(
+            isTracked: true, timestamp: time(of: frame), depthWidth: w, depthHeight: h,
+            fx: Float(lens.fx), fy: Float(lens.fy), cx: Float(lens.cx), cy: Float(lens.cy),
+            cameraTransform: camera.transform, colorJPEG: Data(),
+            depth: SyntheticRoom.depth(pose: camera.transform, lens: lens, noise: noise,
+                                       seed: UInt64(frame + 1)),
+            confidence: [UInt8](repeating: 2, count: w * h)))
+    }
 
     /// The room's flat surfaces as the messages a phone in Room mode sends:
     /// the floor, the back wall's face, and the top of the first solid.

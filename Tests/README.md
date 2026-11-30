@@ -65,7 +65,9 @@ HEVC readback goes through the hardware video decoder, and under a full parallel
 run that wait has wedged indefinitely rather than failing. `PhoneMediaTests` sits beside
 it for the same decoder: it holds `PhonePictureRoundTripTests`, which decodes the phone's
 pictures, and `PhoneRecordingTests`, which writes a recording's video and reads every
-frame of it back. The two are nested in one serialized suite because they cannot run at
+frame of it back, with the suites that write a recording to ask something else of it
+(`PhoneSurfaceTests`, `PhoneRecordingWriterTests`, `PhoneDepthSurfaceTests`). They are
+nested in one serialized suite because they cannot run at
 once inside their own target either: the first drives a sender that closes after two
 seconds without a frame, and the second holds the main actor longer than that. `DataFeedTests` keeps
 its place even though the two rules below kill most of what looks like load: its

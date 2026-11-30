@@ -101,6 +101,52 @@ public final class PhoneRecording {
     /// stopped mid-way, which plays up to the last frame both files hold.
     public let isComplete: Bool
 
+    /// How many frames the phone could not write. They are in neither of the
+    /// recording's files, so the frames on each side of one are a step further
+    /// apart in time and nothing else shows it.
+    public let droppedFrameCount: Int
+    /// The frames the phone could not write, oldest first, each with when it
+    /// was captured and why it was lost. Empty for a recording that lost none,
+    /// and for one made before the capture app named them, whatever
+    /// `droppedFrameCount` says. A recording that lost thousands names the
+    /// first two thousand.
+    public let droppedFrames: [DroppedFrame]
+
+    /// A frame the phone could not write into a recording.
+    public struct DroppedFrame: Sendable, Equatable {
+        /// When it was captured, in seconds from the recording's first frame.
+        public let time: Double
+        /// Why it was left out.
+        public let reason: Reason
+        /// How long after its capture it reached the recorder, in seconds. A
+        /// camera hands a frame over a few hundredths of a second after it is
+        /// taken; a run of frames that came much later than that was held up
+        /// on the phone before the recorder saw it.
+        public let delay: Double
+
+        /// Why a frame was left out. An open set: a capture app newer than
+        /// this reader may name a reason it does not list.
+        public struct Reason: RawRepresentable, Hashable, Sendable, CustomStringConvertible {
+            public let rawValue: String
+            public init(rawValue: String) { self.rawValue = rawValue }
+
+            /// As many pictures as the camera can lend were already waiting
+            /// to be written.
+            public static let writerBehind = Reason(rawValue: PhoneRecordingDropReason.writerBehind.rawValue)
+            /// The video would not take another picture yet.
+            public static let videoNotReady = Reason(rawValue: PhoneRecordingDropReason.videoNotReady.rawValue)
+            /// The frame's time was not later than the one before it.
+            public static let timeNotLater = Reason(rawValue: PhoneRecordingDropReason.timeNotLater.rawValue)
+            /// The video had stopped.
+            public static let videoFailed = Reason(rawValue: PhoneRecordingDropReason.videoFailed.rawValue)
+
+            /// The reason as a sentence's ending: "the recorder was behind".
+            public var description: String {
+                PhoneRecordingDropReason(rawValue: rawValue)?.said ?? rawValue
+            }
+        }
+    }
+
     /// Whether the recording starts over when it reaches its end. On by
     /// default; off, it holds its last frame.
     public var loops = true
@@ -234,6 +280,11 @@ public final class PhoneRecording {
             : Vector2(Double(video.width), Double(video.height))
         self.hasSound = description.hasSound
         self.isComplete = description.isFinished
+        self.droppedFrameCount = max(0, description.droppedFrames)
+        self.droppedFrames = (description.dropped ?? []).prefix(PhoneRecordingFile.maxDroppedFramesNamed).map {
+            DroppedFrame(time: $0.time.isFinite ? $0.time : 0, reason: .init(rawValue: $0.reason),
+                         delay: $0.late.isFinite ? $0.late : 0)
+        }
         self.stream = stream
         self.entries = entries
         self.frames = Array(frames.prefix(count))

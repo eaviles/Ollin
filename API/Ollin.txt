@@ -3935,6 +3935,13 @@ struct Delaunay: Sendable
   let points: [Vector2]
   var triangleShapes: [Shape] { get }
   var triangles: [Triangle] { get }
+struct DepthSurface: Sendable
+  let boundary: [Vector3]
+  let height: Double
+  let plane: Plane3
+  let sampleCount: Int
+  let spread: Double
+  let width: Double
 struct DescribedElement: Equatable, Sendable
   init(name: String, text: String, region: Rectangle? = default)
   var name: String { get set }
@@ -6321,6 +6328,7 @@ struct ProcessSeparation
 struct RGBDFrame
   func depth(atNormalizedX: Double, y: Double, radius: Int = default) -> Double?
   func pointCloud(minConfidence: DepthConfidence = default, depthRange: ClosedRange<Double>? = default, step: Int = default, pointSize: Double = default) -> PointCloud
+  func surface(atColumn: Double, row: Double, pose: simd.simd_float4x4 = default, tolerance: Double = default, minConfidence: DepthConfidence = default) -> DepthSurface?
   func unproject(normalized: Vector2, radius: Int = default) -> Vector3?
   func unproject(normalizedX: Double, y: Double, radius: Int = default) -> Vector3?
   init(color: Image, depth: [Float], confidence: [UInt8]?, depthWidth: Int, depthHeight: Int, intrinsics: CameraIntrinsics)

@@ -577,6 +577,8 @@ device.latestPose                    // simd_float4x4?, the camera's 6DoF pose
 
 `pointCloud(...)` is a shortcut for `latestFrame?.pointCloud(...)` with rear-LiDAR defaults: `minConfidence: .medium` and an open depth range. See [`RGBD.md`](../3D/RGBD.md) for the full unprojection parameters and the coordinate space. That space is camera-relative, with +x right, +y up, and the camera looking along -z. For finer control, such as sampling a single depth point or lifting a 2D pose to metric 3D, use `latestFrame` and the `RGBDFrame` API directly.
 
+World mode reports no flat surfaces, and a wall can still be had from its depth. [`device.surface(under:covering:)`](Surfaces.md#found-from-depth) fits one under a point of the canvas, and `device.surface(at:)` under a point of the room.
+
 `PhoneDevice` is also a `FrameSource` and a `VideoFeed` in this mode. So a vision tracker can analyze the color feed, and `drawFrame` can letterbox it. The color frame is present only while World mode is streaming.
 
 The bundled example is `swift run --package-path Examples Example-3D-Phone-PhoneDepthCloud`.
@@ -789,8 +791,12 @@ room.planes(of: .table, .seat)       // [PhonePlane], only these labels
 room.largest                         // PhonePlane?, the most surface, by real area
 room.largest(of: .table)             // PhonePlane?, the biggest of a label
 room.floor                           // PhonePlane?, the labeled floor, or the lowest flat one
+room.nearest(along: ray)             // PhonePlane?, the first one a line of sight meets
+room.nearest(to: point)              // PhonePlane?, the one nearest a point of the room
 room.mesh { surface in ... }         // Mesh, every surface painted by what it is
 ```
+
+**The surface under a click.** `nearest(along:)` takes the line of sight through a point of the canvas (`view.ray(through:covering:)`) and returns the surface it meets first, inside its outline. A single surface answers for itself. `plane.intersection(with: ray)` is where the line meets it, or `nil` outside its outline. `plane.distance(to: point)` is how far a point of the room is from the outlined patch. `device.surface(under:covering:)` asks the found surfaces first and then [fits one from depth](Surfaces.md#found-from-depth), so it also answers in World mode, which finds none.
 
 **`largest` measures the outline, not the box around it.** A long thin shelf can have a big box and very little surface. Choosing it as the ground would put your sketch on a shelf.
 
@@ -1215,7 +1221,11 @@ final class Pins: Sketch {
 
 The recording is a folder named for the mode and the time, ending in `.ollinrecording`, in the app's own documents. The Files app shows it under *On My iPhone ▸ Ollin Capture*. With the cable in, Finder shows it under the phone's *Files* tab. AirDrop it, or drag it across.
 
-The way the phone is held is read once, when the recording starts. Turn the phone part way through and the picture turns with it. A recording made in Room mode starts by reporting the room the phone has already built. So the surfaces found before Record was pressed are in it.
+The way the phone is held is read once, when the recording starts. Turn the phone part way through and the picture turns with it.
+
+**A recording begins on the first frame its video can take.** Opening the video takes the phone a tenth of a second or more, and the camera does not wait. The frames that arrive during that opening are before the recording. So its first frame comes a moment after the press, and every frame from there is in it. What already stood when Record was pressed is written with that first frame. That is the room's light, and in Room mode the surfaces and the blocks of the room the phone had built. So a recording's first frame is lit, and its room is there from the start.
+
+**A camera that does not start says why.** When the phone's camera session fails, the mode's own line on the screen says so in a sentence. The camera is not allowed, another app has it, or the phone cannot run the mode. A recording that gets no picture says so after a second. After five it ends and leaves nothing behind, since a folder with no frame plays nowhere. A frame lost while recording is counted on the screen with the reason, and named in the recording.
 
 ### Playing it
 
@@ -1235,6 +1245,8 @@ recording.frameRate               // Double, frames to the second over the whole
 recording.pictureSize             // Vector2, the picture in pixels, upright
 recording.hasSound                // Bool, the video carries the microphone's sound
 recording.isComplete              // Bool, false when the app was stopped part way through
+recording.droppedFrameCount       // Int, frames the phone could not write
+recording.droppedFrames           // [PhoneRecording.DroppedFrame], each one's time and reason
 
 recording.loops = false           // hold the last frame; on by default
 recording.pause()                 // hold the frame it is on
@@ -1270,6 +1282,8 @@ Reading the place of every frame decodes nothing. So a sketch can draw the camer
 - `frameOutOfRange`: a frame number outside the recording.
 - `pictureUnavailable`: the video would not give up that frame's picture.
 
+**A frame the phone could not write is named.** A phone that falls behind drops whole frames, and `droppedFrames` lists them. `time` is when each was captured, in seconds from the first frame. `reason` is why, and `delay` is how long after its capture it reached the recorder. A reason prints as the end of a sentence: `.writerBehind` reads "the recorder was behind", `.videoNotReady` "the video was not ready for it", `.timeNotLater` "its time was not later than the frame before", `.videoFailed` "the video had stopped". The set is open, so a newer capture app can name one this list does not. A camera hands a frame over a few hundredths of a second after it is taken. A frame that came much later was held up on the phone before the recorder saw it. That is a different fault from a recorder that fell behind. The list holds the first two thousand, and `droppedFrameCount` is exact past that. A recording made before frames were named has the count and an empty list.
+
 **A depth frame takes the video's picture.** In a World-mode recording, `latestFrame` carries the matching frame of the video as its color, at the video's full size. The cable sends a small JPEG in its place.
 
 **A vision tracker reads it too.** The device's `frameTap` receives each frame's upright picture, so the [`OllinVision`](../Vision/Vision.md) trackers run over a recording, on the same frames in every run.
@@ -1286,7 +1300,9 @@ One rule keeps the picture and the data together. **A frame goes into both files
 
 A message is stamped with the time of the newest camera frame when the phone handed it over. A reading that takes the phone a few frames to work out, a hand or a line of text, therefore plays back as late as it really arrived.
 
-The recording decodes through the path the cable uses, so a payload the cable gains is recorded with no further work. A depth frame is written without its small JPEG, since the video holds the picture, and a large message is stored compressed.
+The recording decodes through the path the cable uses, so a payload the cable gains is recorded with no further work. A large message is stored compressed.
+
+**A depth map is stored lighter than the cable carries it.** On the cable a depth is a 32-bit float, and a float's low bits are noise no compressor shrinks. A recording stores each depth as a 16-bit count of millimeters, written as its difference from what its neighbors predict. It leaves out the frame's small JPEG, since the video holds the picture. A depth comes back within half a millimeter of what the phone measured, up to 65.5 m. A sample with no reading comes back as zero. Everything else in the frame is stored bit for bit, and every map stands alone, so a recording still opens on any frame. On a rendered room with a depth camera's noise, a map weighs 22 to 43 KB that way against 162 KB as floats. A phone in World mode wrote about 10.6 MB a second of depth stored as floats. So a minute of World mode should fall from about 760 MB to about a third of that. The phone's own figure is still to be measured. This is format 2 of a recording. Format 1 still plays, and an Ollin from before it says that the recording is newer than it reads.
 
 ## Notes
 

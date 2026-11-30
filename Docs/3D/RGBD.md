@@ -37,6 +37,7 @@ final class Pose: Sketch {
 
 - [The RGBD frame](#frame) - `RGBDFrame`, `CameraIntrinsics`, `DepthConfidence`
 - [Lifting one point](#unproject) - `unproject(normalized:)`, `depth(atNormalizedX:y:)`
+- [A flat surface from depth](#surface) - `surface(atColumn:row:pose:tolerance:minConfidence:)`, `DepthSurface`
 - [Depth-lifted pose](#pose) - `Body.lifted(through:)`, `LiftedPose`
 - [The coordinate convention](#space)
 - [Where this fits](#ahead)
@@ -86,6 +87,38 @@ if let p = frame.unproject(normalized: Vector2(0.5, 0.5)) {
 A single depth pixel is often a hole (zero or invalid), especially at a silhouette edge, which is where limbs sit. So the lookup samples a small window of `radius` pixels and takes the **median** of the valid samples in it. The median ignores the occasional dropout. Widen `radius` for noisier depth, and narrow it for sharper edges. `depth(atNormalizedX:y:)` returns the metric depth alone, for when you want the distance without the 3D point.
 
 This call works the same way whatever the depth source is. Hand it any 2D image point and any depth source, and you get a 3D position back.
+
+<a name="surface"></a>
+## A flat surface from depth
+
+Where the scene is flat, the depth samples there lie on one plane, and the plane can be worked out from them. `surface(atColumn:row:)` starts at one sample of the depth map and fits a plane to its neighbors. It then takes in every sample around them that lies on that plane, fits again, and carries on until nothing more joins. The answer is a `DepthSurface`: the plane the samples agree on, and the outline of the patch they covered.
+
+```swift
+let frame = try clip.frame(at: 0)
+if let wall = frame.surface(atColumn: 128, row: 96) {
+    wall.plane          // Plane3, its origin the patch's middle, facing the camera
+    wall.boundary       // [Vector3], the patch's outline, a convex polygon
+    wall.width          // Double, meters across the outline, along the plane's x
+    wall.height         // Double, meters along the plane's y
+    wall.sampleCount    // Int, how many depth samples lie on it
+    wall.spread         // Double, how far they stand off it, a root mean square in meters
+}
+```
+
+`column` and `row` count the depth map's own samples from its top left. The surface comes back in the camera's own space. Hand `pose:` the camera's camera-to-world matrix and it comes back in that world, with the room's up read off it. On a wall, `x` runs to the right of someone facing it and `y` climbs it. So it goes straight to [`withPlane(_:)`](Surfaces.md#withPlane).
+
+```swift
+frame.surface(atColumn: 128, row: 96, pose: device.latestPose ?? matrix_identity_float4x4,
+              tolerance: 0.02, minConfidence: .medium)
+```
+
+**`tolerance`** is how far a sample may stand off the surface and still count as on it, in meters. It holds for a sample up to two meters away and widens in proportion past that, as a depth camera's noise does. The default is 2 cm. **`minConfidence`** leaves the samples the frame is less sure of out of the fit, when the frame carries confidence.
+
+It returns `nil` when the sample has no reading, or when what surrounds it is not flat. A corner where three surfaces meet is not, nor is a plant or a curtain's folds. At an edge between two surfaces it follows the one that holds more of the samples around the point.
+
+**It is one frame's reading.** Thousands of samples on a wall settle the plane to millimeters, and a few dozen on a small face do not. Keep the surface you were handed. Fitted again on every frame, it trembles with the depth's noise. The patch is what the camera saw of the surface from where it stood, cut where something stood in front. A gently curved surface reads as flat for as far as it stays inside the tolerance.
+
+The fit was measured on a rendered room, with 3 mm of noise at a meter. A wall two and a half meters away came back within a centimeter and a degree of the room's own. That is from one frame, on four different frames. For a phone, [`device.surface(under:covering:)`](Surfaces.md#found-from-depth) asks the same question with a point of the canvas.
 
 <a name="pose"></a>
 ## Depth-lifted pose

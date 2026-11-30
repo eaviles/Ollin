@@ -298,7 +298,7 @@ Then make it yours:
 
 ## More to do on a surface: a click that stays, a flat drawing, and the room's whole shape
 
-The sketch worked on one wall, with meshes it placed by numbers. More belongs to drawing on what a camera saw. A click can choose the place. A flat 2D drawing can lie on the wall. And the phone can hand over the whole shape of the room, of which the flat surfaces are only a part. A printed picture is a surface too, one the phone can follow as it moves, and [Chapter 38's markers](38-ThePhoneAsASensor.md#a-picture-it-knows-markers) hand it over as a frame to draw in.
+The sketch worked on one wall, with meshes it placed by numbers. More belongs to drawing on what a camera saw. A click can choose the place. Depth can give a wall where the phone reported none. A flat 2D drawing can lie on the wall. And the phone can hand over the whole shape of the room, of which the flat surfaces are only a part. A printed picture is a surface too, one the phone can follow as it moves, and [Chapter 38's markers](38-ThePhoneAsASensor.md#a-picture-it-knows-markers) hand it over as a frame to draw in.
 
 ### A click that stays on the wall: pinned points
 
@@ -316,6 +316,24 @@ override func mousePressed() {
 ```
 
 `ray(through:covering:)` is the line of sight through a point of a canvas the picture covers. `intersection(with:)` is where that line meets the wall, or `nil` when it misses. A pin is a plain `Vector3` that the sketch keeps. Draw at it on any later frame and it lands on the same spot of the wall. Hold the recording while you click, with `device.recording?.pause()`, so the frame under the pointer is the one the pin is made on. [`PhonePoster`](../Examples/3D/Phone/PhonePoster/Sketch.swift) pins a poster's corners this way, and [a point that stays put](../Docs/3D/Surfaces.md#pinned-points) has the form that asks the active camera.
+
+### A wall the phone did not report: a surface from depth
+
+Every surface so far came from Room mode, which finds them. A recording made in World mode has none. It holds the picture, the camera's place, and a depth map, which is a distance for every sample of a grid. Where the scene is flat, those samples lie on one plane, and the plane can be worked out from them. It is for a recording that carries no surface, and for choosing a wall by eye among the ones a phone did find. The fit starts at one sample, fits a plane to its neighbors, and takes in every sample around them that lies on it. Rolf Adams and Leanne Bischof set out that way of growing a region from a seed in 1994.
+
+```swift
+var wall: PhonePlane?
+
+override func mousePressed() {
+    if let clicked = device.surface(under: mouse, covering: Vector2(width, height)) {
+        wall = clicked                  // kept in the sketch from here on
+    }
+}
+```
+
+`surface(under:covering:)` returns the surface under a point of the canvas. Where the phone found surfaces, it is the nearest one the line of sight meets. So the same click chooses among a Room recording's walls. Where it found none, the surface is fitted from the depth under the point. Either way the answer is a `PhonePlane`, and `withPlane(_:)` draws on it. Keep the one you are handed. A fitted surface is one frame's reading, and fitted again on every frame it trembles with the depth's noise.
+
+`surface(at:)` asks with a point of the room instead. Turn a click into the point it fell on and keep that point in a `@Param`. The choice is then saved into the sketch, and an export finds the same wall. [`PhoneWallTiles`](../Examples/3D/Phone/PhoneWallTiles/Sketch.swift) chooses its wall this way: click a wall in any recording and its tiles come out of that one. [The surface under a click](../Docs/3D/Surfaces.md#found-from-depth) is the reference, and [a flat surface from depth](../Docs/3D/RGBD.md#surface) is the fit itself, for any depth source.
 
 ### A flat drawing on a wall: an image on four points
 
@@ -445,7 +463,7 @@ Ivan Sutherland built the first display of this kind in 1968. It hung in front o
 
 - [A recording of the phone's stream](../Docs/3D/Phone.md#a-recording): the Record button, playing a recording on the sketch's clock, any frame by its number, and what is in the folder.
 - [The camera's place and lens](../Docs/3D/Phone.md#the-cameras-place-and-lens): everything a `PhoneCamera` holds, the typed values under the two calls, and [the camera's picture on the cable](../Docs/3D/Phone.md#the-cameras-picture-on-the-cable).
-- [Drawing on a real surface](../Docs/3D/Surfaces.md): `Plane3`, `withPlane(_:)`, pinned points, the picture as paint, `occluding { }`, an image on four points, and what none of it does.
+- [Drawing on a real surface](../Docs/3D/Surfaces.md): `Plane3`, `withPlane(_:)`, pinned points, the surface under a click, the picture as paint, `occluding { }`, an image on four points, and what none of it does.
 - [Drawing on what the phone saw](../Docs/3D/Phone.md#drawing-on-what-the-phone-saw): the forms of those calls that take a `PhoneCamera` and a `PhonePlane`.
 - [The flat surfaces](../Docs/3D/Phone.md#the-flat-surfaces), [the room's light](../Docs/3D/Phone.md#the-rooms-light), and [the room mesh](../Docs/3D/Phone.md#the-room-mesh): each in full.
 - [The phone as a viewfinder](../Docs/3D/Phone.md#the-phone-as-a-viewfinder): `show(_:)` beside a camera mode, and who holds the screen.

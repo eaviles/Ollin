@@ -129,7 +129,7 @@ public struct Plane3: Equatable, Sendable {
     /// The unit direction a symmetric scatter matrix is thinnest in, or `nil`
     /// when it is thin in more than one (points along a line, or all in one
     /// place). The matrix arrives scaled so its diagonal adds up to 1.
-    private static func thinnestDirection(_ xx: Double, _ xy: Double, _ xz: Double,
+    static func thinnestDirection(_ xx: Double, _ xy: Double, _ xz: Double,
                                           _ yy: Double, _ yz: Double, _ zz: Double) -> Vector3? {
         // The three eigenvalues of a symmetric 3 by 3 matrix in closed form
         // (the trigonometric solution of its characteristic cubic).

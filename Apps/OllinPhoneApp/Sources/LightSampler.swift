@@ -26,6 +26,11 @@ final class LightSampler {
     /// takes its picture from it.
     var onFrame: ((ARFrame) -> Void)?
 
+    /// Fired (on the main thread) when the session says it failed, with why as
+    /// a sentence. Every mode's session reports here for the same reason its
+    /// frames do: this is the one object they all have.
+    var onFailure: ((String) -> Void)?
+
     /// How often a reading goes out, in seconds.
     private let interval: TimeInterval = 0.2
 
@@ -51,6 +56,34 @@ final class LightSampler {
         }
 
         onLight?(sample)
+    }
+
+    /// The session failed. A session that fails delivers no more frames, so
+    /// without this the screen would show a mode that looks alive and is not.
+    func failed(_ error: Error) {
+        onFailure?(Self.sentence(for: error))
+    }
+
+    /// Why a session failed, as a sentence someone holding the phone can act
+    /// on. The cases ARKit names that have something to do about them are
+    /// written out; any other is ARKit's own description.
+    static func sentence(for error: Error) -> String {
+        guard let failure = error as? ARError else { return error.localizedDescription }
+        switch failure.code {
+        case .cameraUnauthorized:
+            return "Ollin Capture is not allowed to use the camera. "
+                + "Allow it in Settings, under Privacy & Security, Camera."
+        case .sensorUnavailable:
+            return "The camera is not available. Another app may be using it."
+        case .sensorFailed:
+            return "The camera failed. Switch to another mode and back."
+        case .unsupportedConfiguration:
+            return "This phone cannot run this mode."
+        case .worldTrackingFailed:
+            return "Tracking failed. Switch to another mode and back."
+        default:
+            return failure.localizedDescription
+        }
     }
 
     /// ARKit hands the coefficients over as raw bytes (27 floats, nine per color
