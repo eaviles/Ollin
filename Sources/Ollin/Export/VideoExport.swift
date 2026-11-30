@@ -402,8 +402,8 @@ public extension OllinApp {
 
         input.markAsFinished()
         // The sound the sketch made while those frames were being drawn. A
-        // sketch that holds no instrument declared no track, so it writes
-        // exactly the file it wrote before.
+        // sketch that holds nothing that makes sound declared no track, so
+        // it writes exactly the file it wrote before.
         finishSoundtrack(for: sketch, frames: frames)
         let finished = DispatchSemaphore(value: 0)
         writer.finishWriting { finished.signal() }

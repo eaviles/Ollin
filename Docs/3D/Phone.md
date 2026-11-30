@@ -62,7 +62,7 @@ final class Pose: Sketch {
 - [The sketch on the phone's screen](#the-sketch-on-the-phones-screen) - `show(_:)`, `PhoneScreen`, the Mac's frames on the glass and the finger as the pointer, and [the phone as a viewfinder](#the-phone-as-a-viewfinder)
 - [The air around it](#the-air-around-it) - `latestAir`, the pressure and how far the phone has risen
 - [Device motion](#device-motion) - `PhoneMotion`, the transport smoke-test
-- [A recording](#a-recording) - `PhoneRecording`, `PhoneDevice(playing:)`, the Record button, playing on the sketch's clock, any frame by its number
+- [A recording](#a-recording) - `PhoneRecording`, `PhoneDevice(playing:)`, the Record button, playing on the sketch's clock, any frame by its number, and [its sound](#its-sound) (`volume`, `isMuted`)
 - [Notes](#notes) - the wire, coordinate space, what's ahead
 
 ---
@@ -1256,7 +1256,9 @@ recording.seek(to: 2.5)           // seconds from the start
 recording.seek(toFrame: 120)      // a frame by its number
 recording.currentTime             // Double, where it stands, in seconds
 recording.frameIndex              // Int, the frame it stands on
-recording.lastError               // String?, the last picture that would not decode
+recording.volume = 0.5            // Double, 0…1, how loud its sound is; 1 by default
+recording.isMuted = true          // Bool, no sound, live and in an export
+recording.lastError               // String?, a picture that would not decode, or a sound that cannot play
 ```
 
 **Any frame, without moving the recording.** `camera(at:)` reads where the camera stood on a frame, and `picture(at:)` reads that frame's picture:
@@ -1288,9 +1290,29 @@ Reading the place of every frame decodes nothing. So a sketch can draw the camer
 
 **A vision tracker reads it too.** The device's `frameTap` receives each frame's upright picture, so the [`OllinVision`](../Vision/Vision.md) trackers run over a recording, on the same frames in every run.
 
-Two things to know about a recording. Its sound is in the video file and is not played with the sketch. And the tracker's limits travel with it: the LiDAR's depth is coarse and reaches a few meters, and the phone's sense of where it is drifts a little over a long walk, so a pinned thing slides by that much.
+The tracker's limits travel with a recording. The LiDAR's depth is coarse and reaches a few meters. And the phone's sense of where it is drifts a little over a long walk, so a pinned thing slides by that much.
 
 The bundled example is `swift run --package-path Examples Example-3D-Phone-PhoneRecordingPins`. It plays a small recording of a room drawn on the Mac, so it runs with no phone, and it stands a pin on each thing in the room. Set `OLLIN_PHONE_RECORDING` to a recording of your own and it plays that.
+
+### Its sound
+
+A recording made with the microphone allowed carries what the phone heard. A sketch that plays the recording plays that sound too, with nothing to switch on. `hasSound` says whether a recording has any.
+
+**The sound follows the recording, and the recording follows the sketch's clock.** So the sound is heard in step with the picture. It stops when the recording is paused, and when the sketch itself is held. A seek moves it, and a loop starts it over. Every move is a crossfade a hundredth of a second long, so none of them clicks.
+
+```swift
+let recording = try PhoneRecording(path: "~/Movies/Walk.ollinrecording")
+recording.volume = 0.5      // half as loud
+recording.isMuted = true    // not heard at all, live or in an export
+```
+
+`volume` runs from 0 to 1. The sound is the microphone's one channel, heard in the middle. A recording that is muted from its first frame never opens the Mac's sound output.
+
+**An exported video carries it.** `--export-video` and `--export-loop` write the recording's sound into the file, beside the picture. On every frame it is the sound of the place the recording stood at, so a seek or a pause made while the frames go by is in the file. It is mixed with whatever the sketch's own instruments play, as [sound in an export](../Output/Export.md#sound) describes. A frame sequence and `--export-audio` write it to their sound file the same way. `volume` and `isMuted` apply there as they do live. A recording with no sound adds no track.
+
+**How it keeps step.** The Mac's sound output runs on a clock of its own, a little off the clock the frames run on. On one Mac the two parted by 0.2 ms a minute. So each short stretch of sound is placed by the moment it will be heard, and the difference never builds up. Under two milliseconds off, the sound is left alone and is a plain copy of the track. Past that it is read a thousandth faster or slower until it is back. That is a change of pitch of under two cents, which nobody hears. Past 40 ms it jumps, through the same crossfade. A viewer starts to notice sound ahead of its picture at about 45 ms.
+
+**When the sound cannot play, `lastError` says so.** It names a sound track that does not decode, and a Mac with no sound output to play through. The picture and the readings play on either way. It is cleared when the sound plays.
 
 ### What is in the folder
 

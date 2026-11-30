@@ -8,6 +8,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 - **A wall from depth, and the surface under a click.** `device.surface(under: mouse, covering: canvas)` returns the surface the phone found under a point, or fits one from the frame's depth, so a World-mode recording can be drawn on. `surface(at:)` asks with a point of the room. [The surface under a click](Docs/3D/Surfaces.md#found-from-depth)
 - **A flat surface from any depth frame.** `frame.surface(atColumn:row:)` grows a plane from one sample of an `RGBDFrame` and returns a `DepthSurface`: the plane, its outline, and how well it fits. [A flat surface from depth](Docs/3D/RGBD.md#surface)
+- **A recording's own sound.** A recording made with the microphone is now heard with the sketch, in step with the picture, and `--export-video` carries it beside the sketch's instruments. Set `recording.volume`, or `recording.isMuted = true` for the silence it had before. [Its sound](Docs/3D/Phone.md#its-sound)
 - **A recording names the frames it lost.** `recording.droppedFrames` lists each dropped frame with its time and why, beside `droppedFrameCount`. [A recording](Docs/3D/Phone.md#a-recording)
 
 ### Changed

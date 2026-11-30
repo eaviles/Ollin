@@ -715,7 +715,7 @@ What to know:
 - **A control moved while the frames go by moves in the file.** That covers the level (`gain`), the bow or the breath (`pressure`), a drag through a grain cloud (`grainScrub`), and an effect's settings. Each is written down at the frame that changed it, like a note. So a fade, a bow eased off over a phrase, and a reverb mixed in over ten seconds come out as they were played. Changing *which* effects are in the chain is the exception: the export keeps the effects it began with, and says so once.
 - **A placed sound is placed in the export too.** Where it was and where it was heard from are written down each frame. The notes travel the same way, and the soundtrack is rendered through a listener afterwards. So a sound that walks past you live walks past you in the file. Place from the first frame, because the chain is fixed when the soundtrack machine is built. An instrument that starts playing before it is placed says so, rather than quietly coming out centered.
 - **An exported placing is a plain left and right**, not the head model headphones get live. A file cannot know what it will be played back on.
-- **A sketch that holds no instrument writes exactly the file it wrote before**, with no audio track at all.
+- **A sketch that holds nothing that makes sound writes exactly the file it wrote before**, with no audio track at all. Besides an instrument, [a recording of the phone's stream](../3D/Phone.md#its-sound) with sound of its own counts.
 
 ---
 

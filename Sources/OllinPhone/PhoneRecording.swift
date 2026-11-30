@@ -78,6 +78,12 @@ public enum PhoneRecordingError: Error, CustomStringConvertible, Sendable {
 /// export frame `n` of the output is always the same frame of the recording.
 /// `pause()`, `seek(to:)`, and `seek(toFrame:)` move it by hand, and
 /// `camera(at:)` reads any frame without moving it.
+///
+/// A recording made with the microphone allowed carries its sound, and the
+/// sound follows the same clock: it is heard with the sketch, in step with the
+/// picture, held when the recording is held, moved by a seek, and started over
+/// by a loop. An exported video carries it too, beside whatever the sketch's
+/// own instruments play. `volume` and `isMuted` set how much of it is heard.
 @MainActor
 public final class PhoneRecording {
 
@@ -154,10 +160,25 @@ public final class PhoneRecording {
     /// Whether the recording is advancing with the sketch's clock.
     public private(set) var isPlaying = true
 
+    /// How loud the recording's own sound is, `0…1`. It is the microphone's
+    /// one channel, heard in the middle, live and in an exported video alike.
+    /// Nothing is heard from a recording made without the microphone
+    /// (`hasSound` is false).
+    public var volume: Double = 1 {
+        didSet { volume = volume.isNaN ? 1 : min(max(0, volume), 1) }
+    }
+
+    /// Whether the recording's sound is muted, live and in an export. A
+    /// recording that is muted from the start never opens the sound output.
+    public var isMuted = false
+
     /// The last thing that went wrong while playing, as a sentence, or `nil`.
-    /// Set when a frame's picture would not decode, and cleared when one
-    /// decodes again.
-    public private(set) var lastError: String?
+    /// Set when a frame's picture would not decode and cleared when one
+    /// decodes again; set when the sound does not decode or finds no output
+    /// to play through, and cleared when it plays.
+    public var lastError: String? { pictureError ?? sound?.lastError }
+
+    private var pictureError: String?
 
     // MARK: What is on disk
 
@@ -175,12 +196,21 @@ public final class PhoneRecording {
     private let frameTimes: [Double]
     private let video: PhoneRecordingVideo
     private let quarterTurnsCW: Int
+    /// The recording's sound, or `nil` for one made without the microphone.
+    let sound: PhoneRecordingSound?
 
     // MARK: The playhead
 
     private var position = 0.0
     private var anchorClock: Double?
     private var anchorPosition = 0.0
+    /// Where the recording stands for its sound: the same place as `position`
+    /// while it plays, left unwrapped past a loop's end and unheld past the
+    /// last frame, since the sound wraps and ends on its own exact sample.
+    private var soundPlace = 0.0
+    /// The sketch's clock when the sound was last told where the recording
+    /// stands, or `nil` before it was.
+    private var soundClock: Double?
 
     // One decoded picture of each kind, kept by frame so several reads in one
     // `draw()` share a texture.
@@ -291,6 +321,12 @@ public final class PhoneRecording {
         self.frameEntry = Array(frameEntry.prefix(count))
         self.video = video
         self.quarterTurnsCW = turns
+        // The sound runs as long as a loop does: the recording, and the last
+        // frame's own share of time.
+        self.sound = description.hasSound
+            ? PhoneRecordingSound(url: videoURL, firstPictureTime: firstPicture,
+                                  length: length + (length > 0 ? length / Double(count - 1) : 0))
+            : nil
     }
 
     /// Walk a stream file's records once: where each sits, and the camera's
@@ -370,6 +406,7 @@ public final class PhoneRecording {
     public func pause() {
         isPlaying = false
         anchorClock = nil
+        quietSound()
     }
 
     /// Move to `seconds` from the start, held inside the recording.
@@ -422,9 +459,12 @@ public final class PhoneRecording {
             if let anchor = anchorClock, clock < anchor { position = 0 }
             anchorClock = clock
             anchorPosition = position
+            soundPlace = position
+            sound?.restart()
             return
         }
         let raw = anchorPosition + (clock - anchor)
+        soundPlace = raw
         if loops {
             let length = loopLength
             // Left unclamped past the last frame's moment: the last frame has
@@ -438,6 +478,48 @@ public final class PhoneRecording {
     /// A loop's length: the recording, and the last frame's own share of time.
     private var loopLength: Double {
         duration + (frameRate > 0 ? 1 / frameRate : 0)
+    }
+
+    // MARK: Its sound
+
+    /// Say where the recording stands to its sound, once a frame, after
+    /// `follow(clock:)`. `isHushed` keeps it silent whatever else is true
+    /// (frames the transport replays unheard).
+    ///
+    /// A sketch in a window is heard as it goes. Under an export nothing is
+    /// played: the place is written down against the export's clock, and the
+    /// sound is made from that afterwards.
+    func soundFollows(clock: Double, isHushed: Bool) {
+        guard let sound else { return }
+        soundClock = clock
+        let plays = isPlaying && !isHushed
+        let gain = isMuted ? 0 : Float(volume)
+        if OllinApp.isRenderingHeadless {
+            sound.note(place: soundPlace, clock: clock, plays: plays, loops: loops, gain: gain)
+        } else {
+            sound.follow(place: soundPlace, clock: clock, plays: plays, loops: loops, gain: gain)
+        }
+    }
+
+    /// Stop the sound now: the recording was paused, or the device stopped
+    /// taking its frames. The picture holds the frame it is on, and the sound
+    /// stops there with it rather than running on to the next frame, so
+    /// nothing is heard twice when it carries on.
+    func quietSound() {
+        guard let sound else { return }
+        if OllinApp.isRenderingHeadless {
+            guard let soundClock else { return }
+            sound.note(place: soundPlace, clock: soundClock, plays: false, loops: loops,
+                       gain: isMuted ? 0 : Float(volume))
+        } else {
+            sound.quiet()
+        }
+    }
+
+    /// The recording's sound for an export, from wherever the last call
+    /// stopped up to `seconds` of the sketch's clock.
+    func renderSound(upTo seconds: Double, sampleRate: Double) -> [Float] {
+        sound?.render(upTo: seconds, sampleRate: sampleRate) ?? []
     }
 
     // MARK: By frame
@@ -532,10 +614,10 @@ public final class PhoneRecording {
     func uprightPicture(at index: Int) -> Image? {
         if let uprightImage, uprightImage.frame == index { return uprightImage.image }
         guard let buffer = video.uprightBuffer(at: index), let image = video.image(from: buffer) else {
-            lastError = PhoneRecordingError.pictureUnavailable(index).description
+            pictureError = PhoneRecordingError.pictureUnavailable(index).description
             return nil
         }
-        lastError = nil
+        pictureError = nil
         uprightImage = (index, image)
         return image
     }
@@ -546,10 +628,10 @@ public final class PhoneRecording {
         if quarterTurnsCW == 0 { return uprightPicture(at: index) }
         if let sensorImage, sensorImage.frame == index { return sensorImage.image }
         guard let buffer = video.buffer(at: index), let image = video.image(from: buffer) else {
-            lastError = PhoneRecordingError.pictureUnavailable(index).description
+            pictureError = PhoneRecordingError.pictureUnavailable(index).description
             return nil
         }
-        lastError = nil
+        pictureError = nil
         sensorImage = (index, image)
         return image
     }

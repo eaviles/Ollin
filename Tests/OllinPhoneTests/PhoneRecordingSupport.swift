@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreMedia
 import CoreVideo
 import Foundation
 import simd
@@ -572,5 +573,126 @@ struct RecordingPixels {
         }
         guard count > 0 else { return (.zero, 0) }
         return (Vector2(sumX / Double(count), sumY / Double(count)), count)
+    }
+}
+
+/// A sound for a recording made on the Mac: what a microphone would have
+/// handed the writer, as samples on the frames' own clock.
+struct SyntheticSound {
+    /// The rate the capture app's microphone delivers at.
+    static let rate = 44_100.0
+
+    /// One channel of samples.
+    var samples: [Float]
+    /// When the first sample was heard, in seconds from the recording's first
+    /// frame. A phone's microphone starts a fraction of a second after its
+    /// camera; a negative start is sound from before the recording.
+    var start: Double
+
+    /// A quiet low tone, so the encoder has something to hold, with a click
+    /// (one sample at nearly full level) at each of `clicks`, in seconds from
+    /// the first frame.
+    static func clicks(at clicks: [Double], length: Double, start: Double = 0) -> SyntheticSound {
+        let count = max(0, Int(((length - start) * rate).rounded()))
+        var samples = (0..<count).map { 0.01 * Float(sin(2 * Double.pi * 220 * Double($0) / rate)) }
+        for click in clicks {
+            let index = Int(((click - start) * rate).rounded())
+            if samples.indices.contains(index) { samples[index] = 0.9 }
+        }
+        return SyntheticSound(samples: samples, start: start)
+    }
+
+    /// A stretch of the samples as the buffer a writer takes, stamped with
+    /// its time on the frames' clock.
+    func buffer(_ range: Range<Int>, firstFrameTime: Double) -> CMSampleBuffer? {
+        var description = AudioStreamBasicDescription(
+            mSampleRate: Self.rate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
+            mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
+        var format: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &description, layoutSize: 0, layout: nil,
+                                       magicCookieSize: 0, magicCookie: nil, extensions: nil,
+                                       formatDescriptionOut: &format)
+        let bytes = range.count * 4
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes,
+                                           blockAllocator: nil, customBlockSource: nil, offsetToData: 0,
+                                           dataLength: bytes, flags: 0, blockBufferOut: &block)
+        guard let format, let block else { return nil }
+        Array(samples[range]).withUnsafeBytes { raw in
+            _ = CMBlockBufferReplaceDataBytes(with: raw.baseAddress!, blockBuffer: block,
+                                              offsetIntoDestination: 0, dataLength: bytes)
+        }
+        let time = firstFrameTime + start + Double(range.lowerBound) / Self.rate
+        var made: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: range.count,
+            presentationTimeStamp: CMTime(value: CMTimeValue((time * Self.rate).rounded()),
+                                          timescale: CMTimeScale(Self.rate)),
+            packetDescriptions: nil, sampleBufferOut: &made)
+        return made
+    }
+}
+
+/// A recording of plain pictures with a sound beside them, written by the
+/// writer the phone runs: for what is asked of a recording's sound, which
+/// needs no room to look at.
+@MainActor
+enum SoundedRecording {
+
+    /// The capture time of the first frame.
+    static let firstTime = 2000.0
+
+    /// Write `seconds` of plain frames with `sound` (or with none), each
+    /// stretch of sound handed over after the frame it reaches, as a
+    /// microphone's buffers arrive between a camera's frames.
+    static func write(named name: String, seconds: Double, framesPerSecond: Double = 30,
+                      sound: SyntheticSound?) async throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ollin-sounded-\(name)-\(UUID().uuidString)")
+            .appendingPathExtension(PhoneRecordingFile.folderExtension)
+        let writer = try PhoneRecordingWriter(folder: folder, mode: .world, quarterTurnsCW: 0,
+                                              device: "Synthetic", framesPerSecond: framesPerSecond,
+                                              wantsSound: sound != nil, isRealTime: false, bitRate: 300_000)
+        let frames = Int((seconds * framesPerSecond).rounded())
+        let chunk = 1024
+        var cursor = 0
+        func handOver(upTo time: Double?) {
+            guard let sound else { return }
+            while cursor < sound.samples.count {
+                let at = firstTime + sound.start + Double(cursor) / SyntheticSound.rate
+                if let time, at > time { break }
+                let end = min(sound.samples.count, cursor + chunk)
+                if let buffer = sound.buffer(cursor..<end, firstFrameTime: firstTime) {
+                    writer.append(sound: buffer)
+                }
+                cursor = end
+            }
+        }
+        for frame in 0..<frames {
+            let time = firstTime + Double(frame) / framesPerSecond
+            guard let picture = plainPicture(shade: UInt8(truncatingIfNeeded: 40 + frame)) else {
+                throw PhoneRecordingError.unreadable("the plain frame would not build")
+            }
+            writer.append(picture: picture, camera: PhoneCameraSample(
+                isTracked: true, timestamp: time, frameIndex: 0, imageWidth: 160, imageHeight: 120,
+                fx: 140, fy: 140, cx: 80, cy: 60, transform: matrix_identity_float4x4, quarterTurnsCW: 0))
+            handOver(upTo: time)
+        }
+        handOver(upTo: nil)
+        _ = try await writer.finish()
+        return folder
+    }
+
+    private static func plainPicture(shade: UInt8) -> CVPixelBuffer? {
+        let attributes: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var made: CVPixelBuffer?
+        guard CVPixelBufferCreate(nil, 160, 120, kCVPixelFormatType_32BGRA, attributes as CFDictionary,
+                                  &made) == kCVReturnSuccess, let buffer = made else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        memset(CVPixelBufferGetBaseAddress(buffer), Int32(shade), CVPixelBufferGetDataSize(buffer))
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        return buffer
     }
 }

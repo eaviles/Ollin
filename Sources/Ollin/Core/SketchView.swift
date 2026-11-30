@@ -3609,7 +3609,7 @@ public enum OllinApp {
         guard let soundtrack = try SoundtrackFile(for: sketch, at: path,
                                                   skipSeconds: Double(skipFrames) / fps) else {
             throw ExportError(.unsupported, path: path,
-                              problem: "the sketch holds no instrument, so there is no sound to write")
+                              problem: "the sketch holds nothing that makes sound, so there is no sound to write")
         }
         let skipNote = skipFrames > 0 ? String(format: " (after %gs warmup)", skipSeconds) : ""
         print("Ollin: rendering the sound of \(frames) frames at \(Int(fps)) fps\(skipNote) → \(path)")

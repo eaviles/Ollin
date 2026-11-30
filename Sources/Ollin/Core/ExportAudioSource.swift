@@ -22,6 +22,16 @@ package protocol ExportAudioSource: AnyObject {
     /// catches up. So a source renders forward a little at a time, which it can
     /// do because everything asked for up to that moment has already been.
     func renderExportAudio(upTo seconds: Double, sampleRate: Double) -> [Float]
+
+    /// Whether this source has any sound to hand over. One that has none is
+    /// left out, so it does not give an export a silent track of its own. An
+    /// instrument always has; something that plays a file's sound has it only
+    /// when the file carries any.
+    var hasSoundToExport: Bool { get }
+}
+
+package extension ExportAudioSource {
+    var hasSoundToExport: Bool { true }
 }
 
 /// Something that starts notes, which the take transport can hold quiet while
@@ -49,7 +59,7 @@ public extension Sketch {
     /// object of the sketch's own, so an instrument is picked up wherever the
     /// sketch's own structure keeps it, with nothing to declare.
     internal func exportAudioSources() -> [ExportAudioSource] {
-        heldObjects(of: (any ExportAudioSource).self)
+        heldObjects(of: (any ExportAudioSource).self).filter(\.hasSoundToExport)
     }
 
     /// The next stretch of this sketch's soundtrack, mixed, up to `seconds`.

@@ -225,7 +225,7 @@ enum PhoneWire
   static let requestMagic: UInt32
   static let streamPort: UInt16
   static let version: UInt8
-final class PhoneDevice: FrameAdvancing, FrameSource, VideoFeed, Sendable
+final class PhoneDevice: ExportAudioSource, FrameAdvancing, FrameSource, TransportMutable, VideoFeed, Sendable
   @discardableResult func show(_: Sketch, frameRate: FrameRate = default) -> PhoneScreen
   func look(for: [PhoneReference])
   func marker(named: String) -> PhoneMarker?
@@ -316,9 +316,11 @@ final class PhoneRecording: Sendable
       var description: String { get }
   var currentTime: Double { get }
   var frameIndex: Int { get }
+  var isMuted: Bool { get set }
   var isPlaying: Bool { get }
   var lastError: String? { get }
   var loops: Bool { get set }
+  var volume: Double { get set }
 final class PhoneScreen: SketchExtension, Sendable
   func beforeDraw(_: Sketch)
   func frameRendered(_: Sketch, texture: any Metal.MTLTexture)

@@ -250,7 +250,9 @@ An `extended` (HDR) clip carries no alpha channel, and `hevcWithAlpha` on such a
 
 ### Sound
 
-A sketch that plays sound carries that sound into the video. Nothing needs to be switched on. If the sketch holds an instrument and plays it, `--export-video` and `--export-loop` write an audio track beside the picture. A sketch that holds no instrument writes exactly the file it always wrote, with no audio track.
+A sketch that plays sound carries that sound into the video. Nothing needs to be switched on. If the sketch holds an instrument and plays it, `--export-video` and `--export-loop` write an audio track beside the picture. A sketch that holds nothing that makes sound writes exactly the file it always wrote, with no audio track.
+
+A [recording of the phone's stream](../3D/Phone.md#its-sound) that the sketch plays is carried the same way. Its own sound goes into the file at the place the recording stood on every frame, beside what the instruments play.
 
 The sound reproduces the way the picture does. The exporters drive the sketch on a fixed clock with nothing playing aloud, and the notes are written down as the frames are drawn. Then the soundtrack is rendered through the same code that would have fed the speakers, with one difference: the mixed soundtrack bends anything above 0.7 so that several instruments at once never clip, and a single instrument that loud meets the same bend. Export twice, and the audio comes back identical sample for sample.
 

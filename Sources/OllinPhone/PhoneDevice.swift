@@ -150,8 +150,13 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     private var cachedFlowFrame: Image?
 
     /// The recording this device plays, or `nil` for a device on the cable.
-    /// Pause it, seek it, and read any of its frames through this.
+    /// Pause it, seek it, set how loud its sound is, and read any of its
+    /// frames through this.
     public let recording: PhoneRecording?
+
+    /// While `true`, the recording's sound is held silent: the transport is
+    /// replaying frames that should pass unheard.
+    package var transportMuted = false
 
     // What a recording has handed over so far: whether the device is taking
     // its records at all, the frame it last took, and the last record of it.
@@ -233,14 +238,15 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// A device that plays a recording stops taking its frames; what it last
     /// read stays readable.
     public func stop() {
-        guard recording == nil else {
-            isFeeding = false
+        guard let recording else {
+            isStarted = false
+            reader.stop()
+            cameraFeed?.stop()
+            cachedCameraPicture = nil
             return
         }
-        isStarted = false
-        reader.stop()
-        cameraFeed?.stop()
-        cachedCameraPicture = nil
+        isFeeding = false
+        recording.quietSound()
     }
 
     /// Whether sensor frames are currently arriving, from the phone or from the
@@ -868,6 +874,19 @@ extension PhoneDevice: @MainActor FrameAdvancing {
         guard let recording, isFeeding else { return }
         recording.follow(clock: time)
         feed(recording)
+        recording.soundFollows(clock: time, isHushed: transportMuted)
+    }
+}
+
+/// The recording's own sound in an export. The sketch holds the device, which
+/// is how an export finds what makes sound, so the device answers for the
+/// recording it plays. A device on the cable, and one whose recording was made
+/// without the microphone, has nothing to say and gives the export no track.
+extension PhoneDevice: @MainActor ExportAudioSource, @MainActor TransportMutable {
+    package var hasSoundToExport: Bool { recording?.hasSound ?? false }
+
+    package func renderExportAudio(upTo seconds: Double, sampleRate: Double) -> [Float] {
+        recording?.renderSound(upTo: seconds, sampleRate: sampleRate) ?? []
     }
 }
 

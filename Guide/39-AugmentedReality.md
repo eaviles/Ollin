@@ -6,7 +6,7 @@
 
 <img src="Images/39-AugmentedReality/BallInTheWall.jpg" alt="A phone's picture of a tiled wall with a poster of red, blue, and yellow rectangles on it, and a blue post standing in front. A yellow ball floats just in front of the wall beside the poster. Around the place it came out of, an arch of the wall's own tiles stands out from the wall, each a small gray slab with dark sides, and two of them carry pieces of the poster" width="560">
 
-Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, and the same sketch running live with a phone in your hand.
+Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, the recording's own sound, and the same sketch running live with a phone in your hand.
 
 ## A film that knows where the camera stood: a recording
 
@@ -398,6 +398,25 @@ Early in a scan almost everything reads `unclassified`, because ARKit decides wh
 
 Drawn inside `occluding { }`, the mesh hides a drawn thing behind a chair's back as well as behind a wall. A flat surface is steadier and costs less, so reach for the mesh when the thing that hides is not flat. The `3D/Phone/PhoneRoomMesh` example paints the room by label, with a keyboard key to keep only the flat things you could set something down on.
 
+## More of a recording: its sound
+
+A recording holds more than a picture and a place. The phone's microphone was on while it filmed, and what it heard is in the folder too.
+
+### What the microphone heard: a recording's sound
+
+A recording made with the microphone allowed keeps the room's sound beside its picture, and a sketch that plays the recording plays that sound. It is for a piece whose room should be heard: a knock on the wall the sketch draws on, a voice, the street outside. The sound has to stay on its picture, and how close is a known number. Broadcasters measured it for a 1998 recommendation of the ITU. A viewer starts to notice sound that comes about 45 thousandths of a second before its picture, and sound that comes about 125 after.
+
+```swift
+let device = PhoneDevice(playing: try! PhoneRecording(path: "~/Movies/Knock.ollinrecording"))
+
+override func setup() {
+    device.recording?.volume = 0.6      // 0 to 1; isMuted = true for none
+    device.start()
+}
+```
+
+Nothing switches the sound on. It follows the recording, and the recording follows the sketch's clock. Pause the recording and the sound stops. Seek, and it moves. At the end of a lap it starts over with the picture. `volume` sets how loud it is, and `isMuted` turns it off. `--export-video` writes it into the file on the same frames, beside what the sketch's own instruments play, as [sound in an export](../Docs/Output/Export.md#sound) describes. Ollin keeps the sound within two thousandths of a second of its place. The recordings that ship with the examples were drawn on the Mac and are silent, so try this with one of your own. [Its sound](../Docs/3D/Phone.md#its-sound) is the reference.
+
 ## The same sketch, live: the phone on the cable
 
 Everything so far played a recording. The same `draw()` runs with a phone plugged in, because a recording and the cable feed one object. The camera's picture comes up the cable, and the result can go back down to the phone's screen.
@@ -457,11 +476,11 @@ A tap on the phone is a press on the canvas. `view.ray(through:covering:)` turns
 
 ## Where this comes from
 
-Ivan Sutherland built the first display of this kind in 1968. It hung in front of the wearer's eyes and drew wire-frame shapes that kept their place in the room as the head turned. The name came later. Thomas Caudell and David Mizell of Boeing wrote of "augmented reality" in a 1992 paper. It was about a see-through display that showed factory workers where an aircraft's wires go. Ronald Azuma's 1997 survey gave the field its usual definition, in three parts. It combines the real and the virtual, it runs in real time, and its drawing is registered in 3D. The last is this chapter's pin staying on its column. Apple brought it to the phone with ARKit in 2017, and Ollin Capture reads the camera's place and the room's surfaces from it. The picture as paint is projective texture mapping, which Mark Segal and four colleagues introduced in 1992. An image on four points follows Paul Heckbert's 1989 thesis. The mesh that writes depth and no color is the occlusion material every AR toolkit carries. Full credits are in the project's [attribution notes](../ATTRIBUTION.md).
+Ivan Sutherland built the first display of this kind in 1968. It hung in front of the wearer's eyes and drew wire-frame shapes that kept their place in the room as the head turned. The name came later. Thomas Caudell and David Mizell of Boeing wrote of "augmented reality" in a 1992 paper. It was about a see-through display that showed factory workers where an aircraft's wires go. Ronald Azuma's 1997 survey gave the field its usual definition, in three parts. It combines the real and the virtual, it runs in real time, and its drawing is registered in 3D. The last is this chapter's pin staying on its column. Apple brought it to the phone with ARKit in 2017, and Ollin Capture reads the camera's place and the room's surfaces from it. The picture as paint is projective texture mapping, which Mark Segal and four colleagues introduced in 1992. An image on four points follows Paul Heckbert's 1989 thesis. The mesh that writes depth and no color is the occlusion material every AR toolkit carries. How far sound may part from its picture is from the ITU's recommendation BT.1359 of 1998. Full credits are in the project's [attribution notes](../ATTRIBUTION.md).
 
 ## Go deeper
 
-- [A recording of the phone's stream](../Docs/3D/Phone.md#a-recording): the Record button, playing a recording on the sketch's clock, any frame by its number, and what is in the folder.
+- [A recording of the phone's stream](../Docs/3D/Phone.md#a-recording): the Record button, playing a recording on the sketch's clock, any frame by its number, [its sound](../Docs/3D/Phone.md#its-sound), and what is in the folder.
 - [The camera's place and lens](../Docs/3D/Phone.md#the-cameras-place-and-lens): everything a `PhoneCamera` holds, the typed values under the two calls, and [the camera's picture on the cable](../Docs/3D/Phone.md#the-cameras-picture-on-the-cable).
 - [Drawing on a real surface](../Docs/3D/Surfaces.md): `Plane3`, `withPlane(_:)`, pinned points, the surface under a click, the picture as paint, `occluding { }`, an image on four points, and what none of it does.
 - [Drawing on what the phone saw](../Docs/3D/Phone.md#drawing-on-what-the-phone-saw): the forms of those calls that take a `PhoneCamera` and a `PhonePlane`.
