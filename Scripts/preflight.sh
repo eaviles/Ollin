@@ -30,6 +30,8 @@
 #     always
 #       -> the em-dash and invisible-character net over the added diff lines
 #       -> the parked-thread net over Tests/
+#       -> the time-limit net (a main-actor suite with a time limit that is
+#          not on test.sh's crowded list)
 #       -> the attribute net (a doc comment directly under an attribute line)
 #          over every Swift file in Sources/, Examples/ and Tests/
 #       -> Scripts/check-names.sh (every backticked name in the prose is real,
@@ -307,6 +309,25 @@ if [[ -n "$parked" ]]; then
     echo "preflight: a test parks a thread; hop with 'await MainActor.run' instead:" >&2
     echo "$parked" >&2
     failures+=("parked thread in Tests/")
+fi
+
+# No time limit on a main-actor suite outside the quiet phase. A test's limit
+# counts from the moment the test is started, and a main-actor test's first act
+# is to wait for the actor, behind every drawing test in its process: the limit
+# times the queue and never the work. Nine staged-value tests that take
+# microseconds failed together at 910 s against a one-minute limit on the
+# runner (2026-11-30, run 46527126485), as seventeen had on 2026-09-14. A suite
+# that needs both is run on a quiet machine, on test.sh's `crowded` list.
+limited=""
+for file in ${(f)"$(grep -rl 'timeLimit' Tests/ --include='*.swift' 2>/dev/null)"}; do
+    grep -q '@MainActor' "$file" || continue
+    grep -q "^crowded=.*\\.${file:t:r}[|']" Scripts/test.sh && continue
+    limited+="$file"$'\n'
+done
+if [[ -n "$limited" ]]; then
+    echo "preflight: a main-actor suite carries a time limit, which times its wait for the actor; drop the limit, or list the suite as crowded in Scripts/test.sh:" >&2
+    echo -n "$limited" >&2
+    failures+=("a time limit on a main-actor suite")
 fi
 
 # An attribute stays on its declaration. A declaration inserted between an

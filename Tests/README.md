@@ -98,6 +98,13 @@ is 0.012 s on a quiet machine; the phase ran 255 s on 2026-09-14 and passed, the
 563 s on the next commit with all seventeen failing together at 527 s against a
 one-minute limit, having done nothing.
 
+A second suite repeated it on 2026-11-30 (run 46527126485): nine tests over
+staged values, main-actor bound because the type they read is, failed together
+at 910 s against the same one-minute limit. That suite lost its limit, which
+timed nothing but the queue, and preflight now refuses the combination: a file
+under `Tests/` that names both `@MainActor` and a `timeLimit` passes only when
+its suite is on this list.
+
 **`runner`, which is a skip list rather than a phase.** What a CI runner cannot
 do at all: the snapshot references are recorded on a developer's GPU and the
 runner's paravirtual one anti-aliases differently, Vision reports no compute

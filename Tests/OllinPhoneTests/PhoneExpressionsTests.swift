@@ -7,8 +7,12 @@ import Ollin
 /// What a face is doing, as things that happen: an expression begins once,
 /// is over only under its lower level, and is judged for each face apart.
 /// Staged faces, no phone, no GPU.
+///
+/// No time limit, on purpose: the type is main-actor bound, so each test waits
+/// its turn behind every drawing test in the process, and a limit would time
+/// that wait and never the work, which is a few microseconds.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct PhoneExpressionsTests {
+@Suite struct PhoneExpressionsTests {
 
     /// A face at `x` across the room showing the given blendshapes.
     private func face(_ shapes: [PhoneBlendShape: Double], at time: Double, x: Double = 0,
