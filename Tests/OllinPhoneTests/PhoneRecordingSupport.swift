@@ -681,7 +681,18 @@ enum SoundedRecording {
             handOver(upTo: time)
         }
         handOver(upTo: nil)
-        _ = try await writer.finish()
+        let written = try await writer.finish()
+        // A writer that is not live waits ten seconds for the video before it
+        // gives a frame up. A recording short of the frames asked for plays as
+        // a shorter loop, and every test of where a sound sits would then
+        // report a click at the wrong time: say what was lost instead.
+        guard written.frameCount == frames else {
+            let lost = (written.dropped ?? []).prefix(4)
+                .map { "\($0.reason) at \(String(format: "%.3f", $0.time)) s, \(String(format: "%.1f", $0.late)) s late" }
+                .joined(separator: ", ")
+            throw PhoneRecordingError.unreadable(
+                "the synthetic recording holds \(written.frameCount) of \(frames) frames, \(written.droppedFrames) dropped (\(lost)): the video encoder was not taking frames")
+        }
         return folder
     }
 

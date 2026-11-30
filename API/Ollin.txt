@@ -6134,6 +6134,8 @@ struct ParquetDeformation: Sendable
   var edges: [Contour] { get }
   var tiles: [ParquetDeformation.Tile] { get }
 struct Path: Equatable, Sendable
+  func contour(tolerance: Double) -> Contour
+  func shape(tolerance: Double) -> Shape
   init()
   init(_: (inout Path) -> Void)
   mutating func close()

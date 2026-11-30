@@ -115,6 +115,27 @@ enum GeometryKind {
     case retained     // a recorded `Batch` replayed from its own persistent buffers (drawBatch)
 }
 
+/// What a run of analytic shapes asks of the fragment it draws through. The
+/// shape fragment is built once for each set a frame uses (function constant
+/// 19, `kOllinShapeNeeds`), with the rest folded away: every part it carries
+/// costs each of its pixels, used or not.
+enum ShapeNeeds {
+    /// A shape other than a solid disk: the distance functions' switch.
+    static let shapes: UInt8 = 1
+    /// A solid disk (a circle, an ellipse, a round point).
+    static let disks: UInt8 = 2
+    /// An outline on a shape of the switch.
+    static let shapeOutlines: UInt8 = 4
+    /// An outline on a solid disk.
+    static let diskOutlines: UInt8 = 8
+    /// Everything: what a fragment built with the constant unset carries.
+    static let all: UInt8 = 15
+    /// How many instances in a row asking for one set make a stretch worth a
+    /// run of its own (`Drawer.noteShapeNeeds`): a draw call against the fifth
+    /// of their pixels' cost that the mixed fragment adds.
+    static let stretch = 64
+}
+
 struct GeometryBatch {
     var kind: GeometryKind
     var vertexStart: Int     // first vertex (triangle batches)
@@ -129,6 +150,18 @@ struct GeometryBatch {
     /// A run breaks (a new batch opens) whenever the blend mode changes, so each
     /// batch composites with a single mode.
     var blendMode: BlendMode = .normal
+    /// What the shapes of an `.sdf` run ask of their fragment, as `ShapeNeeds`
+    /// bits: the run draws through the fragment built for exactly these, so a
+    /// field of plain dots carries no outline and no other shape's distance.
+    /// Zero outside an `.sdf` run.
+    var shapeNeeds: UInt8 = 0
+    /// The stretch of instances at this run's tail that all ask for one set
+    /// (`Drawer.noteShapeNeeds`): the set, the instance it began at, and what
+    /// the run's instances before it ask for. Kept on the run, so it can never
+    /// outlive the instance list it counts in.
+    var shapeStretchNeeds: UInt8 = 0
+    var shapeStretchStart = 0
+    var shapeNeedsBeforeStretch: UInt8 = 0
     /// Texture source for an `.image` batch — `nil` otherwise. Each image draw is
     /// its own batch (one texture per draw call), so it never merges with a
     /// neighbor.

@@ -626,11 +626,103 @@ struct DrawingInvariantTests {
         let level = paper(frame, 100, 156, 100, 156, shade)
         let total = ink(frame, 50, 206, 50, 206, paper: level, shade)
         let expected = 2 * .pi * radius * width
-        try pinned("a band thinner than its ramp lays 5.4% more ink than its width: the two edges' smoothsteps are cut at the centerline rather than summed there (measured 2026-10-25 at 0.3, 0.5, and 1)",
-                   when: width <= 1) {
-            #expect(abs(total - expected) <= 0.025 * expected,
-                    "width \(width): ink \(total) against length times width \(expected) (\(percent(total, of: expected)))")
+        #expect(abs(total - expected) <= 0.025 * expected,
+                "width \(width): ink \(total) against length times width \(expected) (\(percent(total, of: expected)))")
+    }
+
+    /// The same of an outline that is no circle: a box's, a triangle's, and a
+    /// star's ink is the outline's length times its width, turned off the
+    /// axes so every edge crosses the pixels at its own angle.
+    @Test(arguments: [0.5, 1.0, 3.0])
+    func aPolygonsOutlineIsItsLengthTimesItsWidth(width: Double) throws {
+        func outline(_ length: Double, _ draw: @escaping @MainActor (Sketch) -> Void) throws {
+            let frame = try render { s in
+                s.noFill(); s.stroke(.black); s.strokeWeight(width)
+                s.translate(128, 128); s.rotate(0.37)
+                draw(s)
+            }
+            let total = ink(frame, 8, 248, 8, 248, paper: paper(frame, 0, 256, 0, 6, shade), shade)
+            // A sharp corner's band is rounded outside by the distance it is
+            // read from and overlaps itself inside, a part of the width
+            // squared at each corner; the edges are the rest.
+            let corners = 8 * width * width
+            #expect(abs(total - length * width) <= 0.02 * length * width + corners,
+                    "width \(width): ink \(total) against length times width \(length * width) (\(percent(total, of: length * width)))")
         }
+        try outline(4 * 150) { s in s.drawRect(center: .zero, width: 150, height: 150) }
+        try outline(2 * 90 + 2 * 150) { s in s.drawRect(center: .zero, width: 90, height: 150) }
+    }
+
+    /// An outline thinner than a pixel moves with its edge. It keeps a pixel's
+    /// footprint across, so its ink shifts from one row of pixels to the next
+    /// as the edge crosses them, where the bare band would sit in one row
+    /// until it had left it: the ink's center down a column stays within a
+    /// tenth of a pixel of the edge at eleven places across a pixel.
+    @Test func aHairlineOutlineMovesWithItsEdge() throws {
+        let width = 0.3
+        var worst = 0.0
+        for step in 0...10 {
+            let top = 60 + Double(step) / 10
+            let frame = try linearFrame { s in
+                s.noFill(); s.stroke(.black); s.strokeWeight(width)
+                s.drawRect(40.5, top, 160, 120)
+            }
+            var total = 0.0, moment = 0.0
+            for y in 54..<68 {
+                let v = shade(frame, 120, y)
+                total += v; moment += v * (Double(y) + 0.5)
+            }
+            #expect(abs(total - width) <= 0.03 * width, "at \(top): a column across the edge reads \(total) of ink for a width of \(width)")
+            worst = max(worst, abs(moment / max(total, 1e-9) - top))
+        }
+        #expect(worst <= 0.1, "the ink's center strays \(worst) px from the edge")
+    }
+
+    /// An ellipse that is not a circle has no ring to take, and its outline is
+    /// the band about its distance. The band's edge is stepped by the field's
+    /// own slope, never by a screen derivative of the distance, so a small
+    /// one keeps its outline at every place on the grid: the ink of a hundred
+    /// varies by less than a third at 2 by 1 px across and a tenth at 4 by 2,
+    /// where the collapsed derivative let it vary by 91% and 36%.
+    @Test(arguments: [(2.0, 0.35), (4.0, 0.10), (8.0, 0.04)])
+    func aSmallEllipsesOutlineHoldsAcrossTheGrid(across: Double, bound: Double) throws {
+        let inks = try gridInks(reach: across) { s in
+            s.noFill(); s.stroke(.black); s.strokeWeight(0.5)
+            for c in Self.gridCenters { s.drawEllipse(center: c, radiusX: across / 2, radiusY: across / 4) }
+        }
+        let mean = inks.reduce(0, +) / Double(inks.count)
+        let spread = (inks.max()! - inks.min()!) / mean
+        #expect(spread < bound, "\(across) by \(across / 2) across: the outline's ink varies by \(spread * 100)% with its place")
+    }
+
+    private nonisolated static let ringWidths = [0.3, 0.5, 1.0, 2.0]
+    private nonisolated static let ringDiameters = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0]
+
+    /// A hundred small stroked circles of one size, each at its own tenth of
+    /// a pixel on both axes: the ink each laid.
+    private func ringInks(diameter: Double, width: Double) throws -> [Double] {
+        try gridInks(reach: diameter / 2 + width / 2) { s in
+            s.noFill(); s.stroke(.black); s.strokeWeight(width)
+            for c in Self.gridCenters { s.drawCircle(center: c, radius: diameter / 2) }
+        }
+    }
+
+    /// A small stroked circle lays the ink of its ring wherever it lands: the
+    /// area between the outline's two edges, at a hundred places on the pixel
+    /// grid, from half a pixel across to four. A pixel that sees both sides of
+    /// so small a ring has no straight edge to read, so the ring is the disc
+    /// out to its outer edge less the disc in to its inner one, each taken
+    /// exactly.
+    @Test(arguments: ringDiameters, ringWidths)
+    func aSmallStrokedCircleLaysItsRing(diameter: Double, width: Double) throws {
+        let inks = try ringInks(diameter: diameter, width: width)
+        let r = diameter / 2, hw = width / 2
+        let area = Double.pi * (pow(r + hw, 2) - pow(max(r - hw, 0), 2))
+        let mean = inks.reduce(0, +) / Double(inks.count)
+        #expect(abs(mean - area) <= 0.03 * area,
+                "\(diameter) across, \(width) wide: mean ink \(mean) against the ring's area \(area) (\(percent(mean, of: area)))")
+        let spread = (inks.max()! - inks.min()!) / mean
+        #expect(spread < 0.03, "\(diameter) across, \(width) wide: the ink varies by \(spread * 100)% with the ring's place on the grid")
     }
 
     /// A thin outline is as dark on the diagonals as on the axes. Its total ink
@@ -659,11 +751,10 @@ struct DrawingInvariantTests {
         }
         let sumSpread = (sums.max()! - sums.min()!) / (sums.reduce(0, +) / Double(sectors))
         #expect(sumSpread < 0.05, "width \(width): the sectors' ink varies by \(sumSpread * 100)%")
+        // A band a pixel wide covers all of a pixel it runs square through and
+        // all but two corners of one it crosses on the diagonal, 0.914 of it.
         let ratio = peaks.min()! / peaks.max()!
-        try pinned("the band's footprint is fwidth, the L1 pixel step, so on a diagonal a thin outline is spread wider and reads lighter (measured 2026-10-25: the diagonals' darkest pixel is 0.84 of the axes' at 0.5 and at 1)",
-                   when: true) {
-            #expect(ratio >= 0.85, "width \(width): the darkest pixel on the diagonals is \(ratio) of the axes'")
-        }
+        #expect(ratio >= 0.9, "width \(width): the darkest pixel on the diagonals is \(ratio) of the axes'")
     }
 
     // MARK: Hollow mode and stroke alignment
@@ -1244,9 +1335,126 @@ struct DrawingInvariantTests {
         }
     }
 
-    /// A drawing exported as SVG and read back draws the same pixels within the
-    /// anti-aliasing: every element, its paint, its transform, its alpha, and its
-    /// stroke width survive the file.
+    /// A long stretch of one kind of shape gets a run of its own, so it draws
+    /// through the fragment built for it rather than the one built for the
+    /// mix: every dot and then every box is two runs, each asking for what it
+    /// holds. Shapes that alternate never make a stretch and stay one run,
+    /// and so does a stretch too short to be worth a draw.
+    @Test func aLongStretchOfOneKindIsARunOfItsOwn() throws {
+        func runs(_ body: @escaping @MainActor (Sketch) -> Void) throws -> [(count: Int, needs: UInt8)] {
+            var found: [(Int, UInt8)] = []
+            _ = try render { s in
+                s.noStroke(); s.fill(.black)
+                body(s)
+                let all = s.drawer.batches
+                for (i, run) in all.enumerated() where run.kind == .sdf {
+                    let end = i + 1 < all.count ? all[i + 1].instanceStart : s.drawer.sdfInstances.count
+                    found.append((end - run.instanceStart, run.shapeNeeds))
+                }
+            }
+            return found
+        }
+        func dot(_ s: Sketch, _ i: Int) { s.drawCircle(20 + Double(i % 16) * 14, 20 + Double(i / 16) * 14, 3) }
+        func box(_ s: Sketch, _ i: Int) { s.drawRect(14 + Double(i % 16) * 14, 130 + Double(i / 16) * 14, 8, 8) }
+        let disks = ShapeNeeds.disks, shapes = ShapeNeeds.shapes
+
+        let sorted = try runs { s in for i in 0..<100 { dot(s, i) }; for i in 0..<100 { box(s, i) } }
+        #expect(sorted.map(\.count) == [100, 100] && sorted.map(\.needs) == [disks, shapes], "every dot, then every box: \(sorted)")
+
+        let mixed = try runs { s in for i in 0..<100 { dot(s, i); box(s, i) } }
+        #expect(mixed.map(\.count) == [200] && mixed.map(\.needs) == [disks | shapes], "alternating: \(mixed)")
+
+        let late = try runs { s in for i in 0..<10 { dot(s, i); box(s, i) }; for i in 0..<100 { dot(s, 20 + i) } }
+        #expect(late.map(\.count) == [20, 100] && late.map(\.needs) == [disks | shapes, disks], "a mix, then a stretch: \(late)")
+
+        let short = try runs { s in for i in 0..<30 { dot(s, i) }; for i in 0..<30 { box(s, i) }; for i in 0..<30 { dot(s, 40 + i) } }
+        #expect(short.map(\.count) == [90] && short.map(\.needs) == [disks | shapes], "three short stretches: \(short)")
+
+        let outlined = try runs { s in
+            for i in 0..<80 { dot(s, i) }
+            s.stroke(.black); s.strokeWeight(1)
+            for i in 0..<80 { dot(s, 80 + i) }
+        }
+        #expect(outlined.map(\.count) == [80, 80] && outlined.map(\.needs) == [disks, disks | ShapeNeeds.diskOutlines],
+                "plain dots, then outlined ones: \(outlined)")
+
+        // And the picture is the one a single run draws: the same calls with a
+        // stretch one short of the cut, beside one that reaches it.
+        func picture(_ count: Int) throws -> Pixels {
+            try render { s in
+                s.fill(Color(white: 0.4)); s.stroke(.black); s.strokeWeight(1.2)
+                s.drawRect(6, 6, 20, 12)
+                for i in 0..<count { dot(s, i) }
+            }
+        }
+        let under = try picture(ShapeNeeds.stretch - 1), over = try picture(ShapeNeeds.stretch)
+        var worst = 0
+        for y in 0..<256 { for x in 0..<256 where !(x >= 20 + 15 * 14 - 6 && y >= 20 + 3 * 14 - 6 && y < 20 + 3 * 14 + 6) {
+            worst = max(worst, abs(under.gray(x, y) - over.gray(x, y)))
+        } }
+        #expect(worst <= 1, "the cut moved a pixel by \(worst) levels")
+    }
+
+    /// A polygon that turns back on itself fills as the region it encloses.
+    /// As a fan from its first point an L laid 10.6% more than its area with
+    /// no word; it is told from a convex outline in one pass and handed to the
+    /// triangulator, so it draws what `drawShape` draws to the pixel. A
+    /// five-pointed star drawn in one stroke, which turns one way throughout
+    /// and goes round twice, fills whole, as a vector file's polygon does.
+    @Test func aConcavePolygonFillsTheRegionItEncloses() throws {
+        let ell = [Vector2(40, 40), Vector2(200, 40), Vector2(200, 90), Vector2(95, 90), Vector2(95, 210), Vector2(40, 210)]
+        let area = 160.0 * 50 + 55 * 120
+        let polygon = try render { s in s.noStroke(); s.fill(.black); s.drawPolygon(ell) }
+        let shape = try render { s in s.noStroke(); s.fill(.black); s.drawShape(Shape(ell)) }
+        let level = paper(polygon, 210, 250, 100, 250, light)
+        let laid = ink(polygon, 30, 210, 30, 220, paper: level, light)
+        #expect(abs(laid - area) <= 0.005 * area, "an L laid \(laid) against its area \(area) (\(percent(laid, of: area)))")
+        #expect(differences(polygon, shape).isEmpty)
+
+        let star = (0..<5).map { k -> Vector2 in
+            let a = -Double.pi / 2 + 2 * .pi * Double(k * 2) / 5
+            return Vector2(128 + 100 * cos(a), 128 + 100 * sin(a))
+        }
+        let drawn = try render { s in s.noStroke(); s.fill(.black); s.drawPolygon(star) }
+        // The pentagon in the middle is inside the outline twice over, and filled.
+        #expect(drawn.gray(128, 128) == 0)
+        #expect(drawn.gray(128, 60) == 0, "a point of the star")
+        #expect(drawn.gray(60, 60) == 255, "outside it")
+
+        #expect(Drawer.isConvex([Vector2(0, 0), Vector2(4, 0), Vector2(4, 3)]))
+        #expect(Drawer.isConvex([Vector2(0, 0), Vector2(4, 0), Vector2(4, 3), Vector2(0, 3)]))
+        #expect(Drawer.isConvex((0..<9).map { Vector2(cos(Double($0) * 0.698), sin(Double($0) * 0.698)) }))
+        #expect(Drawer.isConvex([Vector2(0, 0), Vector2(2, 0), Vector2(2, 0), Vector2(4, 0), Vector2(4, 3), Vector2(0, 3)]),
+                "a repeated point and one along an edge turn neither way")
+        #expect(Drawer.isConvex([Vector2(0, 0), Vector2(1, 0), Vector2(2, 0), Vector2(3, 0)]), "points along a line have no area to fill wrong")
+        #expect(!Drawer.isConvex(ell))
+        #expect(!Drawer.isConvex(star))
+        #expect(!Drawer.isConvex([Vector2(0, 0), Vector2(4, 3), Vector2(4, 0), Vector2(0, 3)]), "a bow tie")
+    }
+
+    /// Where a frame's 3-by-3 neighborhood spans more than `levels`: the pixels
+    /// along an edge of something drawn.
+    private func rim(_ p: Pixels, past levels: Int = 32) -> Set<Int> {
+        var out: Set<Int> = []
+        for y in 0..<p.height { for x in 0..<p.width {
+            var low = [255, 255, 255], high = [0, 0, 0]
+            for dy in -1...1 { for dx in -1...1 {
+                let nx = min(max(x + dx, 0), p.width - 1), ny = min(max(y + dy, 0), p.height - 1)
+                for c in 0..<3 { let v = p.channel(c, nx, ny); low[c] = min(low[c], v); high[c] = max(high[c], v) }
+            } }
+            if (0..<3).contains(where: { high[$0] - low[$0] > levels }) { out.insert(y * p.width + x) }
+        } }
+        return out
+    }
+
+    /// A drawing exported as SVG and read back draws the same pixels: every
+    /// element, its paint, its transform, its alpha, and its stroke width
+    /// survive the file. Where the two differ by more than 32 levels, the
+    /// pixel is on the edge of a filled shape and nowhere else: a built-in
+    /// shape's fill and the same outline filled as a polygon anti-alias their
+    /// edge differently by design (a disk takes its perceptual share of the
+    /// pixel and a shape's fill puts its halo outside the edge, where a
+    /// polygon is multisampled), and the file changes nothing about that.
     @Test func anExportedDrawingReimportsToTheSamePixels() throws {
         let original = try OllinApp.image(of: Vectored())
         let document = try OllinApp.svg(of: Vectored())
@@ -1257,14 +1465,76 @@ struct DrawingInvariantTests {
         let far = WebTriangleTests.farFraction(replayed, original)
         print("vector round trip: mean difference \(String(format: "%.3f", difference)), \(String(format: "%.3f", far * 100))% of the pixels past 32 levels")
         dump(Pixels(original), "svg-original"); dump(Pixels(replayed), "svg-replayed")
-        if far >= 0.005 {
-            let where_ = farPixels(Pixels(replayed), Pixels(original))
-            print("vector round trip: far pixels at " + where_.prefix(40).map { "(\($0.x),\($0.y))" }.joined(separator: " "))
-        }
         #expect(difference < Snapshot.tolerance, "mean difference \(difference)")
-        try pinned("a curve is flattened to 8-point chords, which sit 0.2 px inside a 40-radius circle and 0.4 px inside a 20-radius one, so an imported curve's whole rim reads past 32 levels (1.7% of the pixels, measured 2026-10-25)") {
-            #expect(far < 0.005, "\(far * 100)% of the pixels past 32 levels")
+        let before = Pixels(original), after = Pixels(replayed)
+        let edges = rim(before).union(rim(after))
+        let astray = farPixels(after, before).filter { !edges.contains($0.y * before.width + $0.x) }
+        #expect(astray.isEmpty, "\(astray.count) pixels differ away from any edge, the first at \(astray.prefix(8).map { "(\($0.x),\($0.y))" }.joined(separator: " "))")
+        // The edges of the disk and the heart, and no more of the frame than that.
+        #expect(far < 0.012, "\(far * 100)% of the pixels past 32 levels")
+    }
+
+    /// Outlines alone, which both sides draw as the exact share of each pixel
+    /// the stroke covers: a built-in circle's and ellipse's outline through the
+    /// analytic shape, and the same outline read back from the file as a
+    /// stroked curve. Not one pixel differs by 32 levels, at a hairline's
+    /// width or a broad one's, so a curve's facets and an outline's edge are
+    /// both under what a pixel can show.
+    private final class Outlined: Sketch {
+        override var canvasSize: CanvasSize { .square(200) }
+        override func setup() { noLoop() }
+        override func draw() {
+            background(.white)
+            noFill(); stroke(.black); strokeWeight(1)
+            drawCircle(60, 60, 40)
+            strokeWeight(0.5)
+            drawCircle(150, 50, 20)
+            stroke(Color(red: 0.1, green: 0.2, blue: 0.9)); strokeWeight(3)
+            drawEllipse(60, 150, 30, 18)
+            stroke(.black); strokeWeight(6)
+            drawCircle(150, 140, 31)
         }
+    }
+
+    @Test func anExportedOutlineReimportsToTheSamePixels() throws {
+        let original = try OllinApp.image(of: Outlined())
+        let svg = try SVG(data: Data(try OllinApp.svg(of: Outlined()).utf8))
+        let replayed = try image(side: 200) { s in s.drawSVG(svg) }
+        let far = farPixels(Pixels(replayed), Pixels(original))
+        let difference = try WebExportTests.meanDifference(replayed, original)
+        print("outline round trip: mean difference \(String(format: "%.3f", difference)), \(far.count) pixels past 32 levels")
+        #expect(far.isEmpty, "\(far.count) pixels past 32 levels, the first at \(far.prefix(8).map { "(\($0.x),\($0.y))" }.joined(separator: " "))")
+        #expect(difference < 0.5, "mean difference \(difference)")
+    }
+
+    /// What a shape draws does not depend on what else is in its run. A run of
+    /// shapes draws through the fragment built for what it holds (plain disks,
+    /// outlined disks, other shapes), so the same circle is drawn here by two
+    /// builds: alone, and with a stroked box drawn first in the same run.
+    @Test func aShapeDrawsTheSameWhateverSharesItsRun() throws {
+        func frame(mixed: Bool) throws -> Pixels {
+            try render { s in
+                s.fill(Color(white: 0.7)); s.stroke(.black)
+                if mixed { s.strokeWeight(2); s.drawRect(8, 8, 30, 20) }
+                s.strokeWeight(1.5)
+                s.drawCircle(100.3, 90.7, 31.4)
+                s.strokeWeight(0.6)
+                s.drawCircle(180.25, 60.5, 1.3)
+                s.noStroke(); s.fill(.black)
+                s.drawCircle(60.4, 190.2, 0.8)
+                s.drawEllipse(180, 180, 30, 12)
+            }
+        }
+        let alone = try frame(mixed: false), mixed = try frame(mixed: true)
+        var worst = 0, count = 0
+        for y in 40..<256 { for x in 0..<256 {
+            let d = abs(alone.gray(x, y) - mixed.gray(x, y))
+            if d > 0 { count += 1 }
+            worst = max(worst, d)
+        } }
+        // Two builds of one text may round a last bit apart, which the 8-bit
+        // frame shows as one level at most.
+        #expect(worst <= 1, "\(count) pixels differ, by up to \(worst) levels")
     }
 
     // MARK: Atlas text and pictures

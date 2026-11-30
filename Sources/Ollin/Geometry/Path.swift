@@ -86,20 +86,38 @@ public struct Path: Equatable, Sendable {
 
     /// The outline sampled into a polygonal `Contour` (curves flattened to
     /// points). `isClosed` reflects whether `close()` was called.
-    public var contour: Contour {
-        let (points, closed) = sampledPoints()
+    ///
+    /// Each curve is cut into enough straight pieces to stay within a tenth
+    /// of a unit of itself, which is a tenth of a pixel when the path is drawn
+    /// at its own size. `contour(tolerance:)` names another distance, for a
+    /// path that will be drawn enlarged.
+    public var contour: Contour { contour(tolerance: CurveSampling.tolerance) }
+
+    /// The outline as a single-contour `Shape`, ready for `drawShape`.
+    public var shape: Shape { shape(tolerance: CurveSampling.tolerance) }
+
+    /// The outline as a `Contour` whose straight pieces stay within
+    /// `tolerance` of the curves they stand for, in the path's own units.
+    ///
+    /// A path drawn ten times its size wants a tenth of the usual tolerance
+    /// (`0.01`) to look as smooth as one drawn at its own. `drawShape { }`
+    /// and `drawCurve` work that out from the transform they draw under; this
+    /// is for a contour made once and kept.
+    public func contour(tolerance: Double) -> Contour {
+        let (points, closed) = sampledPoints(tolerance: tolerance)
         return Contour(points, closed: closed)
     }
 
-    /// The outline as a single-contour `Shape`, ready for `drawShape`.
-    public var shape: Shape { Shape(contours: [contour]) }
+    /// The outline as a single-contour `Shape` whose straight pieces stay
+    /// within `tolerance` of its curves (see `contour(tolerance:)`).
+    public func shape(tolerance: Double) -> Shape { Shape(contours: [contour(tolerance: tolerance)]) }
 
     // MARK: Sampling
 
     /// Walk the recorded commands into a flat point list, flattening each curve
     /// as it goes. A run of consecutive `curve` anchors is splined together (they
     /// need each other as tangents); Béziers flatten independently.
-    private func sampledPoints() -> (points: [Vector2], closed: Bool) {
+    private func sampledPoints(tolerance: Double) -> (points: [Vector2], closed: Bool) {
         var points: [Vector2] = []
         var current = Vector2.zero
         var started = false
@@ -123,12 +141,14 @@ public struct Path: Equatable, Sendable {
                 i += 1
             case .quad(let c, let end):
                 if !started { start(at: current) }
-                points.append(contentsOf: CurveSampling.quadratic(from: current, control: c, end: end))
+                points.append(contentsOf: CurveSampling.quadratic(from: current, control: c, end: end,
+                                                                  tolerance: tolerance))
                 current = end
                 i += 1
             case .cubic(let c1, let c2, let end):
                 if !started { start(at: current) }
-                points.append(contentsOf: CurveSampling.cubic(from: current, control1: c1, control2: c2, end: end))
+                points.append(contentsOf: CurveSampling.cubic(from: current, control1: c1, control2: c2, end: end,
+                                                              tolerance: tolerance))
                 current = end
                 i += 1
             case .curve:
@@ -141,7 +161,7 @@ public struct Path: Equatable, Sendable {
                 }
                 if !started, let first = anchors.first { start(at: first) }
                 // anchors[0] is already the last appended point; add the rest.
-                let sampled = CurveSampling.catmullRom(through: anchors, closed: false)
+                let sampled = CurveSampling.catmullRom(through: anchors, closed: false, tolerance: tolerance)
                 points.append(contentsOf: sampled.dropFirst())
                 if let last = anchors.last { current = last }
             case .close:
@@ -265,26 +285,46 @@ public struct CubicBezier: Equatable, Sendable {
 }
 
 /// Curve-to-polyline flattening shared by `Path` and the `curveThrough`
-/// convenience initialisers. Segment counts scale with on-canvas length so big
-/// curves stay smooth and small ones stay cheap (the ~8-point target edge the
-/// circle tessellator uses).
+/// convenience initialisers. A curve is cut at even steps of its parameter
+/// into enough pieces to stay within a tolerance of its chords, and never
+/// into fewer than its length alone asks for (an 8-point chord, six pieces).
 enum CurveSampling {
     /// Target chord length per flattened segment, in points.
     private static let targetEdge = 8.0
 
+    /// How far a flattened curve may stand from the curve itself, in the
+    /// curve's own units, where no caller says: a tenth of a pixel for a
+    /// curve drawn at its own size.
+    static let tolerance = 0.1
+
+    /// The pieces to cut a curve into. `bend` is the largest second
+    /// difference of its control points and `degree` the curve's own (2 or
+    /// 3): cut at even steps of its parameter into the square root of
+    /// `degree * (degree - 1) / 8 * bend / tolerance` pieces, a Bezier curve
+    /// stays within `tolerance` of its chords. The length's count is kept as
+    /// a floor, so a curve is never cut coarser than its length asks.
+    ///
     /// Clamped while it is still a `Double`: a curve of no finite length (a
     /// point at infinity, read from a file) takes the most segments rather
     /// than trapping at the narrowing, and one that is not a number the fewest.
-    private static func segments(forLength length: Double) -> Int {
-        let wanted = (length / targetEdge).rounded(.up)
-        return wanted.isNaN ? 6 : Int(min(100, max(6, wanted)))
+    private static func segments(forLength length: Double, bend: Double, degree: Double,
+                                 tolerance: Double) -> Int {
+        let byLength = (length / targetEdge).rounded(.up)
+        let byBend = (degree * (degree - 1) / 8 * bend / max(tolerance, 1e-9)).squareRoot().rounded(.up)
+        let floor = byLength.isNaN ? 6 : min(100, max(6, byLength))
+        return Int(max(floor, byBend.isNaN ? 0 : min(maxSegments, byBend)))
     }
+
+    /// The most pieces one curve is cut into, whatever its bend asks.
+    private static let maxSegments = 1000.0
 
     /// A quadratic Bézier flattened to points, **excluding** the start `from`
     /// (the caller already has it).
-    static func quadratic(from: Vector2, control: Vector2, end: Vector2) -> [Vector2] {
+    static func quadratic(from: Vector2, control: Vector2, end: Vector2,
+                          tolerance: Double = CurveSampling.tolerance) -> [Vector2] {
         let length = (control - from).length + (end - control).length
-        let n = segments(forLength: length)
+        let bend = (from - control * 2 + end).length
+        let n = segments(forLength: length, bend: bend, degree: 2, tolerance: tolerance)
         var out: [Vector2] = []
         out.reserveCapacity(n)
         for i in 1...n {
@@ -296,9 +336,11 @@ enum CurveSampling {
     }
 
     /// A cubic Bézier flattened to points, **excluding** the start `from`.
-    static func cubic(from: Vector2, control1: Vector2, control2: Vector2, end: Vector2) -> [Vector2] {
+    static func cubic(from: Vector2, control1: Vector2, control2: Vector2, end: Vector2,
+                      tolerance: Double = CurveSampling.tolerance) -> [Vector2] {
         let length = (control1 - from).length + (control2 - control1).length + (end - control2).length
-        let n = segments(forLength: length)
+        let bend = max((from - control1 * 2 + control2).length, (control1 - control2 * 2 + end).length)
+        let n = segments(forLength: length, bend: bend, degree: 3, tolerance: tolerance)
         var out: [Vector2] = []
         out.reserveCapacity(n)
         for i in 1...n {
@@ -315,7 +357,8 @@ enum CurveSampling {
     /// A smooth Catmull-Rom curve through `anchors`, returned as the full sampled
     /// polyline (including the first anchor). Open runs clamp their end tangents
     /// by duplicating the endpoints; closed loops wrap around.
-    static func catmullRom(through anchors: [Vector2], closed: Bool) -> [Vector2] {
+    static func catmullRom(through anchors: [Vector2], closed: Bool,
+                           tolerance: Double = CurveSampling.tolerance) -> [Vector2] {
         let n = anchors.count
         guard n >= 3 else { return anchors }   // 0/1/2 points: nothing to smooth
 
@@ -328,7 +371,10 @@ enum CurveSampling {
         let lastSegment = closed ? n : n - 1
         for i in 0..<lastSegment {
             let p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2)
-            let steps = segments(forLength: (p2 - p1).length)
+            // The span is a cubic, and its bend is read off the Bezier it is.
+            let c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6
+            let bend = max((p1 - c1 * 2 + c2).length, (c1 - c2 * 2 + p2).length)
+            let steps = segments(forLength: (p2 - p1).length, bend: bend, degree: 3, tolerance: tolerance)
             // On a closed loop the final segment's t = 1 lands back on the start,
             // which the closed contour already implies — so skip it.
             let top = (closed && i == lastSegment - 1) ? steps - 1 : steps
@@ -385,12 +431,14 @@ public struct Spline: Equatable, Sendable {
 
     /// The curve through `points`, flattened to a polyline that starts on the
     /// first point. A closed run leaves out the sample that lands back on it.
-    func sampled(through points: [Vector2], closed: Bool) -> [Vector2] {
+    func sampled(through points: [Vector2], closed: Bool,
+                 tolerance: Double = CurveSampling.tolerance) -> [Vector2] {
         switch kind {
         case .catmullRom:
-            return CurveSampling.catmullRom(through: points, closed: closed)
+            return CurveSampling.catmullRom(through: points, closed: closed, tolerance: tolerance)
         case .hobby(let tension, let curl):
-            return HobbySpline(through: points, closed: closed, tension: tension, curl: curl).sampledPoints()
+            return HobbySpline(through: points, closed: closed, tension: tension, curl: curl)
+                .sampledPoints(tolerance: tolerance)
         }
     }
 }

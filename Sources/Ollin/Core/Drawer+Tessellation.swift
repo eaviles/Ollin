@@ -311,6 +311,12 @@ extension Drawer {
         return 1.0 / (ctmScale * max(target, 1e-6))
     }
 
+    /// How far a curve flattened for drawing now may stand from the curve
+    /// itself, in local units: a tenth of a pixel of what is being drawn
+    /// into, whatever the transform. A curve drawn enlarged is cut finer by
+    /// it and one drawn reduced no coarser than its length asks.
+    var curveTolerance: Double { CurveSampling.tolerance * fringeWidth }
+
     /// Append one fringe-stroke vertex (CTM-transformed) into `vertices`, which the
     /// caller has put under a `.fringe` batch (one check a stroke rather than one a
     /// vertex: nothing a batch is keyed on changes while a stroke expands). The AA

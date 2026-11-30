@@ -223,7 +223,6 @@ Each of these gives a wrong or empty picture and no error.
 
 - **A layer that is drawn into but never drawn.** Nothing reaches the canvas until its image does: `drawImage(layer.image, 0, 0)`. A `LineSpray`'s pass count climbs all the same, and the canvas shows only the background until `drawImage(spray.developed(exposure: 1).image, 0, 0)`.
 - **Drawing in `setup()`.** The geometry is thrown away before the first frame, and a camera, a light, or shadows set there are gone by the first `draw()`. Draw and set per-frame state in `draw()`.
-- **A concave outline through `drawPolygon`.** It fills as a fan from the first point, which only works for a convex shape. A concave one goes through `drawShape { }` or a `Shape`.
 - **A `Feedback` or `Accumulator` made inside `draw()`.** A fresh one every frame never builds up. Make it once, in `setup()`.
 - **A layer that draws a feedback layer's `image`.** Every plain layer is drawn before any feedback layer in a frame, so the layer shows the feedback's frame before, and nothing on the first frame. Read the feedback through `filtered(_:)` or `combined(with:_:)`, or draw its image on the canvas.
 - **A layer that draws a `filtered(_:)` image.** Every layer draws before any filter resolves, so a target that draws a filtered layer's image this frame comes out empty, as a picture and as data, and a `SimField` cannot take a filtered layer as an input either. A filter's result reaches the canvas, or the next filter in a chain, and nothing else.

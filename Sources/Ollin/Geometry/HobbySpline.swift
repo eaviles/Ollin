@@ -85,13 +85,14 @@ public struct HobbySpline: Equatable, Sendable {
     /// The whole curve flattened to points, the first point included. On a
     /// closed curve the final sample, which lands back on the start, is left
     /// out, since the closed contour already implies it.
-    func sampledPoints() -> [Vector2] {
+    func sampledPoints(tolerance: Double = CurveSampling.tolerance) -> [Vector2] {
         guard let first = points.first else { return [] }
         guard !segments.isEmpty else { return points }
         var out: [Vector2] = [first]
         for s in segments {
             out.append(contentsOf: CurveSampling.cubic(from: s.start, control1: s.control1,
-                                                       control2: s.control2, end: s.end))
+                                                       control2: s.control2, end: s.end,
+                                                       tolerance: tolerance))
         }
         if isClosed { out.removeLast() }
         return out

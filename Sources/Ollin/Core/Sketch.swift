@@ -4078,9 +4078,10 @@ open class Sketch {
         mark.record(Vector2(mouseX, mouseY), deltaTime: deltaTime, pressure: pressure)
     }
     /// A filled polygon through `points`, plus a stroked closed outline when a
-    /// stroke is set. It fills as a fan from the first point, which is right
-    /// for a convex outline only; a concave one or one with holes fills wrong
-    /// with no error, so build a `Shape` and draw it with `drawShape`.
+    /// stroke is set. A convex outline fills as a fan from its first point; one
+    /// that turns back on itself or crosses itself is triangulated instead,
+    /// under the nonzero rule. For an outline with holes, build a `Shape` and
+    /// draw it with `drawShape`.
     public func drawPolygon(_ points: [Vector2]) { drawer.drawPolygon(points) }
     public func drawShape(_ shape: Shape) { drawer.drawShape(shape) }
 
@@ -4099,7 +4100,7 @@ open class Sketch {
     public func drawShape(_ build: (inout Path) -> Void) {
         var path = Path()
         build(&path)
-        drawer.drawShape(path.shape)
+        drawer.drawShape(path.shape(tolerance: drawer.curveTolerance))
     }
 
     /// A smooth curve through `points`. By default a Catmull-Rom spline that
@@ -4110,7 +4111,8 @@ open class Sketch {
     /// over `Shape(curveThrough:closed:spline:)`.
     public func drawCurve(_ points: [Vector2], closed: Bool = false, spline: Spline = .catmullRom) {
         guard points.count >= 2 else { return }
-        drawer.drawShape(Shape(curveThrough: points, closed: closed, spline: spline))
+        let flat = spline.sampled(through: points, closed: closed, tolerance: drawer.curveTolerance)
+        drawer.drawShape(Shape(contours: [Contour(flat, closed: closed)]))
     }
     public func drawRect(_ rectangle: Rectangle, cornerRadius: Double = 0) {
         drawer.drawRect(rectangle, cornerRadius: cornerRadius)

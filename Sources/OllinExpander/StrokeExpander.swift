@@ -73,13 +73,36 @@ package enum StrokeExpander {
     /// that small leaves on the outer side is under a thousandth of a pixel.
     package static let collinear = 1e-4
 
-    /// A vertex count that keeps each edge of a circle of `radius` no longer
-    /// than about eight points, and never fewer than 24 edges.
+    /// A vertex count that keeps each edge of a circle of `radius` within a
+    /// tenth of a unit of the circle and no longer than about eight points,
+    /// and never fewer than 24 edges.
+    ///
+    /// An edge's middle stands `radius * (1 - cos(pi / n))` inside the
+    /// circle. The eight-point edge alone leaves that at a quarter of a
+    /// pixel on a circle 30 in radius, which shows as facets; from about 80
+    /// up it is the finer of the two rules.
     package static func circleSegments(for radius: Double) -> Int {
         let targetEdgeLength = 8.0
         let circumference = 2.0 * .pi * radius
-        return max(24, Int((circumference / targetEdgeLength).rounded(.up)))
+        // Held to a count while still a `Double`: a radius that is infinite or
+        // not a number takes the most edges or the fewest rather than
+        // trapping at the narrowing. At the most, an edge still stands under a
+        // tenth of a unit inside any circle a canvas can show a part of.
+        let wantedByLength = (circumference / targetEdgeLength).rounded(.up)
+        let byLength = wantedByLength.isNaN ? 0 : Int(min(max(wantedByLength, 0), maxCircleSegments))
+        var byBend = 0
+        if radius > circleTolerance {
+            let wanted = (Double.pi / acos(1 - circleTolerance / radius)).rounded(.up)
+            if wanted < maxCircleSegments { byBend = Int(wanted) }
+        }
+        return max(24, byLength, byBend)
     }
+
+    /// The most edges a tessellated circle is given.
+    private static let maxCircleSegments = 100_000.0
+
+    /// How far an edge of a tessellated circle may stand from the circle.
+    package static let circleTolerance = 0.1
 
     /// Where consecutive segments of a stroked path cross on the inside of each
     /// turn, as a direction per path vertex (`nil` where there is no usable

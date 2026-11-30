@@ -4368,7 +4368,8 @@ extension MetalRenderer {
                                                    surfaceMapped: meshSurfaceMapped,
                                                    light: batch.particleStyle == .light,
                                                    edges: batch.edgeSet != nil,
-                                                   picture: meshPicture, occluder: meshOccluder)
+                                                   picture: meshPicture, occluder: meshOccluder,
+                                                   shapeNeeds: batch.shapeNeeds)
             // A stencil-carrying pass (clipping active) needs every pipeline in it
             // to declare the stencil format, clipped or not.
             if hasStencil { pipelineKey.stencilFormat = .stencil8 }
@@ -5191,7 +5192,8 @@ extension MetalRenderer {
             let run = inner[j]
             let next = j + 1 < inner.count ? inner[j + 1] : nil
             if skippingWetStrokes, run.readsGround { continue }
-            var key = PipelineKey.forBatch(run.kind, run.blendMode, depth: depthFormat)
+            var key = PipelineKey.forBatch(run.kind, run.blendMode, depth: depthFormat,
+                                           shapeNeeds: run.shapeNeeds)
             if hasStencil { key.stencilFormat = .stencil8 }
             if let colorFormat { key.colorFormat = colorFormat }
             // A recorded run painted by a shader replays through that shader's

@@ -841,7 +841,7 @@ An empty side runs straight between the corners of its two neighbors, which is w
 
 ### `Shape`
 
-A fillable region of one or more `Contour`s. Unlike a convex `drawPolygon`, a `Shape` can be **concave** and can have **holes**. Contours nested inside the outer one cut holes out of the fill, under even-odd winding, so a contour's direction does not matter. Draw it with [`drawShape`](../Drawing/Drawing.md#shape).
+A fillable region of one or more `Contour`s. Unlike a `drawPolygon`, which is one outline, a `Shape` can have **holes**. Contours nested inside the outer one cut holes out of the fill, under even-odd winding, so a contour's direction does not matter. Draw it with [`drawShape`](../Drawing/Drawing.md#shape).
 
 ```swift
 Shape(_ points: [Vector2], closed: Bool = true)   // a single contour
@@ -1087,6 +1087,8 @@ mutating func close()                                             // close into 
 
 var contour: Contour            // the sampled outline
 var shape: Shape                // a single-contour Shape, ready for drawShape
+func contour(tolerance: Double) -> Contour   // sampled to within `tolerance` of the curves
+func shape(tolerance: Double) -> Shape
 var cubics: [CubicBezier]       // every command as a cubic Bézier
 ```
 
@@ -1110,6 +1112,20 @@ drawShape(blob.shape)
 ```
 
 The drawing-side sugar, `drawShape { p in … }` and `drawCurve`, is in [Drawing](../Drawing/Drawing.md#shape).
+
+**How finely a curve is cut.** Each curve becomes enough straight pieces to stay within a tenth of a unit of itself. The count comes from how much the curve bends, so a small circle shows no facets. A tenth of a unit is a tenth of a pixel when the path is drawn at its own size. `drawShape { }`, `drawCurve`, and `drawBezier` read the transform they draw under and cut for the pixels the curve lands on. A curve drawn under `scale(8)` is as smooth as one drawn plain. A `contour` or a `shape` made beforehand has no transform to read. For one that will be drawn enlarged, name the distance yourself:
+
+```swift
+let petal = Path { p in
+    p.move(to: Vector2(0, 0))
+    p.cubicCurve(to: Vector2(0, 10), control1: Vector2(6, 2), control2: Vector2(6, 8))
+}
+let large = petal.shape(tolerance: 0.01)   // drawn ten times its size: a tenth of the usual 0.1
+scale(10)
+drawShape(large)
+```
+
+A smaller tolerance costs points: halving it adds about four tenths again. A curve is never cut into fewer pieces than six, or than one for every eight units of its length, so a larger tolerance than the default changes little.
 
 `cubics` reads the path back as cubic Bézier curves, one per command, in order: a straight segment as a cubic whose handles lie on it, a quadratic raised to a cubic, each span of a `curve(to:)` run as the cubic it samples, and `close()` as the run back to the start. The path and its cubics trace the same outline, so this is how to count the curves a fit made or draw their handles.
 

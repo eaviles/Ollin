@@ -233,6 +233,7 @@ extension MetalRenderer {
                                 stencilFormat: key.stencilFormat, clipWrite: key.isClipWrite,
                                 colorFormat: key.colorFormat, peel: key.peel,
                                 untraced: key.untraced, tracesShadowsOnly: key.tracesShadowsOnly,
+                                shapeNeeds: key.shapeNeeds,
                                 depthOnly: key.isDepthOnly)
     }
 
@@ -252,8 +253,13 @@ extension MetalRenderer {
     func fragmentFunction(named name: String, peel: Bool, untraced: Bool = false,
                                   tracesShadowsOnly: Bool = false,
                                   blendForm: Int32 = 0,
+                                  shapeNeeds: UInt8 = 0,
                                   using library: MTLLibrary) throws -> MTLFunction {
         let constants = MTLFunctionConstantValues()
+        if shapeNeeds != 0 {
+            var needs = Int32(shapeNeeds)
+            constants.setConstantValue(&needs, type: .int, index: MetalRenderer.shapeNeedsConstantIndex)
+        }
         if blendForm != 0 {
             var form = blendForm
             constants.setConstantValue(&form, type: .int, index: MetalRenderer.blendFormConstantIndex)
@@ -272,6 +278,11 @@ extension MetalRenderer {
         }
         return try library.makeFunction(name: name, constantValues: constants)
     }
+
+    /// The function constant index that says what a shape fragment is built to
+    /// draw (`kOllinShapeNeedsSet` in ShaderShapes.metal; the bits are
+    /// `ShapeNeeds`). Left unset, the fragment is whole.
+    static let shapeNeedsConstantIndex = 19
 
     /// The function constant index the hidden layer's peel is set at
     /// (`kOllinPeelSet` in OllinShaderLib.metal).
@@ -398,6 +409,7 @@ extension MetalRenderer {
                               peel: Bool = false,
                               untraced: Bool = false,
                               tracesShadowsOnly: Bool = false,
+                              shapeNeeds: UInt8 = 0,
                               depthOnly: Bool = false) throws -> MTLRenderPipelineState {
         guard let vertexFunction = library.makeFunction(name: vertex) else {
             throw RendererError.shaderFunctions
@@ -406,6 +418,7 @@ extension MetalRenderer {
                                                          untraced: untraced,
                                                          tracesShadowsOnly: tracesShadowsOnly,
                                                          blendForm: clipWrite ? 0 : blend.fragmentForm,
+                                                         shapeNeeds: shapeNeeds,
                                                          using: library)
 
         let descriptor = MTLRenderPipelineDescriptor()

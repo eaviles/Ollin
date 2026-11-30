@@ -235,13 +235,15 @@ Coverage is split by whether a shape tiles, and the split is load-bearing:
   dot's) where a bare 0.2 px dot would sit in one pixel and jump to the next.
   Disks never tile edge to edge, so they need no inside bias. The capsule and
   the Bezier stroke cases (retained, unemitted) keep their centered ramp.
-- **Ink-conserving stroke bands** (`strokeBandCoverage`, shared by the region
-  and disk outline paths): a band thinner than ~1px holds a ~1px footprint
-  with alpha scaled by the width ratio (the capsule's trick), so an outline
-  thinner than a pixel fades to nothing instead of plateauing at a fixed
-  hairline. The old smoothstep band floored at ~half coverage as `hw -> 0`, so
-  a 0.4px and a 0.05px outline read alike. A band at or above ~1px reduces to
-  the plain smoothstep edge it always was (byte-identical, snapshot-safe).
+- **An outline is the share of the pixel between its two edges**
+  (`ollin_band_share`, shared by the region and disk outline paths): each edge
+  of the band is read as the straight line it is at a pixel's scale
+  (`ollin_edge_share`, the plain strokes' own edge), and the band is what the
+  one keeps of the pixel less what the other cuts off. Under a pixel wide it
+  keeps a pixel's footprint across and its share is scaled by its thinness.
+  A circle's outline a few pixels across is taken as a ring instead, the disc
+  out to its outer edge less the disc in to its inner one. *An outline's
+  band* below has the derivation and what was measured.
 
 The disk and every stroke band then run their coverage through
 `perceptualCoverage` (see *Linear-light compositing* below).
@@ -382,6 +384,111 @@ across read up to 3.1% over its area that way. The point fragments now take
 which is exact. The quad and the point then agree to a few thousandths of a
 pixel, the size of the rasterizer's own snapping of the quad's corners, which
 over black reads as up to three 8-bit levels.
+
+**An outline's band (2026-11-30).** Until then the band was two smoothsteps
+over one number, `fwidth` of the distance, and three things were wrong with
+it, each pinned by the 2D survey of 2026-10-25. The two ramps were cut at the
+band's centerline rather than summed there, so a band thinner than its ramp
+laid 5.3% more ink than its width (measured at 0.3, 0.5, and 1 px, and the
+same to three digits in a simulation of the formula, which is how the model
+was trusted for what follows). `fwidth` is the L1 step, up to the square root
+of two too wide on a diagonal, so a 1 px outline's darkest pixel there read
+0.84 of the axes'. And a disk's outline read its footprint off the distance,
+which collapses where the 2x2 derivative block straddles a small disk's
+center: a stroked circle 1.5 px across laid between 0.98 and 2.2 times its
+ring's ink with its place on the grid, and one 0.5 px across 2.4 times.
+
+The band now takes the exact share between two straight edges. Its inputs
+are the signed distance from the band's centerline and the distance's step
+over one pixel along each screen axis, the pair `ollin_edge_share` reads: for
+a region shape the two screen derivatives of the distance (the fill's ramp
+keeps `fwidth`, so every fill is unchanged); for an ellipse the slope of
+`sdEllipse`'s own field, worked out in closed form and carried through the
+coordinate's screen step, which is flat over the quad and cannot collapse.
+Measured on a ring 70 px in radius: ink within 0.1% of length times width
+from 0.3 to 4 px, the diagonals' darkest pixel 0.957 of the axes' (a band a
+pixel wide covers all but two corners of a pixel it crosses on the diagonal,
+0.914 of it, so this is the geometry and not a spread).
+
+A straight edge is the wrong reading where a pixel sees both sides of the
+ring. In the simulation the band's ink on a circle 1 px across swung 19%
+with its place and 24% at half a pixel, however the edge's direction was
+found. So a circle's outline whose inner edge is within a pixel and a half of
+the center is the ring itself: the exact share of the disc out to the outer
+edge less the exact share of the disc in to the inner one, both by
+`ollin_unit_disc_coverage`, which already holds at any size and under any
+transform. A ring under a pixel wide is widened to a pixel on each of the
+circle's own axes and scaled by its true area over the widened one. From two
+and a half pixels of inner radius the band takes over, faded in across the
+pixel between so a growing circle never steps; there a pixel sees one side at
+a time, and the two forms lay the same ink (the disc's straight-edge form
+pulls each edge in by the arc's bow, and the two pulls cancel in the
+difference). Measured at a hundred grid places: the ring's area within 0.1%
+and a spread under 0.2% from 0.5 to 4 px across at 0.3, 0.5, 1, and 2 px of
+width; 0.9% of spread at 6 px, where the band has taken over; the same under
+`scale(2, 0.5)` turned off the axes, since a circle there is still a circle
+in its own space.
+
+What the band does not reach is filed under *Rendering and color frontier* in
+`DESIGN-NOTES.md`: an ellipse that is not a circle has no exact ring (its
+band's ink swings 7% at 4 by 2 px and 28% at 2 by 1, half a pixel wide,
+where it swung 36% and 91%), and the pixel at a sharp corner reads one edge where two meet (5% of
+the outline of a box 8 px across at 1 px wide, falling with size).
+
+**The shape fragment is built for what a run holds (2026-11-30).** The first
+exact ring was three more calls of the disc's share in `diskCoverage`, and it
+made every analytic shape slower, including ones that never reach that code:
+stroked boxes by 20%, and a field of plain dots with no outline at all by
+11%. Each variant was timed in one process against the shader set of the
+commit before, alternating by live reload, the GPU saturated by a retained
+batch (three rounds agreed to 0.02 ms):
+
+| Scene, 1080 squared | Before | Ring by three calls | Ring in one loop | The band alone, no ring | Built for the run |
+|---|---|---|---|---|---|
+| 2,500 rings 40 to 160 in radius | 34.6 ms | +25% | +23% | +1.0% | +2.4% |
+| 120,000 rings 1.5 to 6 in radius | 16.9 ms | +40% | +31% | +2.6% | +12.6% |
+| 2,500 stroked boxes | 22.9 ms | +18% | +16% | +8.7% | -13.1% |
+| 40,000 filled and stroked circles | 13.9 ms | +22% | +20% | +2.5% | +2.8% |
+| 200,000 filled dots, no outline | 12.7 ms | +11% | +12% | +2.7% | -34.2% |
+| 2,500 stroked ellipses | 17.4 ms | +23% | +22% | +4.6% | +0.3% |
+| 32,400 filled boxes in a grid | 2.8 ms | | | | -15.0% |
+
+Early returns bought nothing, and neither did taking the three discs in one
+loop so that the routine is inlined once. With the old disk routine put back
+and the new band kept everywhere else, every row read the old time and boxes
++3%: the cost was the disk routine's size, paid by every pixel of every
+shape. A fragment's cost on this GPU follows what it carries, taken or not,
+which is the lesson of the untraced lit pipelines and of the walk the
+particles' fragment leaves out.
+
+So the fragment is no longer one build. A run of analytic shapes records
+what its instances ask for as four bits (`ShapeNeeds`: shapes of the switch,
+solid disks, an outline on the first, an outline on a disk), the bits travel
+in the pipeline key, and the fragment is built once for each set a frame
+uses with function constant 19 (`kOllinShapeNeeds`) folding the rest away: a
+run of plain dots carries the disc's share and nothing else, a run of
+outlined boxes the switch and the band with no disk in it. The last column
+is that build. A run that mixes outlined disks with other outlined shapes
+carries everything: 20,000 outlined circles and boxes drawn turn about in one
+run took 16.8 ms where the old fragment took 14.0, a fifth more. A sketch
+mostly draws one kind for a while, so a run cuts itself: once 64 instances in
+a row have asked for one set (`ShapeNeeds.stretch`) and the run holds
+something else before them, the run ends where the stretch began, keeping
+what it held, and the stretch goes on as a run of its own
+(`Drawer.noteShapeNeeds`; the stretch's state rides on the `GeometryBatch`,
+so it cannot outlive the instance list it counts in). The draws stay in call
+order. Every dot and then every box is two runs through two small builds;
+shapes that alternate never make a stretch and stay the one mixed run. The constants are read
+inside the shared coverage functions (`regionCoverage`, `diskCoverage`, the
+head and the default case of `ollin_sdf_coverage`), so the paint pipelines,
+the composed fields, and the 3D marks, which leave the constant unset, carry
+the whole as before, and the page, which has one build, defines the four as
+true (`WebShaderCompat.constantValues`). Two rules follow. A look must not
+depend on the build: the same circle alone in its run and behind a stroked
+box draws within one 8-bit level (`aShapeDrawsTheSameWhateverSharesItsRun`;
+two builds of one text may round a last bit apart). And a new part of the
+shape fragment is gated by a build constant from the day it is written, and
+timed against the commit before on a run that never takes it.
 
 ### Adding an SDF shape
 
@@ -709,6 +816,37 @@ and the top-level `drawCurve(_:closed:)`. They feed the same triangulated fill
 and stroked path, so a curve never touches the SDF/renderer side; the
 `Contour`/`Shape` data stays polygonal and the `Path` just flattens curves
 into it.
+
+**How finely a curve is cut (2026-11-30).** By how much it bends. A curve
+was cut by its length alone, one piece for every 8 points and never fewer
+than six, which left a chord 0.18 px inside a circle of four cubics 20 in
+radius and 0.16 at 40 (measured; the six-piece floor is what kept it from
+the 0.4 the chord rule alone would give), and a tessellated circle's
+(`StrokeExpander.circleSegments`: an arc, a dashed ring, a round join) a
+quarter of a pixel inside at a radius of 31. Now the count is the larger of
+that and the count the bend asks for: for a Bezier of degree `d` cut at even
+steps of its parameter, the square root of `d (d - 1) / 8` times the largest
+second difference of its control points over the tolerance (Wang's formula,
+as Goldman gives it), and for a circle `pi / acos(1 - tolerance / radius)`.
+The tolerance is a tenth of a unit, so a curve's chords stand under a tenth
+of a pixel at every size (0.09 at most on circles from 0.5 to 2,000 in
+radius). The length's count stays as a floor on purpose: nothing drawn from
+a path's points gets coarser, a width profile still has vertices to bend at
+along a long gentle curve, and the count only rises, for radii between about
+12 and 100. Even steps of the parameter are a conservative cut (a flattening
+by curvature spends fewer points on a curve with one tight end); they keep a
+curve's points where they were, with more between.
+
+A value has no transform, so `Path.contour` and `Path.shape` cut in the
+path's own units and `contour(tolerance:)` / `shape(tolerance:)` name another
+distance. The drawer does know: `drawShape { }`, `drawCurve`, `drawBezier`,
+and text along a path pass `Drawer.curveTolerance`, a tenth of a pixel of
+what is being drawn into (the tolerance times the stroke expander's fringe
+width, so a coarse layer's texel counts as its pixel), and a curve drawn
+under `scale(30)` shows facets of 0.09 px where a shape made beforehand shows
+0.6 px at `scale(8)` (`CurveFlatteningUnderATransformTests`). An imported
+drawing is flattened when it is read, in the file's own units, so one drawn
+much enlarged is the case this does not reach.
 
 ### Linear-light compositing and perceptual coverage
 

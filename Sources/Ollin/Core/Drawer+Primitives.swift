@@ -867,6 +867,11 @@ extension Drawer {
             fillGradient: fillEnc.row,
             strokeGradient: strokeEnc.row)
         sdfInstances.append(instance)
+        // The run this instance joined now needs what the instance needs.
+        let isDisk = shape == .ellipse && band == 0
+        var needs = isDisk ? ShapeNeeds.disks : ShapeNeeds.shapes
+        if hasStroke { needs |= isDisk ? ShapeNeeds.diskOutlines : ShapeNeeds.shapeOutlines }
+        noteShapeNeeds(needs, at: sdfInstances.count - 1)
         // Symmetry: one more instance per remaining fold, the fold left-composed
         // onto the CTM. The rest of the instance (shape, paint, stroke, the
         // local-space gradient geometry) copies through, so replicas match exactly.
@@ -875,6 +880,42 @@ extension Drawer {
                 instance.transform = fold * transform
                 sdfInstances.append(instance)
             }
+        }
+    }
+
+    /// Record what the instance at `index` asks of the shape fragment on the run
+    /// it joined, and give a long stretch of one kind a run of its own.
+    ///
+    /// A run draws through the fragment built for everything in it, and a
+    /// fragment costs each pixel what it carries: one run of outlined circles
+    /// and outlined boxes took a fifth more GPU time than the same shapes in
+    /// two. A sketch mostly draws one kind for a while (every dot, then every
+    /// box), so once `ShapeNeeds.stretch` instances in a row have asked for the
+    /// same set, and the run holds something else before them, the run is cut
+    /// where the stretch began. The order of the draws is the order of the
+    /// calls either way. Shapes that alternate never make a stretch, and stay
+    /// one run and one draw.
+    func noteShapeNeeds(_ needs: UInt8, at index: Int) {
+        guard let run = batches.indices.last, batches[run].kind == .sdf else { return }
+        // The run's first instance starts its first stretch, and so does any
+        // instance that asks for another set than the one before it.
+        if batches[run].shapeNeeds == 0 || needs != batches[run].shapeStretchNeeds {
+            batches[run].shapeStretchNeeds = needs
+            batches[run].shapeStretchStart = index
+            batches[run].shapeNeedsBeforeStretch = batches[run].shapeNeeds
+        }
+        batches[run].shapeNeeds |= needs
+        let start = batches[run].shapeStretchStart
+        if index - start + 1 == ShapeNeeds.stretch, start > batches[run].instanceStart,
+           batches[run].shapeNeedsBeforeStretch != needs {
+            // The run ends where the stretch began and keeps what it held
+            // before it; the stretch goes on as a run of its own.
+            var cut = batches[run]
+            cut.instanceStart = start
+            cut.shapeNeeds = needs
+            cut.shapeNeedsBeforeStretch = 0
+            batches[run].shapeNeeds = batches[run].shapeNeedsBeforeStretch
+            batches.append(cut)
         }
     }
 

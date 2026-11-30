@@ -27,7 +27,8 @@ package enum WebShaderLibrary {
 
     /// The sections `wanted` needs, with the library's own dependencies added:
     /// `base` always, `hash` under `noise`, both under `visual`, `color` under
-    /// `complex` (the domain coloring reads the perceptual wheel), `sdf` under
+    /// `complex` (the domain coloring reads the perceptual wheel), `sdf` and
+    /// `fringe` (an outline's band reads its two edges the way a stroke does) under
     /// `shapes`, `hash` under `present`, and `combinator`, `shapes` (a flat field
     /// stood up reads the 2D distance functions), `noise` (the 3D roughening reads
     /// value noise), and `sdf` (the cone reads `dot2`) under `raymarch`, and
@@ -42,7 +43,7 @@ package enum WebShaderLibrary {
         if sections.contains("noise") { sections.insert("hash") }
         if sections.contains("visual") { sections.insert("hash"); sections.insert("noise") }
         if sections.contains("complex") { sections.insert("color") }
-        if sections.contains("shapes") { sections.insert("sdf") }
+        if sections.contains("shapes") { sections.insert("sdf"); sections.insert("fringe") }
         if sections.contains("present") { sections.insert("hash") }
         return sections
     }

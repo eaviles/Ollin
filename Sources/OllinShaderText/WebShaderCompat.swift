@@ -240,8 +240,9 @@ package enum WebShaderCompat {
     /// body a page carries.
     package static let entryPointWords: Set<String> = ["vertex", "fragment", "kernel", "visible", "intersection"]
 
-    /// The named constants Metal's standard library supplies, as the literal each
-    /// stands for. Emitted as a `#define` so the body keeps the name.
+    /// The named constants Metal's standard library supplies, and the build
+    /// constants the framework's own sections read, as the literal each stands
+    /// for. Emitted as a `#define` so the body keeps the name.
     package static let constantValues: [String: String] = [
         "M_PI_F": "3.14159265358979", "M_PI_H": "3.14159265358979", "M_PI": "3.14159265358979",
         "M_PI_2_F": "1.57079632679490", "M_PI_2_H": "1.57079632679490", "M_PI_2": "1.57079632679490",
@@ -262,6 +263,11 @@ package enum WebShaderCompat {
         "INFINITY": "uintBitsToFloat(0x7f800000u)", "HUGE_VALF": "uintBitsToFloat(0x7f800000u)",
         "NAN": "uintBitsToFloat(0x7fc00000u)",
         "INT_MAX": "2147483647", "INT_MIN": "(-2147483647 - 1)", "UINT_MAX": "4294967295u",
+        // What the shape fragment is built to draw (ShaderShapes.metal). The Mac
+        // builds it once for each set a frame uses; a page has one build, which
+        // carries everything.
+        "kOllinDrawsShapes": "true", "kOllinDrawsDisks": "true",
+        "kOllinShapeOutlines": "true", "kOllinDiskOutlines": "true",
     ]
 
     /// Words GLSL ES 3.00 reserves that Metal lets a shader use as a name. An

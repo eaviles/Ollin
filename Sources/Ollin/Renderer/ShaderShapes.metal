@@ -132,19 +132,47 @@ vertex SDFOut ollin_sdf_vertex(uint vid [[vertex_id]],
     return out;
 }
 
+// What the run this fragment is built for holds, so that the fragment carries
+// no more than that (the bits are `ShapeNeeds` in Drawer.swift): shapes other
+// than a solid disk, solid disks, an outline on the first, an outline on a
+// disk. Every part a fragment carries costs each of its pixels, taken or not,
+// so a field of plain dots is built without the outline and without any other
+// shape's distance. Unset (the paint pipelines, the composed fields, the 3D
+// marks), everything is carried. A page has no such constants and defines the
+// four as true.
+constant int kOllinShapeNeedsSet [[function_constant(19)]];
+constant int kOllinShapeNeeds = is_function_constant_defined(kOllinShapeNeedsSet) ? kOllinShapeNeedsSet : 15;
+constant bool kOllinDrawsShapes = (kOllinShapeNeeds & 1) != 0;
+constant bool kOllinDrawsDisks = (kOllinShapeNeeds & 2) != 0;
+constant bool kOllinShapeOutlines = (kOllinShapeNeeds & 4) != 0;
+constant bool kOllinDiskOutlines = (kOllinShapeNeeds & 8) != 0;
+
 // OLLIN_LIB_BEGIN shapes
-// Coverage for a stroke band of half-width `hw` straddling an outline. `t` is the
-// unsigned distance to the band centerline (|d - strokeBias|) and `px` the
-// screen-space footprint. A band wider than ~1px is a plain smoothstep edge; a
-// sub-pixel-thin band keeps a ~1px footprint and scales its alpha by the width
-// ratio (the ink-conserving trick capsuleCoverage uses for thin lines), so an
-// outline thinner than a pixel fades by ink instead of thinning to nothing,
-// honoring widths from 0 up. The result is remapped to perceptual coverage so the
-// conserved ink reads evenly dark (see perceptualCoverage).
-static inline float strokeBandCoverage(float t, float hw, float px) {
-    float hwE = max(hw, 0.5 * px);                          // keep a >= ~½px band on screen
-    float band = 1.0 - smoothstep(hwE - px, hwE + px, t);
-    return perceptualCoverage(band * min(hw / hwE, 1.0));   // ratio < 1 only when floored
+// The share of a pixel inside a stroke band of half-width `hw` about an
+// outline: what lies between the band's two edges. `s` is the signed distance
+// from the band's centerline and `g` how much that distance changes over one
+// pixel along each screen axis, signs dropped. Each edge is read as the
+// straight line it is at a pixel's scale (ollin_edge_share), and the band is
+// what the one keeps of the pixel less what the other cuts off, so its ink is
+// its length times its width at any angle and at any width. Under a pixel
+// wide it keeps a pixel's footprint across and its share is scaled by its
+// thinness, so a hairline moves from pixel to pixel smoothly and fades by
+// ink, honoring widths from 0 up.
+static inline float ollin_band_share(float s, float hw, float2 g) {
+    float px = max(length(g), 1e-6);
+    float hwE = max(hw, 0.5 * px);                          // keep a pixel's band on screen
+    // A pixel reaches half of `g.x + g.y` across an edge. Farther from the
+    // band than that it holds none of it, which is most of a large shape.
+    if (abs(s) >= hwE + 0.5 * (g.x + g.y)) { return 0.0; }
+    float share = ollin_edge_share(hwE - s + 0.5, g) + ollin_edge_share(hwE + s + 0.5, g) - 1.0;
+    return clamp(share, 0.0, 1.0) * min(hw / hwE, 1.0);     // ratio < 1 only when floored
+}
+
+// The same as coverage: remapped so the conserved ink reads evenly dark (see
+// perceptualCoverage).
+static inline float strokeBandCoverage(float s, float hw, float2 g) {
+    float share = ollin_band_share(s, hw, g);
+    return share > 0.0 ? perceptualCoverage(share) : 0.0;
 }
 
 // Fill + stroke coverage for a shape whose boundary is the zero level set of a
@@ -163,12 +191,15 @@ static inline float strokeBandCoverage(float t, float hw, float px) {
 static void regionCoverage(float d, float hw, float strokeWidth, float strokeBias,
                            thread float &fillCov, thread float &strokeCov) {
     float aa = max(fwidth(d), 1e-5);
+    // The distance's step over one pixel, along each screen axis: what the
+    // band reads its two edges with.
+    float2 g = abs(float2(dfdx(d), dfdy(d)));
     // The fill stays linear so abutting fills meet seamlessly; the stroke band is a
     // mark, so strokeBandCoverage gives it perceptual, ink-conserving coverage. A
     // thin outline reads evenly dark at any angle and fades by ink below ~1px instead
     // of beading or vanishing.
     fillCov = 1.0 - smoothstep(0.0, aa, d);
-    strokeCov = (strokeWidth > 0.0) ? strokeBandCoverage(abs(d - strokeBias), hw, aa) : 0.0;
+    strokeCov = (kOllinShapeOutlines && strokeWidth > 0.0) ? strokeBandCoverage(d - strokeBias, hw, g) : 0.0;
 }
 
 // `regionCoverage` with optional hollow mode: when `bandWidth` > 0 the region's
@@ -307,6 +338,31 @@ static inline float ollin_dot_tent_share(float2 ab, float2 least) {
     return clamp((1.0 - across) * 5.0, 0.0, 1.0);
 }
 
+// The slope of sdEllipse's field at `p`, in the ellipse's own units: a unit
+// vector along the outline's normal on the outline itself. At the center the
+// field has no direction, and any stands in.
+static inline float2 ollin_ellipse_slope(float2 p, float2 ab) {
+    ab = max(ab, float2(1e-4));
+    float2 q1 = p / ab;
+    float2 q2 = p / (ab * ab);
+    float k1 = length(q1);
+    float k2 = length(q2);
+    if (k1 <= 0.0 || k2 <= 0.0) { return float2(1.0, 0.0); }
+    float2 dk1 = q2 / k1;
+    float2 dk2 = (q2 / (ab * ab)) / k2;
+    return ((2.0 * k1 - 1.0) / k2) * dk1 - (k1 * (k1 - 1.0) / (k2 * k2)) * dk2;
+}
+
+// How much of a circle's outline is read as a ring, the disc out to its outer
+// edge less the disc in to its inner one: all of it while the inner edge is
+// within a pixel and a half of the center, none from two and a half, faded
+// between so a growing circle never steps. `inner` is the inner edge's radius
+// in pixels. Past that a pixel sees one side of the ring at a time, and the
+// two edges read as straight lay the same ink.
+static inline float ollin_ring_share_of_outline(float inner) {
+    return clamp(2.5 - inner, 0.0, 1.0);
+}
+
 // Disk (ellipse / circle / point) coverage: the share of each pixel the disk
 // covers, so its ink is its area wherever it lands. Under a pixel across it
 // keeps a one-pixel footprint on each of its own axes, its coverage scaled by
@@ -315,6 +371,13 @@ static inline float ollin_dot_tent_share(float2 ab, float2 least) {
 // the screen step of the coordinate, never of a distance, which collapses
 // where the 2x2 block straddles a small disk's center. Remapped to perceptual
 // alpha (see perceptualCoverage).
+//
+// Its outline is a band about the disk's edge (ollin_band_share), the edge's
+// step across a pixel carried from the coordinate's the same way. A circle's
+// outline a few pixels across is taken as a ring instead, exactly: a pixel
+// that sees both sides of so small a ring has no straight edge to read. The
+// discs asked for (the fill's, and a small ring's two) are taken in one loop,
+// so the fragment carries the share of a disc once.
 static void diskCoverage(float2 p, float2 ab, float hw, float strokeWidth, float strokeBias,
                          thread float &fillCov, thread float &strokeCov) {
     float2 jx = dfdx(p);
@@ -333,16 +396,61 @@ static void diskCoverage(float2 p, float2 ab, float hw, float strokeWidth, float
         float2 share = max(1.0 - abs(across), float2(0.0));
         cover = tent * share.x * share.y * min(3.141592653589793 * ab.x * ab.y / unit, 1.0);
     }
-    if (tent < 1.0) {
-        float areaScale = (ab.x * ab.y) / (abE.x * abE.y);   // < 1 only when enlarged
-        cover += (1.0 - tent) * ollin_unit_disc_coverage(p / abE, 0.5 * jx / abE, 0.5 * jy / abE) * areaScale;
+
+    // The discs to take: the fill's own first, then a small ring's outer and inner.
+    int first = tent < 1.0 ? 0 : 1;
+    int last = 1;
+    float2 outer = abE;
+    float2 inner = abE;
+    float band = 0.0;       // the outline as a band between two straight edges
+    float ring = 0.0;       // how much of the outline is the ring instead
+    float thin = 1.0;       // a ring under a pixel wide: its true area over its footprint's
+    if (kOllinDiskOutlines && strokeWidth > 0.0) {
+        if (ab.x == ab.y) {
+            float r = ab.x + strokeBias;                     // the band's centerline
+            float2 hwE = max(float2(hw), least);
+            outer = max(r + hwE, float2(1e-6));
+            inner = max(r - hwE, float2(0.0));
+            float2 innerPixels = inner / (2.0 * least);
+            ring = ollin_ring_share_of_outline(min(innerPixels.x, innerPixels.y));
+            if (ring < 1.0) {
+                float away = length(p);
+                float2 n = away > 0.0 ? p / away : float2(1.0, 0.0);
+                band = ollin_band_share(away - r, hw, abs(float2(dot(jx, n), dot(jy, n))));
+            }
+            if (ring > 0.0) {
+                float outerTrue = max(r + hw, 0.0);
+                float innerTrue = max(r - hw, 0.0);
+                float wide = outer.x * outer.y - inner.x * inner.y;
+                thin = min((outerTrue * outerTrue - innerTrue * innerTrue) / max(wide, 1e-20), 1.0);
+                // An inner disc too small to matter is left out: its share is under a
+                // hundred-millionth of the outer's, and its pixel overflows single precision.
+                last = min(inner.x, inner.y) > 1e-4 * max(outer.x, outer.y) ? 3 : 2;
+            }
+        } else {
+            // An ellipse: the band about its distance. The distance's step over
+            // a pixel is the field's own slope carried through the coordinate's
+            // screen step, never a screen derivative of the distance.
+            float s = sdEllipse(p, abE) - strokeBias;
+            // Three pixels past the band there is none of it, and no slope to work out.
+            if (abs(s) - hw < 6.0 * max(least.x, least.y)) {
+                float2 slope = ollin_ellipse_slope(p, abE);
+                band = ollin_band_share(s, hw, abs(float2(dot(jx, slope), dot(jy, slope))));
+            }
+        }
     }
+    float fillShare = 0.0;
+    float ringShare = 0.0;
+    for (int k = first; k < last; ++k) {
+        float2 radius = k == 0 ? abE : (k == 1 ? outer : inner);
+        float c = ollin_unit_disc_coverage(p / radius, 0.5 * jx / radius, 0.5 * jy / radius);
+        fillShare = k == 0 ? c : fillShare;
+        ringShare += k == 1 ? c : (k == 2 ? -c : 0.0);
+    }
+    cover += (1.0 - tent) * fillShare * ((ab.x * ab.y) / (abE.x * abE.y));   // < 1 only when enlarged
     fillCov = perceptualCoverage(cover);
-    strokeCov = 0.0;
-    if (strokeWidth > 0.0) {
-        float px = max(fwidth(sdEllipse(p, ab)), 1e-5);
-        strokeCov = strokeBandCoverage(abs(sdEllipse(p, abE) - strokeBias), hw, px);
-    }
+    float outline = (1.0 - ring) * band + ring * clamp(ringShare, 0.0, 1.0) * thin;
+    strokeCov = outline > 0.0 ? perceptualCoverage(clamp(outline, 0.0, 1.0)) : 0.0;
 }
 
 // Coverage for a thin round-capped stroke (line / quadratic curve): `s` is the
@@ -546,6 +654,11 @@ static void ollin_sdf_coverage(uint shape, uint align, float2 p, float2 size,
     pathT = 0.0;
     if (wantsPathT) {
         pathT = fract(atan2(p.x, -p.y) * (1.0 / 6.283185307179586));
+    }
+    if (!kOllinDrawsShapes) {
+        // A fragment built for solid disks alone carries no other shape's distance.
+        diskCoverage(p, size, hw, strokeWidth, strokeBias, fillCov, strokeCov);
+        return;
     }
 
     switch (shape) {
@@ -814,7 +927,7 @@ static void ollin_sdf_coverage(uint shape, uint align, float2 p, float2 size,
         // hollow disk is an elliptical ring, so onion the ellipse SDF instead.
         if (bandWidth > 0.0) {
             regionFill(sdEllipse(p, size), bandWidth, hw, strokeWidth, strokeBias, fillCov, strokeCov);
-        } else {
+        } else if (kOllinDrawsDisks) {
             diskCoverage(p, size, hw, strokeWidth, strokeBias, fillCov, strokeCov);
         }
         break;

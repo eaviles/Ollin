@@ -342,9 +342,9 @@ e7f00e72aff0  Docs/Drawing/Epicycles.md:86  expected ',' separator
 cf65e5c6f914  Docs/Drawing/Fourier.md:73  cannot find 'plate' in scope
 f987b34cd479  Docs/Drawing/Geometry.md:1026  expected '{' in body of function declaration
 eb39bc6e25d9  Docs/Drawing/Geometry.md:1063  expected '{' in body of function declaration
-67e13e1a3864  Docs/Drawing/Geometry.md:1077  expected ',' separator
-c0091b46b433  Docs/Drawing/Geometry.md:1116  expected '{' in body of function declaration
-51c2624a28b7  Docs/Drawing/Geometry.md:1130  cannot convert value of type '[Vector2].Type' to expected argument type '[Vector2]'
+e93deee266d6  Docs/Drawing/Geometry.md:1077  expected ',' separator
+c0091b46b433  Docs/Drawing/Geometry.md:1132  expected '{' in body of function declaration
+51c2624a28b7  Docs/Drawing/Geometry.md:1146  cannot convert value of type '[Vector2].Type' to expected argument type '[Vector2]'
 4089dff1acc6  Docs/Drawing/Geometry.md:185  cannot convert value of type 'Double.Type' to expected argument type 'Double'
 c8dd6a17c836  Docs/Drawing/Geometry.md:237  cannot convert value of type 'Double.Type' to expected argument type 'Double'
 c9abb7d3d7a5  Docs/Drawing/Geometry.md:251  cannot find 'crate' in scope
@@ -1064,17 +1064,17 @@ c9bf0d29547d  Docs/Integration/VirtualCamera.md:51  overriding non-open instance
 a12a5cbc54b8  Docs/Output/Embroidery.md:42  cannot find 'contours' in scope
 56eab423badd  Docs/Output/Export.md:179  cannot find 'sketch' in scope
 143aa3f7b2a6  Docs/Output/Export.md:226  cannot find 'sketch' in scope
-d6af9cd76d9a  Docs/Output/Export.md:291  cannot find 'images' in scope
-41c51b4217b5  Docs/Output/Export.md:384  cannot find 'sketch' in scope
-5c4ecfe60d45  Docs/Output/Export.md:404  cannot find 'sketch' in scope
-f4ea0f70c060  Docs/Output/Export.md:432  cannot find 'sketch' in scope
-7232b3dd06c7  Docs/Output/Export.md:449  cannot find 'MySketch' in scope
-c1560bc3ed9b  Docs/Output/Export.md:469  'canvasSize' has already been overridden
-9cce5cca05b5  Docs/Output/Export.md:524  cannot find 'MySketch' in scope
-69e3179f9546  Docs/Output/Export.md:531  cannot find 'someShape' in scope
-63d4bbf9aef5  Docs/Output/Export.md:543  cannot find 'sketch' in scope
-d687b05f736d  Docs/Output/Export.md:766  cannot find 'MySketch' in scope
-b050cb53bae3  Docs/Output/Export.md:793  cannot find 'MySketch' in scope
+d6af9cd76d9a  Docs/Output/Export.md:293  cannot find 'images' in scope
+41c51b4217b5  Docs/Output/Export.md:386  cannot find 'sketch' in scope
+5c4ecfe60d45  Docs/Output/Export.md:406  cannot find 'sketch' in scope
+f4ea0f70c060  Docs/Output/Export.md:434  cannot find 'sketch' in scope
+7232b3dd06c7  Docs/Output/Export.md:451  cannot find 'MySketch' in scope
+c1560bc3ed9b  Docs/Output/Export.md:471  'canvasSize' has already been overridden
+9cce5cca05b5  Docs/Output/Export.md:526  cannot find 'MySketch' in scope
+69e3179f9546  Docs/Output/Export.md:533  cannot find 'someShape' in scope
+63d4bbf9aef5  Docs/Output/Export.md:545  cannot find 'sketch' in scope
+d687b05f736d  Docs/Output/Export.md:768  cannot find 'MySketch' in scope
+b050cb53bae3  Docs/Output/Export.md:795  cannot find 'MySketch' in scope
 5d07534919d9  Docs/Output/Fabrication.md:104  expected expression in list of expressions
 bea28874882f  Docs/Output/Fabrication.md:21  cannot find 'sculpture' in scope
 ab8b301ea87b  Docs/Output/Fabrication.md:62  cannot find 'sculpture' in scope

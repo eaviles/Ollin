@@ -138,10 +138,11 @@ struct WebShaderLibraryTests {
 
     @Test func theSegmentSectionsTranslateClean() throws {
         let text = try Self.segmentText()
-        #expect(WebShaderLibrary.closure(of: ["shapes"]) == ["base", "sdf", "shapes"])
+        // The shapes read the stroke's own edge for an outline's band.
+        #expect(WebShaderLibrary.closure(of: ["shapes"]) == ["base", "sdf", "fringe", "shapes"])
         #expect(WebShaderLibrary.closure(of: ["present"]) == ["base", "hash", "present"])
         #expect(WebShaderLibrary.closure(of: ["combinator"]) == ["base", "combinator"])
-        #expect(WebShaderLibrary.closure(of: ["raymarch"]) == ["base", "hash", "noise", "sdf", "shapes", "combinator", "raymarch"])
+        #expect(WebShaderLibrary.closure(of: ["raymarch"]) == ["base", "hash", "noise", "sdf", "fringe", "shapes", "combinator", "raymarch"])
         for section in WebShaderLibrary.segmentSectionNames {
             let translation = WebShaderLibrary.translate(text, wanted: [section])
             #expect(translation.isClean, "\(section): \(translation.unsupported.map(\.message))")

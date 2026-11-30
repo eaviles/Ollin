@@ -730,7 +730,7 @@ extension Drawer {
             noteOnce("text on a path follows the path, so a column direction does not apply to it; the run stays along the curve.")
         }
         let run = glyphRun(string, vertical: false)
-        let points = path.contour.points
+        let points = path.contour(tolerance: curveTolerance).points
         guard run.count > 0, points.count >= 2 else { return }
 
         // Cumulative arc length along the flattened path.
@@ -1008,7 +1008,8 @@ extension Drawer {
         guard let stroke = strokePaint, strokeWidth > 0 else { return }
         if strokeBrushShape != nil {
             var flat = [start]
-            flat.append(contentsOf: CurveSampling.quadratic(from: start, control: control, end: end))
+            flat.append(contentsOf: CurveSampling.quadratic(from: start, control: control, end: end,
+                                                            tolerance: curveTolerance))
             if strokedAsBrush(flat, closed: false) { return }
         }
         if svgRecorder != nil {
@@ -1016,7 +1017,8 @@ extension Drawer {
             return
         }
         var pts = [start]
-        pts.append(contentsOf: CurveSampling.quadratic(from: start, control: control, end: end))
+        pts.append(contentsOf: CurveSampling.quadratic(from: start, control: control, end: end,
+                                                       tolerance: curveTolerance))
         appendFringeStroke(pts, closed: false, paint: vertexPaint(stroke, anchor: (start + end) / 2))
     }
 
@@ -1027,15 +1029,21 @@ extension Drawer {
         drawBezier(Vector2(x1, y1), Vector2(cx, cy), Vector2(x2, y2))
     }
 
-    /// A filled, **convex** polygon through `points` (triangle fan), plus a
-    /// stroked closed outline if a stroke is set. The fan only fills correctly
-    /// for convex inputs (triangles, quads, regular n-gons, convex pieces); for
-    /// concave outlines or holes, build a `Shape` and use `drawShape`, which
-    /// triangulates properly.
+    /// A filled polygon through `points`, plus a stroked closed outline if a
+    /// stroke is set. A convex one (a triangle, a quad, a regular n-gon, a
+    /// convex piece) fills as a triangle fan from its first point, the cheap
+    /// way. An outline that turns back on itself or crosses itself would fill
+    /// wrong as a fan, so it is handed to the triangulator `drawShape` uses,
+    /// under the nonzero rule a vector file's polygon is filled by. For holes,
+    /// build a `Shape`.
     func drawPolygon(_ points: [Vector2]) {
         guard points.count >= 3 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(points), fill: fillPaint, stroke: strokePaint)
+            return
+        }
+        if fillPaint != nil, !Drawer.isConvex(points) {
+            drawShape(Shape(contours: [Contour(points, closed: true)], winding: .nonZero))
             return
         }
         if let fill = fillPaint,
@@ -1060,6 +1068,43 @@ extension Drawer {
                                paint: vertexPaint(stroke, anchor: Drawer.boundsCenter(points),
                                                   bounds: .around(points)))
         }
+    }
+
+    /// Whether a closed outline is convex, so that a fan from its first point
+    /// fills it: every turn goes one way, and the outline goes round once (a
+    /// five-pointed star drawn in one stroke turns one way throughout and goes
+    /// round twice). One pass, comparisons only, since this runs on every
+    /// `drawPolygon`. Points that repeat or lie along a line turn neither way.
+    static func isConvex(_ points: [Vector2]) -> Bool {
+        let n = points.count
+        guard n > 3 else { return true }
+        var turn = 0.0
+        // Going round once, an edge's direction changes sign twice on each
+        // axis, no more. The first edge with a direction on that axis starts
+        // the count, and coming back to it closes it.
+        var signX = 0.0, signY = 0.0, firstX = 0.0, firstY = 0.0
+        var flipsX = 0, flipsY = 0
+        var previous = points[0] - points[n - 1]
+        for i in 0..<n {
+            let edge = points[(i + 1) % n] - points[i]
+            let cross = previous.x * edge.y - previous.y * edge.x
+            if cross != 0 {
+                if turn != 0, (cross > 0) != (turn > 0) { return false }
+                turn = cross
+            }
+            if edge.x != 0 {
+                if signX == 0 { firstX = edge.x } else if (edge.x > 0) != (signX > 0) { flipsX += 1 }
+                signX = edge.x
+            }
+            if edge.y != 0 {
+                if signY == 0 { firstY = edge.y } else if (edge.y > 0) != (signY > 0) { flipsY += 1 }
+                signY = edge.y
+            }
+            if edge.x != 0 || edge.y != 0 { previous = edge }
+        }
+        if signX != 0, (firstX > 0) != (signX > 0) { flipsX += 1 }
+        if signY != 0, (firstY > 0) != (signY > 0) { flipsY += 1 }
+        return flipsX <= 2 && flipsY <= 2
     }
 
     /// A vector `Shape`: a filled region that may be **concave** and may have

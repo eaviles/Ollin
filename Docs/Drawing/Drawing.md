@@ -377,7 +377,7 @@ drawPoint(width / 2, height / 2, 12)     // one bigger dot
 ```
 
 > [!TIP]
-> **Sizes go all the way down.** Round points, circles, lines, and shape outlines stay smooth at small sizes, and a dot, a line, or a [`strokeWeight`](#strokeWeight) thinner than a pixel fades by ink rather than snapping to a one-pixel floor. A field of tiny points, a hairline `drawLine`, or a barely visible rectangle outline reads as a soft wash rather than hard speckle. A dot lays its own area in ink and a line its own width, wherever it falls on the pixel grid and at any angle: each pixel takes the share of it the mark covers, and a mark thinner than a pixel is drawn a pixel across and that much fainter, so it moves smoothly instead of jumping from one pixel to the next. One mark is close rather than exact. The outline of a built-in shape (the `stroke` on a `drawCircle`, a `drawRect`, an ellipse, a star) is drawn by the shape itself rather than as a line: at a pixel wide or thinner it lays about 5% more than its width, and on a diagonal its darkest pixel is about a sixth lighter than along an axis, so a 1-pixel circle outline and a 1-pixel line can read slightly differently side by side.
+> **Sizes go all the way down.** Round points, circles, lines, and shape outlines stay smooth at small sizes, and a dot, a line, or a [`strokeWeight`](#strokeWeight) thinner than a pixel fades by ink rather than snapping to a one-pixel floor. A field of tiny points, a hairline `drawLine`, or a barely visible rectangle outline reads as a soft wash rather than hard speckle. A dot lays its own area in ink and a line its own width, wherever it falls on the pixel grid and at any angle: each pixel takes the share of it the mark covers, and a mark thinner than a pixel is drawn a pixel across and that much fainter, so it moves smoothly instead of jumping from one pixel to the next. The outline of a built-in shape (the `stroke` on a `drawCircle`, a `drawRect`, an ellipse, a star) holds to the same rule. Its ink is its length times its width at any angle. A stroked circle keeps the ink of its ring wherever it sits, down to half a pixel across. Two outlines are close rather than exact once the shape is only a few pixels across. One is an ellipse that is not a circle. The other is a shape with sharp corners, where the pixel at a corner reads one straight edge where two meet.
 
 <a name="line"></a>
 
@@ -1087,7 +1087,7 @@ drawPolyline(wave)
 drawPolygon(_ points: [Vector2])
 ```
 
-A filled convex polygon through `points`, plus a stroked outline. The fan fill works only on convex shapes, so use `drawShape` for concave outlines or holes.
+A filled polygon through `points`, plus a stroked outline. A convex one fills as a fan from its first point, the cheap way. An outline that turns back on itself or crosses itself is triangulated instead. It fills under the nonzero rule, as a vector file's polygon does. For holes, build a `Shape` and use `drawShape`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Images/DrawPolygon-dark.jpg">

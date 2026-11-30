@@ -162,6 +162,12 @@ final class MetalRenderer {
         /// a different compiled function; set only on the fragments that hold
         /// traced paths (`holdsTracedPaths`), and only on a device that traces.
         var untraced = false
+        /// What a run of analytic shapes asks of the shape fragment
+        /// (`ShapeNeeds` bits): the fragment is built for exactly these, the
+        /// rest of it folded away. Zero is the fragment whole, which every key
+        /// but a shape run's carries. Part of the key because each set is a
+        /// different compiled function.
+        var shapeNeeds: UInt8 = 0
         /// A lit pipeline for a pass that traces its shadows and no reflections
         /// (a structure to cast against, and traced reflections off): the same
         /// fragment built with the reflects constant set to false, so the traced
@@ -631,11 +637,14 @@ final class MetalRenderer {
                              grid: Bool = false, normalMapped: Bool = false,
                              surfaceMapped: Bool = false, light: Bool = false,
                              edges: Bool = false, picture: Bool = false,
-                             occluder: Bool = false) -> PipelineKey {
+                             occluder: Bool = false, shapeNeeds: UInt8 = 0) -> PipelineKey {
             switch kind {
             case .triangles:  return .solid(blend, depth: depth)
             case .fringe:     return .fringe(blend, depth: depth)
-            case .sdf:        return .sdf(blend, depth: depth)
+            case .sdf:
+                var key = PipelineKey.sdf(blend, depth: depth)
+                key.shapeNeeds = shapeNeeds
+                return key
             case .sdfGroup:   return .sdfGroup(blend, depth: depth)
             case .sdfGroup3D: return .raymarch(blend, depth: depth)
             case .image:      return .image(blend, depth: depth)
