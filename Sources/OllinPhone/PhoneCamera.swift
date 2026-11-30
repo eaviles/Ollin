@@ -48,6 +48,20 @@ public struct PhoneCamera {
     /// counted from zero.
     public var frameIndex: Int
 
+    /// Whether the picture is a mirror image, which the front camera's is in
+    /// **Face** mode. The phone delivers a face session mirrored whole: the
+    /// picture, the camera's place, and everything measured in the picture
+    /// (a face's mesh, its head, its eyes) are flipped together, so they
+    /// agree with one another and a thing drawn on the face lands on the face.
+    /// What a mirror changes is what a mirror always changes: writing in the
+    /// room reads backward, and left and right are the reflection's.
+    ///
+    /// A sketch that wants the scene the way somebody else would see it flips
+    /// its finished frame, drawn things and all (draw into a layer and draw
+    /// the layer with a negative width). Flipping the picture alone would
+    /// take the face out from under everything measured on it.
+    public var isMirrored = false
+
     /// The picture the camera took on this frame, upright, or `nil` when the
     /// source carries none. A recording always has it; the cable sends the
     /// camera's place and lens without the picture.
@@ -251,5 +265,34 @@ public extension Sketch {
     /// for the surface's own `plane`.
     func withPlane(_ surface: PhonePlane, _ body: () -> Void) {
         withPlane(surface.plane, body)
+    }
+
+    /// Draw in the coordinates of a face the phone is tracking: the origin
+    /// inside the head, x across the face, y up it, z out of it toward the
+    /// camera, in meters. The face's own `mesh()`, its `occluder()`, its eyes,
+    /// and a place on its skin (`surface(at:)`) are all given in these
+    /// coordinates, so inside the block they are drawn as they come:
+    ///
+    /// ```swift
+    /// drawPhonePicture(view)
+    /// camera(view)
+    /// withFace(face) {
+    ///     occluding { drawMesh(face.occluder()) }             // the head hides what goes behind it
+    ///     painted(with: paint.image) { drawMesh(face.mesh()) }    // paint that follows the skin
+    ///     translate(0, 0.03, 0.09)
+    ///     drawTheGlasses()
+    /// }
+    /// ```
+    ///
+    /// It is the 3D transform `face.headTransform`, scoped the way `withState`
+    /// scopes one. The head's transform is rigid: it turns and moves with the
+    /// head and does not follow an expression, which is what something worn
+    /// wants. Something that should move with the skin rides
+    /// `face.surface(at:)` inside the block.
+    func withFace(_ face: PhoneFace, _ body: () -> Void) {
+        withState {
+            transform(face.headTransform)
+            body()
+        }
     }
 }

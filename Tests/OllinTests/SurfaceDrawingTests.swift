@@ -498,6 +498,164 @@ struct SurfaceDrawingTests {
         #expect(sketch.unproject(click, onto: behind) == nil)
     }
 
+    // MARK: Paint by a mesh's own coordinates
+
+    /// A sheet with a texture coordinate on each corner, the image's top left
+    /// on its first.
+    private static func mapped(_ a: Vector3, _ b: Vector3, _ c: Vector3, _ d: Vector3) -> Mesh {
+        var sheet = quad(a, b, c, d)
+        sheet.uvs = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+        return sheet
+    }
+
+    /// The dot sheet with its right half clear.
+    private static func halfClearSheet(side: Int = 128) -> CGImage {
+        let whole = Pixels(dotSheet(side: side))
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        for y in 0..<side {
+            for x in 0..<(side / 2) {
+                let i = (y * side + x) * 4
+                for c in 0..<3 { bytes[i + c] = UInt8(whole.channel(c, x, y)) }
+                bytes[i + 3] = 255
+            }
+        }
+        let data = CFDataCreate(nil, bytes, bytes.count)!
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: CGDataProvider(data: data)!, decode: nil, shouldInterpolate: false,
+                       intent: .defaultIntent)!
+    }
+
+    @Test func aMeshPaintedByItsOwnCoordinatesIsTheImageLaidOnItsCorners() throws {
+        // A flat sheet seen at a slant. Laid by its own coordinates it has to
+        // be the picture `drawImage` lays on the same four corners, which is
+        // held to a sheet's own mapping by the test above.
+        let surface = try #require(Plane3(origin: Vector3(0, 1, 0), right: Vector3(1, 0, -0.5),
+                                          up: Vector3(0, 1, 0.15)))
+        let corners = [Vector2(-0.8, 0.6), Vector2(0.8, 0.6), Vector2(0.8, -0.6), Vector2(-0.8, -0.6)]
+            .map { surface.point(at: $0) }
+        let sheet = Image(cgImage: Self.dotSheet())
+        let laid = try frame(lens: OverPicture.askew) { s in
+            s.drawImage(sheet, topLeft: corners[0], topRight: corners[1],
+                        bottomRight: corners[2], bottomLeft: corners[3])
+        }
+        let painted = try frame(lens: OverPicture.askew) { s in
+            s.painted(with: sheet) {
+                s.drawMesh(Self.mapped(corners[0], corners[1], corners[2], corners[3]))
+            }
+        }
+        let bare = try frame(lens: OverPicture.askew)
+        #expect(difference(painted, laid).pixels == 0)
+        #expect(difference(painted, bare).pixels > 2000, "and the sheet is on the canvas")
+
+        // The fill tints it. Over black, so the only green on the canvas is
+        // the sheet's own green dot.
+        func onBlack(_ fill: Color) throws -> CGImage {
+            try frame(lens: OverPicture.askew) { s in
+                s.background(.black)
+                s.fill(fill)
+                s.painted(with: sheet) {
+                    s.drawMesh(Self.mapped(corners[0], corners[1], corners[2], corners[3]))
+                }
+            }
+        }
+        let red = Pixels(try onBlack(Color(red: 1, green: 0, blue: 0))), plain = Pixels(try onBlack(.white))
+        var greenLeft = 0, greenBefore = 0
+        for y in 0..<red.height {
+            for x in 0..<red.width
+            where plain.channel(1, x, y) > 200 && plain.channel(0, x, y) < 60 && plain.channel(2, x, y) < 60 {
+                greenBefore += 1
+                if red.channel(1, x, y) > 60 { greenLeft += 1 }
+            }
+        }
+        #expect(greenBefore > 20, "the green dot is found before the tint")
+        #expect(greenLeft == 0, "a red fill leaves no green in the paint")
+    }
+
+    @Test func clearPaintDrawsNothingAndHidesNothing() throws {
+        // A sheet facing the camera, two meters off, whose right half is clear.
+        let a = Vector3(-0.6, 0.45, -2), b = Vector3(0.6, 0.45, -2)
+        let c = Vector3(0.6, -0.45, -2), d = Vector3(-0.6, -0.45, -2)
+        let paint = Image(cgImage: Self.halfClearSheet())
+        func ball(_ s: OverPicture, x: Double) {
+            s.noLights()
+            s.fill(Color(red: 1, green: 0, blue: 1))
+            s.withState { s.translate(x, 0, -3); s.drawSphere(radius: 0.2) }
+        }
+        let bare = Pixels(try frame())
+        let alone = Pixels(try frame { s in s.painted(with: paint) { s.drawMesh(Self.mapped(a, b, c, d)) } })
+        // The sheet covers columns 83.2 to 236.8; its clear half begins at 160.
+        var changedLeft = 0, changedRight = 0
+        for y in 0..<bare.height {
+            for x in 0..<bare.width {
+                let moved = (0..<3).contains { bare.channel($0, x, y) != alone.channel($0, x, y) }
+                guard moved else { continue }
+                // The image is read between its texels, so the column where
+                // the paint ends is part paint: leave three pixels each side.
+                if x < 157 { changedLeft += 1 } else if x >= 163 { changedRight += 1 }
+            }
+        }
+        #expect(changedLeft > 5000, "the painted half is on the canvas")
+        #expect(changedRight == 0, "the clear half leaves the canvas as it was")
+
+        // A ball behind the clear half shows whole; one behind the painted
+        // half is hidden, since paint writes depth where it draws.
+        let behindClear = try frame { s in
+            s.painted(with: paint) { s.drawMesh(Self.mapped(a, b, c, d)) }
+            ball(s, x: 0.45)
+        }
+        let free = try frame { s in ball(s, x: 0.45) }
+        let ballPixels = difference(free, try frame()).pixels
+        #expect(ballPixels > 300)
+        var shown = 0
+        let f = Pixels(free), bc = Pixels(behindClear)
+        for y in 0..<f.height {
+            for x in 163..<f.width
+            where (0..<3).allSatisfy({ f.channel($0, x, y) == bc.channel($0, x, y) })
+                && (0..<3).contains(where: { f.channel($0, x, y) != bare.channel($0, x, y) }) {
+                shown += 1
+            }
+        }
+        #expect(shown == ballPixels, "behind clear paint the ball is whole (\(shown) of \(ballPixels))")
+
+        let behindPaint = try frame { s in
+            s.painted(with: paint) { s.drawMesh(Self.mapped(a, b, c, d)) }
+            ball(s, x: -0.45)
+        }
+        let paintedOnly = try frame { s in s.painted(with: paint) { s.drawMesh(Self.mapped(a, b, c, d)) } }
+        #expect(difference(behindPaint, paintedOnly).pixels == 0, "behind the paint the ball is hidden")
+    }
+
+    @Test func paintOverTheSameMeshDrawnAsDepthIsWhole() throws {
+        // The way paint goes on a real thing in a picture: the mesh as depth
+        // first, then the same mesh painted. The two stand at one depth, and
+        // the paint has to pass everywhere.
+        let ball = Mesh.sphere(radius: 0.5, segments: 48, rings: 24)
+        let paint = Image(cgImage: Self.dotSheet())
+        let alone = try frame { s in
+            s.translate(0.1, 0.05, -2.2)
+            s.rotateY(0.4)
+            s.painted(with: paint) { s.drawMesh(ball) }
+        }
+        let over = try frame { s in
+            s.translate(0.1, 0.05, -2.2)
+            s.rotateY(0.4)
+            s.occluding { s.drawMesh(ball) }
+            s.painted(with: paint) { s.drawMesh(ball) }
+        }
+        #expect(difference(alone, try frame()).pixels > 5000, "the painted ball is on the canvas")
+        #expect(difference(alone, over).pixels == 0)
+    }
+
+    @Test func aMeshWithNoCoordinatesTakesNoPaint() throws {
+        let sheet = quad(Vector3(-0.6, 0.45, -2), Vector3(0.6, 0.45, -2),
+                         Vector3(0.6, -0.45, -2), Vector3(-0.6, -0.45, -2))
+        let paint = Image(cgImage: Self.dotSheet())
+        let painted = try frame { s in s.painted(with: paint) { s.drawMesh(sheet) } }
+        #expect(difference(painted, try frame()).pixels == 0)
+    }
+
     @Test func withPlaneDrawsInTheSurfacesOwnCoordinates() throws {
         let wall = Plane3(origin: Vector3(0.2, 0.1, -2), normal: Vector3(0.3, 0, 1))
         let inScope = try frame { s in

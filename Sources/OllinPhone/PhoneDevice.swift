@@ -123,6 +123,11 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// mode, which runs no camera at all.
     public let touches = PhoneTouches()
 
+    /// What the faces in view are doing, as things that happen: the moment a
+    /// blink, a smile, or an open mouth begins. Fed in **Face** mode, from the
+    /// cable or a recording.
+    public let expressions = PhoneExpressions()
+
     // Build the drawable `RGBDFrame` lazily and cache it by the box's sequence, so
     // repeated reads in one `draw()` (frame, frameSize, pointCloud) reuse it.
     private var cachedSequence: Int?
@@ -181,7 +186,8 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     public init(port: UInt16 = PhoneDevice.streamPort) {
         recording = nil
         dialsCable = true
-        let reader = PhoneStreamReader(port: port, sounds: sounds, touches: touches)
+        let reader = PhoneStreamReader(port: port, sounds: sounds, touches: touches,
+                                       expressions: expressions)
         self.reader = reader
         cameraFeed = PhoneCameraFeed(onPictureTime: Self.pictureClock(of: reader))
     }
@@ -193,7 +199,8 @@ public final class PhoneDevice: FrameSource, VideoFeed {
          pictureWantedFor wantedFor: TimeInterval = PhoneCameraFeed.wantedFor) {
         recording = nil
         dialsCable = false
-        let reader = PhoneStreamReader(port: PhoneDevice.streamPort, sounds: sounds, touches: touches)
+        let reader = PhoneStreamReader(port: PhoneDevice.streamPort, sounds: sounds, touches: touches,
+                                       expressions: expressions)
         self.reader = reader
         cameraFeed = PhoneCameraFeed(wantedFor: wantedFor, onPictureTime: Self.pictureClock(of: reader),
                                      connect: connect)
@@ -208,7 +215,8 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     public init(playing recording: PhoneRecording) {
         self.recording = recording
         dialsCable = false
-        reader = PhoneStreamReader(port: PhoneDevice.streamPort, sounds: sounds, touches: touches)
+        reader = PhoneStreamReader(port: PhoneDevice.streamPort, sounds: sounds, touches: touches,
+                                       expressions: expressions)
         cameraFeed = nil
     }
 
@@ -282,12 +290,20 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     public var latestCamera: PhoneCamera? {
         if let recording {
             guard let sample = reader.latestCamera, let fedFrame else {
-                return reader.latestCamera.map { PhoneCamera($0) }
+                return reader.latestCamera.map {
+                    var camera = PhoneCamera($0)
+                    camera.isMirrored = recording.isMirrored
+                    return camera
+                }
             }
             return recording.camera(for: sample, frame: fedFrame)
         }
+        // On the cable the phone says which mode it is in, and the mode says
+        // whether its picture is a mirror.
+        let mirrored = reader.latestState?.mode.isMirrored ?? false
         if let frame = cameraFeed?.latest {
             var camera = PhoneCamera(frame.sample)
+            camera.isMirrored = mirrored
             // The lens is brought to the picture's own size, should the two differ.
             let w = CVPixelBufferGetWidth(frame.buffer), h = CVPixelBufferGetHeight(frame.buffer)
             if camera.intrinsics.width != w || camera.intrinsics.height != h {
@@ -298,6 +314,7 @@ public final class PhoneDevice: FrameSource, VideoFeed {
         }
         guard let sample = reader.latestCamera else { return nil }
         var camera = PhoneCamera(sample)
+        camera.isMirrored = mirrored
         // Reading the picture is the asking: the first read opens the camera
         // connection, and the picture is there a few frames later.
         camera.pictureSource = { [weak self] in
@@ -944,11 +961,14 @@ final class PhoneStreamReader: @unchecked Sendable {
     private let sounds: PhoneSounds
     /// The device's touch surface, fed the same way and for the same reason.
     private let touches: PhoneTouches
+    /// The device's read of what faces are doing, fed the same way.
+    private let expressions: PhoneExpressions
 
-    init(port: UInt16, sounds: PhoneSounds, touches: PhoneTouches) {
+    init(port: UInt16, sounds: PhoneSounds, touches: PhoneTouches, expressions: PhoneExpressions) {
         self.port = port
         self.sounds = sounds
         self.touches = touches
+        self.expressions = expressions
     }
 
     // MARK: Public surface (read from the main actor)
@@ -1349,12 +1369,17 @@ final class PhoneStreamReader: @unchecked Sendable {
                 }
                 state.planesVersion = (state.planesVersion ?? 0) + 1
             }
+        case .face(let faces):
+            // What the faces are doing is judged here, on every reading as it
+            // lands, so an expression that begins and ends between two draws
+            // is still an event.
+            expressions.see(faces)
+            lock.withLock { $0.latestFaces = faces }
         default:
             lock.withLock { state in
                 switch message {
                 case .motion(let m): state.latestMotion = m
                 case .pose(let p): state.latestPoses = p
-                case .face(let f): state.latestFaces = f
                 case .hands(let h): state.latestHands = h
                 case .texts(let t): state.latestTexts = t
                 case .markers(let m): state.latestMarkers = m
@@ -1366,7 +1391,7 @@ final class PhoneStreamReader: @unchecked Sendable {
                 case .cameraPicture:
                     break   // travels on the camera connection, to the camera feed
                 case .depth, .segmentation, .saliency, .flow, .sceneMesh, .plane,
-                     .sound, .touch:
+                     .sound, .touch, .face:
                     break   // handled above
                 }
             }
@@ -1404,6 +1429,7 @@ final class PhoneStreamReader: @unchecked Sendable {
             state.planesScan = nil
         }
         touches.releaseAll()
+        expressions.reset()
     }
 
     /// Write whatever the sketch has declared since the last look. Returns false

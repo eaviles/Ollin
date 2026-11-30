@@ -140,6 +140,13 @@ final class SyntheticRoom: Sketch {
     /// Whether the walk passes close along the back wall (a loop), where a
     /// thing lifted off the wall slides plainly against it.
     var facesWall = false
+    /// Whether a head stands in the room (`SyntheticHead`), and whether the
+    /// camera is the one held up to it at arm's length (a loop).
+    var showsHead = false
+    var facesHead = false
+    /// Whether the head is drawn alone, flat white on black: the pixels the
+    /// head covers, for a test that asks what lies inside its outline.
+    var showsHeadMask = false
 
     /// The lens the room is drawn through. The point it looks through sits off
     /// the middle on purpose, and its two focal lengths differ.
@@ -163,7 +170,16 @@ final class SyntheticRoom: Sketch {
     /// Where the camera stands on a frame of the walk: it moves about a meter
     /// across the room, looks at a point that sways, and rolls a little.
     static func walk(at frame: Int, of total: Int, loop: Bool = false,
-                     wall: Bool = false) -> (eye: Vector3, target: Vector3, up: Vector3) {
+                     wall: Bool = false, head: Bool = false) -> (eye: Vector3, target: Vector3, up: Vector3) {
+        if head {
+            // Held at arm's length before the head, swaying a little as a hand
+            // does, the last frame one step short of the first.
+            let a = 2 * Double.pi * Double(frame) / Double(max(1, total))
+            let eye = Vector3(0.03 * sin(a + 0.3), 1.52 + 0.012 * sin(2 * a), 0.43 + 0.015 * cos(a))
+            let target = Vector3(0.012 * sin(a), 1.49, 0)
+            let roll = 0.03 * sin(a + 1.1)
+            return (eye, target, Vector3(sin(roll), cos(roll), 0))
+        }
         if wall {
             // Side to side a little over two meters from the back wall, looking
             // at it, the last frame one step short of the first.
@@ -192,8 +208,8 @@ final class SyntheticRoom: Sketch {
     /// The camera's place on a frame as a camera-to-world matrix: x to the
     /// picture's right, y to its top, looking along -z.
     static func pose(at frame: Int, of total: Int, loop: Bool = false,
-                     wall: Bool = false) -> simd_float4x4 {
-        let (eye, target, up) = walk(at: frame, of: total, loop: loop, wall: wall)
+                     wall: Bool = false, head: Bool = false) -> simd_float4x4 {
+        let (eye, target, up) = walk(at: frame, of: total, loop: loop, wall: wall, head: head)
         let e = SIMD3<Double>(eye.x, eye.y, eye.z)
         let z = simd_normalize(e - SIMD3<Double>(target.x, target.y, target.z))
         let x = simd_normalize(simd_cross(SIMD3<Double>(up.x, up.y, up.z), z))
@@ -208,7 +224,7 @@ final class SyntheticRoom: Sketch {
     /// the pinhole rule written out here on its own: nothing of the framework's
     /// projection is asked.
     func pixel(of point: Vector3, at frame: Int) -> Vector2 {
-        let pose = Self.pose(at: frame, of: frameTotal, loop: isLoop, wall: facesWall)
+        let pose = Self.pose(at: frame, of: frameTotal, loop: isLoop, wall: facesWall, head: facesHead)
         let d = SIMD3<Double>(point.x, point.y, point.z)
             - SIMD3<Double>(Double(pose.columns.3.x), Double(pose.columns.3.y), Double(pose.columns.3.z))
         func axis(_ c: SIMD4<Float>) -> SIMD3<Double> { SIMD3<Double>(Double(c.x), Double(c.y), Double(c.z)) }
@@ -268,10 +284,19 @@ final class SyntheticRoom: Sketch {
     }
 
     override func draw() {
-        let (eye, target, up) = Self.walk(at: walkFrame, of: frameTotal, loop: isLoop, wall: facesWall)
-        background(Color(hex: 0x1B1D21))
+        let (eye, target, up) = Self.walk(at: walkFrame, of: frameTotal, loop: isLoop, wall: facesWall,
+                                          head: facesHead)
+        background(showsHeadMask ? .black : Color(hex: 0x1B1D21))
         camera(Camera3D(eye: eye, target: target, up: up, near: 0.01, far: 100,
                         projection: .intrinsic(lens)))
+        if showsHeadMask {
+            noLights()
+            noStroke()
+            fill(.white)
+            transform(SyntheticHead.transform(at: walkFrame, of: frameTotal))
+            drawMesh(SyntheticHead.headMesh(jaw: SyntheticHead.expression(at: walkFrame, of: frameTotal).jaw))
+            return
+        }
         ambientLight(Color(white: 0.42))
         directionalLight(Color(white: 1), direction: Vector3(-0.45, -1, -0.55), castsShadow: true)
         castShadows()
@@ -328,9 +353,11 @@ final class SyntheticRoom: Sketch {
             }
         }
 
+        if showsHead { SyntheticHead.draw(in: self, frame: walkFrame, of: frameTotal, marks: showsMarks) }
+
         // The marks, flat and saturated: balls in the room's air, and flat
         // disks on the poster's corners when the wall carries its poster.
-        for mark in Self.marks where showsMarks && !showsWallDetail {
+        for mark in Self.marks where showsMarks && !showsWallDetail && !showsHead {
             withState {
                 noLights()
                 translate(mark.point)
@@ -377,7 +404,7 @@ struct SyntheticRecording {
                       repeatingTimeAt stuck: Set<Int> = [],
                       finish: Bool = true, to destination: URL? = nil,
                       isLoop: Bool = false, showsMarks: Bool = true, bitRate: Int? = nil,
-                      wallDetail: Bool = false, facesWall: Bool = false,
+                      wallDetail: Bool = false, facesWall: Bool = false, head: Bool = false,
                       also: (_ frame: Int, _ time: Double) -> [PhoneMessage] = { _, _ in [] })
         async throws -> SyntheticRecording {
         let folder = destination ?? FileManager.default.temporaryDirectory
@@ -388,6 +415,8 @@ struct SyntheticRecording {
         room.showsMarks = showsMarks
         room.showsWallDetail = wallDetail
         room.facesWall = facesWall
+        room.showsHead = head
+        room.facesHead = head
         let writer = try PhoneRecordingWriter(folder: folder, mode: mode, quarterTurnsCW: quarterTurnsCW,
                                               device: "Synthetic", started: Date(timeIntervalSince1970: 1_794_614_400),
                                               framesPerSecond: framesPerSecond,
@@ -430,7 +459,8 @@ struct SyntheticRecording {
     /// sensor y = upright x. A pixel `(u, v)` of the upright picture was the
     /// sensor's `(v, W - u)`, `W` the upright width.
     func sensorCamera(at frame: Int) -> PhoneCameraSample {
-        let upright = SyntheticRoom.pose(at: frame, of: frames, loop: room.isLoop, wall: room.facesWall)
+        let upright = SyntheticRoom.pose(at: frame, of: frames, loop: room.isLoop, wall: room.facesWall,
+                                         head: room.facesHead)
         let k = room.lens
         let w = Double(k.width), h = Double(k.height)
         var transform = upright
@@ -556,6 +586,9 @@ struct RecordingPixels {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         bytes = buffer
     }
+
+    /// Channel `c` (0 red, 1 green, 2 blue) of the pixel at `(x, y)`.
+    func channel(_ c: Int, _ x: Int, _ y: Int) -> Int { Int(bytes[(y * width + x) * 4 + c]) }
 
     /// The middle of the pixels a mark's color covers, in pixels from the top
     /// left with a pixel's own middle at its half, and how many there were.

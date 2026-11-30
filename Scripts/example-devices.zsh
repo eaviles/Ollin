@@ -24,6 +24,7 @@ typeset -A RUNS_ALONE
 RUNS_ALONE=(
   3D/Phone/PhoneRecordingPins             "a recording that ships with the sketch plays in place of the phone"
   3D/Phone/PhoneWallTiles                 "a recording that ships with the sketch plays in place of the phone"
+  3D/Phone/PhoneFacePaint                 "a recording that ships with the sketch plays in place of the phone"
   3D/Phone/PhonePoster                    "a recording that ships with the sketch plays in place of the phone"
   3D/Phone/PhoneViewfinder                "a recording that ships with the sketch plays in place of the phone"
   Audio/Expression                        "a hand of the sketch's own plays the phrase"

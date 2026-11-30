@@ -3496,8 +3496,10 @@ final class Drawer {
         var image: Image
         /// Space to the picture: a point `(x, y, z, 1)` comes out as its place in
         /// the picture (0…1 across and down from the top left) times its distance
-        /// from the camera that took it, with that distance in `w`.
-        var toPicture: simd_double4x4
+        /// from the camera that took it, with that distance in `w`. `nil` when
+        /// the picture is laid by each mesh's own texture coordinates, which
+        /// are places in the picture already.
+        var toPicture: simd_double4x4?
         /// The model matrix when the block opened: where a mesh's own points
         /// stood when they were painted, whatever moves them afterwards.
         var restModel: simd_double4x4
@@ -3546,6 +3548,21 @@ final class Drawer {
         (currentPicturePaint, currentOccluding) = saved
     }
 
+    /// Paint the meshes drawn in `body` with `image` laid by each mesh's own
+    /// texture coordinates: unlit, outside the lit scene, and with nothing
+    /// drawn (not even depth) where the image is clear.
+    func painted(with image: Image, _ body: () -> Void) {
+        guard image.width > 0, image.height > 0 else { return body() }
+        let saved = (currentPicturePaint, currentOccluding)
+        currentPicturePaint = PicturePaint(image: image, toPicture: nil,
+                                           restModel: Drawer.doubled(modelMatrix))
+        currentOccluding = false
+        pushState()
+        body()
+        popState()
+        (currentPicturePaint, currentOccluding) = saved
+    }
+
     /// Draw the meshes in `body` as depth alone: each hides what is drawn
     /// behind it afterwards and puts no color of its own on the canvas.
     func occluding(_ body: () -> Void) {
@@ -3566,7 +3583,16 @@ final class Drawer {
             noteOnce("a mesh inside painted { } or occluding { } draws as the block says; wireframe() and a matcap do not apply to it.")
         }
         let paint = currentOccluding ? nil : currentPicturePaint
-        ensureFlatMeshBatch(picture: paint?.image, closed: mesh.isClosed ?? true)
+        // Paint laid by the mesh's own texture coordinates needs a coordinate
+        // for every vertex. A mesh with none has nowhere to take the paint.
+        let ownCoordinates = paint != nil && paint?.toPicture == nil
+        if ownCoordinates, mesh.uvs.count != mesh.positions.count {
+            noteOnce("a mesh inside painted(with:) { } takes the image by its own texture coordinates; this one has none and was not drawn.")
+            return
+        }
+        // A mesh that does not say whether it is closed is taken as a sheet
+        // when it carries its own paint, since that is what a mask or a label is.
+        ensureFlatMeshBatch(picture: paint?.image, closed: mesh.isClosed ?? !ownCoordinates)
         let m = modelMatrix
         let nm = modelIsIdentity ? matrix_identity_float3x3 : m.normalMatrix
         if !batches.isEmpty {
@@ -3594,12 +3620,18 @@ final class Drawer {
             let wn = simd_normalize(nm * SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
             v.normal = SIMD4<Float>(wn.x, wn.y, wn.z, 0)
             if let paint {
-                // Where this point stood when the block opened, and from there
-                // its place in the picture, in doubles: the three numbers run
-                // straight across a triangle, and the fragment takes their ratio.
-                let rest = paint.restModel * SIMD4<Double>(p.x, p.y, p.z, 1)
-                let place = paint.toPicture * rest
-                v.color = SIMD4<Float>(Float(place.x), Float(place.y), 0, Float(place.w))
+                if let toPicture = paint.toPicture {
+                    // Where this point stood when the block opened, and from there
+                    // its place in the picture, in doubles: the three numbers run
+                    // straight across a triangle, and the fragment takes their ratio.
+                    let rest = paint.restModel * SIMD4<Double>(p.x, p.y, p.z, 1)
+                    let place = toPicture * rest
+                    v.color = SIMD4<Float>(Float(place.x), Float(place.y), 0, Float(place.w))
+                } else {
+                    // The mesh's own coordinate is the place in the picture.
+                    let uv = mesh.uvs[i]
+                    v.color = SIMD4<Float>(Float(uv.x), Float(uv.y), 0, 1)
+                }
                 v.tangent = tint
             }
             meshVertices.append(v)
@@ -4719,7 +4751,11 @@ final class Drawer {
                 return
             }
             if currentOccluding { return }
-            noteOnce("a mesh painted with a camera's picture exports as a plain surface: the picture belongs to one view, which a spatial file has nowhere to put.")
+            if currentPicturePaint?.toPicture == nil {
+                noteOnce("a mesh painted by its own texture coordinates exports as a plain surface: give the mesh its image with textured(_:) for a spatial file to carry it.")
+            } else {
+                noteOnce("a mesh painted with a camera's picture exports as a plain surface: the picture belongs to one view, which a spatial file has nowhere to put.")
+            }
         }
         // Spatial export wants the mesh itself, not a rasterization of it: the
         // geometry in its own space beside the matrix that placed it.

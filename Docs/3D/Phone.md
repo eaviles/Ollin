@@ -41,7 +41,7 @@ final class Pose: Sketch {
 - [Setup](#setup) - install the capture app, connect the cable
 - [Reading the stream](#reading-the-stream) - `latestBody`, `latestFace`, `latestFrame`, `sceneMesh`, `planes`, `latestLight`, `latestMotion`, the connection state
 - [The body](#the-body) - `PhoneBody`, the joints, drawing the skeleton, where the person stands, joints that turn
-- [The face](#the-face) - `PhoneFace`, the blendshapes, the mesh and its texture coordinates, [the eyes and the gaze](#the-eyes-and-the-gaze)
+- [The face](#the-face) - `PhoneFace`, the blendshapes, the mesh and its texture coordinates, [the eyes and the gaze](#the-eyes-and-the-gaze), [drawing on a face in its picture](#drawing-on-a-face-in-its-picture) (`withFace`, paint, the head as what hides), [a place on the skin](#a-place-on-the-skin), [expressions as events](#expressions-as-events), and [the mirror](#a-faces-picture-is-a-mirror)
 - [The hands](#the-hands) - `PhoneHand`, 21 joints, the 3D lift, `pinchDistance`
 - [The text in view](#the-text-in-view) - `PhoneText`, the corners, `worldTransform`
 - [The pictures and objects it knows](#the-pictures-and-objects-it-knows) - `PhoneMarker`, the reference folder, `placement`
@@ -231,6 +231,95 @@ Start with the look-at point. It is one point in space that both eyes agree on. 
 <img src="../../Guide/Images/38-ThePhoneAsASensor/GazeAsBeams.jpg" alt="A staged wireframe face shell on a dark ground, a small nose marker under its two white eyeballs, each pupil turned toward a warm bead floating off to the side, with a thin beam running from each eye to the bead where the two converge" width="680">
 
 The bundled example is `swift run --package-path Examples Example-3D-Phone-PhoneGaze`. It draws eyeballs at the streamed eye poses, with beams converging on the look-at bead.
+
+### Drawing on a face in its picture
+
+With the camera's picture on the canvas and the camera matched, a face is somewhere to draw. `withFace(_:)` draws in the head's own coordinates: the origin inside the head, x across the face, y up it, z out of it, in meters. The face's `mesh()`, its eyes, and everything below are given in those coordinates, so inside the block they are drawn as they come.
+
+```swift
+guard let view = device.latestCamera, let face = device.latestFace else { return }
+drawPhonePicture(view)
+camera(view)
+withFace(face) {
+    occluding { drawMesh(face.occluder()) }                 // the head hides what goes behind it
+    painted(with: paint.image) { drawMesh(face.mesh()) }    // paint that follows the skin
+    translate(face.eyePosition(.left) + Vector3(0, 0, 0.03))
+    drawTheLens()                                           // something worn
+}
+```
+
+- **Paint.** [`painted(with:)`](Surfaces.md#paint-by-a-meshs-own-coordinates) lays an image on the mesh by the mesh's own texture coordinates. Draw the paint into a layer each frame and it can move. The mesh moves its points with every expression and keeps its coordinates, so the paint stays on its skin. Where the layer is clear nothing is drawn. The coordinates are the same mapping for every face, so one drawing fits everyone.
+- **The head as what hides.** `face.occluder()` is the face's mesh with a rough rest of the head behind it. Drawn inside [`occluding { }`](Surfaces.md#occluding) before anything else, it hides what goes behind the head: the far arm of a pair of glasses, a hat's back brim. The phone measures the face and nothing behind it, so the rest is an egg sized from the face's own width and height. It is kept a little inside where a head of those proportions would be, so it errs toward hiding too little. It also closes the mesh's openings over the eyes and the mouth from behind.
+- **Something worn.** `face.headTransform` is rigid: it turns and moves with the head and does not follow an expression. That is what glasses or a hat want. Place them from the eyes (`eyePosition(_:)`) or from a fixed offset in the head's meters.
+
+Draw the occluder first when the paint has clear parts. Paint on the far side of a turned head then stays hidden behind the near side, even where the near side's paint is clear.
+
+<img src="../../Guide/Images/39-AugmentedReality/FaceInItsPicture.jpg" alt="Four frames of a mannequin's head turning before a tiled wall: stripes on its cheeks and a row of dots on its forehead stay on their skin through the turn, a pair of round glasses sits before its eyes, and the far arm of the glasses passes behind the head" width="680">
+
+The bundled example is `swift run --package-path Examples Example-3D-Phone-PhoneFacePaint`. It plays a recording of a head, paints it, puts glasses on it, and throws sparks when it blinks. With a phone on the cable it draws on whoever is in front of the phone.
+
+### A place on the skin
+
+A texture coordinate is the address of a spot of skin. It stays with that spot through every expression, on every frame, and on every face. Two calls go between a coordinate and a place:
+
+```swift
+face.surface(at: Vector2(0.5, 0.3))          // Plane3?, the spot, face-local, facing out of the skin
+face.worldSurface(at: Vector2(0.5, 0.3))     // Plane3?, the same spot in the room
+face.textureCoordinate(along: ray)           // Vector2?, the spot a line of sight meets
+```
+
+`surface(at:)` returns a small flat surface standing on the skin, as a [`Plane3`](../Drawing/Geometry.md#plane3). Its origin is the point, it faces out of the face, and its `up` runs toward the top of the image the coordinates map. Draw inside `withPlane(_:)` and a thing rides the skin, turned with it. It returns `nil` where the mesh has no skin, which includes the openings over the eyes and the mouth.
+
+`textureCoordinate(along:)` goes the other way. Hand it the camera's line of sight through a click and it returns the coordinate of the skin under the click. Keep that in a `@Param` and the choice lasts:
+
+```swift
+@Param(x: 0...1, y: 0...1) var bead = Vector2(0.5, 0.3)
+
+override func mousePressed() {
+    guard let view = device.latestCamera, let face = device.latestFace else { return }
+    let ray = view.ray(through: mouse, covering: Vector2(width, height))
+    if let spot = face.textureCoordinate(along: ray) { bead = spot }
+}
+```
+
+Both are built on two calls any mesh answers, [`Mesh.surface(at:)` and `Mesh.textureCoordinate(along:)`](3D.md#a-place-on-a-mesh).
+
+### Expressions as events
+
+A blendshape is a level that rises and falls. *Did they just blink?* is a different question: it happens once. `device.expressions` answers it.
+
+```swift
+for event in device.expressions.events() where event.expression == .blink {
+    sparkle(at: event.face.worldEyePosition(.left))
+}
+device.expressions.isShowing(.mouthOpen)     // Bool, it began and is not over yet
+device.expressions.timeSince(.smile)         // seconds since it last began, for a mark that fades
+face.expression(.smile)                      // Double 0…1, the level the events are judged on
+```
+
+`events()` drains what began since the last call, oldest first, so read it in one place per frame. A `PhoneExpressionEvent` carries the `expression`, its `value` when it began, the capture `time`, and the `face` that did it. With three people in view, three people can blink, and each event carries its own face.
+
+A `PhoneExpression` is a reading of the blendshapes brought to one number, with two levels. It begins at `begins` and is over once it falls under `ends`. One level would not do: a mouth held half open would cross it again and again. The common ones have names: `.blink` (both eyes), `.winkLeft`, `.winkRight`, `.mouthOpen`, `.smile`, `.browsRaised`, `.pucker`, `.cheeksPuffed`, and `.tongueOut`. Any blendshape is one too, and so is a reading of several:
+
+```swift
+let surprise = PhoneExpression(named: "surprise", of: [.jawOpen, .browInnerUp], begins: 0.45)
+device.expressions.watched.append(surprise)
+device.expressions.watched = [.blink.with(begins: 0.8), PhoneExpression(.jawLeft)]
+```
+
+`of:` takes the blendshapes it reads, and `reading:` says how they become one number: `.least` (all of them have to be on, the default), `.mean`, or `.greatest`. `unless:` names blendshapes that have to be at rest, which is how a wink is told from the first half of a blink. `watched` is the list being judged, `PhoneExpression.common` to begin with. An expression is known by its `name`, so one with the name of another replaces it.
+
+An expression is judged on every reading as it arrives, so one that begins and ends between two draws is not missed. Out of a recording the events are the recording's own, on the same frames in every run. `timeSince(_:)` counts on the readings' own clock for the same reason. A face the phone has lost for a moment is carried as it was, and one that leaves takes what it was showing with it.
+
+`PhoneExpressions()` also stands alone, like the phone's [ears](#what-the-phone-hears). `see(_:)` feeds it staged faces, so a test or a figure can say exactly what a face did and when.
+
+### A face's picture is a mirror
+
+The front camera's picture in Face mode is a mirror image, and `view.isMirrored` and `recording.isMirrored` say so. The phone delivers a face session mirrored whole: the picture, the camera's place, and everything measured in the picture are flipped together. So they agree with one another, and a thing drawn on the face lands on the face.
+
+What a mirror changes is what a mirror always changes. Writing in the room reads backward. Left and right in a face's readings (`.left`, `eyeBlinkLeft`) are the phone's own labels for the face its picture shows.
+
+To show the scene the way someone else would see it, flip the finished frame, drawn things and all. Draw the frame into a layer, then draw the layer with a negative width. Flipping the picture alone would take the face out from under everything measured on it.
 
 ## The hands
 
@@ -1268,7 +1357,10 @@ let recording = try PhoneRecording(path: "~/Movies/Walk.ollinrecording")
 let view = try recording.camera(at: 120)        // PhoneCamera; its picture decodes when read
 let picture = try recording.picture(at: 120)    // Image, upright
 let seconds = try recording.time(at: 120)       // Double, from the first frame
+let faces = try recording.faces(at: 120)        // [PhoneFace], in a Face recording
 ```
+
+`faces(at:)` is what a device playing the recording would hand over on that frame. It is empty when nobody was in view, and in a recording made in another mode. `recording.isMirrored` says whether the recording is [a mirror](#a-faces-picture-is-a-mirror), which one made in Face mode is.
 
 Reading the place of every frame decodes nothing. So a sketch can draw the camera's whole path through the room before it plays a frame.
 

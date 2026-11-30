@@ -6,7 +6,7 @@
 
 <img src="Images/39-AugmentedReality/BallInTheWall.jpg" alt="A phone's picture of a tiled wall with a poster of red, blue, and yellow rectangles on it, and a blue post standing in front. A yellow ball floats just in front of the wall beside the poster. Around the place it came out of, an arch of the wall's own tiles stands out from the wall, each a small gray slab with dark sides, and two of them carry pieces of the poster" width="560">
 
-Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, the recording's own sound, and the same sketch running live with a phone in your hand.
+Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, a face to draw on, and the recording's own sound. Last is the same sketch running live, with a phone in your hand.
 
 ## A film that knows where the camera stood: a recording
 
@@ -398,6 +398,81 @@ Early in a scan almost everything reads `unclassified`, because ARKit decides wh
 
 Drawn inside `occluding { }`, the mesh hides a drawn thing behind a chair's back as well as behind a wall. A flat surface is steadier and costs less, so reach for the mesh when the thing that hides is not flat. The `3D/Phone/PhoneRoomMesh` example paints the room by label, with a keyboard key to keep only the flat things you could set something down on.
 
+## More to draw on: a face
+
+A wall holds still. A face turns, nods, and changes shape while it talks, and the phone follows all of it. In Face mode it looks through its front camera and hands over the face as a mesh that moves with the skin. [Chapter 38](38-ThePhoneAsASensor.md) read the same face as a gaze. A recording made in that mode plays back like any other, so a face is one more thing in a picture to draw on.
+
+### Paint that follows the skin: a layer on a face
+
+Face paint is a flat drawing that stays on the skin. The mesh makes that possible. Each of its points carries a texture coordinate, which is a place in a flat image, and the points keep their coordinates while they move. So a drawing laid by those coordinates goes wherever the skin goes. It is for a mask, a tattoo, makeup, or a pattern that reacts to the face it is on. Snapchat brought it to millions of phones in September 2015 with its Lenses, on face tracking from a company called Looksery. Apple put a depth camera on the front of the iPhone in 2017, and ARKit has handed over the face as a mesh since then.
+
+<img src="Images/39-AugmentedReality/FaceInItsPicture.jpg" alt="Four frames of a mannequin's head before a tiled wall, labeled by frame, the head turned a little more or the other way in each and its mouth open in the last. Three colored stripes on each cheek, a row of dots across the forehead, and a pale line down the nose keep their places on the skin in every frame. Round dark glasses sit before the eyes, and in the turned frames the arm on the far side passes behind the head" width="680">
+
+```swift
+let device = PhoneDevice(playing: try! PhoneRecording(
+    path: "Examples/3D/Phone/PhoneFacePaint/Face.ollinrecording"))
+var paint: RenderTarget!
+
+override func setup() {
+    paint = makeRenderTarget(width: 1024, height: 1024)
+    device.start()
+}
+
+override func draw() {
+    guard let view = device.latestCamera, let face = device.latestFace else { return }
+    drawPhonePicture(view)
+    camera(view)
+    withTarget(paint) {                             // the paint, a flat drawing
+        background(Color(white: 0, alpha: 0))
+        stroke(Color(hex: 0xF25C3B))
+        strokeWeight(18)
+        drawLine(230, 600, 380, 612)                // a stripe on one cheek
+        drawLine(644, 612, 794, 600)                // and its twin on the other
+    }
+    withFace(face) {
+        occluding { drawMesh(face.occluder()) }
+        painted(with: paint.image) { drawMesh(face.mesh()) }
+    }
+}
+```
+
+The recording is the one that ships with the `PhoneFacePaint` example, read by a path from the repository's root. It shows a mannequin's head drawn on the Mac, and one made on a phone in Face mode plays the same way. `withFace(_:)` draws in the head's own meters, as `withPlane(_:)` draws in a wall's. `painted(with:)`, given an image and no camera, lays the image on a mesh by the mesh's own texture coordinates. Where the layer is clear, nothing is drawn. The layer is the face's own map. Across it is across the face, and down it runs from the forehead to the chin, the same for every face. The `occluding` line before it draws the head as depth alone, so the paint on the far cheek of a turned head stays behind the nose. [Drawing on a face in its picture](../Docs/3D/Phone.md#drawing-on-a-face-in-its-picture) is the reference, and [paint by a mesh's own coordinates](../Docs/3D/Surfaces.md#paint-by-a-meshs-own-coordinates) covers any mesh.
+
+A front camera's picture is a mirror, and the phone hands the face over mirrored with it. So the paint lands where it should, and writing in the room behind reads backward. `view.isMirrored` says so, and [a face's picture is a mirror](../Docs/3D/Phone.md#a-faces-picture-is-a-mirror) says how to show the scene unmirrored.
+
+### Something worn: glasses the head hides
+
+Glasses do not follow the skin. They sit on the head and turn with it, and the head hides the arm that passes behind it. That takes two things the face already gives. The head's transform is rigid, so a thing drawn inside `withFace(_:)` turns with the head and ignores a smile. And `face.occluder()` is the head as something that hides.
+
+```swift
+withFace(face) {
+    occluding { drawMesh(face.occluder()) }
+    for eye in PhoneEye.allCases {
+        withState {
+            translate(face.eyePosition(eye) + Vector3(0, 0, 0.03))      // three centimeters before the eye
+            rotateX(.pi / 2)
+            drawTorus(radius: 0.024, tube: 0.002)
+        }
+    }
+}
+```
+
+The phone measures the face and nothing behind it, so the mesh stops at the temples. `occluder()` adds a rough rest of the head behind the mesh, sized from the face's own width and height. It is kept a little small, so it hides too little before it hides too much. The same call closes the mesh's openings over the eyes from behind.
+
+A thing that should move with the skin, such as a stud or a tear, rides a spot of it. `face.surface(at:)` takes a texture coordinate and returns that spot as a small surface for `withPlane(_:)`. `face.textureCoordinate(along:)` finds the coordinate under a click, and kept in a `@Param` it names that spot on every later frame. [A place on the skin](../Docs/3D/Phone.md#a-place-on-the-skin) has both.
+
+### A blink to wait on: expressions as events
+
+The phone reads the face's expression as 52 numbers, one for each small movement: an eyelid, a corner of the mouth, the jaw. They descend from the Facial Action Coding System, in which Paul Ekman and Wallace Friesen listed the visible movements of a face in 1978. A number is a level. *Did they just blink?* is a different question, since a blink happens once. An event is for the moment something starts: a burst when the eyes shut, a sound when the mouth opens.
+
+```swift
+for event in device.expressions.events() where event.expression == .blink {
+    sparkle(at: event.face.worldEyePosition(.left))
+}
+```
+
+`events()` hands over each expression once, on the reading where it begins, with the face that did it. `.blink`, `.mouthOpen`, `.smile`, and a few more have names, and any of the 52 numbers can be one: `PhoneExpression(.jawLeft)`. Each has two levels. It begins at one and is over only under a lower one, so a mouth held half open opens once. Otto Schmitt described that two-level trigger for a vacuum-tube circuit in 1938. `isShowing(_:)` says whether it is still going on, and `face.expression(.smile)` is the level itself. Out of a recording, the events fall on the same frames in every run. [Expressions as events](../Docs/3D/Phone.md#expressions-as-events) is the reference, and [`PhoneFacePaint`](../Examples/3D/Phone/PhoneFacePaint/Sketch.swift) puts the three entries in one sketch.
+
 ## More of a recording: its sound
 
 A recording holds more than a picture and a place. The phone's microphone was on while it filmed, and what it heard is in the folder too.
@@ -485,9 +560,10 @@ Ivan Sutherland built the first display of this kind in 1968. It hung in front o
 - [Drawing on a real surface](../Docs/3D/Surfaces.md): `Plane3`, `withPlane(_:)`, pinned points, the surface under a click, the picture as paint, `occluding { }`, an image on four points, and what none of it does.
 - [Drawing on what the phone saw](../Docs/3D/Phone.md#drawing-on-what-the-phone-saw): the forms of those calls that take a `PhoneCamera` and a `PhonePlane`.
 - [The flat surfaces](../Docs/3D/Phone.md#the-flat-surfaces), [the room's light](../Docs/3D/Phone.md#the-rooms-light), and [the room mesh](../Docs/3D/Phone.md#the-room-mesh): each in full.
+- [The face](../Docs/3D/Phone.md#the-face): everything a `PhoneFace` holds, [drawing on a face in its picture](../Docs/3D/Phone.md#drawing-on-a-face-in-its-picture), [a place on the skin](../Docs/3D/Phone.md#a-place-on-the-skin), [expressions as events](../Docs/3D/Phone.md#expressions-as-events), and [the mirror](../Docs/3D/Phone.md#a-faces-picture-is-a-mirror).
 - [The phone as a viewfinder](../Docs/3D/Phone.md#the-phone-as-a-viewfinder): `show(_:)` beside a camera mode, and who holds the screen.
 - [Geometry](../Docs/Drawing/Geometry.md#plane3): `Plane3` and `Ray3`, the two values under a surface and a line of sight.
-- Worked examples: [`Examples/3D/Phone/PhoneRecordingPins`](../Examples/3D/Phone/PhoneRecordingPins/Sketch.swift), [`Examples/3D/Phone/PhoneWallTiles`](../Examples/3D/Phone/PhoneWallTiles/Sketch.swift), [`Examples/3D/Phone/PhonePoster`](../Examples/3D/Phone/PhonePoster/Sketch.swift), [`Examples/3D/Phone/PhoneViewfinder`](../Examples/3D/Phone/PhoneViewfinder/Sketch.swift), [`Examples/3D/Phone/PhoneRoomPlanes`](../Examples/3D/Phone/PhoneRoomPlanes/Sketch.swift), and [`Examples/3D/Phone/PhoneRoomMesh`](../Examples/3D/Phone/PhoneRoomMesh/Sketch.swift).
+- Worked examples: [`Examples/3D/Phone/PhoneRecordingPins`](../Examples/3D/Phone/PhoneRecordingPins/Sketch.swift), [`Examples/3D/Phone/PhoneWallTiles`](../Examples/3D/Phone/PhoneWallTiles/Sketch.swift), [`Examples/3D/Phone/PhoneFacePaint`](../Examples/3D/Phone/PhoneFacePaint/Sketch.swift), [`Examples/3D/Phone/PhonePoster`](../Examples/3D/Phone/PhonePoster/Sketch.swift), [`Examples/3D/Phone/PhoneViewfinder`](../Examples/3D/Phone/PhoneViewfinder/Sketch.swift), [`Examples/3D/Phone/PhoneRoomPlanes`](../Examples/3D/Phone/PhoneRoomPlanes/Sketch.swift), and [`Examples/3D/Phone/PhoneRoomMesh`](../Examples/3D/Phone/PhoneRoomMesh/Sketch.swift).
 
 ---
 

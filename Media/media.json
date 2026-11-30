@@ -3359,6 +3359,29 @@
       "width": 1080,
       "settled": "2026-11-29"
     },
+    "3D/Phone/PhoneFacePaint": {
+      "width": 1080,
+      "height": 1440,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 8.779,
+      "sound": false,
+      "source": "e79978f861cdf713",
+      "rendered": "2026-11-30",
+      "bytes": {
+        "loop": 457517,
+        "loopSmall": 116683,
+        "still": 41435,
+        "stillSmall": 16803
+      },
+      "loop": "examples/3D/Phone/PhoneFacePaint/loop.mp4?v=4e8001fc",
+      "loopSmall": "examples/3D/Phone/PhoneFacePaint/loop-640.mp4?v=fc36b78f",
+      "still": "examples/3D/Phone/PhoneFacePaint/still.jpg?v=9a841d7a",
+      "stillSmall": "examples/3D/Phone/PhoneFacePaint/still-640.jpg?v=080127df",
+      "seed": 1,
+      "staged": "a recording that ships with the sketch plays in place of the phone"
+    },
     "3D/Phone/PhonePoster": {
       "width": 1080,
       "height": 1440,

@@ -280,7 +280,7 @@ if let distance = ray.hit(sphereAt: ball, radius: 0.2) {
 }
 ```
 
-`hit(_:)` takes a [`Plane3`](#plane3) too, and returns the distance to it the same way.
+`hit(_:)` takes a [`Plane3`](#plane3) too, and returns the distance to it the same way. It also takes a `Mesh`, and returns the distance to the first triangle the ray meets, from either side. See [a place on a mesh](../3D/3D.md#a-place-on-a-mesh).
 
 Its 2D counterpart is [`Ray2`](./Envelopes.md). That type carries a family of lines rather than a pointer, and it leaves its direction as given.
 

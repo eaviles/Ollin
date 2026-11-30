@@ -585,7 +585,8 @@ extension PhoneMediaTests {
     // MARK: Readings held until their picture is here
 
     private func reader() -> PhoneStreamReader {
-        PhoneStreamReader(port: PhoneDevice.streamPort, sounds: PhoneSounds(), touches: PhoneTouches())
+        PhoneStreamReader(port: PhoneDevice.streamPort, sounds: PhoneSounds(), touches: PhoneTouches(),
+                          expressions: PhoneExpressions())
     }
 
     private func wand(_ time: Double) -> PhoneMessage {

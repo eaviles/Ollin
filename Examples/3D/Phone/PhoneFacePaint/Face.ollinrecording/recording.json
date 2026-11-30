@@ -1,0 +1,16 @@
+{
+  "device" : "Synthetic",
+  "droppedFrames" : 0,
+  "duration" : 3.966666666666697,
+  "format" : 2,
+  "frameCount" : 120,
+  "hasSound" : false,
+  "isFinished" : true,
+  "isMirrored" : true,
+  "mode" : 2,
+  "modeName" : "Face",
+  "pictureHeight" : 540,
+  "pictureWidth" : 720,
+  "quarterTurnsCW" : 1,
+  "started" : "2026-11-14T00:00:00Z"
+}

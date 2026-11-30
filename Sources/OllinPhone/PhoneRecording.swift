@@ -106,6 +106,10 @@ public final class PhoneRecording {
     /// Whether the recording was closed properly. False for one whose app was
     /// stopped mid-way, which plays up to the last frame both files hold.
     public let isComplete: Bool
+    /// Whether the recording is a mirror image, which one made in **Face**
+    /// mode is: the picture and everything measured in it (see
+    /// `PhoneCamera.isMirrored`).
+    public let isMirrored: Bool
 
     /// How many frames the phone could not write. They are in neither of the
     /// recording's files, so the frames on each side of one are a step further
@@ -310,6 +314,7 @@ public final class PhoneRecording {
             : Vector2(Double(video.width), Double(video.height))
         self.hasSound = description.hasSound
         self.isComplete = description.isFinished
+        self.isMirrored = description.isMirrored ?? self.mode.isMirrored
         self.droppedFrameCount = max(0, description.droppedFrames)
         self.droppedFrames = (description.dropped ?? []).prefix(PhoneRecordingFile.maxDroppedFramesNamed).map {
             DroppedFrame(time: $0.time.isFinite ? $0.time : 0, reason: .init(rawValue: $0.reason),
@@ -547,6 +552,23 @@ public final class PhoneRecording {
         return image
     }
 
+    /// The faces the phone was tracking on a frame, as a device playing the
+    /// recording would hand them over on that frame: the newest reading made
+    /// up to it. Empty when nobody was in view, and in a recording made in a
+    /// mode that tracks no face.
+    public func faces(at index: Int) throws -> [PhoneFace] {
+        try check(index)
+        var entry = entryEnd(forFrame: index) - 1
+        while entry >= 0 {
+            if entries[entry].header.kind == PhoneMessageKind.face.rawValue {
+                guard case .face(let samples)? = message(atEntry: entry) else { return [] }
+                return samples.map(PhoneFace.init)
+            }
+            entry -= 1
+        }
+        return []
+    }
+
     private func check(_ index: Int) throws {
         guard index >= 0, index < frameCount else {
             throw PhoneRecordingError.frameOutOfRange(index, count: frameCount)
@@ -560,6 +582,7 @@ public final class PhoneRecording {
     func camera(for sample: PhoneCameraSample, frame: Int) -> PhoneCamera {
         var camera = PhoneCamera(sample)
         camera.frameIndex = frame
+        camera.isMirrored = isMirrored
         let size = pictureSize
         if camera.intrinsics.width != Int(size.x) || camera.intrinsics.height != Int(size.y) {
             camera.intrinsics = camera.intrinsics.scaled(toWidth: Int(size.x), height: Int(size.y))

@@ -2974,6 +2974,37 @@ open class Sketch {
         drawer.painted(with: image, from: camera, body)
     }
 
+    /// Paint the meshes drawn in `body` with an image laid by each mesh's own
+    /// texture coordinates, as flat color: a mask on a face, a label on a
+    /// bottle, a drawing that follows a surface as the surface bends.
+    ///
+    /// ```swift
+    /// withTarget(paint) { drawTheStripes() }          // a layer, clear where nothing is drawn
+    /// painted(with: paint.image) {
+    ///     drawMesh(face.mesh())                       // the stripes follow the skin
+    /// }
+    /// ```
+    ///
+    /// Where the image is clear nothing is drawn, not even depth, so a layer
+    /// with a few marks on it puts only the marks on the mesh and whatever was
+    /// on the canvas shows between them. The current `fill` tints the paint
+    /// (white leaves it as the image has it, and the fill's alpha thins it),
+    /// and the blend mode applies, so paint laid with `.multiply` darkens what
+    /// is under it the way a stain does. Like a mesh painted from a camera, it
+    /// is unlit and stands outside the sketch's lighting: no shadow, no place
+    /// in a reflection. It writes depth where it draws.
+    ///
+    /// A coordinate is a place in the image from its top left, `(0, 0)` to
+    /// `(1, 1)`, the same reading `textured(_:)` gives it, and a part of a
+    /// mesh whose coordinates leave that square is not drawn. A mesh with no
+    /// texture coordinates is not drawn, with a note. Over a real thing in a
+    /// camera's picture, draw the same mesh inside `occluding { }` first: the
+    /// paint on a far side then stays hidden behind the near side even where
+    /// the near side's paint is clear.
+    public func painted(with image: Image, _ body: () -> Void) {
+        drawer.painted(with: image, body)
+    }
+
     /// Draw the meshes in `body` as depth alone: each hides whatever is drawn
     /// behind it afterwards and puts no color of its own on the canvas. This
     /// is for the real things in a camera's picture. Stand a mesh where a

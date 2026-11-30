@@ -428,6 +428,7 @@ let package = Package(
         // Drawing on a wall a recording shows: the wall's own tiles pushed out of
         // it by a beat the sketch plays, each block carrying the picture's pixels.
         example("3D/Phone/PhoneWallTiles", [.phone, .audio], resources: [.copy("Wall.ollinrecording")]),
+        example("3D/Phone/PhoneFacePaint", [.phone], resources: [.copy("Face.ollinrecording")]),
         // A layer laid on a poster's four pinned corners, and drawn balls that
         // pass through the real wall and are hidden behind it.
         example("3D/Phone/PhonePoster", [.phone], resources: [.copy("Wall.ollinrecording")]),

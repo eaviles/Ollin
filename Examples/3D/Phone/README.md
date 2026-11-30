@@ -4,11 +4,13 @@
 
 ## Phone
 
-| [![PhonePoster](https://media.ollin.art/examples/3D/Phone/PhonePoster/still-640.jpg?v=b105ebbc)](PhonePoster/) | [![PhoneRecordingPins](https://media.ollin.art/examples/3D/Phone/PhoneRecordingPins/still-640.jpg?v=dffbda60)](PhoneRecordingPins/) | [![PhoneViewfinder](https://media.ollin.art/examples/3D/Phone/PhoneViewfinder/still-640.jpg?v=9b5884f3)](PhoneViewfinder/) | [![PhoneWallTiles](https://media.ollin.art/examples/3D/Phone/PhoneWallTiles/still-640.jpg?v=0b4b6259)](PhoneWallTiles/) |
+| [![PhoneFacePaint](https://media.ollin.art/examples/3D/Phone/PhoneFacePaint/still-640.jpg?v=080127df)](PhoneFacePaint/) | [![PhonePoster](https://media.ollin.art/examples/3D/Phone/PhonePoster/still-640.jpg?v=b105ebbc)](PhonePoster/) | [![PhoneRecordingPins](https://media.ollin.art/examples/3D/Phone/PhoneRecordingPins/still-640.jpg?v=dffbda60)](PhoneRecordingPins/) | [![PhoneViewfinder](https://media.ollin.art/examples/3D/Phone/PhoneViewfinder/still-640.jpg?v=9b5884f3)](PhoneViewfinder/) |
 |---|---|---|---|
-| [PhonePoster](PhonePoster/) | [PhoneRecordingPins](PhoneRecordingPins/) | [PhoneViewfinder](PhoneViewfinder/) | [PhoneWallTiles](PhoneWallTiles/) |
+| [PhoneFacePaint](PhoneFacePaint/) | [PhonePoster](PhonePoster/) | [PhoneRecordingPins](PhoneRecordingPins/) | [PhoneViewfinder](PhoneViewfinder/) |
+| [![PhoneWallTiles](https://media.ollin.art/examples/3D/Phone/PhoneWallTiles/still-640.jpg?v=0b4b6259)](PhoneWallTiles/) |  |  |  |
+| [PhoneWallTiles](PhoneWallTiles/) |  |  |  |
 
-These sketches read the **Ollin Capture** iPhone app, which streams ARKit perception, and what the phone hears, over USB. Four of them play a recording the app made, so they run with no phone at all.
+These sketches read the **Ollin Capture** iPhone app, which streams ARKit perception, and what the phone hears, over USB. Five of them play a recording the app made, so they run with no phone at all.
 
 
 | Sketch | What it shows |
@@ -35,6 +37,7 @@ These sketches read the **Ollin Capture** iPhone app, which streams ARKit percep
 | [PhoneWallTiles](PhoneWallTiles/) | The tiles of a real wall, pushed out of it by music. A recording plays, and each tile of its wall comes out as a block still showing the camera's own pixels, in time with a beat the sketch plays. `withPlane` draws in the wall's meters and `painted(with:)` makes a block carry the picture. Click a wall to play on it: the surface the phone found there, or one fitted from the depth of a World recording (`surface(under:covering:)`). Keys: **space**, **R**. Needs `import OllinPhone` and `import OllinAudio`. |
 | [PhonePoster](PhonePoster/) | A new picture over a poster on a real wall. A layer the sketch draws is laid on the poster's four pinned corners and stays on them as the camera moves, and three balls circle out of it and back through the wall, which hides the half behind it (`occluding`). Hold with **space** and click four corners to pin your own, the first one choosing the surface under it; **R** forgets them. Needs `import OllinPhone`. |
 | [PhoneViewfinder](PhoneViewfinder/) | The phone in the hand as the viewfinder of a sketch that runs on the Mac (it asks for **Room** mode itself, and for the phone's screen). The camera's picture comes up the cable as video, a tap on the phone's screen stands a stack of blocks on the floor, the table, or the wall under it, and what the Mac drew goes back to the phone. Real surfaces hide the stacks behind them. With no phone attached it plays a small recording, and a click plants a stack. Key: **R**. Needs `import OllinPhone`. |
+| [PhoneFacePaint](PhoneFacePaint/) | Paint on a face, glasses on a head, and a blink that sets something off. A Face recording plays, and a flat drawing made in a layer is laid on the face by the mesh's own texture coordinates, so it follows the skin (`painted(with:)` inside `withFace(_:)`). Round glasses are placed from the eyes, and the head, drawn as depth alone, hides the arm that passes behind it (`occluding { drawMesh(face.occluder()) }`). A blink throws sparks and an opened mouth lets rings go, each once (`device.expressions.events()`). Click the face to move a bead that rides one spot of skin. With a phone on the cable the same `draw()` reads Face mode live. The bundled recording is a mannequin's head drawn on the Mac. |
 | [PhoneSounds](PhoneSounds/) | What the phone hears (tap **Hear**, beside any mode). Every sound its classifier notices rings out in its own place as it starts, the strongest label is named, and the levels of a few familiar sounds run along the bottom, with the threshold as a parameter. Needs no camera. Needs `import OllinPhone`. |
 
 Run one with `swift run Example-3D-Phone-<Name>`, for example `swift run Example-3D-Phone-PhoneBodyPose`.

@@ -211,6 +211,148 @@ public struct PhoneFace: Sendable {
         return Vector3(Double(r.x), Double(r.y), Double(r.z)) + headPosition
     }
 
+    // MARK: A place on the skin
+
+    /// The place on the face a texture coordinate names, in **face-local**
+    /// space, as a small flat surface standing on the skin there: its origin
+    /// is the point, it faces out of the face, and its `up` runs toward the
+    /// top of the image the coordinates map. Draw inside `withPlane(_:)`,
+    /// under the head's transform, and a thing rides the skin as it moves:
+    ///
+    /// ```swift
+    /// withFace(face) {
+    ///     if let spot = face.surface(at: stud) {
+    ///         withPlane(spot) { drawSphere(radius: 0.003) }
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// A texture coordinate is the address of a spot of skin. The mesh moves
+    /// its points with every expression and keeps its coordinates, and every
+    /// face shares one mapping, so a coordinate chosen once names the same
+    /// spot on every frame and on every face. `textureCoordinate(along:)`
+    /// finds the one under a click.
+    ///
+    /// Returns `nil` when the stream carried no mesh or no texture
+    /// coordinates, or when the coordinate falls off the mesh (the mesh has
+    /// no skin over the eyes and the mouth).
+    public func surface(at textureCoordinate: Vector2) -> Plane3? {
+        mesh().surface(at: textureCoordinate)
+    }
+
+    /// The place on the face a texture coordinate names, stood in world space
+    /// through the head pose: `surface(at:)` for drawing outside the head's
+    /// own transform.
+    public func worldSurface(at textureCoordinate: Vector2) -> Plane3? {
+        guard let local = surface(at: textureCoordinate) else { return nil }
+        return Plane3(origin: toWorld(local.origin), normal: turned(local.normal), up: turned(local.up))
+    }
+
+    /// The texture coordinate of the spot of skin a line of sight first
+    /// meets, or `nil` when it misses the face. The ray is in world space, so
+    /// the phone camera's own ray through a canvas point is the one to hand
+    /// over:
+    ///
+    /// ```swift
+    /// override func mousePressed() {
+    ///     guard let view = device.latestCamera, let face = device.latestFace else { return }
+    ///     let ray = view.ray(through: mouse, covering: Vector2(width, height))
+    ///     if let spot = face.textureCoordinate(along: ray) { stud = spot }
+    /// }
+    /// ```
+    ///
+    /// Kept (in a `@Param`, say), the coordinate is a choice that lasts: it
+    /// names that spot of skin on every later frame.
+    public func textureCoordinate(along ray: Ray3) -> Vector2? {
+        let inverse = simd_quatf(vector: headOrientation).inverse
+        func local(_ v: Vector3) -> Vector3 {
+            let r = inverse.act(SIMD3<Float>(Float(v.x), Float(v.y), Float(v.z)))
+            return Vector3(Double(r.x), Double(r.y), Double(r.z))
+        }
+        let inFace = Ray3(origin: local(ray.origin - headPosition), direction: local(ray.direction))
+        return mesh().textureCoordinate(along: inFace)
+    }
+
+    /// A direction turned from face-local space into the room.
+    private func turned(_ v: Vector3) -> Vector3 {
+        let r = simd_quatf(vector: headOrientation).act(SIMD3<Float>(Float(v.x), Float(v.y), Float(v.z)))
+        return Vector3(Double(r.x), Double(r.y), Double(r.z))
+    }
+
+    // MARK: The head as what hides
+
+    /// The face's mesh with a rough rest of the head behind it, in
+    /// **face-local** space: the shape to draw inside `occluding { }` so the
+    /// head hides what goes behind it.
+    ///
+    /// ```swift
+    /// withFace(face) {
+    ///     occluding { drawMesh(face.occluder()) }
+    ///     drawTheGlasses()            // their arms disappear behind the head
+    /// }
+    /// ```
+    ///
+    /// The phone measures the face and nothing behind it, so the mesh alone
+    /// stops at the temples and the jaw, and the arm of a pair of glasses
+    /// would show straight through the rest of the head. The rest is not
+    /// measured: it is an egg sized from the face's own width and height, kept
+    /// a little inside where a head of those proportions would be, so it errs
+    /// toward hiding too little. It also closes the mesh's openings over the
+    /// eyes and the mouth from behind. Empty when the stream carried no mesh.
+    public func occluder() -> Mesh {
+        guard !vertices.isEmpty, !indices.isEmpty else { return Mesh(positions: [], indices: []) }
+        var low = vertices[0], high = vertices[0]
+        for p in vertices {
+            low = Vector3(min(low.x, p.x), min(low.y, p.y), min(low.z, p.z))
+            high = Vector3(max(high.x, p.x), max(high.y, p.y), max(high.z, p.z))
+        }
+        // The face's half-width is the measure everything else is counted in.
+        let half = (high.x - low.x) / 2
+        let tall = high.y - low.y
+        guard half > 1e-6, tall > 1e-6 else { return Mesh(positions: vertices, indices: indices) }
+        let center = Vector3((low.x + high.x) / 2, low.y + 0.72 * tall, low.z - 0.3 * half)
+        // An egg: its own reach in each direction from that middle. Up to the
+        // crown above the forehead, down to the nape (the chin belongs to the
+        // face), back to the back of the head, and forward only a little, so
+        // it stays behind the skin everywhere.
+        let side = 0.98 * half
+        let above = (high.y - center.y) + 0.4 * half, below = 0.6 * (center.y - low.y)
+        let behind = 1.25 * half, ahead = 0.6 * half
+
+        var positions = vertices
+        var triangles = indices
+        let rings = 12, segments = 24
+        let first = UInt32(positions.count)
+        for ring in 0...rings {
+            let polar = Double.pi * Double(ring) / Double(rings)       // 0 at the crown
+            let y = cos(polar), across = sin(polar)
+            for segment in 0..<segments {
+                let around = 2 * Double.pi * Double(segment) / Double(segments)
+                let x = across * cos(around), z = across * sin(around)
+                positions.append(center + Vector3(x * side, y * (y >= 0 ? above : below),
+                                                  z * (z >= 0 ? ahead : behind)))
+            }
+        }
+        for ring in 0..<rings {
+            for segment in 0..<segments {
+                let a = first + UInt32(ring * segments + segment)
+                let b = first + UInt32(ring * segments + (segment + 1) % segments)
+                let c = a + UInt32(segments), d = b + UInt32(segments)
+                triangles += [a, b, c, b, d, c]
+            }
+        }
+        return Mesh(positions: positions, indices: triangles).generatingSmoothNormals()
+    }
+
+    // MARK: Expressions
+
+    /// How far the face is showing an expression, `0` (not at all) … `1`: the
+    /// expression's own reading of the blendshapes, the number its events are
+    /// judged on.
+    public func expression(_ expression: PhoneExpression) -> Double {
+        expression.value { shapes[$0] ?? 0 }
+    }
+
     /// The face mesh as a `PointCloud` for drawing in its own space — one splat per
     /// vertex, the sibling of `PhoneBody.cloud`. (`mesh()` is the surface form.)
     public func cloud(pointSize: Double = 0.004, color: Color = .white) -> PointCloud {

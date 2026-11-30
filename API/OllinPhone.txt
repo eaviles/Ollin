@@ -69,6 +69,7 @@ enum PhoneCaptureMode: UInt8, CaseIterable, Equatable, Hashable, Identifiable, R
   case wand
   case world
   var id: UInt8 { get }
+  var isMirrored: Bool { get }
   var title: String { get }
 enum PhoneEye: CaseIterable, Equatable, Hashable, Sendable
   case left
@@ -239,6 +240,7 @@ final class PhoneDevice: ExportAudioSource, FrameAdvancing, FrameSource, Transpo
   func use(_: PhoneCaptureMode)
   init(playing: PhoneRecording)
   init(port: UInt16 = default)
+  let expressions: PhoneExpressions
   let recording: PhoneRecording?
   let sounds: PhoneSounds
   let touches: PhoneTouches
@@ -280,10 +282,20 @@ final class PhoneDevice: ExportAudioSource, FrameAdvancing, FrameSource, Transpo
   var sceneMesh: PhoneSceneMesh { get }
   var sceneMeshVersion: Int? { get }
   var waitingMessage: String { get }
+final class PhoneExpressions: Sendable
+  func events() -> [PhoneExpressionEvent]
+  func isShowing(_: PhoneExpression) -> Bool
+  func timeSince(_: PhoneExpression) -> Double
+  init()
+  nonisolated func reset()
+  nonisolated func see(_: [PhoneFace])
+  var readingCount: Int { get }
+  var watched: [PhoneExpression] { get set }
 final class PhoneRecording: Sendable
   convenience init(path: String) throws
   convenience init(resource: String, withExtension: String, in: Foundation.Bundle) throws
   func camera(at: Int) throws -> PhoneCamera
+  func faces(at: Int) throws -> [PhoneFace]
   func pause()
   func picture(at: Int) throws -> Image
   func play()
@@ -297,6 +309,7 @@ final class PhoneRecording: Sendable
   let frameRate: Double
   let hasSound: Bool
   let isComplete: Bool
+  let isMirrored: Bool
   let mode: PhoneCaptureMode
   let name: String
   let path: String
@@ -359,6 +372,7 @@ open extension Ollin.Sketch
   func camera(_: PhoneCamera, near: Double = default, far: Double = default)
   func drawPhonePicture(_: PhoneCamera)
   func painted(with: PhoneCamera, _: () -> Void)
+  func withFace(_: PhoneFace, _: () -> Void)
   func withPlane(_: PhonePlane, _: () -> Void)
 struct PhoneAir: Equatable, Sendable
   init(_: PhoneAirSample)
@@ -401,6 +415,7 @@ struct PhoneCamera
   var forward: Vector3 { get }
   var frameIndex: Int { get set }
   var intrinsics: CameraIntrinsics { get set }
+  var isMirrored: Bool { get set }
   var isTracked: Bool { get set }
   var picture: Image? { get }
   var pictureSize: Vector2 { get }
@@ -444,16 +459,53 @@ struct PhoneDepthSample: Equatable, Sendable
   var fy: Float { get set }
   var isTracked: Bool { get set }
   var timestamp: Double { get set }
+struct PhoneExpression: CustomStringConvertible, Equatable, Hashable, Sendable
+  enum Reading: Equatable, Hashable, Sendable
+    case greatest
+    case least
+    case mean
+  func hash(into: Hasher)
+  func with(begins: Double, ends: Double? = default) -> PhoneExpression
+  init(_: PhoneBlendShape, begins: Double = default, ends: Double? = default)
+  init(named: String, of: [PhoneBlendShape], reading: PhoneExpression.Reading = default, unless: [PhoneBlendShape] = default, begins: Double = default, ends: Double? = default)
+  let begins: Double
+  let ends: Double
+  let name: String
+  let reading: PhoneExpression.Reading
+  let shapes: [PhoneBlendShape]
+  let unless: [PhoneBlendShape]
+  static func ==(_: PhoneExpression, _: PhoneExpression) -> Bool
+  static let blink: PhoneExpression
+  static let browsRaised: PhoneExpression
+  static let cheeksPuffed: PhoneExpression
+  static let common: [PhoneExpression]
+  static let mouthOpen: PhoneExpression
+  static let pucker: PhoneExpression
+  static let smile: PhoneExpression
+  static let tongueOut: PhoneExpression
+  static let winkLeft: PhoneExpression
+  static let winkRight: PhoneExpression
+  var description: String { get }
+struct PhoneExpressionEvent: Sendable
+  let expression: PhoneExpression
+  let face: PhoneFace
+  let time: Double
+  let value: Double
 struct PhoneFace: Sendable
   func blendShape(_: PhoneBlendShape) -> Double
   func cloud(pointSize: Double = default, color: Color = default) -> PointCloud
+  func expression(_: PhoneExpression) -> Double
   func eyeOrientation(_: PhoneEye) -> SIMD4<Float>
   func eyePosition(_: PhoneEye) -> Vector3
   func gazeDirection(_: PhoneEye) -> Vector3
   func mesh() -> Mesh
+  func occluder() -> Mesh
   func strongestBlendShapes(count: Int = default, above: Double = default) -> [(shape: PhoneBlendShape, value: Double)]
+  func surface(at: Vector2) -> Plane3?
+  func textureCoordinate(along: Ray3) -> Vector2?
   func worldEyePosition(_: PhoneEye) -> Vector3
   func worldGazeDirection(_: PhoneEye) -> Vector3
+  func worldSurface(at: Vector2) -> Plane3?
   init(_: PhoneFaceSample)
   init(isTracked: Bool = default, timestamp: Double = default, headOrientation: SIMD4<Float> = default, headPosition: Vector3 = default, blendShapes: [PhoneBlendShape : Double] = default, meshPoints: [Vector3] = default, triangleIndices: [UInt32] = default, textureCoordinates: [Vector2] = default, leftEyeOrientation: SIMD4<Float> = default, leftEyePosition: Vector3 = default, rightEyeOrientation: SIMD4<Float> = default, rightEyePosition: Vector3 = default, lookAtPoint: Vector3 = default)
   let headOrientation: SIMD4<Float>

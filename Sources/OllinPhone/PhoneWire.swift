@@ -1326,6 +1326,12 @@ public enum PhoneCaptureMode: UInt8, CaseIterable, Sendable, Identifiable {
         case .sketch: return "Sketch"
         }
     }
+
+    /// Whether the camera's picture in this mode is a mirror image: the two
+    /// modes that look through the front camera. Selfie mirrors its picture on
+    /// purpose, the way a preview does. A face session arrives from the phone
+    /// mirrored whole, the picture and everything measured in it together.
+    public var isMirrored: Bool { self == .face || self == .selfie }
 }
 
 /// What the phone is doing, and what it made of what the sketch asked for.

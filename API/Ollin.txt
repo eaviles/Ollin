@@ -2616,6 +2616,7 @@ open class Sketch: Sendable
   func packRectangles(_: [Vector2], in: Rectangle? = default, padding: Double = default, allowsRotation: Bool = default) -> RectanglePacking
   func packShapes(_: [Shape], around: [Vector2], in: Rectangle? = default, minRadius: Double = default, maxRadius: Double = default, padding: Double = default, rotation: ClosedRange<Double> = default, scale: Double = default) -> [Shape]
   func packShapes(_: [Shape], in: Rectangle? = default, count: Int, minRadius: Double, maxRadius: Double = default, padding: Double = default, rotation: ClosedRange<Double> = default, scale: Double = default) -> [Shape]
+  func painted(with: Image, _: () -> Void)
   func painted(with: Image, from: Camera3D, _: () -> Void)
   func parameters() -> [ParamHandle]
   func parquetDeformation(in: Rectangle? = default, columns: Int, rows: Int, from: ParquetDeformation.Profile, to: ParquetDeformation.Profile, sweep: ParquetDeformation.Sweep = default) -> ParquetDeformation
@@ -5579,8 +5580,10 @@ struct Mesh: Sendable
   func printCheck(upAxis: UpAxis = default) -> MeshPrintCheck
   func subdivided(_: SubdivisionScheme = default, levels: Int = default) -> Mesh
   func subtracting(_: Mesh) -> Mesh
+  func surface(at: Vector2) -> Plane3?
   func surfaceMapped(metallicRoughness: Image? = default, occlusion: Image? = default, occlusionStrength: Double = default, emissive: Image? = default, emissiveColor: Color? = default) -> Mesh
   func symmetricDifference(_: Mesh) -> Mesh
+  func textureCoordinate(along: Ray3) -> Vector2?
   func textured(_: Image, baseColor: Color = default, wrap: TextureWrap = default) -> Mesh
   func transformed(by: MeshInstance) -> Mesh
   func transformed(by: simd.simd_float4x4) -> Mesh
@@ -6391,6 +6394,7 @@ struct Ray2: Equatable, Sendable
 struct Ray3: Equatable, Sendable
   func distance(to: Vector3) -> Double
   func distanceAlong(_: Vector3) -> Double
+  func hit(_: Mesh) -> Double?
   func hit(_: Plane3) -> Double?
   func hit(boxAt: Vector3, size: Vector3) -> Double?
   func hit(planeAt: Vector3, normal: Vector3) -> Double?

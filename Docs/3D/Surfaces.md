@@ -31,6 +31,7 @@ withPlane(wall) {                           // x along the wall, y up it, z out 
 - [A point that stays put](#pinned-points) - `unproject(_:onto:)`, `cameraRay(through:)`, pins kept as values
 - [The surface under a click](#found-from-depth) - `surface(under:covering:)`, `surface(at:)`, a wall fitted from depth
 - [The picture as paint](#painted) - `painted(with:from:)`, a piece of the picture that moves
+- [Paint by a mesh's own coordinates](#paint-by-a-meshs-own-coordinates) - `painted(with:)`, a drawing that follows a surface as it bends
 - [A real thing that hides a drawn one](#occluding) - `occluding { }`
 - [An image on four points](#an-image-on-four-points) - `drawImage(_:topLeft:topRight:bottomRight:bottomLeft:)`, a layer on a wall
 - [What it does not do](#what-it-does-not-do)
@@ -163,6 +164,32 @@ A stretch counts as a move too. Paint a thin slab flat on a wall, then scale it 
 - **Meshes only.** `drawMesh`, and the solid primitives built on it. Instanced meshes, mesh fields, and marched fields inside the block draw as they always do.
 
 How exact "changes nothing" is: flat faces come out on the picture's own values. On a curved mesh's rim a few pixels can sit up to two levels of 255 off. Where the canvas enlarges the picture, about one pixel in a thousand sits one level off.
+
+### Paint by a mesh's own coordinates
+
+**`painted(with:)`**, with no camera named, lays an image on the meshes in its block by each mesh's own texture coordinates. It is for a drawing that should stay on a surface while the surface moves and bends. Paint on a tracked face is one, and so is a label on a bottle or a pattern on a cloth.
+
+```swift
+withTarget(paint) {                             // a layer, clear where nothing is drawn
+    background(Color(white: 0, alpha: 0))
+    drawTheStripes()
+}
+painted(with: paint.image) {
+    drawMesh(face.mesh())                       // the stripes follow the skin
+}
+```
+
+A coordinate is a place in the image from its top left, `(0, 0)` to `(1, 1)`, the same reading `textured(_:)` gives it. The two differ in what they are for. A textured mesh is a lit surface in the sketch's scene. A painted one is flat color laid over a picture that already holds its own light.
+
+- **Clear stays clear.** Where the image is clear nothing is drawn, not even depth. A layer with a few marks on it puts only the marks on the mesh.
+- **The fill tints it, and thins it.** `fill(.white)` leaves the image as it is. Any other fill multiplies it, and the fill's alpha makes the paint that much thinner.
+- **The blend mode applies.** Paint laid with `.multiply` darkens what is under it the way a stain does, and keeps the shading of the skin in the picture.
+- **It is unlit, and outside the lighting**, like a mesh painted from a camera. It writes depth where it draws.
+- **A mesh with no texture coordinates is not drawn**, and a note says so. A part whose coordinates leave the `0…1` square is not drawn either.
+
+Over a real thing in a picture, draw the same mesh inside [`occluding { }`](#occluding) first. Both stand at one depth and the paint passes everywhere. The paint on a far side then stays hidden behind the near side, even where the near side's paint is clear. [Drawing on a face in its picture](Phone.md#drawing-on-a-face-in-its-picture) is the worked case.
+
+On a flat sheet with a coordinate on each corner, it is the picture [`drawImage(_:topLeft:topRight:bottomRight:bottomLeft:)`](#an-image-on-four-points) lays on the same four points, pixel for pixel.
 
 <a id="occluding"></a>
 ### A real thing that hides a drawn one

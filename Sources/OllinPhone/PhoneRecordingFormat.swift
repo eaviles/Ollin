@@ -139,6 +139,11 @@ struct PhoneRecordingDescription: Codable, Equatable, Sendable {
     /// (`PhoneRecordingFile.maxDroppedFramesNamed`). Absent from a recording
     /// made before frames were named, and from one that lost none.
     var dropped: [PhoneRecordingDroppedFrame]?
+    /// Whether the picture, and everything measured in it, is a mirror image:
+    /// true for the front camera's face session. Written for a person reading
+    /// the file. Absent from a recording made before it was written, which a
+    /// reader answers from the mode.
+    var isMirrored: Bool?
 
     static func read(from url: URL) throws -> PhoneRecordingDescription {
         try JSONDecoder().decode(PhoneRecordingDescription.self, from: Data(contentsOf: url))
@@ -675,7 +680,8 @@ final class PhoneRecordingWriter: @unchecked Sendable {
             format: PhoneRecordingFile.formatVersion, mode: Int(mode.rawValue), modeName: mode.title,
             quarterTurnsCW: Int(quarterTurnsCW % 4), pictureWidth: 0, pictureHeight: 0,
             hasSound: false, started: formatter.string(from: started), device: device,
-            isFinished: false, frameCount: 0, droppedFrames: 0, duration: 0)
+            isFinished: false, frameCount: 0, droppedFrames: 0, duration: 0,
+            isMirrored: mode.isMirrored ? true : nil)
         // The description is on disk from the start, marked unfinished, so a
         // recording whose app was stopped mid-way still says what it is.
         try? description.write(to: folder.appendingPathComponent(PhoneRecordingFile.descriptionName))

@@ -121,4 +121,99 @@ import Ollin
         let strongest = PhoneFace(blendShapes: raised).strongestBlendShapes(count: 4).map(\.shape)
         #expect(strongest == [.jawOpen] + all.filter { $0 != .jawOpen }.prefix(3))
     }
+
+    // MARK: A place on the skin
+
+    /// The synthetic head on a frame where it is turned, nodding, and its
+    /// mouth is part open: the face as a phone would send it, and the
+    /// formula's own word on where its skin is.
+    private var turnedHead: (face: PhoneFace, jaw: Double, frame: Int, total: Int) {
+        let frame = 100, total = 120       // inside the opening of the mouth
+        let face = PhoneFace(SyntheticHead.sample(at: frame, of: total, time: 0))
+        return (face, SyntheticHead.expression(at: frame, of: total).jaw, frame, total)
+    }
+
+    @Test func aTextureCoordinateNamesItsSpotOfSkin() throws {
+        let (face, jaw, frame, total) = turnedHead
+        #expect(jaw > 0.3, "the frame is one with the mouth open, so the mesh has moved")
+        for uv in [Vector2(0.5, 0.14), Vector2(0.27, 0.62), Vector2(0.73, 0.62), Vector2(0.5, 0.9),
+                   Vector2(0.06, 0.5), Vector2(0.9, 0.31)] {
+            let patch = try #require(face.surface(at: uv), "\(uv) is on the face")
+            let truth = SyntheticHead.patch(at: uv, jaw: jaw)
+            // The mesh is flat between its vertices and the head is not: a
+            // few tenths of a millimeter, on a head a hand's width across.
+            #expect(patch.origin.distance(to: truth.origin) < 6e-4,
+                    "\(uv): \(patch.origin.distance(to: truth.origin)) m from the formula's spot")
+            #expect(patch.normal.dot(truth.normal) > 0.985, "it faces the way the skin does")
+            #expect(patch.up.dot(truth.up) > 0.97, "its up runs toward the top of the head")
+
+            // The same spot stood in the room.
+            let inRoom = try #require(face.worldSurface(at: uv))
+            let expected = SyntheticHead.world(truth.origin, at: frame, of: total)
+            #expect(inRoom.origin.distance(to: expected) < 6e-4)
+            #expect(abs(inRoom.normal.length - 1) < 1e-6 && abs(inRoom.up.dot(inRoom.normal)) < 1e-6)
+        }
+    }
+
+    @Test func theOpeningsOverTheEyesHaveNoSkin() {
+        let face = turnedHead.face
+        #expect(face.surface(at: SyntheticHead.eyeCoordinate(left: true)) == nil)
+        #expect(face.surface(at: SyntheticHead.eyeCoordinate(left: false)) == nil)
+        #expect(face.surface(at: Vector2(1.3, 0.5)) == nil, "and nothing lies off the mesh")
+        #expect(PhoneFace().surface(at: Vector2(0.5, 0.5)) == nil, "a face with no mesh has no skin")
+    }
+
+    @Test func aLineOfSightFindsTheCoordinateOfTheSkinItMeets() throws {
+        let (face, _, _, _) = turnedHead
+        // From where a phone held up to the face would be, toward each spot.
+        let eye = Vector3(0.02, 1.52, 0.43)
+        for uv in [Vector2(0.5, 0.14), Vector2(0.27, 0.62), Vector2(0.73, 0.62), Vector2(0.5, 0.9)] {
+            let spot = try #require(face.worldSurface(at: uv)).origin
+            let found = try #require(face.textureCoordinate(along: Ray3(from: eye, toward: spot)))
+            #expect(found.distance(to: uv) < 1e-3, "\(uv) came back as \(found)")
+        }
+        // A line of sight that passes beside the head meets no skin.
+        #expect(face.textureCoordinate(along: Ray3(origin: eye, direction: Vector3(0.6, 0, -1))) == nil)
+    }
+
+    // MARK: The head as what hides
+
+    @Test func theOccluderIsTheFaceWithTheRestOfTheHeadBehindIt() throws {
+        let (face, jaw, _, _) = turnedHead
+        let occluder = face.occluder()
+        let own = face.meshPoints.count
+        #expect(occluder.positions.count > own, "it adds to the face's mesh")
+        #expect(Array(occluder.positions.prefix(own)) == face.meshPoints, "and keeps the face as it is")
+
+        // Every added point lies inside the head, by the head's own formula:
+        // nearer the middle than the skin in its direction. So the added
+        // shape can hide nothing the head would not.
+        var outside = 0, furthestOut = 0.0, deepestBehind = 0.0
+        for point in occluder.positions.dropFirst(own) {
+            let out = point - SyntheticHead.center
+            let skin = SyntheticHead.surface(toward: out, jaw: jaw) - SyntheticHead.center
+            if out.length >= skin.length {
+                outside += 1
+                furthestOut = max(furthestOut, out.length - skin.length)
+            }
+            // Behind the middle and above it, where the face's mesh has nothing.
+            if out.z < 0, out.y > -0.03 { deepestBehind = max(deepestBehind, skin.length - out.length) }
+        }
+        #expect(outside == 0, "\(outside) points of the added shape poke out of the head, by up to \(furthestOut) m")
+        #expect(deepestBehind < 0.03,
+                "and it is a head's size: behind the face it is within \(deepestBehind) m of the skin")
+
+        // It closes the openings from behind: a line of sight through an eye
+        // meets it.
+        let throughEye = SyntheticHead.eye(left: true)
+        let ray = Ray3(origin: throughEye + Vector3(0, 0, 0.5), direction: Vector3(0, 0, -1))
+        #expect(ray.hit(face.mesh()) == nil, "the face's own mesh is open over the eye")
+        #expect(ray.hit(occluder) != nil)
+        // And it reaches behind the face, where the mesh has nothing.
+        let fromTheSide = Ray3(origin: Vector3(0.5, 0.03, -0.07), direction: Vector3(-1, 0, 0))
+        #expect(fromTheSide.hit(face.mesh()) == nil)
+        #expect(fromTheSide.hit(occluder) != nil)
+
+        #expect(PhoneFace().occluder().positions.isEmpty, "no mesh, nothing to hide with")
+    }
 }
