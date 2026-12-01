@@ -49,6 +49,13 @@ extension Drawer {
                 let t = place(t)
                 return self.strokeOpacityShape.isUniform ? 1 : max(self.strokeOpacityShape(t), 0)
             })
+        drawStamps(stamps, brush: brush, paint: paint)
+    }
+
+    /// Draw `stamps`, each a filled tip in `paint`, through the ordinary draw
+    /// methods. A line through the 3D camera records its stamps into a vector
+    /// file this way too, at the places the camera put them.
+    func drawStamps(_ stamps: [Brush.Stamp], brush: Brush, paint: Paint) {
         guard !stamps.isEmpty else { return }
 
         let savedFill = fillPaint

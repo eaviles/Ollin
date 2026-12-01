@@ -233,6 +233,7 @@ let package = Package(
         example("3D/Geometry/SweptKnot"),
         example("3D/Geometry/LoftedVessels"),
         example("3D/Geometry/FieldLines"),
+        example("3D/Geometry/Orrery"),
         example("3D/Geometry/HiddenLines"),
         example("3D/Geometry/Ocean"),
         // The maps are baked by compute kernels in their own .metal file, and the

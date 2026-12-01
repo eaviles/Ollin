@@ -30,6 +30,10 @@ import Foundation
 /// `drawStar` hand their outline to that same path, so they dash too. The rest
 /// of the analytic catalog keeps a continuous outline and notes it once.
 /// `Contour.dashed(_:)` is the same cut as a geometry operation.
+///
+/// A line drawn with 3D points is dashed too, and there the lengths are read in
+/// the unit `strokeDash(_:in:)` names: canvas points along the line as the
+/// camera shows it, or world units along the line in space (see `StrokeUnits`).
 public struct StrokeDash: Hashable, Sendable {
     /// Dash, gap, dash, gap, in points along the path. An odd count repeats.
     public var lengths: [Double]
@@ -91,6 +95,48 @@ extension StrokeDash {
         return Int((length / period).rounded(.up)) * (resolvedLengths.count / 2) + 1
     }
 
+    /// The stretches of a path `total` long that the pattern leaves as dashes,
+    /// each as the distances from the path's start it begins and ends at, in
+    /// order. The walk needs nothing of the path but its length, so a path
+    /// measured some other way (a line in space, by its length there) is cut
+    /// by the same arithmetic. The pattern must not be solid, and `total`
+    /// must be positive. `closed` only decides whether a dot may land exactly
+    /// on the last point, which on a loop is the first again.
+    func spans(along total: Double, closed: Bool) -> [(from: Double, to: Double)] {
+        let lengths = resolvedLengths
+        let period = lengths.reduce(0, +)
+        var bounds = [0.0]
+        for l in lengths { bounds.append(bounds[bounds.count - 1] + l) }
+        var spans: [(from: Double, to: Double)] = []
+
+        // Where the pattern stands at the start of the path: the phase slid back.
+        var u = (-phase).truncatingRemainder(dividingBy: period)
+        if u < 0 { u += period }
+        // The interval that holds `u`. A zero-length dash sitting exactly there
+        // counts as holding it, so a dot lands on the first point.
+        var k = 0
+        while k < lengths.count - 1 && (u > bounds[k + 1] || (u == bounds[k + 1] && lengths[k] > 0)) { k += 1 }
+        var s = 0.0
+        var dashStart = k % 2 == 0 ? 0.0 : nil as Double?
+        while true {
+            let next = s + (bounds[k + 1] - u)
+            if next >= total - 1e-9 {
+                if let a = dashStart {
+                    spans.append((a, total))
+                } else if !closed, abs(next - total) <= 1e-9, lengths[(k + 1) % lengths.count] == 0 {
+                    spans.append((total, total))   // a dot exactly on the last point
+                }
+                break
+            }
+            if let a = dashStart { spans.append((a, next)) }
+            s = next
+            k = (k + 1) % lengths.count
+            u = bounds[k]
+            dashStart = k % 2 == 0 ? s : nil
+        }
+        return spans
+    }
+
     /// Cut `points` into the pieces the pattern leaves along them, in path
     /// order, or `nil` when the pattern leaves the path whole. The pattern
     /// starts at the first point and runs the closing segment of a closed path
@@ -110,11 +156,6 @@ extension StrokeDash {
         for i in 0..<segments { cum[i + 1] = cum[i] + (pts[(i + 1) % n] - pts[i]).length }
         let total = cum[segments]
         guard total > 0, total.isFinite else { return nil }
-
-        let lengths = resolvedLengths
-        let period = lengths.reduce(0, +)
-        var bounds = [0.0]
-        for l in lengths { bounds.append(bounds[bounds.count - 1] + l) }
 
         /// The point `s` along the path, and the direction of the segment it is on.
         func place(_ s: Double) -> (point: Vector2, direction: Vector2) {
@@ -151,31 +192,7 @@ extension StrokeDash {
             pieces.append(piece)
         }
 
-        // Where the pattern stands at the start of the path: the phase slid back.
-        var u = (-phase).truncatingRemainder(dividingBy: period)
-        if u < 0 { u += period }
-        // The interval that holds `u`. A zero-length dash sitting exactly there
-        // counts as holding it, so a dot lands on the first point.
-        var k = 0
-        while k < lengths.count - 1 && (u > bounds[k + 1] || (u == bounds[k + 1] && lengths[k] > 0)) { k += 1 }
-        var s = 0.0
-        var dashStart = k % 2 == 0 ? 0.0 : nil as Double?
-        while true {
-            let next = s + (bounds[k + 1] - u)
-            if next >= total - 1e-9 {
-                if let a = dashStart {
-                    emit(from: a, to: total)
-                } else if !closed, abs(next - total) <= 1e-9, lengths[(k + 1) % lengths.count] == 0 {
-                    emit(from: total, to: total)   // a dot exactly on the last point
-                }
-                break
-            }
-            if let a = dashStart { emit(from: a, to: next) }
-            s = next
-            k = (k + 1) % lengths.count
-            u = bounds[k]
-            dashStart = k % 2 == 0 ? s : nil
-        }
+        for span in spans(along: total, closed: closed) { emit(from: span.from, to: span.to) }
 
         if closed, pieces.count >= 2,
            let first = pieces.first, let last = pieces.last,

@@ -2250,6 +2250,28 @@
       "stillSmall": "examples/3D/Geometry/Ocean/still-640.jpg?v=dc7d3567",
       "width": 1080
     },
+    "3D/Geometry/Orrery": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 480,
+      "motion": 5.007,
+      "sound": false,
+      "source": "2c686a9c2e5b4ff1",
+      "rendered": "2026-11-30",
+      "bytes": {
+        "loop": 11208501,
+        "loopSmall": 2139030,
+        "still": 135973,
+        "stillSmall": 50801
+      },
+      "loop": "examples/3D/Geometry/Orrery/loop.mp4?v=f26bdf0c",
+      "loopSmall": "examples/3D/Geometry/Orrery/loop-640.mp4?v=c62accb2",
+      "still": "examples/3D/Geometry/Orrery/still.jpg?v=1c56327a",
+      "stillSmall": "examples/3D/Geometry/Orrery/still-640.jpg?v=56712588",
+      "seed": 1
+    },
     "3D/Geometry/Planet": {
       "width": 1080,
       "height": 1080,

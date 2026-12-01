@@ -469,7 +469,8 @@ typedef struct {
 // width the expander gave it. Stride 48: float4 @0, float2 @16, two floats @24,
 // float4 @32.
 typedef struct {
-    simd_float4 position;   // world-space xyz of the path vertex (w unused)
+    simd_float4 position;   // world-space xyz of the path vertex; w is 1 on a line's ribbon and
+                            // 2 on a brush's stamp, whose whole face takes one depth
     simd_float2 offset;     // canvas points from that vertex's projection (x right, y down)
     float coverage;         // how far inside the line's nearer edge, in fringe widths from half
                             // a fringe outside it: 1 where the core begins, below zero on the rim

@@ -21,6 +21,13 @@ import Foundation
 /// the stamps travel with it rather than boiling in place, because a stamp's
 /// randomness is keyed to its index along the path.
 ///
+/// A line drawn with 3D points takes a brush as well. Each stamp faces the
+/// camera and stands at the depth of its own point of the line, the nearer
+/// stamps over the farther, and the stamps follow the weight's unit: laid along
+/// the picture of the line under a weight in canvas points, and along the line
+/// in space under `strokeWeight(_:in: .world)`. A picture for a tip is the one
+/// tip a line in space does not carry; its stamps draw as discs.
+///
 /// Not `Sendable` or `Equatable`, because a texture tip carries an `Image` and
 /// an image is neither. A brush is drawing state on the main actor like the rest
 /// of the style, so neither is missed.
@@ -163,10 +170,13 @@ public struct Brush {
         let total = cumulative[path.count - 1]
         guard total > 0 else { return [] }
 
-        /// The point and heading at distance `d` along the path.
+        /// The point and heading at distance `d` along the path. The walk only
+        /// goes forward, so the search for the segment picks up where the last
+        /// one stopped rather than at the start of the path.
+        var segment = 1
         func sample(_ d: Double) -> (point: Vector2, direction: Vector2) {
-            var i = 1
-            while i < path.count - 1, cumulative[i] < d { i += 1 }
+            while segment < path.count - 1, cumulative[segment] < d { segment += 1 }
+            let i = segment
             let segment = cumulative[i] - cumulative[i - 1]
             let f = segment > 1e-12 ? (d - cumulative[i - 1]) / segment : 0
             let a = path[i - 1], b = path[i]

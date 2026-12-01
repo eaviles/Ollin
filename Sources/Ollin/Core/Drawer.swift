@@ -501,6 +501,10 @@ final class Drawer {
     // `nil` is the whole path, so every stroke that does not ask for a dash
     // takes exactly the path it always did.
     var strokeDashPattern: StrokeDash?
+    // How a line through the 3D camera measures the dash's lengths, set with the
+    // pattern by `strokeDash(_:in:)`: canvas points along the projected line by
+    // default, or world units along the line in space.
+    var strokeDashUnitsMode: StrokeUnits = .screen
     // How a line through the 3D camera measures `strokeWidth`, set with it by
     // `strokeWeight(_:in:)`: canvas points by default, or world units that shrink
     // with distance.
@@ -2679,6 +2683,20 @@ final class Drawer {
         svgAppend(geometry, fill: fill, stroke: visibleStroke)
     }
 
+    /// Record a stroke its caller has already cut and measured: a line through
+    /// the 3D camera, a piece of its projection at a time. `fractions` is where
+    /// each point sits on the whole line, which a width profile reads; with a
+    /// profile on the piece goes in as the outline it covers, and without one as
+    /// a stroked path.
+    func svgRecordStroke(_ points: [Vector2], closed: Bool, fractions: [Double]?, stroke: Paint) {
+        guard svgRecorder != nil, strokeWidth > 0 else { return }
+        if let outline = variableStrokeOutline(points, closed: closed, fractions: fractions) {
+            svgAppend(.path(outline), fill: stroke, stroke: nil)
+        } else {
+            svgAppend(closed ? .polygon(points) : .polyline(points), fill: nil, stroke: stroke)
+        }
+    }
+
     /// Append one recorded command (and its symmetry copies) to the vector
     /// recorder. `stroke` is already resolved to what should actually be stroked.
     private func svgAppend(_ geometry: SVGGeometry, fill: Paint?, stroke: Paint?) {
@@ -2785,6 +2803,7 @@ final class Drawer {
         var strokeMediumShape: StrokeMedium?
         var fillMediumShape: FillMedium?
         var strokeDashPattern: StrokeDash?
+        var strokeDashUnitsMode: StrokeUnits
         var strokeUnitsMode: StrokeUnits
         var currentMaterial: Material
         var wireframeEnabled: Bool
@@ -3175,10 +3194,22 @@ final class Drawer {
     /// along-path gradient still read their place on the whole path. Affects
     /// the stroked paths; the analytic shapes with a polygonal outline hand it
     /// over while a dash is on, and the rest keep their continuous outline.
-    func strokeDash(_ dash: StrokeDash) { strokeDashPattern = dash }
+    ///
+    /// `units` is how a line through the 3D camera measures the lengths: canvas
+    /// points along the line as the camera shows it, or world units along the
+    /// line in space. It is set with the pattern every time, so a pattern never
+    /// outlives the unit it was given in. A 2D stroke reads the lengths in the
+    /// drawing's own units whichever is named.
+    func strokeDash(_ dash: StrokeDash, in units: StrokeUnits = .screen) {
+        strokeDashPattern = dash
+        strokeDashUnitsMode = units
+    }
 
     /// Return to a whole stroke (the default).
-    func noStrokeDash() { strokeDashPattern = nil }
+    func noStrokeDash() {
+        strokeDashPattern = nil
+        strokeDashUnitsMode = .screen
+    }
 
     /// The half-width at each point of a path, or `nil` when the stroke is the
     /// plain constant-width kind. `points` is the path as it will be expanded
@@ -6039,6 +6070,7 @@ final class Drawer {
                                      strokeMediumShape: strokeMediumShape,
                                      fillMediumShape: fillMediumShape,
                                      strokeDashPattern: strokeDashPattern,
+                                     strokeDashUnitsMode: strokeDashUnitsMode,
                                      strokeUnitsMode: strokeUnitsMode,
                                      currentMaterial: currentMaterial,
                                      wireframeEnabled: wireframeEnabled,
@@ -6082,6 +6114,7 @@ final class Drawer {
         strokeMediumShape = s.strokeMediumShape
         fillMediumShape = s.fillMediumShape
         strokeDashPattern = s.strokeDashPattern
+        strokeDashUnitsMode = s.strokeDashUnitsMode
         strokeUnitsMode = s.strokeUnitsMode
         currentMaterial = s.currentMaterial
         wireframeEnabled = s.wireframeEnabled

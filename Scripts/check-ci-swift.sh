@@ -73,4 +73,65 @@ fi
 
 swift="$toolchain/usr/bin/swift"
 echo "ci-swift: $("$swift" --version 2>&1 | head -1), against $sdk"
+
+# Discard what a changed target invalidates, as the Build workflow does before
+# it compiles (its step of the same name has the cases). The runner's driver
+# keeps a target's objects while that target's own sources stand, so a call
+# that leans on a default argument, or a subclass of an open class, goes on
+# pointing at a signature another target has since changed, and the link fails
+# on a symbol no source names: `strokeDash` gaining `in:` left three test
+# targets' sketches asking for the two old symbols (2026-11-30). Each target's
+# files are read as they are on disk, since a change is checked here before
+# it is committed; a target whose own files changed keeps its objects, which
+# the compiler replaces anyway, and every other Swift target's are removed,
+# with the Clang module cache. A change under Tests/ alone removes nothing.
+{ git ls-files -z Sources Tests External Package.swift Package.resolved
+  git ls-files -z --others --exclude-standard Sources Tests External } | python3 -c '
+import glob, hashlib, os, shutil, sys
+
+digests, tests = {}, set()
+for path in sorted(set(sys.stdin.buffer.read().split(b"\0"))):
+    if not path or not os.path.isfile(path):
+        continue
+    parts = path.split(b"/")
+    name = parts[1].decode() if len(parts) > 1 else "the manifest"
+    if parts[0] == b"Tests":
+        tests.add(name)
+    with open(path, "rb") as file:
+        digests.setdefault(name, hashlib.sha1()).update(path + b"\0" + hashlib.sha1(file.read()).digest())
+now = {name: digest.hexdigest() for name, digest in digests.items()}
+
+marker = ".build/ci-swift/ollin-target-sources"
+before = {}
+if os.path.exists(marker):
+    with open(marker) as file:
+        before = dict(line.rsplit(None, 1) for line in file)
+
+changed = {name for name, digest in now.items() if before.get(name) != digest}
+everything = not before or "the manifest" in changed
+discarding = everything or bool(changed - tests)
+discarded = []
+for built in sorted(glob.glob(".build/ci-swift/*/*/*.build")):
+    target = os.path.basename(built)[: -len(".build")]
+    if not discarding or (not everything and target in changed):
+        continue
+    if any(name.endswith(".swift.o") for name in os.listdir(built)):
+        shutil.rmtree(built)
+        discarded.append(target)
+if discarding:
+    for cache in sorted(glob.glob(".build/ci-swift/*/*/ModuleCache*")):
+        shutil.rmtree(cache)
+        discarded.append(os.path.basename(cache))
+
+os.makedirs(".build/ci-swift", exist_ok=True)
+with open(marker, "w") as file:
+    for name in sorted(now):
+        file.write(f"{name} {now[name]}\n")
+if not before:
+    print("ci-swift: no record of what the build folder was compiled from, so every Swift target compiles again")
+elif discarded:
+    print("ci-swift: changed since the last build here: " + ", ".join(sorted(changed)))
+    print("ci-swift: discarded " + str(len(discarded)) + " stale: " + ", ".join(discarded))
+'
+
 SDKROOT="$sdk" "$swift" build $build_flags --scratch-path .build/ci-swift --sdk "$sdk" -j 4

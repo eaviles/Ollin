@@ -486,7 +486,12 @@ vertex LineOut ollin_line_vertex(uint vid [[vertex_id]],
     out.color = v.color;
     out.coverage = v.coverage;
     out.far = v.far;
-    out.offset = v.offset;
+    // A stamp of a brush (w of 2) is one face at one depth, so the distance its
+    // pull is measured over is the whole reach everywhere on it: two stamps at
+    // one depth then write one depth, and the later one draws over the earlier
+    // as it does in a 2D stroke. The length handed on is `kLineDepthReach`,
+    // declared with the fragment below; anything at or past it reads the same.
+    out.offset = v.position.w > 1.5 ? float2(2.0, 0.0) : v.offset;
     out.viewDepth = viewPos.z;
     // Clip z and w read only the view depth (a stereo eye's shear and a jitter
     // move x and y), so two pairs of terms carry the whole depth mapping.

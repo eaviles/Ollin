@@ -206,8 +206,8 @@ A profile shapes a stroke by where you are along a finished path. A mark being d
 #### strokeDash / noStrokeDash
 
 ```swift
-strokeDash(_ lengths: [Double], phase: Double = 0)   // dash, gap, dash, gap, in points along the path
-strokeDash(_ dash: StrokeDash)                       // .dashes(_:gap:), .dots(spacing:), or StrokeDash([12, 8], phase: 0)
+strokeDash(_ lengths: [Double], phase: Double = 0, in units: StrokeUnits = .screen)   // dash, gap, dash, gap, in points along the path
+strokeDash(_ dash: StrokeDash, in units: StrokeUnits = .screen)                       // .dashes(_:gap:), .dots(spacing:), or StrokeDash([12, 8], phase: 0)
 noStrokeDash()
 ```
 
@@ -238,6 +238,8 @@ drawCurve(points)
 The cut happens before the path is expanded, so the other stroke tools keep working on the whole path rather than on each dash. A [`strokeProfile`](#strokeProfile) reads its place on the whole, so a taper tapers across the gaps instead of starting over at every dash. A [brush](Marks.md#brushes) stamps each dash and skips the gaps. An along-path gradient runs on through them. On a closed path the pattern starts at the first point and runs the closing segment too, and a dash that crosses that seam is one dash, so the corner there is still a corner.
 
 It applies wherever a path is expanded into a stroke: `drawLine`, `drawBezier`, `drawPolyline`, `drawCurve`, `drawArc`, the outlines of `drawShape` and `drawPolygon`, and stroked text. While a dash is on, `drawCircle`, `drawEllipse`, `drawRect`, `drawTriangle`, `drawNgon`, `drawStar`, `drawTrapezoid`, and `drawParallelogram` hand their outline to that same path, so they dash too, and a profile or a brush reaches them for as long as they do. The rest of the analytic catalog keeps its continuous outline and says so once on the console. A pattern too fine for its path (more than twenty thousand dashes on one stroke) draws the path whole and says so too.
+
+A line drawn with 3D points is dashed too. Both calls take `in:` there, which names the unit of the lengths. The default is canvas points along the line as the camera shows it. `.world` is the scene's units along the line in space. A 2D stroke reads the lengths in the drawing's own units whichever is named. [Lines in 3D](../3D/Lines.md#strokes) has the two side by side.
 
 `StrokeDash` is a plain value: `lengths` and `phase`, plus `period` and `isSolid` for a pattern that leaves the path whole. `Contour.dashed(_:)` and `Shape.dashed(_:)` make the same cut as geometry, handing back the dashes as open contours to draw, offset, or export however you like.
 

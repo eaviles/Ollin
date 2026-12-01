@@ -6,6 +6,8 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **Dashes on a line in space.** `strokeDash` now cuts a line drawn with 3D points, each dash at the depth of its own stretch of the line. `strokeDash([0.2, 0.1], in: .world)` reads the lengths along the line in space, so the dashes hold their places while the camera moves. [A dash, a taper, and a brush](Docs/3D/Lines.md#strokes)
+- **A taper and a brush on a line in space.** `strokeProfile` and `strokeBrush` shape a line drawn with 3D points. A profile reads its place along the line in space, and each stamp of a brush stands at its own depth, the nearer over the farther. [A dash, a taper, and a brush](Docs/3D/Lines.md#strokes)
 - **Paint on a face.** `painted(with: paint.image) { drawMesh(face.mesh()) }` lays a layer on a tracked face by the mesh's own texture coordinates, so a drawing follows the skin through every turn and expression. `withFace(face) { }` draws in the head's own meters. [Drawing on a face in its picture](Docs/3D/Phone.md#drawing-on-a-face-in-its-picture)
 - **A head that hides what goes behind it.** `occluding { drawMesh(face.occluder()) }` draws the face with a rough rest of the head behind it as depth alone, so the far arm of a pair of glasses disappears behind a turned head. [Drawing on a face in its picture](Docs/3D/Phone.md#drawing-on-a-face-in-its-picture)
 - **A blink as an event.** `device.expressions.events()` hands over a blink, a smile, or an open mouth once, on the reading it begins, with the face that did it. `isShowing(_:)` and `timeSince(_:)` read the rest, and `PhoneExpression` names your own. [Expressions as events](Docs/3D/Phone.md#expressions-as-events)
@@ -31,6 +33,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A gradient along a 3D line no longer starts over at the camera.** An `.alongPath` gradient on a line the camera's near plane cuts now reads its place on the whole line. It used to stretch itself over the part in view.
 - **A recording starts whole.** Ollin Capture dropped frames in the first half second of every recording, while its video opened. A recording now begins on the first frame the video can take and holds every frame from there. [Making one](Docs/3D/Phone.md#making-one)
 - **A recording's first frames are lit, and its room is there.** The room's light and the surfaces found before Record was pressed are written with the first frame. They used to arrive 4 to 11 frames in.
 - **A camera that does not start says why.** Ollin Capture shows the reason in a sentence, and a recording that gets no picture ends after five seconds and leaves no empty folder.

@@ -2628,6 +2628,14 @@ open class Sketch {
     /// drawLine(Vector3(-1, 0, 0), Vector3(1, 1, -1))
     /// ```
     ///
+    /// `strokeDash`, `strokeProfile`, and `strokeBrush` shape it as they shape a
+    /// 2D stroke, each worked out where the line is in space: a
+    /// dash's ends and a brush's stamps stand at the depth of their own points
+    /// of the line, and a profile reads how far along the line in space a point
+    /// is. `strokeDash(_:in:)` takes the pattern in canvas points or in world
+    /// units, and a brush follows the weight's unit. `strokeMedium` and a
+    /// picture for a brush's tip are not carried, and say so once.
+    ///
     /// Needs a camera set earlier in the frame, like `drawMesh`.
     public func drawLine(_ a: Vector3, _ b: Vector3) {
         drawer.drawPolyline3D([a, b], closed: false, canvas: canvasPoints)
@@ -3524,10 +3532,22 @@ open class Sketch {
     /// `drawCircle`, `drawEllipse`, `drawRect`, `drawTriangle`, `drawNgon`, and
     /// `drawStar`, whose outlines then go the same way; the rest of the analytic
     /// shapes keep a continuous outline. See `StrokeDash`.
-    public func strokeDash(_ dash: StrokeDash) { drawer.strokeDash(dash) }
-    /// The same, from the dash and gap lengths: `strokeDash([12, 8])`.
-    public func strokeDash(_ lengths: [Double], phase: Double = 0) {
-        drawer.strokeDash(StrokeDash(lengths, phase: phase))
+    ///
+    /// A line drawn with 3D points reads the lengths in `units`: canvas points
+    /// along the line as the camera shows it by default, so the dashes are the
+    /// same length near and far, or `.world`, the scene's own units along the
+    /// line in space, so each dash stays on its stretch of the line while the
+    /// camera moves and shortens as it recedes. The unit is stated with the
+    /// pattern every time, so a later `strokeDash([12, 8])` is back in canvas
+    /// points. A 2D stroke reads the lengths in the drawing's own units
+    /// whichever is named.
+    public func strokeDash(_ dash: StrokeDash, in units: StrokeUnits = .screen) {
+        drawer.strokeDash(dash, in: units)
+    }
+    /// The same, from the dash and gap lengths: `strokeDash([12, 8])`, or
+    /// `strokeDash([0.2, 0.1], in: .world)` for a line in space.
+    public func strokeDash(_ lengths: [Double], phase: Double = 0, in units: StrokeUnits = .screen) {
+        drawer.strokeDash(StrokeDash(lengths, phase: phase), in: units)
     }
     /// Return to a whole stroke (the default), undoing `strokeDash(_:)`.
     public func noStrokeDash() { drawer.noStrokeDash() }
