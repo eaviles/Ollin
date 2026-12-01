@@ -6,6 +6,8 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **Depth in meters from one camera.** `MetricDepthTracker(camera, modelAt:)` answers `meters(at:in:)` and fills an `RGBDFrame` from a webcam or a clip, over a metric depth model you download yourself. It was written for Apple's Depth Pro 2, which is licensed for research use only. [MetricDepthTracker](Docs/Vision/Vision.md#metricdepthtracker)
+- **Models to bring yourself.** The reference lists eight perception models worth knowing that nothing in Ollin fetches, each with its license and what running it would take. [Models to bring yourself](Docs/Vision/Vision.md#models-to-bring-yourself)
 - **Dashes on a line in space.** `strokeDash` now cuts a line drawn with 3D points, each dash at the depth of its own stretch of the line. `strokeDash([0.2, 0.1], in: .world)` reads the lengths along the line in space, so the dashes hold their places while the camera moves. [A dash, a taper, and a brush](Docs/3D/Lines.md#strokes)
 - **A taper and a brush on a line in space.** `strokeProfile` and `strokeBrush` shape a line drawn with 3D points. A profile reads its place along the line in space, and each stamp of a brush stands at its own depth, the nearer over the farther. [A dash, a taper, and a brush](Docs/3D/Lines.md#strokes)
 - **Paint on a face.** `painted(with: paint.image) { drawMesh(face.mesh()) }` lays a layer on a tracked face by the mesh's own texture coordinates, so a drawing follows the skin through every turn and expression. `withFace(face) { }` draws in the head's own meters. [Drawing on a face in its picture](Docs/3D/Phone.md#drawing-on-a-face-in-its-picture)

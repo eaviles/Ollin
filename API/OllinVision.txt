@@ -241,6 +241,22 @@ final class ImageClassifier: VisionAvailability, Sendable
   var isAvailable: Bool { get }
   var topClassification: Classification? { get }
   var unavailableReason: String? { get }
+final class MetricDepthTracker: VisionAvailability, Sendable
+  func meters(at: Vector2, in: Rectangle, mirrored: Bool = default) -> Double?
+  func metersNormalized(at: Vector2) -> Double?
+  func reset()
+  func value(at: Vector2, in: Rectangle, mirrored: Bool = default) -> Double
+  func valueNormalized(at: Vector2) -> Double
+  init(_: any FrameSource, modelAt: Foundation.URL, inputWidth: Int? = default, fieldOfView: Double? = default, fieldOfViewModelAt: Foundation.URL? = default)
+  var analyzedFrames: Int { get }
+  var fieldOfView: Double? { get set }
+  var frame: RGBDFrame? { get }
+  var isAvailable: Bool { get }
+  var isLoaded: Bool { get }
+  var map: Image? { get }
+  var range: ClosedRange<Double>? { get }
+  var sourceFrame: Image? { get }
+  var unavailableReason: String? { get }
 final class ModelTracker: VisionAvailability, Sendable
   func confidence(of: String) -> Double
   func detect(in: Image) throws -> ModelOutput

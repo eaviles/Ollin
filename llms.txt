@@ -287,7 +287,7 @@ The reference is the authority on what exists and how it behaves; the guide teac
 
 ## Vision
 
-- [Vision](Docs/Vision/Vision.md): `import OllinVision` for the Mac's camera (built-in, Continuity, or external) plus Apple's on-device perception, returned as typed results you read in `draw()`. Nineteen trackers…
+- [Vision](Docs/Vision/Vision.md): `import OllinVision` for the Mac's camera (built-in, Continuity, or external) plus Apple's on-device perception, returned as typed results you read in `draw()`. Twenty trackers…
 
 ## Video
 

@@ -40,6 +40,12 @@ analogRead                      # Arduino
 PRINT                           # BASIC
 GOTO                            # BASIC
 
+# License identifiers, written as a model's own page declares them (the list
+# of models to bring yourself in Docs/Vision/Vision.md).
+amlr        # apple-amlr, the Apple Machine Learning Research Model license
+apache      # apache-2.0
+agpl        # agpl-3.0
+
 # Apple types, constants, and log strings the code never spells as an
 # identifier (removed, reached through a different spelling, or quoted from
 # the platform's own output).

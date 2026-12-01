@@ -26,8 +26,11 @@ actor ModelLoader {
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
+    /// `functionName` picks one function of a package that carries several
+    /// (one per input size, say); `nil` takes the package's default.
     func load(contentsOf url: URL,
-              computeUnits: MLComputeUnits = .all) async throws -> sending MLModel {
+              computeUnits: MLComputeUnits = .all,
+              functionName: String? = nil) async throws -> sending MLModel {
         while busy {
             await withCheckedContinuation { waiters.append($0) }
         }
@@ -38,6 +41,7 @@ actor ModelLoader {
         }
         let configuration = MLModelConfiguration()
         configuration.computeUnits = computeUnits
+        if let functionName { configuration.functionName = functionName }
         return try await MLModel.load(contentsOf: url, configuration: configuration)
     }
 }

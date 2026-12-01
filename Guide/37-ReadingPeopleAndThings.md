@@ -443,7 +443,7 @@ It asks two things of you. Hold the camera still, because a moving camera turns 
 
 ## Models of your own
 
-Every tracker so far runs on what the Mac already has. The entries below run trained models you download, whose learned numbers are called **weights**, and Ollin ships none. `Scripts/fetch-models.sh` fetches every file they need into `Models/`, and [the reference](../Docs/Vision/Vision.md#modeltracker) says how a sketch kept elsewhere finds that folder with `sketchResource`.
+Every tracker so far runs on what the Mac already has. The entries below run trained models you download, whose learned numbers are called **weights**, and Ollin ships none. `Scripts/fetch-models.sh` fetches every file they need into `Models/`, and [the reference](../Docs/Vision/Vision.md#modeltracker) says how a sketch kept elsewhere finds that folder with `sketchResource`. Some models are worth knowing and are never fetched, for their license or their size, and the reference keeps [a short list of them](../Docs/Vision/Vision.md#models-to-bring-yourself).
 
 ### A click cuts it loose: PointSegmenter
 
@@ -500,6 +500,20 @@ if let map = depth?.map { drawImage(map, in: rect) }                 // in draw(
 ```
 
 The export rule, the cache, and `range` are in [the reference](../Docs/Vision/Vision.md#depthclip), and [`FootageDepth`](../Examples/Vision/FootageDepth/Sketch.swift) draws the bundled *Voladores de Papantla* clip's depth as contour lines.
+
+### How far, in meters: MetricDepthTracker
+
+Both depth trackers answer nearer or farther, with no unit. **`MetricDepthTracker`** answers in meters, from the same webcam or clip. It runs a model trained to judge real distance. The one it was written for is Depth Pro 2, by Peiyun Hu and colleagues at Apple, from 2026. That model's license allows research use only, so nothing fetches it. You download it yourself after reading the license, and the tracker takes its path.
+
+```swift
+lazy var depth = MetricDepthTracker(feed, modelAt: URL(fileURLWithPath:
+    "Models/DepthPro2/depthpro2-s_w4.mlpackage"))
+
+let meters = depth.meters(at: Vector2(mouseX, mouseY), in: rect)     // in draw(); nil until a frame is read
+if let frame = depth.frame { drawPointCloud(frame.pointCloud(depthRange: 0.2...8)) }
+```
+
+`frame` is the value a depth camera fills: color, with a distance for every pixel. So [Chapter 38](38-Depth.md)'s point clouds and surfaces take a webcam as they take a phone. Meters depend on the lens. [The reference](../Docs/Vision/Vision.md#metricdepthtracker) says how to state yours or let the model estimate it, and gives the speeds measured on one Mac.
 
 ### Words as numbers: ConceptTracker
 

@@ -91,7 +91,7 @@ These are more of the platform's live signals. Each one is a `FrameSource` or a 
 
 - **Apple Pencil.** Tilt, azimuth, and hover on the tablet. The Pencil's force joins the pressure a sketch already reads.
 - **Body data, and where the Mac is.** Heart rate from a paired Watch, for biofeedback. The Mac's own location as a slow live input, so a weather can follow the machine.
-- **Depth from video, deeper.** The first piece is the metric checkpoint of the video depth model, once its license is settled. With it, a webcam's depth comes in meters and lifts into an `RGBDFrame` and a point cloud. The second piece is the encoder on the Neural Engine, with only the temporal head on the GPU, for twice the readings a second.
+- **Depth from video, deeper.** The first piece is meters with nothing to bring by hand. The small metric checkpoint of the video depth model declares Apache-2.0, so the fetch script could build it as it builds the relative one, and `MetricDepthTracker` would read it. The second piece is the encoder on the Neural Engine, with only the temporal head on the GPU, for twice the readings a second.
 - **Pinch and turn on the phone itself.** A sketch installed on a phone or tablet reads a two-finger pinch and turn through the same two values the Mac's trackpad fills.
 - **Typed text on the phone itself.** A sketch installed on a phone or tablet reads what its keyboard types through the same `typedText()` the Mac fills.
 

@@ -23,6 +23,7 @@ You need macOS 26+ with a Metal-capable GPU and a Swift 6 toolchain.
 - A new capability ships with an example, a test, and a `Docs/` page. The full ship checklist is in `CLAUDE.md`.
 - A change a user would notice gets a line under *Unreleased* in [`CHANGELOG.md`](CHANGELOG.md). A rename names both the old and the new spelling in that line. Keep the entry to a bold title and a line or two: what changed, the call to type, and what to do about it. The measurements belong on the reference page it links, and `Scripts/check-changelog.sh` holds that form on every preflight.
 - `Scripts/release-smoke.sh` builds Ollin the way somebody who only has a tag does: it generates the project `ollin new --remote` writes, lets SwiftPM fetch the framework from GitHub at a published tag, builds it, and renders one frame headless. It runs when a release is cut, and you can run it any time to check that the route still works.
+- The reference lists [models worth knowing that nothing here fetches](Docs/Vision/Vision.md#models-to-bring-yourself). Each entry names a license and a size as its page gave them on a date. Read each page again when a release is cut, correct what moved, and change the date.
 
 ## Examples and attribution
 

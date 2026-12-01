@@ -75,8 +75,10 @@ final class Faces: Sketch {
 - [ModelTracker](#modeltracker) - run your own Core ML model over the frames
 - [ModelOutput](#modeloutput) - its decoded surfaces: classifications, objects, map
 - [ClassMask](#classmask) - a semantic segmenter's output: every pixel named
+- [Models to bring yourself](#models-to-bring-yourself) - eight models worth knowing that nothing here fetches
 - [DepthTracker](#depthtracker) - depth that holds still, from a video depth model
 - [DepthClip](#depthclip) - the whole clip's depth, read ahead of time and answered by clip time
+- [MetricDepthTracker](#metricdepthtracker) - depth in meters from one camera, over a model you bring
 - [Coordinate mapping](#coordinate-mapping) - placing normalized results on the canvas
 - [Still images](#still-images) - running a tracker on a loaded image
 - [Availability](#availability) - when a model can't run on a Mac
@@ -1075,6 +1077,8 @@ Model weights are yours to bring, because Ollin bundles none. The examples fetch
 - **DeepLabV3**. Apache-2.0, about 4 MB, for `PaintByClass`, the class-mask surface.
 - **Video Depth Anything (small)**. Apache-2.0, about 55 MB, for [`DepthTracker`](#depthtracker) and the `DepthContours` example. Nobody publishes a Core ML version, so the script builds this one on your Mac. That is a one-time Python step of a few minutes.
 
+Some models are worth knowing and still never fetched, for their license or their size. [Models to bring yourself](#models-to-bring-yourself) lists eight, with what each would take to run.
+
 The `StyleMirror` example's model is not fetched at all. You train it yourself from any style image in a couple of minutes with `swift Scripts/train-style-model.swift <image>`. The CreateML framework does the training, because the Create ML app no longer offers its Style Transfer template. The weights are therefore your own work, with no model license to check. The style image stays the work of whoever made it, so train on one you may use if you plan to publish what the model paints.
 
 <a name="modeloutput"></a>
@@ -1143,6 +1147,23 @@ override func draw() {
     }
 }
 ```
+
+<a name="models-to-bring-yourself"></a>
+
+### Models to bring yourself
+
+The fetch script downloads only models whose license lets anyone use them, in a size that suits an example. Other models are worth knowing all the same. The eight below read the world, as a camera does: depth, masks, boxes, points, poses. None of them is fetched, bundled, or needed by an example.
+
+Each entry gives the license by its own identifier, the form the model ships in, and what running it here would take. Every page was read on December 1, 2026, and the list is read again at each release. A license can change, and a summary is not the license. Read the text before you download a model, and again before you publish what it helped make.
+
+- **Depth Pro 2** (Apple; Peiyun Hu and colleagues, 2026). Depth in meters for every pixel, steady from frame to frame, with an estimate of the lens. License `apple-amlr`, the [Apple Machine Learning Research Model license](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE_MODEL): research use only, which it defines as non-commercial scientific research and academic development. Apple publishes PyTorch weights in four sizes and [Core ML packages](https://huggingface.co/apple/DepthPro2-coreml) of each (53 MB to 1.75 GB), plus a 96 MB lens estimator. The packages run as they are through [`MetricDepthTracker`](#metricdepthtracker).
+- **The Depth Anything sizes the script leaves out** (Lihe Yang and colleagues, 2024; Sili Chen and colleagues, 2025). The fetch script takes the small checkpoints of [Depth Anything V2](https://huggingface.co/depth-anything/Depth-Anything-V2-Large) and [Video Depth Anything](https://github.com/DepthAnything/Video-Depth-Anything#license). The base and large ones are sharper and are `cc-by-nc-4.0`, so not for commercial work. They ship as PyTorch checkpoints. `Scripts/convert-video-depth.py --encoder vitb` or `vitl` converts the video ones by hand for [`DepthTracker`](#depthtracker) and [`DepthClip`](#depthclip). Both families also have checkpoints tuned to answer in meters. The small metric video one declares `apache-2.0` on [its card](https://huggingface.co/depth-anything/Metric-Video-Depth-Anything-Small), and no converter here writes it.
+- **Depth Anything 3** (ByteDance Seed, 2025). Depth from one picture or from many views of one scene, and with it where each view's camera stood and what its lens was. The license goes [by checkpoint](https://github.com/ByteDance-Seed/Depth-Anything-3#%EF%B8%8F-model-cards): the small, base, and two single-picture checkpoints are `apache-2.0`, and the large, giant, and nested ones are `cc-by-nc-4.0`. It ships as PyTorch weights, 137 MB to 1.6 GB. Nobody publishes a Core ML build. It would need a conversion and a reader of its own, since no tracker here takes several views at once.
+- **MobileCLIP2** (Apple; Fartash Faghri and colleagues, 2025). The successor of the pair [`ConceptTracker`](#concepttracker) runs: one encoder for a picture and one for a phrase, scored against each other. License `apple-amlr` on [its card](https://huggingface.co/apple/MobileCLIP2-S0), research use only, where the first MobileCLIP's weights carry a license that allows other use. It ships as PyTorch checkpoints, 300 MB for the smallest. Apple's Core ML repository holds the first MobileCLIP only. It would need converting into the image and text packages `ConceptTracker` loads.
+- **SAM 3 and SAM 3.1** (Meta, 2025 and 2026). Every instance of a thing found, cut out, and followed through a video, named by a short phrase or shown by an example, where [`PointSegmenter`](#pointsegmenter)'s model takes a click. Its own [SAM License](https://github.com/facebookresearch/sam3/blob/main/LICENSE) allows use and redistribution under its terms and forbids some uses, and the weights are handed out on request. It ships as PyTorch weights of about 3.4 GB. Nobody publishes a Core ML build. Nearer to hand, Apple's Core ML conversions of the larger [SAM 2.1 sizes](https://huggingface.co/apple/coreml-sam2.1-large) are `apache-2.0`, in the same three parts `PointSegmenter` takes.
+- **YOLO26** (Ultralytics, 2026). Boxes, instance masks, and body keypoints from one fast family, in sizes from a few megabytes up. License `agpl-3.0` on [its card](https://huggingface.co/Ultralytics/YOLO26), a strong copyleft, with a paid license as the other choice: that is why nothing here fetches it. It ships as PyTorch weights, and its own exporter writes Core ML. A detector exported with its suppression step is the form [`ModelTracker`](#modeltracker) reads as `objects`. The masks and keypoints would need a decoder.
+- **CoTracker3** (Meta; Nikita Karaev and colleagues, 2024). Any points you choose, followed through a video, behind things and out again. [`ObjectTracker`](#objecttracker) follows one box, and [`FlowTracker`](#flowtracker) the whole picture's motion between two frames. License `cc-by-nc-4.0` on [its card](https://huggingface.co/facebook/cotracker3). It ships as PyTorch checkpoints of about 100 MB, one that reads a clip whole and one that reads it as it arrives. It would need a conversion and a reader of its own.
+- **RTMW** (OpenMMLab; Tao Jiang and colleagues, 2024). A whole body at once: 133 keypoints over the body, feet, face, and both hands, for each person in view. License `apache-2.0`, with [MMPose](https://github.com/open-mmlab/mmpose). Nothing in its license keeps it out. Its authors publish no Core ML build, it wants a person detector in front of it, and its keypoints need a decoder that `ModelTracker` does not have.
 
 <a name="depthtracker"></a>
 
@@ -1230,6 +1251,86 @@ The pass runs once, in the background, at a second or two a window on an M2. So 
 Two things are particular to it. The first is the export. A `DepthTracker` on a player reads each frame as the export reaches it, one at a time, the way it reads a live feed. `DepthClip` reads the whole file instead, in the windows the model was trained on. Under `--export-video`, the pass runs before the first frame renders, and frame `k` always carries the map of the clip frame it shows. Create it by the end of `setup()`, as a stored property, so the export finds it. The second is the scale. The depth is relative, nearer and farther, on one scale for the whole clip. `range` names the model values that read as `0` and `1`: the first and ninety-ninth percentiles over every frame. It never moves, so nothing re-scales as the clip plays.
 
 The pass is checked against the published inference. The converter writes the upstream pass over a fixed clip beside the package, and the tests compare the Swift pass to it. Frames are read squashed to the model's landscape input, as `DepthTracker` reads them. `Scripts/fetch-models.sh` builds the package beside the streaming one, in the same one-time Python step, and the model needs Apple silicon. `Examples/Vision/FootageDepth` draws a clip's depth as contour lines, with the pass counting up the first time. Its clip is the bundled footage of the *Voladores de Papantla*, flyers circling down a pole on ropes.
+
+<a name="metricdepthtracker"></a>
+
+### MetricDepthTracker
+
+```swift
+MetricDepthTracker(_ source: any FrameSource, modelAt: URL, inputWidth: Int? = nil,
+                   fieldOfView: Double? = nil, fieldOfViewModelAt: URL? = nil)
+var frame: RGBDFrame? { get }                             // color, meters, and the lens
+func meters(at: Vector2, in: Rectangle, mirrored: Bool = false) -> Double?
+func metersNormalized(at: Vector2) -> Double?
+var map: Image? { get }                                   // depth, white-alpha, 0 far … 1 near
+func value(at: Vector2, in: Rectangle, mirrored: Bool = false) -> Double
+func valueNormalized(at: Vector2) -> Double
+var sourceFrame: Image? { get }                           // the frame the depth was read from
+var range: ClosedRange<Double>? { get }                   // the meters read as 1 and 0
+var fieldOfView: Double? { get set }                      // vertical, in radians
+var analyzedFrames: Int { get }
+func reset()                                              // a new session on the next frame
+var isLoaded: Bool { get }
+```
+
+`MetricDepthTracker` gives depth in meters from one ordinary camera. [`DepthTracker`](#depthtracker) says which thing is nearer. This one says how far each is, a distance that until now took a depth camera. It runs a *metric* video depth model that you download yourself. It was written against Depth Pro 2, by Peiyun Hu and colleagues at Apple, from 2026.
+
+```swift
+let webcam = Camera()
+lazy var depth = MetricDepthTracker(webcam, modelAt: URL(fileURLWithPath:
+    "Models/DepthPro2/depthpro2-s_w4.mlpackage"))
+
+override func draw() {
+    guard let rect = drawFrame(webcam) else { return }
+    let mouse = Vector2(mouseX, mouseY)
+    if let meters = depth.meters(at: mouse, in: rect) {
+        drawText(String(format: "%.2f m", meters), at: mouse)
+    }
+}
+```
+
+`meters(at:in:)` is the distance under a canvas point, measured along the camera's viewing direction. It is `nil` before the first result. The sky has no distance, so it reads `.infinity`.
+
+`frame` is the same reading as an [`RGBDFrame`](../3D/RGBD.md): color, a depth map in meters, and the lens that ties them together. That is the value a depth camera fills. So everything written for one reads a webcam: `pointCloud()`, `surface(atColumn:row:)`, `drawDepthScene`, and `lifted(through:)` for a skeleton in space.
+
+```swift
+let webcam = Camera()
+lazy var depth = MetricDepthTracker(webcam, modelAt: URL(fileURLWithPath:
+    "Models/DepthPro2/depthpro2-s_w4.mlpackage"))
+
+override func draw() {
+    background(.black)
+    guard let frame = depth.frame else { return }
+    camera(.intrinsic(frame.intrinsics))                  // draw through the same lens
+    drawPointCloud(frame.pointCloud(depthRange: 0.2...8, step: 2))
+}
+```
+
+The webcam is named `webcam` there because `camera(_:)` is the sketch's own call for the 3D view.
+
+`map`, `value(at:in:)`, `sourceFrame`, and `reset()` match `DepthTracker`'s, so a sketch moves from one to the other by changing the type. `range` is in meters here: the distances that `map` currently draws as `1` and `0`.
+
+**The model is yours to bring.** Its license is Apple's research-model license, `apple-amlr`: research use only, defined as non-commercial scientific research and academic development. So no script here fetches it and no example depends on it. Whether your use fits those words is yours to judge, from [the license's own text](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE_MODEL). Apple publishes [Core ML packages](https://huggingface.co/apple/DepthPro2-coreml) that load as they are. An `.mlpackage` is a folder, so download the whole folder. Put it anywhere and hand the tracker its path. `Models/` in a checkout of the repository is ignored by git.
+
+**The lens.** Meters need the camera's focal length. An error in it is the same error in every distance: a lens stated ten percent too long reads everything ten percent too far. `fieldOfView` is the vertical angle of the source's picture in radians, the angle `perspective` takes. State it when you know it. Otherwise the model's own lens estimator reads it from a session's first sixteen frames and then holds that answer. The estimator is a second package. The tracker looks for it beside the depth package under the name it is published with, `depthpro2-fov_512x896.mlpackage`, or at `fieldOfViewModelAt`. With no lens and no estimator, `unavailableReason` says so.
+
+`fieldOfView` is settable, so a lens can be tuned while the sketch runs. Drive it from a parameter, hold a tape measure at one meter, and turn the parameter until the reading says one meter. Setting it to `nil` goes back to the estimate.
+
+```swift
+@Param(0.3 ... 1.6) var lens = 0.75
+
+depth.fieldOfView = lens                                  // in draw()
+```
+
+**The input size.** A package can carry several input sizes, and Apple's carry five, from 640 to 1280 wide. `inputWidth` names one. Without it, the tracker takes the smallest, which is the one that keeps up with a camera. A larger size is sharper at edges and several times slower. An export can afford that, since an export waits for every frame.
+
+**What it reads.** The model reads a 16:9 picture. A source of another shape is read through its centered 16:9 crop, never squashed, since squashing bends the distances. `map` keeps the source's shape and is clear outside the crop, and `meters(at:in:)` is `nil` there. `frame` is the crop itself.
+
+**Speed and settling.** On an M2 with 8 GB, the small model takes about 60 ms a frame at 640 wide and about 160 ms at 854. The base model takes about 125 ms at 640. The system chooses where to run it, and on that Mac it chose the Neural Engine, which leaves the GPU to the drawing. The first load of each input size prepares the model for this Mac and took 8 to 37 seconds there. Later loads take a moment. A session's first thirteen frames move by a percent or two each, while the model's memory of earlier frames fills. From then on a still scene reads the same every frame, and `reset()` starts a new session.
+
+**How true the meters are.** One indoor clip from a phone's depth camera gave a comparison, with the true lens stated. The base model read within 3 percent of the depth camera at the median. The small model read about 12 percent short. The lens estimate was 12 percent too wide on that clip, which read everything another 14 percent nearer. That is one clip, so treat it as a sign of scale and state the lens when you can.
+
+Loading and availability behave like `ModelTracker`'s, and the model needs Apple silicon.
 
 <a name="coordinate-mapping"></a>
 

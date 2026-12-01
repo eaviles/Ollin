@@ -1262,54 +1262,56 @@ a9a1aaeb971a  Docs/Tools/SingleFile.md:115  'module' is inaccessible due to 'int
 70bd7a0335ec  Docs/Video/Video.md:41  'throws' may only occur before '->'
 18628713c27a  Docs/Video/Video.md:55  expected '{' in body of function declaration
 9275119a4b5c  Docs/Video/Video.md:76  overriding non-open instance method outside of its defining module
-cfa1e0f3ccb4  Docs/Vision/Vision.md:1029  expected ',' separator
-be62f39682e0  Docs/Vision/Vision.md:105  type '@MainActor (Camera3D) -> ()' cannot conform to 'VideoFeed' [#ProtocolTypeNonConformance]
-006426c05db9  Docs/Vision/Vision.md:1084  expected '{' in body of function declaration
-5c5a08dabc9f  Docs/Vision/Vision.md:1109  expected '{' to start getter definition
-26580fe6f2aa  Docs/Vision/Vision.md:1132  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-34c07e1c39dd  Docs/Vision/Vision.md:1151  expected ',' separator
-b6753b0533d8  Docs/Vision/Vision.md:1192  expected ',' separator
-1eeb10f31606  Docs/Vision/Vision.md:121  type '@MainActor (Camera3D) -> ()' cannot conform to 'VideoFeed' [#ProtocolTypeNonConformance]
-bdca8b7007b6  Docs/Vision/Vision.md:1211  class 'SnippetProbe' has no initializers
-bf93c06e1fd8  Docs/Vision/Vision.md:1249  expected ',' separator
-ab4b590c81f4  Docs/Vision/Vision.md:1257  expected ',' separator
-207ac16b7787  Docs/Vision/Vision.md:1268  'async' call in a function that does not support concurrency
-dabd491a4320  Docs/Vision/Vision.md:1278  cannot find 'image' in scope
-b37d2de5f126  Docs/Vision/Vision.md:1288  cannot find 'minimumScore' in scope
-1cb517a75c42  Docs/Vision/Vision.md:1301  cannot find 'bodies' in scope
-a6be6ecbcd02  Docs/Vision/Vision.md:204  expected ',' separator
-7beb51018128  Docs/Vision/Vision.md:214  expected '{' in body of function declaration
-00dac766adb1  Docs/Vision/Vision.md:235  expected '{' to start getter definition
-f3edb81c3f8e  Docs/Vision/Vision.md:241  cannot find 'feed' in scope
-b8047b7bee78  Docs/Vision/Vision.md:256  cannot find 'feed' in scope
-30373466cede  Docs/Vision/Vision.md:279  expected ',' separator
-dea9b68f19a8  Docs/Vision/Vision.md:299  expected '{' in body of function declaration
-5d5c16f5ccac  Docs/Vision/Vision.md:314  cannot find 'faces' in scope
-1da1647e8644  Docs/Vision/Vision.md:331  expected parameter name followed by ':'
-a9413a0ef7ac  Docs/Vision/Vision.md:358  cannot find type 'Node' in scope
-2cf42ccf6dda  Docs/Vision/Vision.md:373  expected ',' separator
-52166dfc11a5  Docs/Vision/Vision.md:399  cannot find type 'Chirality' in scope
-af9590cae86a  Docs/Vision/Vision.md:419  expected ',' separator
-3672b99868c9  Docs/Vision/Vision.md:445  expected '{' to start getter definition
-62a08cfbf4fe  Docs/Vision/Vision.md:474  expected '{' to start getter definition
-b7b045af9d05  Docs/Vision/Vision.md:505  cannot find 'tracker' in scope
-ab5db32f2c65  Docs/Vision/Vision.md:518  expected ',' separator
-f3c88e3b9780  Docs/Vision/Vision.md:527  cannot find 'drawMyBackground' in scope
-6bca905e0b7b  Docs/Vision/Vision.md:545  expected ',' separator
-070e4cf64081  Docs/Vision/Vision.md:570  expected ',' separator
-227417b04092  Docs/Vision/Vision.md:590  cannot find 'encoderURL' in scope
-d9332481baa6  Docs/Vision/Vision.md:632  expected parameter name followed by ':'
-9a3fb8aecfe9  Docs/Vision/Vision.md:660  expected ',' separator
-89d002609bbe  Docs/Vision/Vision.md:686  expected ',' separator
-de264bce6eb7  Docs/Vision/Vision.md:713  expected ',' separator
-6f077e6e8bb9  Docs/Vision/Vision.md:755  expected '{' to start getter definition
-d1425fc54681  Docs/Vision/Vision.md:771  expected ',' separator
-9b7a1d5882a9  Docs/Vision/Vision.md:801  expected '{' to start getter definition
-dee10b654a59  Docs/Vision/Vision.md:824  expected ',' separator
-74524523d73d  Docs/Vision/Vision.md:843  expected '{' to start getter definition
-ddfc90dfdf31  Docs/Vision/Vision.md:883  expected ',' separator
-1f6728d0dc5c  Docs/Vision/Vision.md:89  expected ',' separator
-3c4a18f23a50  Docs/Vision/Vision.md:917  expected '{' to start getter definition
-bc92ab8b42ae  Docs/Vision/Vision.md:934  expected ',' separator
-f178c1b8e0e9  Docs/Vision/Vision.md:972  expected '{' in body of function declaration
-aa1d08606449  Docs/Vision/Vision.md:987  expected ',' separator
+cfa1e0f3ccb4  Docs/Vision/Vision.md:1031  expected ',' separator
+be62f39682e0  Docs/Vision/Vision.md:107  type '@MainActor (Camera3D) -> ()' cannot conform to 'VideoFeed' [#ProtocolTypeNonConformance]
+006426c05db9  Docs/Vision/Vision.md:1088  expected '{' in body of function declaration
+5c5a08dabc9f  Docs/Vision/Vision.md:1113  expected '{' to start getter definition
+26580fe6f2aa  Docs/Vision/Vision.md:1136  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
+34c07e1c39dd  Docs/Vision/Vision.md:1172  expected ',' separator
+b6753b0533d8  Docs/Vision/Vision.md:1213  expected ',' separator
+1eeb10f31606  Docs/Vision/Vision.md:123  type '@MainActor (Camera3D) -> ()' cannot conform to 'VideoFeed' [#ProtocolTypeNonConformance]
+bdca8b7007b6  Docs/Vision/Vision.md:1232  class 'SnippetProbe' has no initializers
+cbcec9921ae2  Docs/Vision/Vision.md:1259  expected ',' separator
+2e0f3908acb3  Docs/Vision/Vision.md:1319  reference to member 'fieldOfView' cannot be resolved without a contextual type
+bf93c06e1fd8  Docs/Vision/Vision.md:1350  expected ',' separator
+ab4b590c81f4  Docs/Vision/Vision.md:1358  expected ',' separator
+207ac16b7787  Docs/Vision/Vision.md:1369  'async' call in a function that does not support concurrency
+dabd491a4320  Docs/Vision/Vision.md:1379  cannot find 'image' in scope
+b37d2de5f126  Docs/Vision/Vision.md:1389  cannot find 'minimumScore' in scope
+1cb517a75c42  Docs/Vision/Vision.md:1402  cannot find 'bodies' in scope
+a6be6ecbcd02  Docs/Vision/Vision.md:206  expected ',' separator
+7beb51018128  Docs/Vision/Vision.md:216  expected '{' in body of function declaration
+00dac766adb1  Docs/Vision/Vision.md:237  expected '{' to start getter definition
+f3edb81c3f8e  Docs/Vision/Vision.md:243  cannot find 'feed' in scope
+b8047b7bee78  Docs/Vision/Vision.md:258  cannot find 'feed' in scope
+30373466cede  Docs/Vision/Vision.md:281  expected ',' separator
+dea9b68f19a8  Docs/Vision/Vision.md:301  expected '{' in body of function declaration
+5d5c16f5ccac  Docs/Vision/Vision.md:316  cannot find 'faces' in scope
+1da1647e8644  Docs/Vision/Vision.md:333  expected parameter name followed by ':'
+a9413a0ef7ac  Docs/Vision/Vision.md:360  cannot find type 'Node' in scope
+2cf42ccf6dda  Docs/Vision/Vision.md:375  expected ',' separator
+52166dfc11a5  Docs/Vision/Vision.md:401  cannot find type 'Chirality' in scope
+af9590cae86a  Docs/Vision/Vision.md:421  expected ',' separator
+3672b99868c9  Docs/Vision/Vision.md:447  expected '{' to start getter definition
+62a08cfbf4fe  Docs/Vision/Vision.md:476  expected '{' to start getter definition
+b7b045af9d05  Docs/Vision/Vision.md:507  cannot find 'tracker' in scope
+ab5db32f2c65  Docs/Vision/Vision.md:520  expected ',' separator
+f3c88e3b9780  Docs/Vision/Vision.md:529  cannot find 'drawMyBackground' in scope
+6bca905e0b7b  Docs/Vision/Vision.md:547  expected ',' separator
+070e4cf64081  Docs/Vision/Vision.md:572  expected ',' separator
+227417b04092  Docs/Vision/Vision.md:592  cannot find 'encoderURL' in scope
+d9332481baa6  Docs/Vision/Vision.md:634  expected parameter name followed by ':'
+9a3fb8aecfe9  Docs/Vision/Vision.md:662  expected ',' separator
+89d002609bbe  Docs/Vision/Vision.md:688  expected ',' separator
+de264bce6eb7  Docs/Vision/Vision.md:715  expected ',' separator
+6f077e6e8bb9  Docs/Vision/Vision.md:757  expected '{' to start getter definition
+d1425fc54681  Docs/Vision/Vision.md:773  expected ',' separator
+9b7a1d5882a9  Docs/Vision/Vision.md:803  expected '{' to start getter definition
+dee10b654a59  Docs/Vision/Vision.md:826  expected ',' separator
+74524523d73d  Docs/Vision/Vision.md:845  expected '{' to start getter definition
+ddfc90dfdf31  Docs/Vision/Vision.md:885  expected ',' separator
+1f6728d0dc5c  Docs/Vision/Vision.md:91  expected ',' separator
+3c4a18f23a50  Docs/Vision/Vision.md:919  expected '{' to start getter definition
+bc92ab8b42ae  Docs/Vision/Vision.md:936  expected ',' separator
+f178c1b8e0e9  Docs/Vision/Vision.md:974  expected '{' in body of function declaration
+aa1d08606449  Docs/Vision/Vision.md:989  expected ',' separator
