@@ -120,36 +120,26 @@ fdc04519f206  Guide/30-Landscapes.md:96  cannot find 'island' in scope
 298b8d77d963  Guide/32-CharactersAndCloth.md:196  labeled block needs 'do'
 c902bc376742  Guide/33-SculptingWithFields.md:202  cannot find 'a' in scope
 1a59c3d7b6ab  Guide/33-SculptingWithFields.md:301  cannot find 'cluster' in scope
-ca8dd525bebc  Guide/36-Seeing.md:133  cannot find 'faces' in scope
-bf0d51f5b035  Guide/36-Seeing.md:154  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-61552bb4a54e  Guide/36-Seeing.md:255  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-966ebfa7e954  Guide/36-Seeing.md:274  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-d73e49577827  Guide/36-Seeing.md:305  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-07a542801faa  Guide/36-Seeing.md:326  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-b380cfa137a1  Guide/36-Seeing.md:340  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-8b185ae41960  Guide/36-Seeing.md:354  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-af4830ee75ab  Guide/36-Seeing.md:369  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-39034bac4599  Guide/36-Seeing.md:399  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-1fae212d3f31  Guide/36-Seeing.md:433  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-50726a7e934f  Guide/36-Seeing.md:448  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-ec4e3ecdc83e  Guide/36-Seeing.md:469  cannot find 'encoderURL' in scope
-492acbe459b1  Guide/36-Seeing.md:483  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-f3d818131e23  Guide/36-Seeing.md:497  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-31e2258486fa  Guide/36-Seeing.md:511  cannot find 'rect' in scope
-92eee42032eb  Guide/36-Seeing.md:525  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
-0efaa6bbe105  Guide/36-Seeing.md:568  type '@MainActor (Camera3D) -> ()' cannot conform to 'VideoFeed' [#ProtocolTypeNonConformance]
-87607515e1e0  Guide/36-Seeing.md:640  value of type '@MainActor (Camera3D) -> ()' has no member 'frame'
-aaa436bb2a19  Guide/39-AugmentedReality.md:447  cannot find 'face' in scope
-5249e70b1637  Guide/39-AugmentedReality.md:468  cannot find 'sparkle' in scope
-3adf49492d99  Guide/40-Listening.md:370  'module' is inaccessible due to 'internal' protection level
-8c2df3d28d09  Guide/40-Listening.md:40  'module' is inaccessible due to 'internal' protection level
-132366d34ec4  Guide/42-MakingSound.md:204  'module' is inaccessible due to 'internal' protection level
-2fa835deb3fe  Guide/42-MakingSound.md:475  'module' is inaccessible due to 'internal' protection level
-35fdc3608a11  Guide/43-MusicByRule.md:245  expected '}' in class
-2d75fe036147  Guide/43-MusicByRule.md:356  extraneous '}' at top level
-f7feb892ee05  Guide/47-HandingItOver.md:424  'override' can only be specified on class members
-40a3b6802ed1  Guide/48-Installations.md:204  expected '}' in class
-d1d3a8147853  Guide/48-Installations.md:251  extraneous '}' at top level
+bf0d51f5b035  Guide/36-Seeing.md:146  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
+1fae212d3f31  Guide/36-Seeing.md:241  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
+50726a7e934f  Guide/36-Seeing.md:256  argument type '@MainActor (Camera3D) -> ()' does not conform to expected type 'FrameSource'
+0efaa6bbe105  Guide/36-Seeing.md:301  type '@MainActor (Camera3D) -> ()' cannot conform to 'VideoFeed' [#ProtocolTypeNonConformance]
+87607515e1e0  Guide/36-Seeing.md:373  value of type '@MainActor (Camera3D) -> ()' has no member 'frame'
+321bce0947be  Guide/37-ReadingPeopleAndThings.md:121  cannot find 'hand' in scope
+40ada34651df  Guide/37-ReadingPeopleAndThings.md:277  cannot find 'side' in scope
+c11b851c8fc4  Guide/37-ReadingPeopleAndThings.md:452  cannot find 'encoderURL' in scope
+55540141a67a  Guide/37-ReadingPeopleAndThings.md:53  cannot find 'bodies' in scope
+3e7f525ca062  Guide/40-AugmentedReality.md:447  cannot find 'face' in scope
+027c645c0efc  Guide/40-AugmentedReality.md:468  cannot find 'sparkle' in scope
+f5fd538bb8d4  Guide/41-Listening.md:370  'module' is inaccessible due to 'internal' protection level
+823df6151126  Guide/41-Listening.md:40  'module' is inaccessible due to 'internal' protection level
+2e39ea7600df  Guide/43-MakingSound.md:204  'module' is inaccessible due to 'internal' protection level
+bfd5443efec4  Guide/43-MakingSound.md:475  'module' is inaccessible due to 'internal' protection level
+6b9f4e6434f4  Guide/44-MusicByRule.md:245  expected '}' in class
+9dc9a93d7ddb  Guide/44-MusicByRule.md:356  extraneous '}' at top level
+af8da98fc42a  Guide/48-HandingItOver.md:424  'override' can only be specified on class members
+5bcc8947767c  Guide/49-Installations.md:204  expected '}' in class
+5a580fb264e0  Guide/49-Installations.md:251  extraneous '}' at top level
 ef2be2e2e16b  Guide/A-JustEnoughSwift.md:124  cannot find 'meteors' in scope
 d4f956b692d5  Guide/A-JustEnoughSwift.md:134  unary operator cannot be separated from its operand
 82432bb8795f  Guide/A-JustEnoughSwift.md:145  unary operator cannot be separated from its operand

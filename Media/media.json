@@ -46,10 +46,10 @@
         "33-SculptingWithFields/Molten",
         "34-TracedLight/LamplitRoom",
         "36-Seeing/MotionBrush",
-        "37-Depth/GhostRoom",
-        "40-Listening/Resonator",
-        "46-Performing/Finale",
-        "48-Installations/WallOfBars"
+        "38-Depth/GhostRoom",
+        "41-Listening/Resonator",
+        "47-Performing/Finale",
+        "49-Installations/WallOfBars"
       ],
       "width": 1600
     },
@@ -1349,63 +1349,69 @@
       "width": 1080,
       "height": 1080
     },
-    "37-Depth": {
+    "37-ReadingPeopleAndThings": {
+      "clip": "guide/37-ReadingPeopleAndThings.mp4?v=d5953235",
+      "still": "Images/37-ReadingPeopleAndThings/Chronophotograph.jpg",
+      "width": 1620,
+      "height": 1080
+    },
+    "38-Depth": {
       "clip": "guide/37-Depth.mp4?v=bd16aaec",
-      "still": "Images/37-Depth/GhostRoom.jpg",
+      "still": "Images/38-Depth/GhostRoom.jpg",
       "width": 1080,
       "height": 1080
     },
-    "38-ThePhoneAsASensor": {
+    "39-ThePhoneAsASensor": {
       "clip": "guide/38-ThePhoneAsASensor.mp4?v=e0e3215e",
-      "still": "Images/38-ThePhoneAsASensor/SolidDancer.jpg",
+      "still": "Images/39-ThePhoneAsASensor/SolidDancer.jpg",
       "width": 1080,
       "height": 1080
     },
-    "39-AugmentedReality": {
+    "40-AugmentedReality": {
       "clip": "guide/39-AugmentedReality.mp4?v=31d62fe4",
-      "still": "Images/39-AugmentedReality/BallInTheWall.jpg",
+      "still": "Images/40-AugmentedReality/BallInTheWall.jpg",
       "width": 1080,
       "height": 1440
     },
-    "40-Listening": {
+    "41-Listening": {
       "clip": "guide/39-Listening.mp4?v=bb77c0e8",
-      "still": "Images/40-Listening/Resonator.jpg",
+      "still": "Images/41-Listening/Resonator.jpg",
       "width": 1080,
       "height": 1080
     },
-    "41-ControlsAndSignals": {
+    "42-ControlsAndSignals": {
       "clip": "guide/40-ControlsAndSignals.mp4?v=ec190770",
-      "still": "Images/41-ControlsAndSignals/WeatherRose.jpg",
+      "still": "Images/42-ControlsAndSignals/WeatherRose.jpg",
       "width": 1080,
       "height": 1080
     },
-    "43-MusicByRule": {
+    "44-MusicByRule": {
       "clip": "guide/42-MusicByRule.mp4?v=a26b146c",
-      "still": "Images/43-MusicByRule/MusicBox.jpg",
+      "still": "Images/44-MusicByRule/MusicBox.jpg",
       "width": 1080,
       "height": 1080
     },
-    "44-FinishingASketch": {
+    "45-FinishingASketch": {
       "clip": "guide/43-FinishingASketch.mp4?v=05e76dca",
-      "still": "Images/44-FinishingASketch/ContourChart.jpg",
+      "still": "Images/45-FinishingASketch/ContourChart.jpg",
       "width": 1080,
       "height": 1080
     },
-    "45-MakingItPhysical": {
+    "46-MakingItPhysical": {
       "clip": "guide/44-MakingItPhysical.mp4?v=2fa9d910",
-      "still": "Images/45-MakingItPhysical/PrintedKnot.jpg",
+      "still": "Images/46-MakingItPhysical/PrintedKnot.jpg",
       "width": 1080,
       "height": 1080
     },
-    "46-Performing": {
+    "47-Performing": {
       "clip": "guide/31-SharingAndPerforming.mp4?v=ba900a49",
       "height": 1080,
-      "still": "Images/46-Performing/Finale.jpg",
+      "still": "Images/47-Performing/Finale.jpg",
       "width": 1080
     },
-    "48-Installations": {
+    "49-Installations": {
       "clip": "guide/47-Installations.mp4?v=5674a010",
-      "still": "Images/48-Installations/WallOfBars.jpg",
+      "still": "Images/49-Installations/WallOfBars.jpg",
       "width": 1280,
       "height": 720
     }

@@ -272,8 +272,8 @@ override func draw() {
 ### FaceTracker
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/36-Seeing/Landmarks-dark.jpg">
-  <img src="../../Guide/Images/36-Seeing/Landmarks.jpg" alt="Three panels: a hand skeleton of 21 dots wired finger by finger, a face of 76 dots grouped into contour, brows, eyes, nose and lips regions, and a body skeleton of 19 dots" width="680">
+  <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/37-ReadingPeopleAndThings/Landmarks-dark.jpg">
+  <img src="../../Guide/Images/37-ReadingPeopleAndThings/Landmarks.jpg" alt="Three panels: a hand skeleton of 21 dots wired finger by finger, a face of 76 dots grouped into contour, brows, eyes, nose and lips regions, and a body skeleton of 19 dots" width="680">
 </picture>
 
 ```swift
@@ -324,8 +324,8 @@ for face in faces.faces {
 ### ContourDetector
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/36-Seeing/Contours-dark.jpg">
-  <img src="../../Guide/Images/36-Seeing/Contours.jpg" alt="Two panels: a photograph of two open palms lit against a black ground, and the same hands traced as orange vector outlines, fingers and all, with the creases of each palm coming back as holes inside it" width="680">
+  <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/37-ReadingPeopleAndThings/Contours-dark.jpg">
+  <img src="../../Guide/Images/37-ReadingPeopleAndThings/Contours.jpg" alt="Two panels: a photograph of two open palms lit against a black ground, and the same hands traced as orange vector outlines, fingers and all, with the creases of each palm coming back as holes inside it" width="680">
 </picture>
 
 ```swift
@@ -625,8 +625,8 @@ struct Segmentation {
 ### RectangleDetector
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/36-Seeing/ReadingTheDesk-dark.jpg">
-  <img src="../../Guide/Images/36-Seeing/ReadingTheDesk.jpg" alt="Two panels: a photograph of a desk from above with a laptop, a cup, a plant and a notebook, and the same picture with orange quads on the trackpad, the cup and the notebook, and boxes around the five lines printed on the notebook's cover" width="680">
+  <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/37-ReadingPeopleAndThings/ReadingTheDesk-dark.jpg">
+  <img src="../../Guide/Images/37-ReadingPeopleAndThings/ReadingTheDesk.jpg" alt="Two panels: a photograph of a desk from above with a laptop, a cup, a plant and a notebook, and the same picture with orange quads on the trackpad, the cup and the notebook, and boxes around the five lines printed on the notebook's cover" width="680">
 </picture>
 
 ```swift
@@ -766,7 +766,7 @@ Read `confidence` to tell whether the patch is lost, since the box stays put whe
 
 ### TrajectoryTracker
 
-<img src="../../Guide/Images/36-Seeing/Trajectory.jpg" alt="Two panels: six frames of a made-up clip overlaid, showing a bright ball rising in six steps, and the same clip's newest frame with orange dots on the sightings, a fitted arc, and a dashed continuation passing through pale rings" width="680">
+<img src="../../Guide/Images/37-ReadingPeopleAndThings/Trajectory.jpg" alt="Two panels: six frames of a made-up clip overlaid, showing a bright ball rising in six steps, and the same clip's newest frame with orange dots on the sightings, a fitted arc, and a dashed continuation passing through pale rings" width="680">
 
 ```swift
 TrajectoryTracker(_ source: any FrameSource, minObservationCount: Int = 10,

@@ -29,7 +29,8 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 - **Recordings are format 2, and their depth is lighter.** Ollin Capture stores a depth map as 16-bit millimeters, within half a millimeter of what the phone measured, at a fraction of the weight. Older recordings still play. A new recording needs this Ollin on the Mac, so update both together. [What is in the folder](Docs/3D/Phone.md#what-is-in-the-folder)
 - **`PhoneWallTiles` and `PhonePoster` let you choose the surface.** Click a wall to play on it, in a Room or a World recording. The choice is a parameter (`chosen`, and the poster's four corners), so it can be saved or passed with `--param`.
-- **The Guide's Chapter 38 is two chapters.** *The iPhone as a sensor* keeps the body, the hands, the gaze, what the picture shows, and the phone in your hand. The new Chapter 39, [Augmented reality](Guide/39-AugmentedReality.md), plays a recording and draws in the room it shows. Chapters 39 to 47 are now 40 to 48.
+- **The Guide's chapter on the iPhone is two chapters.** *The iPhone as a sensor* keeps the body, the hands, the gaze, what the picture shows, and the phone in your hand. The new Chapter 40, [Augmented reality](Guide/40-AugmentedReality.md), plays a recording and draws in the room it shows.
+- **The Guide's Chapter 36 is two chapters.** *Seeing* keeps the camera, motion, labels, and the screen. The new Chapter 37, [Reading people and things](Guide/37-ReadingPeopleAndThings.md), reads bodies, hands, print, and things followed across frames. With both splits, Chapters 37 and 38 are now 38 and 39, and 39 to 47 are 41 to 49.
 
 ### Fixed
 

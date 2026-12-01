@@ -6,7 +6,7 @@
 
 <img src="Images/36-Seeing/MotionBrush.jpg" alt="A dark canvas with thousands of short colored strokes in greens, magentas, cyans, blues, purples, reds and yellows, gathered into one large tangle across the middle where the picture moved, with the edges mostly empty" width="560">
 
-A camera gives a sketch someone to answer, as a picture and through trackers that turn each frame into values you read in `draw()`. The steps end on optical flow, the picture's motion read on the Mac with nothing sent away, and the brush above paints with it. Beyond it, trackers find a body's joints, lift out a person, read print, follow one thing, and name what a picture shows. The screen becomes a source too.
+A camera gives a sketch someone to answer, as a picture and through trackers that turn each frame into values you read in `draw()`. The steps end on optical flow, the picture's motion read on the Mac with nothing sent away, and the brush above paints with it. Beyond it, two trackers say what a picture shows and where an eye would go. The camera's frame lights a 3D scene, the screen becomes a source, and a history of frames bends time. [Chapter 37](37-ReadingPeopleAndThings.md) reads the people and things in the picture.
 
 ## The webcam is an image
 
@@ -73,6 +73,8 @@ override func draw() {
 
 While you build a sketch that reads people, rehearse it on footage. Standing in front of the camera for every change is tiring, and no two takes move the same way. A clip moves the same way every run, so the change you just made is the only thing that changed. Swap the camera back in once the sketch reads the film well. A tracker reads a clip in an export too. Each frame under the playhead is read before the frame that shows it is drawn, so every run reads the same frames.
 
+### The camera or the film: Camera.or
+
 `Camera.or` puts the two together: the camera where there is one, and the film where there is not.
 
 ```swift
@@ -128,19 +130,9 @@ The second half of the diagram is about coordinates. Trackers report geometry in
 
 Pass `mirrored: true` to them when the sketch should answer like a bathroom mirror, left for left. It usually feels right for a sketch you stand in front of. `drawFrame` has no such switch. To show the feed flipped as well, draw it as `withState { translate(width, 0); scale(-1, 1); drawFrame(camera) }`, which flips the canvas left for right.
 
-What a tracker hands back shakes. Each frame is analyzed on its own, so a box moves a few pixels between two frames of a scene where nothing moved, and a thing the tracker is unsure of blinks in and out. `@Steadied` holds found things steady. You assign what was found every frame, and read the same things back:
+What a tracker hands back shakes a little from frame to frame, and a thing it is unsure of blinks in and out. [Chapter 37](37-ReadingPeopleAndThings.md#the-same-things-in-the-next-frame-steadied) holds found things steady with `@Steadied`.
 
-```swift
-@Steadied var boxes: [Rectangle] = []
-
-// in draw(), after `guard let rect = drawFrame(camera) else { return }`
-boxes = faces.faces.map { $0.bounds(in: rect) }     // as found
-for box in boxes { drawRect(box) }                  // steady
-```
-
-Each box is matched to the one before it and smoothed. A new one shows once it has been found for a tenth of a second. One that goes missing stays for three tenths, so a frame the tracker misses is not a blink. `$boxes.things` gives each box a number that stays with it for as long as it lasts, which is how a sketch keeps one color on one face.
-
-It steadies any list of boxes. It also takes the labeled boxes and the four-cornered outlines of the detectors later in this chapter as they are, with no `map`. [`ObjectDetection`](../Examples/Vision/ObjectDetection/Sketch.swift) and [`RectangleScan`](../Examples/Vision/RectangleScan/Sketch.swift) draw through it, and the [reference](../Docs/Helpers/Steadied.md) has its settings.
+Many trackers run **trained models**, programs that learned from many example pictures rather than rules someone wrote. The heavier ones want Apple silicon. Every tracker exposes `isAvailable` and `unavailableReason`, and `drawStatus(reason, style: .warning)` turns the reason into the standard notice on the canvas instead of a silent nothing. Most trackers also read a single picture once, with no feed at all. The one-shot call is asynchronous, meaning its answer arrives a moment later rather than on the spot. `waitFor` holds the sketch until it does and hands the answer back, as [Appendix A](A-JustEnoughSwift.md#swift-youll-see-in-listings) lists. `try? waitFor(photo) { try await FaceTracker.detect(in: $0) }` hands back the faces in `photo`, an `Image` you loaded.
 
 ## The picture as a field: optical flow
 
@@ -224,196 +216,12 @@ The loop throws 900 brushes at random spots and asks the field for the motion un
 Then make it yours:
 
 - Change what motion means by using `field.averageFlow(in: bounds)` to steer one big brush instead of 900 small ones. The sketch becomes a single line that follows the room.
-- Paint with yourself instead of your motion. Swap the flow for `PersonSegmenter`, from [the person as pixels](#the-person-as-pixels-lifting-the-subject) below. Stamp its `matte`, tinted, wherever you stand, so motion leaves silhouettes.
-- Drive the brush with `HandTracker`'s `.indexTip` instead of flow, and you're drawing in the air. [The body as a controller](#the-body-as-a-controller-hands-faces-and-bodies) below teaches the hand tracker.
+- Paint with yourself instead of your motion. Swap the flow for `PersonSegmenter`, from [Chapter 37](37-ReadingPeopleAndThings.md#the-person-as-pixels-personsegmenter-and-subjectsegmenter). Stamp its `matte`, tinted, wherever you stand, so motion leaves silhouettes.
+- Drive the brush with `HandTracker`'s `.indexTip` instead of flow, and you're drawing in the air. [Chapter 37](37-ReadingPeopleAndThings.md#hands-as-joints-handtracker) teaches the hand tracker.
 
 To rehearse the brush without standing up, swap `camera` for the film from [When there is no camera](#when-there-is-no-camera-stills-and-footage), with `film.play()` in place of `camera.start()`. The dancer then paints a picture like the one at the top of the chapter, flipped left for right by `mirrored: true`. When the clip loops back to its start, the jump reads as one burst of motion, and `flow.reset()` right after the jump clears it.
 
-This sketch paints from what happens in front of it, so keep a live painting by recording the window. Use the Mac's own screen recording, Shift-Command-5. Or send the sketch to another app while it runs, as [Chapter 46](46-Performing.md#live-feeds-into-other-apps) shows. Rehearsed on the film, it exports too. An export hands the tracker each frame of the film before it draws the frame that shows it. So every run paints from the same frames.
-
-## Reading people: poses, landmarks, and segmentation
-
-The brush read how the picture moved and never asked who was moving. Several trackers read people instead. Some find the named parts of a hand, a face, or a body, and others lift a person's pixels out of the frame.
-
-### The body as a controller: hands, faces, and bodies
-
-The face listing drew what it found. A sketch can also steer by it. A fingertip can stand in for the mouse, a head's turn can swing a scene, and a raised arm can start something. The figure shows the named parts of the three flat trackers, and a fourth reads a body in space:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="Images/36-Seeing/Landmarks-dark.jpg">
-  <img src="Images/36-Seeing/Landmarks.jpg" alt="Three panels: a hand skeleton of 21 dots wired finger by finger, a face drawn as dots grouped into contour, brows, eyes, nose and lips, labeled 76 points in regions, and a body skeleton labeled 19 joints" width="680">
-</picture>
-
-**`HandTracker`** finds up to two hands, and `maxHandCount:` asks for more. Each is a `Hand` of 21 joints, the wrist plus four joints per finger, base to tip. `hand.point(.indexTip, in: rect)` is a fingertip as a canvas point. `finger(.index, in: rect)` gives one finger as a polyline, and `bones(in: rect)` the whole skeleton as line segments. Gestures come from arithmetic on a few joints. Thumb tip near index tip is a pinch. Five spread tips are an open hand. The index tip alone is a cursor that needs no mouse.
-
-**`FaceTracker`** finds every face with its head pose and 76 landmark points. The points come in named regions: `.faceContour`, the brows, the eyes, `.nose`, the lips, and the pupils. The head pose is three angles in radians. `roll` tips the head toward a shoulder, `yaw` turns it left or right, and `pitch` nods it up or down. Each region comes back ready to `drawPolyline`, so a face overlay is a short loop.
-
-**`BodyTracker`** finds every person as a 19-joint pose skeleton, head to ankles. Each body carries a **confidence**, a number from 0 to 1 for how sure the tracker is. Joints it can't see, or is unsure of, are left out, often the legs at a desk. So what you get is what the camera saw.
-
-**`BodyTracker3D`** reads a person as positions in space instead. From the same ordinary webcam it places 17 joints in meters. So the sketch knows how far away someone is standing, and what their pose looks like from the side. You read it in whichever of three spaces suits what you're drawing. `point(_:in:)` and `bones(in:)` behave like the flat tracker's, for an overlay on the feed. `position(_:)` and the no-argument `bones()` give meters with the pelvis at the origin. Plotting `(z, y)` then draws the person from the side and `(x, z)` from above, views no camera was at. And `cameraRelativePosition(_:)` gives meters from the lens, which makes a joint's z its distance. `body.distance` is the shortcut for the whole person's.
-
-```swift
-lazy var pose = BodyTracker3D(camera)
-// in draw(), with `rect` from drawFrame and `side` a spot to draw the side view:
-if let body = pose.body {
-    for (a, b) in body.bones(in: rect) { drawLine(a, b) }        // over the feed
-    for (a, b) in body.bones() {                                 // seen from the side
-        drawLine(side + Vector2(a.z, -a.y) * 200, side + Vector2(b.z, -b.y) * 200)
-    }
-}
-```
-
-`Examples/Vision/BodyPose3D` draws that side view in an inset beside the feed. The 3D tracker differs from the flat one in two ways. It follows only one person, so `body` is a single optional rather than a list. It also places the whole skeleton every time, guessing at the joints it can't see, rather than leaving them out. There's also `body.height`, an estimate of how tall the person is. `heightEstimation` says whether that came from real depth data or from scaling the skeleton to a standard height. Scaling is all a plain webcam can offer.
-
-These trackers run trained models, programs that learned from many example pictures rather than rules someone wrote. The heavier ones, body pose and the segmenters in [the person as pixels](#the-person-as-pixels-lifting-the-subject), want Apple silicon. Every tracker exposes `isAvailable` and `unavailableReason`, and `drawStatus(reason, style: .warning)` turns the reason into the standard notice on the canvas instead of a silent nothing. Most trackers also read a single picture once, with no feed at all. The one-shot call is asynchronous, meaning its answer arrives a moment later rather than on the spot. `waitFor` holds the sketch until it does and hands the answer back, as [Appendix A](A-JustEnoughSwift.md#swift-youll-see-in-listings) lists. `try? waitFor(photo) { try await FaceTracker.detect(in: $0) }` hands back the faces in `photo`, an `Image` you loaded.
-
-### The person as pixels: lifting the subject
-
-The joints reduce a person to a few points. Sometimes you want the person's pixels instead, to cut them out, glow them, or stamp them. Splitting a picture into its subject and the rest is called **segmentation**. **`PersonSegmenter`** finds the people in the frame. **`SubjectSegmenter`** finds whatever stands out, whether or not it's a person. Both hand back the same two pictures.
-
-```swift
-lazy var people = PersonSegmenter(camera)
-
-override func draw() {
-    background(.black)                       // or anything: this is the new backdrop
-    guard let rect = camera.fittedRectangle(in: bounds) else { return }
-    if let cutout = people.cutout { drawImage(cutout, in: rect) }
-}
-```
-
-The block never draws the frame, since that would cover the new backdrop. `camera.fittedRectangle(in: bounds)` answers where `drawFrame` would have put it, so the cutout lands in the same place.
-
-`matte` is a soft white silhouette, and its alpha says how much each pixel belongs to the subject. `tint(_:)` then turns it into a shadow, a glow, or a flat colored figure. `cutout` is the frame's own pixels with the background gone, ready to draw over whatever your sketch has already drawn. Both come back as ordinary `Image`s, so draw them into the same rectangle as the frame and they land on the picture.
-
-Stamp the matte every frame without clearing and you have a trail of yourself. It is [Chapter 19](19-LayersAndEffects.md#the-canvas-that-keeps-everything-noclear)'s `noClear`, with a person as the brush. `PersonSegmenter` takes a `quality:` that trades edge detail for speed. `SubjectSegmenter` adds a `count` of how many separate subjects it found. While nothing in the picture stands out, `count` is `0` and `matte` and `cutout` are `nil`. Both need Apple silicon, like the pose trackers.
-
-## Reading outlines and print: contours, rectangles, text, and codes
-
-The brush read motion, and a still room gave it nothing. Much of what a camera sees holds still: a hand held up to it, a page, a card, a code on a phone. These trackers read the flat, high-contrast things in a picture, and they read them in a still frame as well as a moving one.
-
-### A frame as vector shapes: ContourDetector
-
-**`ContourDetector`** traces the boundaries between dark and light into closed vector outlines. It hands them back as [Chapter 15](15-ShapesAsMaterial.md)'s `Shape`s, holes and all. It is for turning a camera into a live vectorizer, with every shape ready for a boolean, a hatch, or a plotter. Following the border of a light region pixel by pixel is a classic of computer vision. It comes from Satoshi Suzuki and Keiichi Abe's border following of 1985. Apple's Vision framework does the tracing here.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="Images/36-Seeing/Contours-dark.jpg">
-  <img src="Images/36-Seeing/Contours.jpg" alt="Two panels: a photograph of two open palms lit against a black ground, and the same hands traced as orange vector outlines, the palms whole with their creases as holes and the fingers broken into separate pieces at their joints" width="680">
-</picture>
-
-The picture on the left is one of the bundled photographs, two palms lit against a black ground. A tracer wants that, one clear boundary between light and dark. On the right are the shapes the detector traced. The creases of each palm come back as holes inside the hand, and the finger joints break the fingers into pieces.
-
-```swift
-lazy var outlines = ContourDetector(camera, detectsDarkOnLight: false)
-
-// in draw(), after `guard let rect = drawFrame(camera) else { return }`
-noFill(); stroke(.orange)
-for shape in outlines.shapes(in: rect) { drawShape(shape) }
-```
-
-The subject here is the light half of the picture, so the block asks for `detectsDarkOnLight: false`. Get that backwards and you trace the room instead of the hands. Once a camera frame is a list of `Shape`s, everything from [Chapter 15](15-ShapesAsMaterial.md) applies. Boolean it, offset it, hatch it, warp it, or export it as SVG for a plotter.
-
-### Paper and screens: RectangleDetector
-
-**`RectangleDetector`** finds rectangular things, a sheet of paper, a screen, a card on a desk, and reports each one's four corners. It works on them at an angle, so the corners come back in perspective rather than as an upright box. A document scanner needs that to flatten a page. It is classical computer vision, with no trained model, so it needs no Apple silicon, and Apple's Vision framework does the work.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="Images/36-Seeing/ReadingTheDesk-dark.jpg">
-  <img src="Images/36-Seeing/ReadingTheDesk.jpg" alt="Two panels: a photograph of a desk from above with a laptop, a cup, a plant and a notebook, and the same picture with orange quads on the trackpad, the cup and the notebook, and boxes around the five lines printed on the notebook's cover" width="680">
-</picture>
-
-The figure reads a photograph of a desk from above. Look at what counts as a rectangle. The trackpad and the notebook do, and so does the rim of the coffee cup, which is round.
-
-```swift
-lazy var cards = RectangleDetector(camera)
-
-// in draw(), after `guard let rect = drawFrame(camera) else { return }`
-noFill(); stroke(.green)
-for card in cards.rectangles { drawPolygon(card.corners(in: rect)) }
-```
-
-A `DetectedRectangle` also offers `center(in:)`, `bounds(in:)` for the upright box around those corners, and a `confidence`. The initializer takes limits on aspect, size and confidence, for when you want to be fussy about what counts as one.
-
-### Words off a page: TextRecognizer
-
-**`TextRecognizer`** reads text off the feed with Apple's on-device text recognition. It is for a sketch that answers what is written in front of it, a sign, a page, a note held up to the camera. It runs on a model every Mac already has. The boxes on the notebook's cover in the figure above are its five lines.
-
-```swift
-lazy var reader = TextRecognizer(camera, quality: .accurate)
-
-// in draw(), after `guard let rect = drawFrame(camera) else { return }`
-noFill(); stroke(.green)
-for line in reader.lines { drawRect(line.bounds(in: rect)) }
-```
-
-`reader.lines` is one `DetectedText` per line, each carrying its `text` and its `bounds(in:)`, and `reader.text` joins every line into a single string. The `quality:` argument trades speed for thoroughness. `.fast` keeps up with a live feed and is the default there, but it can miss small print. So the block asks for `.accurate`. `.accurate` reads more and is the default for a still image.
-
-### Codes a phone can make: BarcodeScanner
-
-**`BarcodeScanner`** decodes barcodes and QR codes. The QR code was designed in 1994 at Denso Wave, then a division of the Japanese company Denso, to track parts in manufacturing. Now anyone can make one on a phone. That makes it a friendly way to hand a running installation some input. A `DetectedBarcode` gives you the decoded `payload`, the `symbology` that says which kind of code it was, and `corners(in:)` for where it sits. Like the rectangle detector, it needs no trained model.
-
-```swift
-lazy var codes = BarcodeScanner(camera)
-
-// in draw():
-if let text = codes.barcodes.first?.payload { drawText(text, 40, 60) }
-```
-
-## Following one thing: ObjectTracker and TrajectoryTracker
-
-The brush read every part of the picture at once. Sometimes one thing matters, a cup someone picks up or a ball someone throws. A detector looks at each frame fresh and finds whatever it has a model for. These two trackers follow one thing across frames instead. One is handed a thing to follow, and the other finds things that fly on its own.
-
-### A patch you point at: ObjectTracker
-
-**`ObjectTracker`** follows a patch of picture from frame to frame. You give it a box, and it keeps the box on that patch as it moves. It is for following something no recognizer has heard of, the thing you clicked. Following a patch this way is called visual object tracking, a long-standing job in computer vision, and Apple's Vision framework does the work.
-
-```swift
-lazy var tracker = ObjectTracker(camera)
-var view = Rectangle(x: 0, y: 0, width: 1, height: 1)
-
-override func draw() {
-    guard let rect = drawFrame(camera) else { return }
-    view = rect
-    if let object = tracker.trackedObject {
-        noFill(); stroke(.green)
-        drawRect(object.bounds(in: view))
-    }
-}
-
-override func mousePressed() {
-    tracker.track(centeredAt: Vector2(mouseX, mouseY), size: 160, in: view)
-}
-```
-
-Click something and the sketch follows it. `track(centeredAt:size:in:)` hands the tracker a square 160 points across around the click, mapped through `view`, the rectangle the frame landed in. Alongside its box, `trackedObject` carries a `confidence` that falls as the patch is hidden, leaves the frame, or moves too fast to keep up with. Fade an overlay by it, or give up below a threshold and ask for a new box.
-
-A detector's box seeds it as well as a click does: pass a face's `bounds(in: view)` to `track(_:in:)`. The `ObjectTracking` example does that with the bundled dance film, where nobody is there to click. One lock from the face follows the dancer's head through the turns of the dance. The face detector is asked again only when the confidence says the patch is lost.
-
-### Things that fly: TrajectoryTracker
-
-**`TrajectoryTracker`** waits for things that fly. It is for a sketch that answers a throw, a catch, or a bounce. Rather than being pointed at something, it watches for the curve of a thrown thing. A ball tossed or a pebble bouncing then arrives on its own as a `DetectedTrajectory`, a run of sightings with a parabola fitted through them. Galileo showed in 1638 that a thrown thing follows a parabola, and that shape is what the tracker looks for.
-
-<img src="Images/36-Seeing/Trajectory.jpg" alt="Two panels: six frames of a made-up clip overlaid, showing a bright ball rising in six steps, and the same clip's newest frame with orange dots on the sightings, a fitted arc, and a dashed continuation passing through pale rings" width="680">
-
-The dashed line runs past the last sighting. `equationCoefficients` is the fitted parabola in normalized coordinates, its three numbers packed as one value, so with `c` holding it, `y = c.x · x² + c.y · x + c.z`. Nothing stops you sampling it further, which is a guess about where the thing is going:
-
-```swift
-lazy var flights = TrajectoryTracker(camera)
-
-// in draw(), with `view` the rectangle the frame landed in:
-for arc in flights.trajectories {
-    drawPolyline(arc.projectedPoints(in: view))              // the path so far
-    let c = arc.equationCoefficients
-    drawPolyline(stride(from: 0.5, through: 1, by: 0.02).map { x in
-        VisionSpace.point(x, c.x * x * x + c.y * x + c.z, in: view)
-    })                                                       // where it's headed
-}
-```
-
-`VisionSpace.point(_:_:in:)` maps a normalized point into the frame's rectangle, the same flip and scale the `in:` helpers do. The block samples the right half of the frame, `x` from 0.5 to 1, which suits a flight moving right. For your own, start from the last sighting and step the way it is moving.
-
-The clip in the figure shows the ball only on its way up. The pale rings are where it went in the frames the tracker never saw, and the dashed curve runs through them. A parabola has only three numbers in it, so a handful of sightings is enough to follow the rest of the flight.
-
-It asks two things of you. Hold the camera still, because a moving camera turns the whole scene into motion. And be patient, because an arc is reported only once its object has been seen `minObservationCount` times, ten by default. Call `reset()` after the scene jumps, like a clip looping back to its start, so the jump isn't read as something flying. Each arc keeps a stable `id` as more of it comes into view, so you can gather sightings into trails that outlive any single frame. `detectedPoints(in:)` gives the raw sightings, and `projectedPoints(in:)` puts them on the fitted curve. The projected ones are smoother, and usually the ones to draw.
+This sketch paints from what happens in front of it, so keep a live painting by recording the window. Use the Mac's own screen recording, Shift-Command-5. Or send the sketch to another app while it runs, as [Chapter 47](47-Performing.md#live-feeds-into-other-apps) shows. Rehearsed on the film, it exports too. An export hands the tracker each frame of the film before it draws the frame that shows it. So every run paints from the same frames.
 
 ## What the picture is about: labels and saliency
 
@@ -457,81 +265,6 @@ if let heat = eyes.heatMap {
 ```
 
 `heatMap` is a white image whose alpha is the salience, so a `tint(_:)` turns it into a glow over the picture. `regions` are the boxes it peaks in. And `salience(at:in:)` answers for one canvas point, which is the field-shaped reading of [Chapter 14](14-FieldsAndFlow.md). Use it as a density for stippling, a weight for where to spend detail, or an attractor for particles. There are two kinds, chosen with `mode:`. The default `.attention` predicts where people look, while `.objectness` highlights regions likely to hold separate objects, whether or not they draw the eye. The mode is fixed when you make the tracker, so read both by making two.
-
-## Models of your own
-
-The motion brush needed only what the Mac finds on its own. The entries below run trained models you download, whose learned numbers are called **weights**, and Ollin ships none. `Scripts/fetch-models.sh` fetches every file they need into `Models/`, and [the reference](../Docs/Vision/Vision.md#modeltracker) says how a sketch kept elsewhere finds that folder with `sketchResource`.
-
-### A click cuts it loose: PointSegmenter
-
-The segmenters in [the person as pixels](#the-person-as-pixels-lifting-the-subject) decide for themselves what the subject is. **`PointSegmenter`** hands that decision to you. Click a thing, any thing, and it comes loose from the picture. The pick is the same `matte` and `cutout` pair, with a `confidence` and a `bounds(in:)` box. A shift-click names a point the matte must not cover, which drops a shadow the pick took along. It runs SAM 2.1, the small version of Nikhila Ravi and colleagues' 2024 model for segmenting whatever a point asks for.
-
-```swift
-lazy var picker = PointSegmenter(camera,
-    imageEncoderAt: encoderURL, promptEncoderAt: promptURL, maskDecoderAt: decoderURL)
-
-picker.pick(at: Vector2(mouseX, mouseY), in: rect)               // in mousePressed()
-if let pick = picker.pick { drawImage(pick.cutout, in: rect) }   // in draw()
-```
-
-The three files behind `encoderURL`, `promptURL`, and `decoderURL`, the frozen frame that makes refining cheap, and `include(_:in:)` are in [the reference](../Docs/Vision/Vision.md#pointsegmenter), and [`PointLift`](../Examples/Vision/PointLift/Sketch.swift) runs that loop, clicks and all.
-
-### Bringing your own model: ModelTracker
-
-When the built-ins run out, **`ModelTracker`** runs a Core ML model of your own over the same frames, with the same attach-and-read shape. Core ML is Apple's format for trained models, and most published models convert to it. It fills whichever read surfaces match what the model puts out. A classifier gives `classifications`, a detector `objects`, an image-to-image model `map` and `image`, and a semantic segmenter `classMask`. The model in the block is Depth Anything V2, by Lihe Yang and colleagues, from 2024.
-
-```swift
-lazy var depth = ModelTracker(camera, modelAt: URL(fileURLWithPath:
-    "Models/DepthAnythingV2SmallF16.mlpackage"))
-
-if let map = depth.map { drawImage(map, in: rect) }               // in draw()
-let near = depth.value(at: Vector2(mouseX, mouseY), in: rect)     // 0 far … 1 near
-```
-
-The four surfaces, loading, and availability are in [the reference](../Docs/Vision/Vision.md#modeltracker), and [`DepthRelief`](../Examples/Vision/DepthRelief/Sketch.swift), [`ObjectDetection`](../Examples/Vision/ObjectDetection/Sketch.swift), [`DigitReader`](../Examples/Vision/DigitReader/Sketch.swift), [`PaintByClass`](../Examples/Vision/PaintByClass/Sketch.swift), and [`StyleMirror`](../Examples/Vision/StyleMirror/Sketch.swift) each read one of them.
-
-### Depth that holds still: DepthTracker
-
-A single-image depth model decides each frame on its own, so a still room's depth shimmers, and `DepthRelief`'s disks with it. **`DepthTracker`** runs a video depth model instead. It keeps what it saw over the last second and reads each new frame against that, so the map moves only when the scene does. The surface is the one `ModelTracker` gives a depth model, `map` and `value(at:in:)`, and the depth is relative, anchored on its first frame. The model is Video Depth Anything, by Sili Chen and colleagues, from 2025.
-
-```swift
-lazy var depth = DepthTracker(camera, modelAt: URL(fileURLWithPath:
-    "Models/VideoDepthAnythingSmallF16.mlpackage"))
-
-if let map = depth.map { drawImage(map, in: rect) }               // in draw()
-if key == "r" { depth.reset() }                                   // a new scene: anchor again
-```
-
-The anchor and `reset()`, the slow `range`, and the build step the model needs are in [the reference](../Docs/Vision/Vision.md#depthtracker). [`DepthContours`](../Examples/Vision/DepthContours/Sketch.swift) draws the depth as contour lines, with a parameter that swaps in the single-image model.
-
-### A clip read whole for an export: DepthClip
-
-A recording can be read whole instead of as it plays. A `DepthTracker` over a playing clip reads it a frame at a time, an export's frames included, and settles over its first second. **`DepthClip`** takes a `VideoPlayer` and runs its file through the video depth model once, in the 32-frame windows it was trained on. So an export has every frame's map from its first frame. Each window is fitted to the one before, so the clip sits on one scale. The pass is kept on disk, and then `map` and `value(at:in:)` answer for the frame under the playhead, the tracker's own calls.
-
-```swift
-var depth: DepthClip?
-
-depth = DepthClip(player, modelAt: URL(fileURLWithPath:              // in setup(), never lazily
-    "Models/VideoDepthAnythingSmallClipF16.mlpackage"))
-if let map = depth?.map { drawImage(map, in: rect) }                 // in draw(), under the playhead
-```
-
-The export rule, the cache, and `range` are in [the reference](../Docs/Vision/Vision.md#depthclip), and [`FootageDepth`](../Examples/Vision/FootageDepth/Sketch.swift) draws the bundled *Voladores de Papantla* clip's depth as contour lines.
-
-### Words as numbers: ConceptTracker
-
-The classifier's `confidence(of: "plant")` answers only for the 1,300 words it was trained on. **`ConceptTracker`** answers for any phrase you can type. Give it a few phrases in plain language and it scores each one against the picture, every frame. The scores are shares across your phrase set and sum to 1, so give it contrasts, the thing and its opposite. It runs MobileCLIP, Apple's small model from 2024, by Pavan Kumar Anasosalu Vasu and colleagues. The scores follow the recipe of CLIP, by Alec Radford and colleagues, from 2021.
-
-```swift
-lazy var ideas = ConceptTracker(camera,
-    imageModelAt: URL(fileURLWithPath: "Models/mobileclip_s0_image.mlpackage"),
-    textModelAt: URL(fileURLWithPath: "Models/mobileclip_s0_text.mlpackage"),
-    vocabularyAt: URL(fileURLWithPath: "Models/bpe_simple_vocab_16e6.txt"),
-    concepts: ["a spooky scene", "a cheerful scene"])
-let spooky = ideas.share(of: "a spooky scene")   // 0…1, every frame, in draw()
-```
-
-The two encoders, `similarity(of:)`, and live phrase changes are in [the reference](../Docs/Vision/Vision.md#concepttracker), and [`TugOfWords`](../Examples/Vision/TugOfWords/Sketch.swift) wires two phrase parameters to a tug-of-war rope.
 
 ## The camera in a 3D scene: the room as the light and the surface
 
@@ -598,8 +331,8 @@ It's a feed like the camera and the film. `drawFrame` letterboxes it, filters wo
 
 ```swift
 let screen = ScreenCapture(.app("Safari"))
-lazy var words = TextRecognizer(screen)     // reads the page as it scrolls
 lazy var faces = FaceTracker(screen)        // finds faces in whatever is playing
+lazy var labels = ImageClassifier(screen)   // names what the window shows
 ```
 
 You say what to capture as a value you write down, so the sketch records what it drew:
@@ -667,17 +400,14 @@ Camera art that answers the people in front of it goes back to the 1970s. Myron 
 - [Vision](../Docs/Vision/Vision.md): every tracker in detail, coordinate mapping, still images, availability.
 - [Video](../Docs/Video/Video.md): loading and playing footage, analysis, the soundtrack, deterministic export.
 - [Sample photos](../Docs/Drawing/SamplePhotos.md): the twenty bundled pictures and the film, with their credits.
-- [Found things held steady](../Docs/Helpers/Steadied.md): `@Steadied` in full, with its settings, each thing's number, what was measured on the detectors, and how to steady a type of your own.
 - [A live camera environment](../Docs/3D/3D.md#live-environment): `Environment.feed` with any `VideoFeed`, how the unseen half is filled, and the neutral sky before the first frame. The `3D/Environments/LiveEnvironment` and `3D/Materials/LiveSurface` examples run it with the webcam.
 - [Screen capture](../Docs/Integration/ScreenCapture.md): naming a display, app, or window, listing what's there, the permission story in full, and the feedback tunnel.
 - [Slit scan](../Docs/Video/SlitScan.md): the frame history, both delay forms, memory cost, and the delay maps to try.
 - Appendix B draws this chapter's math, one picture per idea: [Where things are](B-JustEnoughMath.md#putting-a-normalized-point-onto-the-canvas), [Fields and following them](B-JustEnoughMath.md#optical-flow-a-measured-field).
-- Worked examples, people first: [`FaceTracking`](../Examples/Vision/FaceTracking/Sketch.swift), [`HandTracking`](../Examples/Vision/HandTracking/Sketch.swift), [`BodyPose`](../Examples/Vision/BodyPose/Sketch.swift), [`BodyPose3D`](../Examples/Vision/BodyPose3D/Sketch.swift), [`Lift`](../Examples/Vision/Lift/Sketch.swift).
-- Then the picture itself: [`ContourTrace`](../Examples/Vision/ContourTrace/Sketch.swift), [`OpticalFlow`](../Examples/Vision/OpticalFlow/Sketch.swift), [`RectangleScan`](../Examples/Vision/RectangleScan/Sketch.swift), [`TextScan`](../Examples/Vision/TextScan/Sketch.swift), [`BarcodeReader`](../Examples/Vision/BarcodeReader/Sketch.swift), [`ObjectTracking`](../Examples/Vision/ObjectTracking/Sketch.swift), [`TrajectoryTracking`](../Examples/Vision/TrajectoryTracking/Sketch.swift), [`SceneLabels`](../Examples/Vision/SceneLabels/Sketch.swift), [`EyeCatcher`](../Examples/Vision/EyeCatcher/Sketch.swift).
-- Models of your own: [`DepthRelief`](../Examples/Vision/DepthRelief/Sketch.swift), [`DepthContours`](../Examples/Vision/DepthContours/Sketch.swift) for depth that holds still, [`ObjectDetection`](../Examples/Vision/ObjectDetection/Sketch.swift), [`PaintByClass`](../Examples/Vision/PaintByClass/Sketch.swift), [`TugOfWords`](../Examples/Vision/TugOfWords/Sketch.swift) for phrase scoring, [`StyleMirror`](../Examples/Vision/StyleMirror/Sketch.swift), and [`DigitReader`](../Examples/Vision/DigitReader/Sketch.swift), which points a model at the sketch's own pixels with no camera anywhere. The rest live in [`Examples/Vision/`](../Examples/Vision).
-- Footage and history: [`Examples/Video/VideoPlayback`](../Examples/Video/VideoPlayback/Sketch.swift), which ships with a short clip of the *Voladores de Papantla*, [`Examples/Vision/ContourTrace`](../Examples/Vision/ContourTrace/Sketch.swift), which traces a clip handed to it on launch, and [`Examples/Images/SlitScan`](../Examples/Images/SlitScan/Sketch.swift). [Chapter 40](40-Listening.md)'s `Soundtrack(of: player)` reads a clip's sound, so one clip can drive a sketch with its pixels and its music.
+- Worked examples: [`WebcamFeed`](../Examples/Vision/WebcamFeed/Sketch.swift), [`OpticalFlow`](../Examples/Vision/OpticalFlow/Sketch.swift), [`SceneLabels`](../Examples/Vision/SceneLabels/Sketch.swift), and [`EyeCatcher`](../Examples/Vision/EyeCatcher/Sketch.swift). The examples that read people, print, and things are listed in [Chapter 37](37-ReadingPeopleAndThings.md#go-deeper).
+- Footage and history: [`Examples/Video/VideoPlayback`](../Examples/Video/VideoPlayback/Sketch.swift), which ships with a short clip of the *Voladores de Papantla*, [`Examples/Vision/ContourTrace`](../Examples/Vision/ContourTrace/Sketch.swift), which traces a clip handed to it on launch, and [`Examples/Images/SlitScan`](../Examples/Images/SlitScan/Sketch.swift). [Chapter 41](41-Listening.md)'s `Soundtrack(of: player)` reads a clip's sound, so one clip can drive a sketch with its pixels and its music.
 - The screen itself: [`Examples/Integration/ScreenCapture`](../Examples/Integration/ScreenCapture/Sketch.swift), which lists what your Mac can capture as the line of code that names each one, and puts the feedback tunnel on a parameter.
 
 ---
 
-[Contents](README.md#contents) · Previous: [Chapter 35, The lens and the slow render](35-TheLensAndTheSlowRender.md) · Next: [Chapter 37, Depth](37-Depth.md)
+[Contents](README.md#contents) · Previous: [Chapter 35, The lens and the slow render](35-TheLensAndTheSlowRender.md) · Next: [Chapter 37, Reading people and things](37-ReadingPeopleAndThings.md)

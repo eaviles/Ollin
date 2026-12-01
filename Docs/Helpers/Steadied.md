@@ -220,5 +220,5 @@ The matching follows the published trackers that pair detections with tracks by 
 - [Vision](../Vision/Vision.md) has the detectors whose results it steadies.
 - [Animation](./Animation.md#smoothed) has `@Smoothed`, the same filter on one value.
 - [Matching](../Drawing/Matching.md) is the pairing it uses.
-- Guide [Chapter 36](../../Guide/36-Seeing.md) teaches it.
+- Guide [Chapter 37](../../Guide/37-ReadingPeopleAndThings.md#the-same-things-in-the-next-frame-steadied) teaches it.
 - `Examples/Vision/ObjectDetection` and `Examples/Vision/RectangleScan` draw through it.

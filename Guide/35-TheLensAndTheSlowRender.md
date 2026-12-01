@@ -251,7 +251,7 @@ That is the picture this chapter opened on. The toon ball keeps the hard band it
 
 The still life traced every pixel 512 times, and on an M2 a scene that small is done in about a minute. A heavier scene, a polished one, or a sequence asks for more control over where the time goes. Four flags give it, and each one goes on the same export command.
 
-Each one writes what it did into the file's **recipe**, the settings every export keeps in its metadata. [Chapter 44](44-FinishingASketch.md#the-recipe-in-the-file) shows how to read one.
+Each one writes what it did into the file's **recipe**, the settings every export keeps in its metadata. [Chapter 45](45-FinishingASketch.md#the-recipe-in-the-file) shows how to read one.
 
 ### Stopping where the picture has settled: --pt-noise
 
@@ -304,7 +304,7 @@ The lens is a `Bokeh`, with a `focalDistance`, where things are sharp, and a `st
   <img src="Images/35-TheLensAndTheSlowRender/ThroughALens.jpg" alt="Three dark square panels of the same sphere made of rings of light, with a burst of bright spokes at its center. Left, labeled strength 0, every ring is crisp near and far and the sphere reads as a wire model. Middle, at the example's setting, the near rim stays sharp while the far side melts into pale fog. Right, wide open, the sphere is a soft glowing ball with only a faint rim and the central burst still readable" width="680">
 </picture>
 
-With the strength at zero every ring is sharp, near and far, and the sphere reads as a wire model. At the example's own setting, the near rim stays crisp while the far side dissolves, as it would in a photograph. Opened wide, only the plane of focus stays sharp. Each sample lands in a disc sized by its own distance from the plane of focus. The running mean adds those discs up until the bokeh appears. So a print takes a few hundred passes to settle, and an exported frame wants `--settle`, which [Chapter 44](44-FinishingASketch.md#settled-then-written-a-running-mean-in-a-video) explains.
+With the strength at zero every ring is sharp, near and far, and the sphere reads as a wire model. At the example's own setting, the near rim stays crisp while the far side dissolves, as it would in a photograph. Opened wide, only the plane of focus stays sharp. Each sample lands in a disc sized by its own distance from the plane of focus. The running mean adds those discs up until the bokeh appears. So a print takes a few hundred passes to settle, and an exported frame wants `--settle`, which [Chapter 45](45-FinishingASketch.md#settled-then-written-a-running-mean-in-a-video) explains.
 
 For a scene made of lines, `LineSpray` is that pipeline in one call. `makeLineSpray` takes the lines once in `setup()`, with a `Bokeh` as the lens, and `drawLineSpray` adds a few passes each frame:
 
