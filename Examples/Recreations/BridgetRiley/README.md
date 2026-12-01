@@ -10,7 +10,7 @@
 
 | Born | Lives in | Wing |
 |---|---|---|
-| London, 1931 | London | [The eye](../README.md#the-eye) |
+| London, 1931 | London | [Perception](../README.md#perception) |
 
 ### Her life
 

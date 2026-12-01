@@ -10,7 +10,7 @@
 
 | Born | Died | Wing |
 |---|---|---|
-| Caracas, 1923 | Paris, 2019 | [The eye](../README.md#the-eye) |
+| Caracas, 1923 | Paris, 2019 | [Perception](../README.md#perception) |
 
 ### His life
 

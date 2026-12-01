@@ -10,7 +10,7 @@
 
 | Born | Died | Wing |
 |---|---|---|
-| Ciudad Bolívar, Venezuela, 1923 | Paris, 2005 | [The eye](../README.md#the-eye) |
+| Ciudad Bolívar, Venezuela, 1923 | Paris, 2005 | [Perception](../README.md#perception) |
 
 ### His life
 

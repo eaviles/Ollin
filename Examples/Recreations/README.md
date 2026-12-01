@@ -78,7 +78,7 @@ These pictures are built out of letters, typed characters, and signs. Some of th
 
 ### Where the work happens
 
-#### The eye
+#### Perception
 
 These works change while you look at them. Lines seem to move, and the picture changes as you walk past it. Part of the work happens in your eye.
 
