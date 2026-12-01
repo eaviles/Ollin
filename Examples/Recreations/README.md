@@ -102,13 +102,11 @@ This work is made in three dimensions. Some of it hangs from the ceiling, some i
 |---|---|---|---|
 | [**Gego**](Gego/), 1912 to 1994. An architect who came to art in her forties and drew in space with wire. | [**Mathias Goeritz**](MathiasGoeritz/), 1915 to 1990. A sculptor who called everything he made emotional architecture, towers and gold panels alike. | [**Saloua Raouda Choucair**](SalouaRaoudaChoucair/), 1916 to 2017. One of the first abstract artists in the Arab world. | [**Nick Cave**](NickCave/), born 1959. Makes the Soundsuits, sculptures to be worn and danced in. |
 
-### By place and time
+### By time
 
-Each artist is in one wing only. These lists group some of them another way.
+Each artist is in one wing only. This list groups some of them another way.
 
 - **The first computers, 1960 to 1980.** [Nees](GeorgNees/), [Nake](FriederNake/), [Molnár](VeraMolnar/), [Kawano](HiroshiKawano/), [Sýkora](ZdenekSykora/), [Whitney](JohnWhitney/), [Bonačić](VladimirBonacic/), [Cordeiro](WaldemarCordeiro/), [Mohr](ManfredMohr/), [Felguérez](ManuelFelguerez/).
-- **Mexico.** [Gerzso](GuntherGerzso/), [Goeritz](MathiasGoeritz/), [Felguérez](ManuelFelguerez/), [Rojo](VicenteRojo/), [Terrazas](EduardoTerrazas/), [Sakai](KazuyaSakai/).
-- **Caracas and Buenos Aires.** [Gego](Gego/), [Soto](JesusRafaelSoto/), [Cruz-Diez](CarlosCruzDiez/), [Mac Entyre and Vidal](MacEntyreVidal/).
 
 ### All artists, A to Z
 
