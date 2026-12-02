@@ -47,12 +47,19 @@ func serializePDF(_ commands: [SVGCommand], background: Color,
         ctx.scaleBy(x: CGFloat(pageWidth) / CGFloat(width),
                     y: CGFloat(pageHeight) / CGFloat(height))
     }
-    ctx.setMiterLimit(4)   // SVG's default limit, so sharp miters clip the same way
+    ctx.setMiterLimit(CGFloat(vectorMiterLimit))   // the canvas's limit, so a sharp corner reaches as far
     ctx.setFillColor(painter.color(background))
     ctx.fill(CGRect(x: 0, y: 0, width: Double(width), height: Double(height)))
     // Clip regions map onto graphics-state save/restore pairs, so nesting
     // intersects exactly like the render's stencil levels (and the SVG groups).
-    var open = 0
+    // A group (a layer drawn back see-through or under a blend mode) is a
+    // transparency layer inside its own saved state: composited as one picture.
+    var open: [Bool] = []   // true for a group, false for a clip
+    func close() {
+        guard let wasGroup = open.popLast() else { return }
+        if wasGroup { ctx.endTransparencyLayer() }
+        ctx.restoreGState()
+    }
     for event in approximateAlongPaths(commands) {
         switch event {
         case .draw(let command):
@@ -62,20 +69,26 @@ func serializePDF(_ commands: [SVGCommand], background: Color,
             var placement = affine(transform)
             if let placed = pdfPath(.path(shape))?.copy(using: &placement) {
                 ctx.addPath(placed)
+                ctx.clip(using: shape.winding == .evenOdd ? .evenOdd : .winding)
+            } else {
+                // A region with nothing in it clips everything out, as it
+                // does on the canvas; a clip with no path would clip nothing.
+                ctx.clip(to: CGRect.zero)
             }
-            ctx.clip(using: shape.winding == .evenOdd ? .evenOdd : .winding)
-            open += 1
-        case .clipPop:
-            if open > 0 {
-                ctx.restoreGState()
-                open -= 1
-            }
+            open.append(false)
+        case let .groupPush(opacity, blend):
+            ctx.saveGState()
+            ctx.setAlpha(CGFloat(min(max(opacity, 0), 1)))
+            if let mode = blend.pdfMode { ctx.setBlendMode(mode) }
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            open.append(true)
+        case .clipPop, .groupPop:
+            close()
+        case .layer:
+            break   // resolved before serialization
         }
     }
-    while open > 0 {   // balance a block left open by an early exit
-        ctx.restoreGState()
-        open -= 1
-    }
+    while !open.isEmpty { close() }   // balance a block left open by an early exit
     ctx.endPDFPage()
     ctx.closePDF()
     return data as Data
@@ -94,6 +107,7 @@ private struct PDFPainter {
         ctx.saveGState()
         defer { ctx.restoreGState() }
         ctx.concatenate(affine(command.transform))
+        if let mode = command.style.blend.pdfMode { ctx.setBlendMode(mode) }
         // Only a `.path` carries a fill rule; everything else matches SVG's
         // non-zero default (their outlines don't self-intersect anyway).
         var rule = CGPathFillRule.winding
@@ -196,6 +210,22 @@ private struct PDFPainter {
         case .butt: return .butt
         case .round: return .round
         case .square: return .square
+        }
+    }
+}
+
+extension BlendMode {
+    /// The PDF blend mode this mode is written as, or `nil` where the format
+    /// has none: a PDF can multiply, screen, and keep the lighter or the
+    /// darker of two, and has no sum and no difference of light.
+    var pdfMode: CGBlendMode? {
+        switch self {
+        case .normal: .normal
+        case .multiply: .multiply
+        case .screen: .screen
+        case .lightest: .lighten
+        case .darkest: .darken
+        case .add, .subtract: nil
         }
     }
 }
@@ -313,6 +343,9 @@ public extension OllinApp {
                                     recipe: recording.recipe, title: recording.description.summary)
         if recording.skippedImages > 0 {
             print("Ollin: \(recording.skippedImages) image draw(s) skipped (raster is omitted from vector export)")
+        }
+        for (mode, count) in droppedBlends(recording.commands, named: \.pdfMode) {
+            print("Ollin: \(count) shape(s) drawn under \(mode.callName) are written unblended (PDF has no such blend)")
         }
         do {
             try document.write(to: URL(fileURLWithPath: path), options: .atomic)

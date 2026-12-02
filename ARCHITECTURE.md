@@ -41,6 +41,7 @@ capability index regardless.
 | Live reload, `@Param`, stats, and the live-coding hosts | **This doc**, *Live reload and the live-coding hosts*; the rules stay in CLAUDE.md *Live reload* |
 | Screen-space combine effects (SSAO, SSR, depth of field) | **This doc** |
 | SDF combinators (2D VM + raymarched 3D) | **This doc** |
+| The vector record (what an SVG, a PDF, and the machine files are written from) | **This doc**, *The vector record*; the invariants are in the capture bullet and under *Export invariants* in CAPABILITIES.md |
 | Layered-effects substrate (render targets, filters, generators, compose, combine, feedback, sim fields / fluid) | **This doc**, *Layered-effects substrate* (the combine wiring under *Screen-space combine effects*) |
 | 3D lighting (PBR / Cook-Torrance, IBL split-sum bake, procedural sky, PCSS + RT shadows, RT reflections) | **This doc**, *3D lighting and environments* (the reflection anti-aliasing chain under *Deferred ray-traced reflection AA*) |
 | Geometry & generator catalog (Grid, the spatial index, booleans/offsets, SVG import, epicycles, curves, morphing, sampling/stippling, walks, tiling, packing, growth, WFC, CA/turmites, fields/boids/steering, attractors, IK/pendulum/N-body) | **This doc**, *The geometry and generator catalog* |
@@ -5949,6 +5950,125 @@ the fixture-path color conversion. A future serial/laser tier can reach the
 same seam; promoting it to public API is cheap if a sketch-facing use appears.
 
 ---
+
+## The vector record
+
+A vector export never draws. It drives the sketch with a recorder on the
+drawer (`Drawer.svgRecorder`), and every draw call writes what it would have
+drawn as a command: a primitive with its style and transform, a clip's two
+ends, a group's two ends. The SVG and the PDF serialize those commands, and
+the G-code, DXF, and embroidery writers flatten the same list, so a rule
+decided at the record holds for all five.
+
+The record used to be a transcript of the calls. It is now a description of
+the frame, and the difference is what a call's effect depends on besides the
+call.
+
+**What came after it.** A `background` on the canvas throws away the frame's
+batches, so it empties the recorder too (`SVGRecorder.wipe`). The clips still
+open are put back, as the raster path re-emits its clip pushes, or what is
+drawn after the wipe inside a `withClip` block would lose its clip. An overlay
+block records into a recorder of its own whose `outer` is the canvas's, since
+a wipe from inside the block takes the canvas with it.
+
+**Where it was drawn.** A `withTarget` block swaps in a recorder for the
+layer, and its commands are kept under the layer (`Drawer.vectorLayers`). A
+`drawImage` of a layer writes a placeholder (`SVGCommand.layer`: the placement,
+the rectangle it shows through, opacity, blend), and `resolvedLayers` replaces
+every placeholder after the frame's draw has returned. It waits because the
+renderer fills a layer in its own pass before the canvas's, so a picture
+of the layer shows everything the frame drew into it, including what a later
+block adds or a later `background` in the layer removes. A placeholder filled
+in at the call would hold half of that. A filter's or a combine's result walks
+back to the layer it was made from (`vectorSource`): the file cannot hold the
+picture, and the drawing behind it is the closest thing it can hold, which is
+how a medium and a shader paint were already treated. The decision the other
+way, leaving a filtered layer out, would have emptied the file of every
+sketch that draws through a glow.
+
+A layer drawn back see-through or under a blend mode is a group, because it
+is one picture: its shapes are composited among themselves first. Measured
+with two overlapping black squares in a layer drawn at half opacity, the
+overlap reads the same as one square alone in both readers (127 and 127),
+where two half-clear squares would read darker. The SVG group carries
+`isolation:isolate`; the PDF group is a transparency layer.
+
+**What kind of shape it is.** A built-in shape is an analytic region on the
+canvas, and three things follow that a path does not share, so its record
+says so (`as: .region`). Its outline is a band around its edge, round at the
+outer corners whatever the join, which is exactly a round join in a file.
+Under `hollow` its fill is the band `abs(d) - width / 2`, every point within
+half the width of the outline, which is the outline stroked at that width
+with round joins (`Shape.stroked`); it is written as that region, with its
+hole, so a hatch shades the band and a plotter follows both rims. Inside a
+combine block it is a leaf of the block's field.
+
+**A merged field.** The canvas draws a field through a fragment that runs a
+small stack program at every pixel (*SDF combinators* above). A file has no
+fragment, so the outline is traced, and to trace it the field is evaluated on
+the CPU. `VectorField` runs the same node program `SDF.flatten` writes for
+the shader, op for op. Its leaves are outlines, never the shader's slots:
+inside a block every shape arrives as the outline it would be written with
+(`SDF.Node.outline`), and a leaf's distance is the distance to that outline,
+signed by its fill rule. That is one distance function for every shape, where
+a port of the shader's would be about twenty-five, each a second copy to keep
+in step. A field built by hand has only the six leaf kinds the constructors
+make, and each is turned into the outline its `draw…` call records.
+
+The trace (`SDFOutline.trace(lo:hi:cell:steepness:)`) is marching squares in
+cells 1.5 canvas points across, counted after the transform so a unit field
+under a scale is as fine as one drawn large. It reads the field sparsely. A
+block of 64 cells is read at its middle and halved while the outline can
+still be inside it: a distance changes by no more than the distance moved, so
+a block whose middle is farther from zero than its own corner holds no
+outline. The beveled, stepped, ribbed, and beaded joints add their operands'
+slopes, so a field with one is given twice the reach (`steepness`).
+
+Two shortcuts make it usable, both measured on a 1080 canvas in a debug
+build (2026-12-02). A shape farther from a point than the field's joints
+reach is read as its distance to its box (`VectorField.far`), a lower bound
+that costs four comparisons where the outline costs a pass over its edges.
+The bound is safe because a hard boolean keeps the nearer operand and a
+smooth or shaped joint reaches no farther than its own size, and because a
+lower bound only pulls a far value toward zero, which can keep a block that
+could have been dropped and never the reverse. A morph blends its operands
+at any distance, so a field with one reads every leaf exactly. And a cell the
+field crosses flat is not searched for a corner: its four corner values lie
+in one plane within 0.02 of a cell, where a 20-degree corner at a cell's
+middle bends them by 0.06. Sixty circles in one union took 105 s before the
+two and 4.7 s after, and a three-shape field across the whole canvas 3.3 s
+and 1.7 s, with the same outline to the pixel.
+
+**What a reader does with the file.** Three things were measured rather than
+assumed, each with the system's own readers.
+
+- A clip path with nothing in it. The system's SVG renderer shows everything
+  inside it and Core Graphics, given a clip with no path, clips nothing. So
+  an empty clip's content is left out of the record for every writer
+  (`withoutEmptyClips`).
+- A blend mode. The system's SVG renderer draws every shape plain, so the
+  statements read the SVG as text. The system's web engine honors every name
+  the file writes: drawn there, yellow under cyan is green for multiply and
+  for the darker of two, red under green on black is yellow for the sum
+  (`plus-lighter`), screen, and the lighter of two, a see-through layer of
+  two overlapping squares is one gray (127 everywhere), and an A4 page
+  measures 210 by 297 mm. A PDF context has no sum of light: a fill under
+  `.plusLighter` came back the same over another color as alone. So `.add`
+  is named in an SVG and written plain in a PDF, with a line saying so.
+- A canvas's edge. The canvas lays a filled region's soft edge outside the
+  region, half a pixel of ink along every rim, so that fills side by side
+  meet without a seam. A reader centers its edge. A 10-point hollow ring
+  reads 4,036 dark pixels on the canvas and 3,758 in the files, for a
+  geometry of 3,770, so the statements compare a file with the geometry and
+  give the canvas its halo.
+
+**Size and numbers.** A canvas given in pixels is written with a bare size,
+which a reader takes as CSS pixels: a browser shows it at the canvas's own
+size. A paper canvas is written in points, so it opens as its sheet, the
+size its PDF has. The two are told apart by what the sketch declared: the
+paper presets are `.page` at one pixel per point. Numbers keep six
+significant digits. Three decimals wrote a scale of 0.0123 as 0.012, and a
+square ended 22 pixels short.
 
 ## User-supplied shaders
 

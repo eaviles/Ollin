@@ -1644,7 +1644,7 @@ final class Drawer {
             return
         }
         if svgRecorder != nil {
-            svgRecorder?.commands.append(.clipPush(shape: shape, transform: transform))
+            svgRecorder?.pushClip(shape, transform: transform)
             clipStack.append(ClipFrame(vertices: [], target: currentTarget, overlay: isDrawingOverlay))
             recomputeClipLevel()
             return
@@ -1681,7 +1681,7 @@ final class Drawer {
         clipStack.removeLast()
         recomputeClipLevel()
         if svgRecorder != nil {
-            svgRecorder?.commands.append(.clipPop)
+            svgRecorder?.popClip()
             return
         }
         batches.append(GeometryBatch(kind: .clipPop, vertexStart: vertices.count,
@@ -1896,11 +1896,21 @@ final class Drawer {
         // can only be empty here, since the whole run never builds GPU geometry.
         if let recorder = svgRecorder {
             for command in batch.svgCommands {
-                guard case let .draw(r) = command else { continue }
-                let composed = transformIsIdentity ? r.transform : transform * r.transform
-                recorder.commands.append(.draw(RecordedSVG(geometry: r.geometry,
-                                                           style: r.style,
-                                                           transform: composed)))
+                switch command {
+                case .draw(var record):
+                    if !transformIsIdentity { record.transform = transform * record.transform }
+                    recorder.commands.append(.draw(record))
+                case .layer(var draw):
+                    if !transformIsIdentity {
+                        draw.placement = transform * draw.placement
+                        draw.window = draw.window.map { ($0.shape, transform * $0.transform) }
+                    }
+                    recorder.commands.append(.layer(draw))
+                case let .clipPush(shape, placed):
+                    recorder.commands.append(.clipPush(shape: shape, transform: transformIsIdentity ? placed : transform * placed))
+                case .clipPop, .groupPush, .groupPop:
+                    recorder.commands.append(command)
+                }
             }
             return
         }
@@ -1933,6 +1943,20 @@ final class Drawer {
     /// of being tessellated/SDF-encoded for the GPU (see SVGExport.swift). It lives
     /// outside the per-frame reset so the exporter owns its lifecycle.
     var svgRecorder: SVGRecorder?
+
+    /// What this frame has drawn into each layer, while a vector export is in
+    /// flight: a layer's drawing is held here rather than on the canvas, and is
+    /// written where the layer is drawn back (see `recordVectorLayer`). The
+    /// exporter empties it before each frame.
+    var vectorLayers: [ObjectIdentifier: VectorLayer] = [:]
+
+    /// The canvas a vector export records, in canvas points; the exporter sets it.
+    var vectorPageSize: Vector2?
+
+    /// The outlines the shapes of the open combine blocks arrived as, during a
+    /// vector export (see `captureVectorLeaf`); emptied when the outermost
+    /// block closes.
+    var vectorLeafOutlines: [VectorOutline] = []
 
     /// When set, 3D draw calls are collected as scene nodes for spatial export
     /// instead of being encoded for the GPU (see SpatialExport.swift). The
@@ -2289,9 +2313,20 @@ final class Drawer {
         camera3D = layerCameras[ObjectIdentifier(target)] ?? canvasCamera
         currentKind = nil    // force the first draw inside the target into a fresh batch
         recomputeClipLevel() // clipping is per surface: the layer starts unclipped
+        // A vector export holds the block's drawing aside as the layer's own:
+        // it reaches the file where the layer is drawn back, and nowhere if it
+        // never is.
+        let surface = svgRecorder
+        if surface != nil { svgRecorder = SVGRecorder() }
         pushState()
         body()
         popState()
+        if let surface, let held = svgRecorder {
+            vectorLayers[ObjectIdentifier(target), default: VectorLayer(target: target)]
+                .commands.append(contentsOf: held.closedCommands)
+            surface.skippedImages += held.skippedImages
+            svgRecorder = surface
+        }
         targetStack.removeLast()
         camera3D = layerCameraScopes.removeLast().outer
         currentKind = nil    // and force the next main draw into a fresh, untagged batch
@@ -2324,6 +2359,7 @@ final class Drawer {
         // puts them.
         if let recorder = svgRecorder {
             let held = SVGRecorder()
+            held.outer = recorder
             svgRecorder = held
             overlayDepth += 1
             recomputeClipLevel()
@@ -2617,11 +2653,45 @@ final class Drawer {
             frameCount: frameCount, particleCount: 0, custom: .zero)
     }
 
+    /// What a recorded primitive is on the canvas, which decides how hollow
+    /// mode, a combine block, and the corners of its outline treat it in a
+    /// vector file.
+    enum VectorKind {
+        /// A path the stroker expands: `strokeJoin` shapes its corners and a
+        /// width profile its width.
+        case path
+        /// An analytic region: `hollow` turns it into a band, a combine block
+        /// merges it, and its outline is a band around its edge, round at the
+        /// outer corners whatever the join.
+        case region
+        /// An analytic mark `hollow` leaves alone (a point marker, a ring); a
+        /// combine block still merges it.
+        case mark
+    }
+
     /// Record one vector primitive for SVG export, snapshotting the current style
     /// and CTM. Fill and stroke are passed explicitly (a line has no fill; a point
     /// has no stroke); an invisible stroke (no paint or zero width) is dropped.
-    func svgRecord(_ geometry: SVGGeometry, fill: Paint?, stroke: Paint?) {
+    /// `kind` says what the primitive is on the canvas (see `VectorKind`), so
+    /// the file carries what the canvas shows of it.
+    func svgRecord(_ geometry: SVGGeometry, fill: Paint?, stroke: Paint?, as kind: VectorKind = .path) {
         guard svgRecorder != nil else { return }
+        // Inside a combine block an analytic shape is a leaf of the merged
+        // field, drawn when the block closes, as on the canvas.
+        if kind != .path, !combineStack.isEmpty {
+            captureVectorLeaf(geometry, fill: fill)
+            return
+        }
+        // Hollow mode: the region goes in as the band it is on the canvas, a
+        // real outline with a hole, so a hatch shades the band and a plotter
+        // follows both of its rims. A dashed outline still follows the shape's
+        // own edge, as it does on the canvas.
+        if kind == .region, hollowWidth > 0, let band = hollowBand(of: geometry) {
+            let isDashed = strokeDashPattern.map { !$0.isSolid } ?? false
+            svgRecord(.path(band), fill: fill, stroke: isDashed ? nil : stroke, as: .mark)
+            if isDashed { svgRecord(geometry, fill: nil, stroke: stroke, as: .mark) }
+            return
+        }
         let visibleStroke = (stroke != nil && strokeWidth > 0) ? stroke : nil
         // A medium is shaded per pixel, which a vector file has no way to carry:
         // the stroke goes in as the flat ribbon it is without one, a line a
@@ -2670,7 +2740,9 @@ final class Drawer {
         // A width profile has no single `stroke-width` to express it, so the stroke
         // exports as the region it covers: a filled outline, still vector and still
         // true to size. The fill, if any, stays the shape it was.
-        if let visibleStroke, !strokeProfileShape.isUniform,
+        // An analytic shape's outline carries one width on the canvas, so a
+        // profile leaves it alone here too.
+        if let visibleStroke, kind == .path, !strokeProfileShape.isUniform,
            let paths = geometry.strokePaths {
             if fill != nil { svgAppend(geometry, fill: fill, stroke: nil) }
             for (points, isClosed) in paths {
@@ -2680,7 +2752,39 @@ final class Drawer {
             }
             return
         }
-        svgAppend(geometry, fill: fill, stroke: visibleStroke)
+        // An analytic shape's outline is every point within half the weight of
+        // its edge: round at the outer corners, sharp at the inner ones, which
+        // is what a round join draws. Under a medium the canvas hands the
+        // outline to the stroked path, and the join in force shapes it.
+        let isBand = kind != .path && strokeMediumShape == nil
+        svgAppend(geometry, fill: fill, stroke: visibleStroke, join: isBand ? .round : nil)
+    }
+
+    /// The band `hollow` leaves of an analytic region: every point within half
+    /// the band's width of the outline, which is the outline stroked at that
+    /// width with round joins. A circle's band is the ring between two circles
+    /// and is built as one; `nil` when the geometry has no outline to follow.
+    private func hollowBand(of geometry: SVGGeometry) -> Shape? {
+        let half = hollowWidth / 2
+        if case let .ellipse(center, rx, ry) = geometry, abs(rx - ry) <= 1e-9 * max(rx, 1) {
+            let outer = rx + half, inner = rx - half
+            func circle(_ r: Double) -> Contour {
+                Contour(svgOffset(SDFOutline.ellipse(radiusX: r, radiusY: r, segments: circleSegments(for: r)), center),
+                        closed: true)
+            }
+            return Shape(contours: inner > 0 ? [circle(outer), circle(inner)] : [circle(outer)], winding: .evenOdd)
+        }
+        let paths: [(points: [Vector2], closed: Bool)]
+        if case let .ellipse(center, rx, ry) = geometry {
+            paths = [(circleOutline(radiusX: rx, radiusY: ry, at: center), true)]
+        } else if let own = geometry.strokePaths ?? analyticOutlines(of: geometry) {
+            paths = own
+        } else {
+            return nil
+        }
+        let outline = Shape(contours: paths.map { Contour($0.points, closed: $0.closed) }, winding: .nonZero)
+        let band = outline.stroked(width: hollowWidth, join: .round, cap: .round)
+        return band.contours.isEmpty ? nil : band
     }
 
     /// Record a stroke its caller has already cut and measured: a line through
@@ -2698,11 +2802,26 @@ final class Drawer {
     }
 
     /// Append one recorded command (and its symmetry copies) to the vector
-    /// recorder. `stroke` is already resolved to what should actually be stroked.
-    private func svgAppend(_ geometry: SVGGeometry, fill: Paint?, stroke: Paint?) {
+    /// recorder. `stroke` is already resolved to what should actually be stroked;
+    /// `join` overrides the join in force for an outline the canvas draws its
+    /// own way.
+    private func svgAppend(_ geometry: SVGGeometry, fill: Paint?, stroke: Paint?, join: StrokeJoin? = nil) {
         guard let recorder = svgRecorder else { return }
+        // The canvas fills closed outlines only, and a reader fills an open one
+        // as if it were closed. So a path with an open contour is written as
+        // its fill over the closed contours alone, then its stroke over all of
+        // them, which composites as the one element would.
+        if let fill, case let .path(shape) = geometry, shape.contours.contains(where: { !$0.isClosed }) {
+            let closed = shape.contours.filter(\.isClosed)
+            if !closed.isEmpty {
+                svgAppend(.path(Shape(contours: closed, winding: shape.winding)), fill: fill, stroke: nil, join: join)
+            }
+            if stroke != nil { svgAppend(geometry, fill: nil, stroke: stroke, join: join) }
+            return
+        }
+        guard fill != nil || stroke != nil else { return }
         let style = SVGStyle(fill: fill, stroke: stroke, strokeWidth: strokeWidth,
-                             join: strokeJoinStyle, cap: strokeCapStyle)
+                             join: join ?? strokeJoinStyle, cap: strokeCapStyle, blend: currentBlend)
         recorder.commands.append(.draw(RecordedSVG(geometry: geometry, style: style,
                                                    transform: transform)))
         // Symmetry replicates in vector form too: one more command per remaining
@@ -2741,18 +2860,19 @@ final class Drawer {
     /// single boundary loop stays a plain polygon; a multi-loop trace becomes an
     /// even-odd path, which reconstructs the SDF's region exactly (crossing any
     /// zero contour flips inside/outside, which *is* the even-odd rule).
-    func svgRecordTraced(_ loops: [[Vector2]], fill: Paint?, stroke: Paint?) {
+    func svgRecordTraced(_ loops: [[Vector2]], fill: Paint?, stroke: Paint?, as kind: VectorKind = .path) {
         if loops.count == 1 {
-            svgRecord(.polygon(loops[0]), fill: fill, stroke: stroke)
+            svgRecord(.polygon(loops[0]), fill: fill, stroke: stroke, as: kind)
         } else if !loops.isEmpty {
             let contours = loops.map { Contour($0, closed: true) }
-            svgRecord(.path(Shape(contours: contours, winding: .evenOdd)), fill: fill, stroke: stroke)
+            svgRecord(.path(Shape(contours: contours, winding: .evenOdd)), fill: fill, stroke: stroke, as: kind)
         }
     }
 
     /// The same, for loops in the shape's local space placed at `c`.
-    func svgRecordTraced(_ loops: [[Vector2]], at c: Vector2, fill: Paint?, stroke: Paint?) {
-        svgRecordTraced(loops.map { svgOffset($0, c) }, fill: fill, stroke: stroke)
+    func svgRecordTraced(_ loops: [[Vector2]], at c: Vector2, fill: Paint?, stroke: Paint?,
+                         as kind: VectorKind = .path) {
+        svgRecordTraced(loops.map { svgOffset($0, c) }, fill: fill, stroke: stroke, as: kind)
     }
 
     /// Current affine transform (2D homogeneous), applied to every emitted
@@ -2849,6 +2969,12 @@ final class Drawer {
         if let frame = targetStack.last {
             let target = frame.target
             target.clearColor = color
+            // A vector export forgets the same things: what this block has
+            // recorded, and what the frame's earlier blocks on the layer did.
+            if let recorder = svgRecorder {
+                vectorLayers[ObjectIdentifier(target)]?.commands.removeAll()
+                recorder.wipe()
+            }
             // When nothing but this layer has drawn since the block opened, what
             // the block recorded is the end of every list and is cut off. Runs
             // that cannot be cut (an earlier block's, or this block's with
@@ -2880,6 +3006,9 @@ final class Drawer {
         }
         backgroundColor = color
         backgroundSetThisFrame = true
+        // What the canvas held is gone from the picture, so it goes from a
+        // vector export's record too; a layer keeps its own drawing.
+        svgRecorder?.wipe()
         // A layer drawn earlier this frame (`withTarget`, `withField`, ...) is
         // not the canvas, so its runs stay; only the canvas's own go. A frame
         // that set its background before any layer has none to keep.

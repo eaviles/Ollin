@@ -24,10 +24,11 @@ public enum CanvasSize: Sendable, Equatable {
     case square(Int)
     /// A canvas of `width`×`height` pixels.
     case size(Int, Int)
-    /// A canvas that renders a physical page at higher than 72 dpi: the pixel
-    /// dimensions carry the render/export resolution, the point dimensions the
-    /// true page size the PDF export writes. Made by `dpi(_:)`; rarely spelled
-    /// directly.
+    /// A canvas that is a physical page: the pixel dimensions carry the
+    /// render/export resolution, the point dimensions (72 to the inch) the true
+    /// page size a PDF and an SVG export write. The paper presets are pages at
+    /// one pixel per point, and `dpi(_:)` makes one at any other resolution;
+    /// rarely spelled directly.
     case page(width: Int, height: Int, pointWidth: Int, pointHeight: Int)
 
     /// Canvas width in pixels.
@@ -49,11 +50,24 @@ public enum CanvasSize: Sendable, Equatable {
     }
 
     /// The physical page size in PDF points (72 per inch): the declared page
-    /// for a `dpi(_:)`-scaled canvas, else the pixel dimensions (one pixel is
-    /// one point, the PDF export mapping).
+    /// for a paper canvas, else the pixel dimensions (one pixel is one point,
+    /// the PDF export mapping).
     var pointSize: (width: Int, height: Int) {
         if case let .page(_, _, pw, ph) = self { return (pw, ph) }
         return (width, height)
+    }
+
+    /// Whether the canvas declared itself a physical page (a paper preset, a
+    /// `PaperSize`, or either at a `dpi(_:)`), which is what gives a vector
+    /// file a physical size: a canvas given in pixels has none.
+    var isPage: Bool {
+        if case .page = self { return true }
+        return false
+    }
+
+    /// A page at one pixel per point.
+    private static func paper(_ width: Int, _ height: Int) -> CanvasSize {
+        .page(width: width, height: height, pointWidth: width, pointHeight: height)
     }
 
     // MARK: Square (1:1)
@@ -99,20 +113,21 @@ public enum CanvasSize: Sendable, Equatable {
     // Standard paper sizes in PDF points (72 per inch), portrait like the
     // physical sheet; add `.landscape` to flip. PDF export maps one canvas pixel
     // to one point, so a sketch on one of these exports as a true-to-size page
-    // (`--export-pdf`), and the vector output prints sharp at any resolution.
+    // (`--export-pdf`, and `--export-svg`, which writes the page's size in
+    // points), and the vector output prints sharp at any resolution.
     // For a print-resolution *raster* too, add `dpi(_:)`: `.a4.dpi(300)` renders
     // at 300 dots per inch while the PDF page stays exactly A4.
 
     /// 612×792: US Letter, 8.5×11 in.
-    public static let usLetter = CanvasSize.size(612, 792)
+    public static let usLetter = CanvasSize.paper(612, 792)
     /// 612×1008: US Legal, 8.5×14 in.
-    public static let usLegal = CanvasSize.size(612, 1008)
+    public static let usLegal = CanvasSize.paper(612, 1008)
     /// 842×1191: ISO A3, 297×420 mm.
-    public static let a3 = CanvasSize.size(842, 1191)
+    public static let a3 = CanvasSize.paper(842, 1191)
     /// 595×842: ISO A4, 210×297 mm.
-    public static let a4 = CanvasSize.size(595, 842)
+    public static let a4 = CanvasSize.paper(595, 842)
     /// 420×595: ISO A5, 148×210 mm.
-    public static let a5 = CanvasSize.size(420, 595)
+    public static let a5 = CanvasSize.paper(420, 595)
 
     // MARK: Orientation
 
@@ -142,7 +157,7 @@ public enum CanvasSize: Sendable, Equatable {
     public func dpi(_ dpi: Int) -> CanvasSize {
         let (pw, ph) = pointSize
         guard dpi > 0, dpi != 72 else {
-            if case .page = self { return .size(pw, ph) }   // back to one pixel per point
+            if case .page = self { return .paper(pw, ph) }   // back to one pixel per point
             return self
         }
         func scaled(_ points: Int) -> Int {

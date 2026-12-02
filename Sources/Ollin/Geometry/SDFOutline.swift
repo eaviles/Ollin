@@ -300,6 +300,31 @@ enum SDFOutline {
 
 // MARK: - Marching-squares contour tracer
 
+extension SDFOutline {
+    /// Trace the zero contour of a field over the box from `lo` to `hi`, in
+    /// cells about `cell` across, returning every closed boundary loop. For a
+    /// merged field, which may span the canvas while its outline passes
+    /// through a small part of it: the field is read at the middle of a large
+    /// block of cells first, and inside the block only when the outline can be
+    /// there. A distance field changes by no more than the distance moved, so
+    /// a block whose middle is farther from zero than its own corner holds no
+    /// outline; `steepness` is how many times faster than that the field may
+    /// change (1 for a true distance). The box is grown a little so the
+    /// contour stays inside it and closes.
+    static func trace(lo: Vector2, hi: Vector2, cell: Double, steepness: Double = 1,
+                      sdf: (Vector2) -> Double) -> [[Vector2]] {
+        guard hi.x > lo.x, hi.y > lo.y, cell > 0, cell.isFinite else { return [] }
+        let margin = 2 * cell
+        let from = Vector2(lo.x - margin, lo.y - margin), to = Vector2(hi.x + margin, hi.y + margin)
+        // A field wider than the limit is read in larger cells rather than refused.
+        let resX = min(max(Int(((to.x - from.x) / cell).rounded(.up)), 8), 1024)
+        let resY = min(max(Int(((to.y - from.y) / cell).rounded(.up)), 8), 1024)
+        let across = (to.x - from.x) / Double(resX)
+        return contours(lo: from, hi: to, resX: resX, resY: resY, steepness: max(steepness, 1),
+                        keysPerUnit: 1500 / across, sdf: sdf)
+    }
+}
+
 private extension SDFOutline {
     /// Trace the zero contour of `sdf` over a box around the origin, returning
     /// every closed boundary loop (most shapes have one; a region cut by interior
@@ -309,11 +334,53 @@ private extension SDFOutline {
         let mx = halfX * 1.06 + 1, my = halfY * 1.06 + 1
         let resX = min(max(Int((mx * 2 / 1.5).rounded(.up)), 24), 360)
         let resY = min(max(Int((my * 2 / 1.5).rounded(.up)), 24), 360)
+        return contours(lo: Vector2(-mx, -my), hi: Vector2(mx, my), resX: resX, resY: resY,
+                        steepness: nil, keysPerUnit: 1000, sdf: sdf)
+    }
+
+    /// The marching-squares walk both traces share, over a grid of `resX` by
+    /// `resY` cells from `lo` to `hi`. With a `steepness` the walk is sparse:
+    /// it reads the field only in the cells its outline can pass through, and
+    /// a cell with a corner left unread is passed over.
+    static func contours(lo: Vector2, hi: Vector2, resX: Int, resY: Int, steepness: Double?,
+                         keysPerUnit: Double, sdf: (Vector2) -> Double) -> [[Vector2]] {
+        let mx = (hi.x - lo.x) / 2, my = (hi.y - lo.y) / 2
         let nx = resX + 1, ny = resY + 1
-        func gx(_ i: Int) -> Double { -mx + 2 * mx * Double(i) / Double(resX) }
-        func gy(_ j: Int) -> Double { -my + 2 * my * Double(j) / Double(resY) }
-        var vals = [Double](repeating: 0, count: nx * ny)
-        for j in 0..<ny { for i in 0..<nx { vals[j * nx + i] = sdf(Vector2(gx(i), gy(j))) } }
+        let isSparse = steepness != nil
+        func gx(_ i: Int) -> Double { lo.x + 2 * mx * Double(i) / Double(resX) }
+        func gy(_ j: Int) -> Double { lo.y + 2 * my * Double(j) / Double(resY) }
+        var vals = [Double](repeating: isSparse ? .nan : 0, count: nx * ny)
+        if let steepness {
+            // Blocks of cells, halved while the outline can still be inside:
+            // a block is kept when the field at its middle is no farther from
+            // zero than the field can fall on the way to the block's corner.
+            // A block of one cell that is kept has its four corners read. The
+            // blocks still to look at are held on a list, largest first.
+            var pending: [(i: Int, j: Int, size: Int)] = []
+            let top = 64
+            for j in stride(from: 0, to: resY, by: top) { for i in stride(from: 0, to: resX, by: top) {
+                pending.append((i, j, top))
+            } }
+            while let block = pending.popLast() {
+                let i1 = min(block.i + block.size, resX), j1 = min(block.j + block.size, resY)
+                let spanX = gx(i1) - gx(block.i), spanY = gy(j1) - gy(block.j)
+                let middle = sdf(Vector2(gx(block.i) + spanX / 2, gy(block.j) + spanY / 2))
+                guard abs(middle) <= steepness * 0.5 * (spanX * spanX + spanY * spanY).squareRoot() else { continue }
+                if block.size == 1 {
+                    for (i, j) in [(block.i, block.j), (i1, block.j), (i1, j1), (block.i, j1)] where vals[j * nx + i].isNaN {
+                        vals[j * nx + i] = sdf(Vector2(gx(i), gy(j)))
+                    }
+                    continue
+                }
+                let half = block.size / 2
+                for (i, j) in [(block.i, block.j), (block.i + half, block.j), (block.i, block.j + half), (block.i + half, block.j + half)]
+                where i < resX && j < resY {
+                    pending.append((i, j, half))
+                }
+            }
+        } else {
+            for j in 0..<ny { for i in 0..<nx { vals[j * nx + i] = sdf(Vector2(gx(i), gy(j))) } }
+        }
 
         func interp(_ ax: Double, _ ay: Double, _ av: Double, _ bx: Double, _ by: Double, _ bv: Double) -> Vector2 {
             let t = av / (av - bv)
@@ -337,7 +404,12 @@ private extension SDFOutline {
             return len > 1e-12 ? g / len : nil
         }
         var segments: [(Vector2, Vector2)] = []
+        // A sparse walk looks for a corner only in a cell where the field
+        // bends: over a cell it crosses flat (a straight edge, a wide arc) its
+        // four corner values lie in one plane, and there is no corner to find.
+        var isFlat = false
         func add(_ a: Vector2, _ b: Vector2, x0: Double, x1: Double, y0: Double, y1: Double) {
+            if isFlat { segments.append((a, b)); return }
             guard let na = normal(at: a), let nb = normal(at: b), dot(na, nb) < 0.94 else {
                 segments.append((a, b)); return
             }
@@ -356,6 +428,10 @@ private extension SDFOutline {
             let x0 = gx(i), x1 = gx(i + 1), y0 = gy(j), y1 = gy(j + 1)
             let v0 = vals[j * nx + i], v1 = vals[j * nx + i + 1]
             let v2 = vals[(j + 1) * nx + i + 1], v3 = vals[(j + 1) * nx + i]
+            if isSparse {
+                if v0.isNaN || v1.isNaN || v2.isNaN || v3.isNaN { continue }
+                isFlat = abs(v0 + v2 - v1 - v3) < 0.02 * cell
+            }
             var code = 0
             if v0 < 0 { code |= 1 }; if v1 < 0 { code |= 2 }
             if v2 < 0 { code |= 4 }; if v3 < 0 { code |= 8 }
@@ -382,17 +458,17 @@ private extension SDFOutline {
             default: break
             }
         }}
-        return stitch(segments)
+        return stitch(segments, keysPerUnit: keysPerUnit)
     }
 
     /// Walk marching-squares segments into ordered closed loops, one walk per
     /// unvisited segment until every segment is consumed. Endpoints on a shared
     /// cell edge are computed identically by both cells, so quantized keys match
     /// exactly.
-    static func stitch(_ segments: [(Vector2, Vector2)]) -> [[Vector2]] {
+    static func stitch(_ segments: [(Vector2, Vector2)], keysPerUnit: Double = 1000) -> [[Vector2]] {
         guard !segments.isEmpty else { return [] }
         func key(_ v: Vector2) -> Int64 {
-            Int64((v.x * 1000).rounded()) &* 2_000_003 &+ Int64((v.y * 1000).rounded())
+            Int64((v.x * keysPerUnit).rounded()) &* 2_000_003 &+ Int64((v.y * keysPerUnit).rounded())
         }
         var adjacency: [Int64: [Int]] = [:]
         for (i, s) in segments.enumerated() {

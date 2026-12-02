@@ -163,10 +163,27 @@ struct ExportInvariantTests {
             s.drawCurve([Vector2(40, 150), Vector2(100, 40), Vector2(160, 150)])
         }
         #expect(red(t.canvas) == 0)
-        try pinned("measured 2026-12-02: an open curve is recorded with the fill that was set, and a reader fills an open path as if closed, so the arch that is unfilled on the canvas holds 7,512 red pixels in the SVG and in the PDF (with the default white fill it hides what was drawn under it: 3,714 dark pixels on the canvas, 515 in the files)") {
-            #expect(red(t.svg) == 0, "the SVG fills \(red(t.svg)) pixels")
-            #expect(red(t.pdf) == 0, "the PDF fills \(red(t.pdf)) pixels")
+        #expect(red(t.svg) == 0, "the SVG fills \(red(t.svg)) pixels")
+        #expect(red(t.pdf) == 0, "the PDF fills \(red(t.pdf)) pixels")
+        // With the fill a sketch starts with, white, the curve hides nothing under it.
+        let over = try three { s in
+            s.noStroke(); s.fill(.black); s.drawRect(60, 60, 80, 80)
+            s.fill(.white); s.stroke(.black); s.strokeWeight(2)
+            s.drawCurve([Vector2(40, 150), Vector2(100, 40), Vector2(160, 150)])
         }
+        #expect(dark(over.canvas) > 6_000)
+        #expect(abs(dark(over.svg) - dark(over.canvas)) < 60 && abs(dark(over.pdf) - dark(over.canvas)) < 60,
+                "under an open curve the canvas keeps \(dark(over.canvas)) dark pixels, the SVG \(dark(over.svg)), the PDF \(dark(over.pdf))")
+        // A shape with a closed outline and an open one fills the closed one alone.
+        let mixed = try three { s in
+            s.fill(.red); s.noStroke()
+            s.drawShape(Shape(contours: [
+                Contour([Vector2(20, 20), Vector2(90, 20), Vector2(90, 90), Vector2(20, 90)], closed: true),
+                Contour([Vector2(110, 110), Vector2(180, 110), Vector2(180, 180)], closed: false),
+            ]))
+        }
+        #expect(red(mixed.canvas) == 4_900)
+        #expect(red(mixed.svg) == 4_900 && red(mixed.pdf) == 4_900, "the SVG fills \(red(mixed.svg)) pixels, the PDF \(red(mixed.pdf))")
     }
 
     /// The file puts geometry where the canvas did, whatever the scale it was
@@ -178,19 +195,55 @@ struct ExportInvariantTests {
         let edge = rightmostDark(t.canvas)
         #expect(abs(edge - 899) <= 1)
         #expect(abs(rightmostDark(t.pdf) - edge) <= 1)
-        try pinned("measured 2026-12-02: the SVG writes its numbers to three decimals, the transform among them, so a scale of 0.0123 is written 0.012 and a square that ends at 899 on the canvas and in the PDF ends at 877 in the SVG") {
-            #expect(abs(rightmostDark(t.svg) - edge) <= 1, "the SVG's square ends at \(rightmostDark(t.svg))")
-        }
+        #expect(abs(rightmostDark(t.svg) - edge) <= 1, "the SVG's square ends at \(rightmostDark(t.svg))")
+        // A stroke drawn in a unit square keeps its width, however small the number.
+        let fine = try three { s in s.scale(1000); s.noFill(); s.stroke(.black); s.strokeWeight(0.004); s.drawLine(0.02, 0.1, 0.18, 0.1) }
+        #expect(dark(fine.canvas) > 500)
+        #expect(abs(Double(dark(fine.svg)) / Double(dark(fine.canvas)) - 1) < 0.05, "the SVG holds \(dark(fine.svg)) dark pixels, the canvas \(dark(fine.canvas))")
     }
 
-    /// A hollow shape is a band in the file.
+    /// A hollow shape is a band in the file: the ring between two circles for
+    /// a circle, as wide as was asked.
     @Test func aHollowShapeIsABandInTheFile() throws {
         let t = try three { s in s.fill(.black); s.noStroke(); s.hollow(10); s.drawCircle(100, 100, 60) }
-        #expect(t.canvas.gray(100, 100) > 192, "the canvas draws a ring")
-        try pinned("measured 2026-12-02: nothing on the vector path reads the hollow width, so a ring of 4,036 pixels on the canvas is a solid disc of 11,304 in the SVG and in the PDF") {
-            #expect(t.svg.gray(100, 100) > 192 && t.pdf.gray(100, 100) > 192)
-            #expect(abs(Double(dark(t.svg)) / Double(dark(t.canvas)) - 1) < 0.05)
+        // The band's own area: its length around times its width.
+        let band = 2 * Double.pi * 60 * 10
+        for (name, file) in [("SVG", t.svg), ("PDF", t.pdf)] {
+            #expect(file.gray(100, 100) > 192, "the \(name) fills the middle")
+            #expect(abs(Double(dark(file)) / band - 1) < 0.02, "the \(name)'s band holds \(dark(file)) pixels of \(band)")
         }
+        #expect(t.canvas.gray(100, 100) > 192, "the canvas draws a ring")
+        // The canvas lays a filled region's soft edge outside the region, so a
+        // thin band reads a little heavier there than its geometry (measured
+        // 2026-12-02: 4,036 dark pixels for a band of 3,770).
+        #expect(Double(dark(t.canvas)) > band && Double(dark(t.canvas)) < band * 1.1)
+    }
+
+    /// A hollow shape's two rims are where the canvas puts them, whatever the
+    /// shape: with an outline on, the ink of the outline is the length of both
+    /// rims, and the files lay the same.
+    @Test(arguments: ["rect", "star", "heart", "ellipse", "triangle"])
+    func aHollowShapesRimsAreTheCanvass(shape: String) throws {
+        // A wide outline on a large shape, so the count reads the rims' length
+        // and not how each renderer softens a thin line's edge.
+        let t = try three(400, 400) { s in
+            s.fill(Color(white: 0.7)); s.stroke(.black); s.strokeWeight(4); s.hollow(18)
+            switch shape {
+            case "rect": s.drawRect(81, 101, 240, 180)
+            case "star": s.drawStar(200, 200, 160, 70, points: 5)
+            case "heart": s.drawHeart(200, 200, 240)
+            case "ellipse": s.drawEllipse(200, 200, 160, 80)
+            default: s.drawTriangle(200, 220, 140)
+            }
+        }
+        let rims = dark(t.canvas)
+        #expect(rims > 3_000, "the probe drew no rims")
+        #expect(abs(Double(dark(t.svg)) / Double(rims) - 1) < 0.02, "\(shape): the SVG's rims hold \(dark(t.svg)) dark pixels, the canvas's \(rims)")
+        #expect(abs(Double(dark(t.pdf)) / Double(rims) - 1) < 0.02, "\(shape): the PDF's rims hold \(dark(t.pdf)) dark pixels, the canvas's \(rims)")
+        // The band between the rims is filled, in the files as on the canvas.
+        let filled = count(t.canvas) { r, _, _ in r > 150 && r < 210 }
+        #expect(filled > 5_000)
+        #expect(abs(Double(count(t.svg) { r, _, _ in r > 150 && r < 210 }) / Double(filled) - 1) < 0.05)
     }
 
     /// A thick outline has the canvas's corners in the file, and a sharp corner
@@ -198,27 +251,57 @@ struct ExportInvariantTests {
     @Test func anOutlinesCornersAreTheCanvassCorners() throws {
         let box = try three(400, 400) { s in s.noFill(); s.stroke(.black); s.strokeWeight(40); s.drawRect(100, 100, 200, 150) }
         #expect(box.canvas.gray(83, 83) > 192, "the canvas rounds an outline's outer corner")
-        try pinned("measured 2026-12-02: a built-in shape's outline is a band around its edge, round at the outer corners, and the file carries a mitered stroke, so the pixel at (83, 83) of a 40-point outline is paper on the canvas and ink in both files") {
-            #expect(box.svg.gray(83, 83) > 192 && box.pdf.gray(83, 83) > 192)
+        #expect(box.svg.gray(83, 83) > 192 && box.pdf.gray(83, 83) > 192, "a file miters a built-in shape's outline")
+        // The same for the shapes with sharper corners: the outline's ink is the canvas's.
+        for shape in ["star", "triangle"] {
+            let t = try three { s in
+                s.noFill(); s.stroke(.black); s.strokeWeight(12)
+                if shape == "star" { s.drawStar(100, 100, 70, 30, points: 5) } else { s.drawTriangle(100, 110, 70) }
+            }
+            #expect(abs(Double(dark(t.svg)) / Double(dark(t.canvas)) - 1) < 0.01 && abs(Double(dark(t.pdf)) / Double(dark(t.canvas)) - 1) < 0.01,
+                    "a \(shape)'s outline: canvas \(dark(t.canvas)), SVG \(dark(t.svg)), PDF \(dark(t.pdf))")
         }
         let spike = try three(700, 700) { s in s.noFill(); s.stroke(.black); s.strokeWeight(20); s.drawPolyline([Vector2(100, 259.5), Vector2(500, 330), Vector2(100, 400.5)]) }
         let reach = rightmostDark(spike.canvas)
-        try pinned("measured 2026-12-02: the canvas miters up to a limit of 8 and the files up to 4 (the SVG writes no limit, the PDF sets 4), so a 20-degree corner that reaches x = 554 on the canvas is cut at 501 in both files") {
-            #expect(abs(rightmostDark(spike.svg) - reach) <= 2 && abs(rightmostDark(spike.pdf) - reach) <= 2)
-        }
+        #expect(abs(rightmostDark(spike.svg) - reach) <= 2 && abs(rightmostDark(spike.pdf) - reach) <= 2,
+                "a 20-degree corner reaches \(reach) on the canvas, \(rightmostDark(spike.svg)) in the SVG, \(rightmostDark(spike.pdf)) in the PDF")
     }
 
     /// A blend mode survives into the file, or the file says it was dropped.
-    @Test func aBlendModeSurvivesOrIsNamed() throws {
-        func drawing(_ s: Sketch) {
-            s.noStroke(); s.fill(Color(red: 1, green: 1, blue: 0)); s.drawRect(20, 20, 120, 120)
-            s.blendMode(.multiply); s.fill(Color(red: 0, green: 1, blue: 1)); s.drawRect(60, 60, 120, 120)
+    /// The PDF is read back by the system's renderer; the system's SVG renderer
+    /// draws every shape plain, so the SVG is read as text, for the name the
+    /// format gives the mode.
+    @Test(arguments: [BlendMode.multiply, .screen, .lightest, .darkest, .add, .subtract])
+    func aBlendModeSurvivesOrIsNamed(mode: BlendMode) throws {
+        // Two colors whose channels are full or empty: yellow under cyan for a
+        // mode that darkens, and red under green on black for one that lightens.
+        let lightens = mode == .add || mode == .screen || mode == .lightest
+        func sketch() -> Canvas {
+            canvas { s in
+                s.noStroke()
+                if lightens { s.fill(.black); s.drawRect(0, 0, 200, 200) }
+                s.fill(lightens ? Color(red: 1, green: 0, blue: 0) : Color(red: 1, green: 1, blue: 0)); s.drawRect(20, 20, 120, 120)
+                s.blendMode(mode)
+                s.fill(lightens ? Color(red: 0, green: 1, blue: 0) : Color(red: 0, green: 1, blue: 1)); s.drawRect(60, 60, 120, 120)
+            }
         }
-        let t = try three { drawing($0) }
-        let svg = try OllinApp.svg(of: canvas { drawing($0) })
-        #expect(t.canvas.channel(2, 100, 100) < 64, "yellow times cyan is green on the canvas")
-        try pinned("measured 2026-12-02: the vector record holds no blend mode, so the overlap that is green on the canvas is cyan in both files, and nothing in the file says a mode was dropped") {
-            #expect(t.svg.channel(2, 100, 100) < 64 || svg.contains("blend"))
+        let shown = Pixels(try OllinApp.image(of: sketch()))
+        let svg = try OllinApp.svg(of: sketch())
+        let pdf = try drawn(pdf: try OllinApp.pdf(of: sketch()), 200, 200)
+        // The overlap is not the first shape's own color: the mode did something.
+        #expect((0..<3).contains { shown.channel($0, 100, 100) != shown.channel($0, 40, 40) }, "the mode changes nothing on the canvas")
+        if let name = mode.svgName {
+            #expect(svg.contains("mix-blend-mode:\(name)"), "the SVG does not name \(mode)")
+        } else {
+            #expect(svg.contains("blendMode(.subtract) are written unblended"), "the SVG says nothing of the mode it dropped")
+        }
+        // Full and empty channels blend the same in light and in encoded
+        // values, so where the PDF has the mode its overlap is the canvas's.
+        if mode.pdfMode != nil {
+            for channel in 0..<3 {
+                #expect(abs(pdf.channel(channel, 100, 100) - shown.channel(channel, 100, 100)) <= 6,
+                        "\(mode): channel \(channel) of the overlap is \(shown.channel(channel, 100, 100)) on the canvas and \(pdf.channel(channel, 100, 100)) in the PDF")
+            }
         }
     }
 
@@ -249,10 +332,162 @@ struct ExportInvariantTests {
         let shown = dark(Pixels(try OllinApp.image(of: sketch())))
         let svg = dark(try drawn(svg: try OllinApp.svg(of: sketch()), 200, 200))
         let pdf = dark(try drawn(pdf: try OllinApp.pdf(of: sketch()), 200, 200))
-        try pinned("measured 2026-12-02: the vector record ignores where a shape was drawn and what came after it: a layer never drawn back fills the whole page of the file (40,000 dark pixels against none), a shape wiped by a later background stays (4,864 against 1,264), and both discs of a subtract block are written solid (14,868 against 3,698)") {
-            #expect(abs(svg - shown) <= max(40, shown / 20), "\(drawing): the SVG holds \(svg) dark pixels, the canvas \(shown)")
-            #expect(abs(pdf - shown) <= max(40, shown / 20), "\(drawing): the PDF holds \(pdf) dark pixels, the canvas \(shown)")
+        #expect(abs(svg - shown) <= max(40, shown / 20), "\(drawing): the SVG holds \(svg) dark pixels, the canvas \(shown)")
+        #expect(abs(pdf - shown) <= max(40, shown / 20), "\(drawing): the PDF holds \(pdf) dark pixels, the canvas \(shown)")
+    }
+
+    /// One sketch of the layer statements below.
+    private final class Layered: Sketch {
+        var drawing = ""
+        override var canvasSize: CanvasSize { .square(200) }
+        override func setup() { noLoop() }
+        override func draw() {
+            background(.white)
+            noStroke(); fill(.black)
+            switch drawing {
+            case "drawn back whole":
+                let layer = makeRenderTarget()
+                withTarget(layer) { drawRect(20, 20, 60, 60); drawCircle(150, 150, 30) }
+                drawImage(layer.image, 0, 0)
+            case "placed, and cut by its own edge":
+                let layer = makeRenderTarget(width: 100, height: 100)
+                withTarget(layer) { drawCircle(50, 50, 70) }   // the disc spills past the layer
+                drawImage(layer.image, 60, 40, 120, 80)
+            case "with a background of its own":
+                let layer = makeRenderTarget(width: 80, height: 80)
+                withTarget(layer) { background(.black); fill(.white); drawCircle(40, 40, 20) }
+                drawImage(layer.image, 30, 30)
+            case "drawn back before it is drawn into":
+                let layer = makeRenderTarget()
+                drawImage(layer.image, 0, 0)
+                withTarget(layer) { drawRect(50, 50, 100, 100) }
+            case "wiped by a background in a later block":
+                let layer = makeRenderTarget()
+                withTarget(layer) { drawRect(0, 0, 200, 200) }
+                withTarget(layer) { background(.clear); drawCircle(100, 100, 30) }
+                drawImage(layer.image, 0, 0)
+            case "drawn into another layer":
+                let inner = makeRenderTarget(width: 60, height: 60), outer = makeRenderTarget()
+                withTarget(inner) { drawCircle(30, 30, 25) }
+                withTarget(outer) { drawImage(inner.image, 20, 20); drawImage(inner.image, 110, 110) }
+                drawImage(outer.image, 0, 0)
+            case "see-through":
+                let layer = makeRenderTarget()
+                withTarget(layer) { drawRect(20, 20, 100, 100); drawRect(80, 80, 100, 100) }
+                tint(Color.white.withAlpha(0.5))
+                drawImage(layer.image, 0, 0)
+            case "under a filter":
+                let layer = makeRenderTarget()
+                withTarget(layer) { drawRect(60, 60, 80, 80) }
+                drawImage(layer.filtered(.gaussianBlur(radius: 2)).image, 0, 0)
+            case "clipped by an open outline":
+                withClip(Shape(contours: [Contour([Vector2(20, 20), Vector2(180, 20), Vector2(180, 180)], closed: false)])) {
+                    drawRect(0, 0, 200, 200)
+                }
+            case "clipped by a closed outline and an open one":
+                // Only the closed outline has a region to clip to.
+                withClip(Shape(contours: [
+                    Contour([Vector2(20, 20), Vector2(90, 20), Vector2(90, 90), Vector2(20, 90)], closed: true),
+                    Contour([Vector2(110, 110), Vector2(180, 110), Vector2(180, 180)], closed: false),
+                ])) { drawRect(0, 0, 200, 200) }
+            case "wiped inside a clip":
+                withClip(Rectangle(x: 50, y: 50, width: 100, height: 100)) {
+                    drawRect(0, 0, 200, 200)
+                    background(.white)
+                    drawCircle(100, 100, 80)
+                }
+            default:   // wiped from inside an overlay
+                drawRect(10, 10, 50, 50)
+                withOverlay { drawRect(100, 100, 50, 50); background(.white); drawCircle(150, 50, 20) }
+            }
         }
+    }
+
+    private func layered(_ drawing: String) throws -> (canvas: Pixels, svg: Pixels, pdf: Pixels) {
+        func sketch() -> Layered { let s = Layered(); s.drawing = drawing; return s }
+        return (Pixels(try OllinApp.image(of: sketch())),
+                try drawn(svg: try OllinApp.svg(of: sketch()), 200, 200),
+                try drawn(pdf: try OllinApp.pdf(of: sketch()), 200, 200))
+    }
+
+    /// A layer is in the file where the canvas shows it: its drawing where it
+    /// was drawn back, at the size and inside the rectangle it was drawn back
+    /// into, whenever in the frame it was drawn into; and what a clip or a
+    /// later background took off the canvas is off the file.
+    @Test(arguments: ["drawn back whole", "placed, and cut by its own edge", "with a background of its own",
+                      "drawn back before it is drawn into", "wiped by a background in a later block",
+                      "drawn into another layer", "clipped by an open outline",
+                      "clipped by a closed outline and an open one", "wiped inside a clip",
+                      "wiped from inside an overlay"])
+    func aLayerIsInTheFileWhereTheCanvasShowsIt(drawing: String) throws {
+        let t = try layered(drawing)
+        let shown = dark(t.canvas)
+        if drawing != "clipped by an open outline" { #expect(shown > 1_000, "the probe drew nothing") }
+        #expect(abs(dark(t.svg) - shown) <= max(40, shown / 50), "\(drawing): the SVG holds \(dark(t.svg)) dark pixels, the canvas \(shown)")
+        #expect(abs(dark(t.pdf) - shown) <= max(40, shown / 50), "\(drawing): the PDF holds \(dark(t.pdf)) dark pixels, the canvas \(shown)")
+        // The same places, not only the same amount.
+        for (x, y) in [(50, 50), (100, 100), (150, 150), (150, 50), (40, 140)] where t.canvas.gray(x, y) < 16 || t.canvas.gray(x, y) > 239 {
+            #expect(abs(t.svg.gray(x, y) - t.canvas.gray(x, y)) < 16 && abs(t.pdf.gray(x, y) - t.canvas.gray(x, y)) < 16,
+                    "\(drawing): (\(x), \(y)) is \(t.canvas.gray(x, y)) on the canvas, \(t.svg.gray(x, y)) in the SVG, \(t.pdf.gray(x, y)) in the PDF")
+        }
+    }
+
+    /// A layer drawn back see-through is one picture: where two of its shapes
+    /// overlap it is no darker than where one lies alone.
+    @Test func aSeeThroughLayerIsOnePicture() throws {
+        let t = try layered("see-through")
+        for (name, p) in [("canvas", t.canvas), ("SVG", t.svg), ("PDF", t.pdf)] {
+            #expect(p.gray(50, 50) > 60 && p.gray(50, 50) < 235, "the \(name)'s layer reads \(p.gray(50, 50)), neither see-through nor there")
+            #expect(abs(p.gray(100, 100) - p.gray(50, 50)) <= 2, "the \(name)'s overlap reads \(p.gray(100, 100)) and one shape alone \(p.gray(50, 50))")
+        }
+    }
+
+    /// A filter over a layer is a picture a vector file cannot hold; the file
+    /// carries the layer's own drawing in its place, where it was drawn back.
+    @Test func aFilteredLayerIsItsOwnDrawingInTheFile() throws {
+        let t = try layered("under a filter")
+        #expect(dark(t.svg) == 6_400 && dark(t.pdf) == 6_400, "the SVG holds \(dark(t.svg)) dark pixels, the PDF \(dark(t.pdf))")
+        #expect(abs(dark(t.canvas) - 6_400) < 600)
+    }
+
+    /// A merged field is the same region in the file: its outline is traced
+    /// where the canvas's fragment finds the field's edge.
+    @Test(arguments: ["a smooth union", "an intersection", "a mirrored block", "a field built by hand",
+                      "a unit field under a scale", "a stroked union", "a bridge between two discs",
+                      "a stepped joint", "a ribbed joint", "a beveled cut", "a sculpted block"])
+    func aMergedFieldIsTheSameRegionInTheFile(drawing: String) throws {
+        let t = try three { s in
+            s.fill(.black); s.noStroke()
+            switch drawing {
+            case "a smooth union": s.smoothUnion(k: 20) { s.drawCircle(70, 100, 40); s.drawRect(100, 70, 70, 60) }
+            case "an intersection": s.intersect { s.drawCircle(80, 100, 60); s.drawStar(110, 100, 70, 30, points: 5) }
+            case "a mirrored block": s.translate(100, 100); s.mirrored { s.drawCircle(40, 10, 25) }
+            case "a field built by hand":
+                s.translate(100, 100)
+                s.drawSDF(SDF.circle(radius: 50).subtract(SDF.rect(width: 60, height: 20).at(20, 0))
+                    .smoothUnion(SDF.star(outerRadius: 30, innerRadius: 12, points: 5).at(-50, -50), k: 10))
+            case "a unit field under a scale":
+                s.translate(100, 100); s.scale(60)
+                s.subtract { s.drawCircle(0, 0, 1); s.drawCircle(0.5, 0, 1) }
+            // Two discs that do not touch, joined by the blend alone: the
+            // bridge lies outside both, where each is read from a distance.
+            case "a bridge between two discs": s.smoothUnion(k: 60) { s.drawCircle(60, 100, 30); s.drawCircle(140, 100, 30) }
+            case "a stepped joint": s.stairsUnion(radius: 24, steps: 3) { s.drawRect(30, 90, 140, 60); s.drawRect(80, 30, 50, 100) }
+            case "a ribbed joint": s.columnsUnion(radius: 24, count: 3) { s.drawRect(30, 90, 140, 60); s.drawRect(80, 30, 50, 100) }
+            case "a beveled cut": s.chamferSubtract(radius: 14) { s.drawRect(30, 40, 140, 120); s.drawCircle(100, 100, 40) }
+            case "a sculpted block":
+                s.sculpt { s.drawCircle(100, 100, 70); s.carve(); s.drawRect(60, 85, 80, 30); s.add(); s.blend(12); s.drawCircle(100, 40, 22) }
+            default:
+                s.noFill(); s.stroke(.black); s.strokeWeight(6)
+                s.union { s.drawCircle(80, 100, 50); s.drawHeart(125, 100, 90) }
+            }
+        }
+        let shown = dark(t.canvas)
+        #expect(shown > 1_500, "the probe drew nothing")
+        // The canvas lays a filled region's soft edge outside it, so it reads
+        // a few percent heavier than the region itself; a stroke is exact.
+        #expect(abs(Double(dark(t.svg)) / Double(shown) - 1) < 0.05, "\(drawing): the SVG holds \(dark(t.svg)) dark pixels, the canvas \(shown)")
+        #expect(abs(Double(dark(t.pdf)) / Double(shown) - 1) < 0.05, "\(drawing): the PDF holds \(dark(t.pdf)) dark pixels, the canvas \(shown)")
     }
 
     /// A paper-sized sketch has one physical size in both files.
@@ -273,9 +508,19 @@ struct ExportInvariantTests {
         let number = try #require(Double(value.prefix { $0.isNumber || $0 == "." }))
         let unit = value.drop { $0.isNumber || $0 == "." }
         let millimeters = unit == "mm" ? number : unit == "pt" ? number / 72 * 25.4 : unit == "in" ? number * 25.4 : number / 96 * 25.4
-        try pinned("measured 2026-12-02: the SVG's size is written as a bare number of points, which a reader takes as pixels at 96 to the inch, so an A4 sketch is 210 mm wide as a PDF and 157 mm wide as an SVG") {
-            #expect(abs(millimeters - 210) < 0.5, "the SVG page is \(millimeters) mm wide (width=\"\(value)\")")
+        #expect(abs(millimeters - 210) < 0.5, "the SVG page is \(millimeters) mm wide (width=\"\(value)\")")
+        // The system's reader takes the size the same way: one picture, whatever its units.
+        #expect(try drawn(svg: svg, 200, 283).gray(100, 140) > 250)
+        // A page at print resolution keeps its sheet, with its pixels as the drawing's own units.
+        final class Fine: Sketch {
+            override var canvasSize: CanvasSize { .a4.dpi(300) }
+            override func setup() { noLoop() }
+            override func draw() { background(.white) }
         }
+        let fine = try OllinApp.svg(of: Fine())
+        #expect(fine.contains("width=\"595pt\" height=\"842pt\" viewBox=\"0 0 2479 3508\""))
+        // A canvas given in pixels has no sheet, and says its size in pixels.
+        #expect(try OllinApp.svg(of: canvas { _ in }).contains("width=\"200\" height=\"200\""))
     }
 
     /// A stepped ramp keeps its hard edge in the file.
@@ -284,17 +529,14 @@ struct ExportInvariantTests {
             s.noStroke(); s.fill(.linear(from: Vector2(0, 0), to: Vector2(400, 0), Ramp.stepped([.black, .white]))); s.drawRect(0, 0, 400, 100)
         }
         #expect(t.canvas.gray(180, 50) < 8 && t.canvas.gray(220, 50) > 247)
-        try pinned("measured 2026-12-02: the stops written for a stepped ramp hold each color and then blend over the last quarter of its band, so at x = 180 of a black-to-white step at 200 the canvas reads 0, the SVG 170, and the PDF 153") {
-            #expect(t.svg.gray(180, 50) < 8 && t.pdf.gray(180, 50) < 8)
-        }
+        #expect(t.svg.gray(180, 50) < 8 && t.pdf.gray(180, 50) < 8, "at 180 the SVG reads \(t.svg.gray(180, 50)), the PDF \(t.pdf.gray(180, 50))")
+        #expect(t.svg.gray(220, 50) > 247 && t.pdf.gray(220, 50) > 247, "at 220 the SVG reads \(t.svg.gray(220, 50)), the PDF \(t.pdf.gray(220, 50))")
     }
 
     /// A line of no length is the same in the file as on the canvas.
     @Test func aLineOfNoLengthIsTheSameInTheFile() throws {
         let t = try three { s in s.stroke(.black); s.strokeCap(.round); s.strokeWeight(20); s.drawLine(100, 100, 100, 100) }
-        try pinned("measured 2026-12-02: the record is written before the canvas drops a line of no length, so a round-capped one draws nothing on the canvas and a 316-pixel dot in both files") {
-            #expect(abs(dark(t.svg) - dark(t.canvas)) < 20 && abs(dark(t.pdf) - dark(t.canvas)) < 20, "canvas \(dark(t.canvas)), SVG \(dark(t.svg)), PDF \(dark(t.pdf))")
-        }
+        #expect(abs(dark(t.svg) - dark(t.canvas)) < 20 && abs(dark(t.pdf) - dark(t.canvas)) < 20, "canvas \(dark(t.canvas)), SVG \(dark(t.svg)), PDF \(dark(t.pdf))")
     }
 
     /// Hatching covers what the fill covers.
@@ -308,9 +550,7 @@ struct ExportInvariantTests {
         let hatched = try drawn(svg: try OllinApp.svg(of: canvas { s in s.noStroke(); s.fill(.black); s.drawPolygon(star) },
                                                       hatching: Hatching(spacing: 4, usesToneDensity: false, keepsOutline: false)), 200, 200)
         #expect(center(filled) == 400, "the canvas fills a pentagram's middle")
-        try pinned("measured 2026-12-02: a polygon fills by the nonzero rule and is hatched by the even-odd one, so the middle of a pentagram, solid on the canvas, carries no hatch line") {
-            #expect(center(hatched) > 40)
-        }
+        #expect(center(hatched) > 40, "the middle of a hatched pentagram holds \(center(hatched)) dark pixels")
     }
 
     /// A DXF lists what was drawn in the order it was drawn.

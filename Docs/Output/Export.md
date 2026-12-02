@@ -473,7 +473,9 @@ override var canvasSize: CanvasSize { .usLetter }            // 8.5×11 in, port
 override var canvasSize: CanvasSize { .a4.landscape }        // 297×210 mm
 ```
 
-Any other canvas exports at its pixel size in points. Because the geometry is vector, it prints sharp at any scale either way. When the *raster* export should be print resolution too, add `.dpi(_:)` to the preset. `.usLetter.dpi(300)` renders and `--export`s at 2550×3300 pixels, and `--export-pdf` still writes a true 8.5×11 in page, with the geometry scaled back onto it.
+Any other canvas exports at its pixel size in points. Because the geometry is vector, it prints sharp at any scale either way.
+
+The SVG of a paper canvas says the same thing in its own terms. Its size is written in points (`width="595pt" height="842pt"`), so a drawing program opens it as the A4 sheet it is, the size its PDF has. A canvas given in pixels has no sheet, and its SVG is sized in pixels, which is how a browser shows it at its own size. When the *raster* export should be print resolution too, add `.dpi(_:)` to the preset. `.usLetter.dpi(300)` renders and `--export`s at 2550×3300 pixels, and `--export-pdf` still writes a true 8.5×11 in page, with the geometry scaled back onto it.
 
 ### What SVG export records
 
@@ -491,14 +493,32 @@ The exporter captures each draw call at its semantic level, before tessellation.
 | `drawArc` (open / chord / pie) | `<polyline>` / `<polygon>` |
 | **bitmap text** | a grid of `<rect>` |
 | **stroke text** | `<polyline>` per glyph |
+| any of the shapes above under `hollow(_:)` | `<path>`: the band itself, an outline with a hole in it |
+| a combine block (`subtract { }`, `smoothUnion(k:) { }`, `mirrored { }`, …) or `drawSDF` | one `<path>`: the merged region, traced where the field's edge is |
+| a layer drawn back (`drawImage(layer.image, …)`) | the layer's own drawing, placed where the picture was and cut to its rectangle; a `<g>` when it is see-through or blended |
+| `blendMode(_:)` | `style="mix-blend-mode:…"` on the element |
 
-The current transform is written as each element's `transform="matrix(…)"`. Fills and strokes become `fill` and `stroke`, with `*-opacity` for alpha, and the background is a full-canvas `<rect>`. Coordinates use the same top-left, y-down system as the canvas, so positions match what you see on screen.
+The current transform is written as each element's `transform="matrix(…)"`. Fills and strokes become `fill` and `stroke`, with `*-opacity` for alpha, and the background is a full-canvas `<rect>`. Coordinates use the same top-left, y-down system as the canvas, so positions match what you see on screen. Numbers keep six significant digits, so a sketch drawn in a unit square under a large `scale` is written whole.
+
+**The file holds what the canvas shows.** A shape is written where the canvas shows it, and nowhere else:
+
+- What a later `background` wiped is not in the file. Inside a layer's block, `background` wipes that layer alone, and its color goes into the file as the layer's own ground.
+- What is drawn into a layer is written where the layer is drawn back, once for each time it is, and it holds everything the frame drew into the layer, before that call or after it. A layer that is never drawn back is not in the file at all.
+- A curve left open is stroked and not filled, as on the canvas. So is the open part of a shape that has closed outlines too, and a clip takes its region from closed outlines alone.
+- A built-in shape's outline has the canvas's corners, round on the outside whatever `strokeJoin` says. A sharp corner on a stroked path reaches as far as it does on the canvas: both files carry the canvas's miter limit of 8.
+- A line of no length lays no ink, and a stepped `Ramp` keeps its hard edges.
 
 The vector format cannot express a few things exactly. This is how each one is handled:
 
 - **Images** are skipped, because raster pixels have no place in a vector file. The omission is noted as a comment in the output.
+- **A layer under a filter or a combine** is a picture too. The file carries the layer's own drawing in its place, and the export says so once in the terminal. A feedback layer is written as what this frame drew into it. A generated pattern, a simulation field, and an accumulator have no drawing behind them and are skipped as images are. A `tint` on a layer drawn back keeps its opacity and leaves its color out.
+- **Blend modes.** An SVG has a name for every mode but `.subtract`: `multiply`, `screen`, `lighten`, `darken`, and `plus-lighter` for `.add`. A PDF has the first four and no sum of light. A mode the format lacks is written plain and named, in a comment in the SVG and on a line in the terminal for the PDF. A reader has to know the property to honor it. A browser does: in the Mac's web engine every overlap came out the canvas's color, `plus-lighter` included. The Mac's own SVG renderer, the one behind `NSImage`, drew every shape plain (both measured 2026-12-02).
+- **Light against encoded values.** The canvas composites in linear light, and a reader composites the numbers in the file. A see-through color and a blend of mid-tones read differently for it: half-clear black over white is the gray 188 on the canvas and 127 in a reader. Full and empty channels agree.
+- **A merged field** is written with one fill. When its shapes carry different fills, which the canvas melts at their seams, the file takes the first shape's and the export says so.
+- **A darkening blend inside a layer.** Over a clear part of a layer, `.multiply`, `.darkest`, and `.subtract` leave the layer clear on the canvas. A reader shows the shape there.
 - **`strokeAlign(.inside` / `.outside)`** falls back to a centered stroke, because SVG strokes are always centered on the path.
-- **`hollow(_:)`** band fills are approximated by a centered stroke of the band width.
+- **A canvas kept between frames** (`noClear()`) is written as the marks of its last frame alone.
+- **3D drawing** is skipped: meshes, point clouds, volumes, and raymarched fields. A line drawn through the 3D camera is written as its projection.
 - Curves and the analytic SDF-only shapes are written as fine polyline or path **approximations** of their outline, which look identical at print scale. A sharp corner on a traced shape (the chord meeting the circle on a cut disk, a horseshoe's square arm ends) is placed where its two sides meet, not cut across. A traced boundary with more than one loop exports as a single even-odd path, with its holes intact. A moon whose cut disk sits fully inside is one such boundary. The Cool S's interior lines are exported as stroke line work.
 
 ### Hatching: solid fills for a pen plotter

@@ -340,6 +340,8 @@ func stitchBlocks(_ commands: [SVGCommand], canvas: Rectangle) -> [StitchBlock] 
             }, winding: shape.winding))
         case .clipPop:
             if !clipStack.isEmpty { clipStack.removeLast() }
+        case .groupPush, .groupPop, .layer:
+            break   // a machine has no opacity and no blend: a group's content is drawn as it is
         case let .draw(record):
             let toDevice = { (p: Vector2) in transformed(p, record.transform) }
             if let fill = record.style.fill, let color = paintColor(fill),

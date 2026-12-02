@@ -662,6 +662,12 @@ field.
   arcs, and Bézier strokes have no interior to merge, so they are not combinator leaves.
 - **Per-axis sizing** is `stretched`, which is exact, or `scaled(x:y[:z])`, which is a bound, as
   described above. Plain `scaled(_:)` is uniform.
+- **In a vector file a 2D field is its outline.** `--export-svg` and `--export-pdf` have no
+  shader to evaluate a field, so the export evaluates it on the CPU and traces where its edge
+  is. A block or a `drawSDF` call is written as one path, filled and stroked as the canvas
+  paints it, and a plotter follows the merged outline. The file holds one fill for the path:
+  shapes of different colors, which the canvas melts at their seams, take the first shape's.
+  See [Export](../Output/Export.md#what-svg-export-records).
 - **2D and 3D.** `SDF` and `drawSDF` are the 2D fields on this page. `SDF3D` and `drawSDF3D`
   sphere-trace the same kind of field in space, described under [3D fields](#fields-3d). The 3D
   form is opt-in and shares the same per-axis tools, and its gradient paint is screen-space

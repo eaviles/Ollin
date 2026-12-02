@@ -344,6 +344,8 @@ func draftBlocks(_ commands: [SVGCommand], canvas: Rectangle) -> [DraftBlock] {
         switch command {
         case .clipPush: clipDepth += 1
         case .clipPop: clipDepth = max(0, clipDepth - 1)
+        case .groupPush, .groupPop, .layer:
+            break   // a machine has no opacity and no blend: a group's content is drawn as it is
         case let .draw(record):
             guard clipDepth == 0, case let .ellipse(center, rx, ry) = record.geometry,
                   abs(rx - ry) <= 1e-9 * max(rx, ry, 1), rx > 0 else { break }

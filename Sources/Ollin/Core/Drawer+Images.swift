@@ -30,7 +30,10 @@ extension Drawer {
                    keepsToSource: Bool = false) {
         guard rect.width > 0, rect.height > 0, image.width > 0, image.height > 0 else { return }
         if let recorder = svgRecorder {
-            recorder.skippedImages += 1   // raster has no place in a vector file
+            // A layer's picture is the drawing the frame made into it, which a
+            // vector file can hold; any other picture is raster and has no
+            // place in one.
+            if !recordVectorLayer(image, in: rect, source: source) { recorder.skippedImages += 1 }
             return
         }
         let x0 = Float(rect.x), y0 = Float(rect.y)
@@ -54,6 +57,74 @@ extension Drawer {
         beginImageBatch(image, bounds: bounds, nearest: imageSamplingMode == .nearest)
         // Symmetry replicas extend this same batch (one texture, many quads).
         replicated { imageVertices.append(contentsOf: [tl, tr, br, tl, br, bl]) }
+    }
+
+    /// The layer whose own drawing stands for `target`'s picture in a vector
+    /// file, and whether it is that picture exactly: a drawn layer is itself; a
+    /// filter's or a combine's result is the layer it was made from, without
+    /// what the pass did to it; a generated pattern, a simulation, or a
+    /// carrier has no drawing behind it.
+    private func vectorSource(of target: RenderTarget) -> (layer: RenderTarget, isExact: Bool)? {
+        var layer = target
+        var isExact = true
+        // A chain of passes is as long as the sketch wrote it; walk it flat.
+        while true {
+            if layer.isCarrier { return nil }
+            switch layer.origin {
+            case .geometry, .feedback: return (layer, isExact)
+            case let .filter(input, _): layer = input; isExact = false
+            case let .combine(base, _, _): layer = base; isExact = false
+            case .generator, .simField, .ocean, .accumulate: return nil
+            }
+        }
+    }
+
+    /// Record a layer drawn onto the surface a vector export is recording:
+    /// where its own coordinates land, the rectangle it shows through, its
+    /// opacity, and its blend. The layer's drawing is filled in when the frame
+    /// has ended (`resolvedLayers`), so it holds everything the frame draws
+    /// into the layer, as the picture on the canvas does. `false` when the
+    /// image is no layer with a drawing behind it.
+    private func recordVectorLayer(_ image: Image, in rect: Rectangle, source: Rectangle) -> Bool {
+        guard let recorder = svgRecorder, let made = image.layerTarget,
+              let (layer, isExact) = vectorSource(of: made),
+              source.width > 0, source.height > 0 else { return false }
+        if !isExact {
+            noteOnce("a filter or a combine over a layer is raster; a vector export writes the layer's own drawing in its place.")
+        }
+        if case .feedback = layer.origin {
+            noteOnce("a feedback layer keeps earlier frames, which are raster; a vector export writes what this frame drew into it.")
+        }
+        let w = Double(layer.width), h = Double(layer.height)
+        let sx = rect.width / (source.width * w), sy = rect.height / (source.height * h)
+        let place = simd_float3x3(columns: (SIMD3<Float>(Float(sx), 0, 0), SIMD3<Float>(0, Float(sy), 0),
+                                            SIMD3<Float>(Float(rect.x - source.x * w * sx),
+                                                         Float(rect.y - source.y * h * sy), 1)))
+        var opacity = 1.0
+        if let tint = tintColor {
+            opacity = min(max(tint.alpha, 0), 1)
+            if tint.red < 1 || tint.green < 1 || tint.blue < 1 {
+                noteOnce("tint(_:) on a layer drawn back is raster; a vector export keeps its opacity and leaves its color out.")
+            }
+        }
+        // The layer shows through the rectangle it was drawn into. Drawn whole
+        // at its own size onto a surface of that size, the rectangle is the
+        // surface and cuts nothing.
+        let surface = currentTarget.map { Vector2(Double($0.width), Double($0.height)) } ?? vectorPageSize
+        let isWholeSurface = transformIsIdentity && rect.x == 0 && rect.y == 0 && rect.width == w && rect.height == h
+            && source.x == 0 && source.y == 0 && source.width == 1 && source.height == 1
+            && surface == Vector2(w, h)
+        let frame = Shape(contours: [Contour([Vector2(rect.x, rect.y), Vector2(rect.x + rect.width, rect.y),
+                                              Vector2(rect.x + rect.width, rect.y + rect.height),
+                                              Vector2(rect.x, rect.y + rect.height)], closed: true)],
+                          winding: .nonZero)
+        for fold in symmetryFolds ?? [matrix_identity_float3x3] {
+            recorder.commands.append(.layer(VectorLayerDraw(
+                layer: ObjectIdentifier(layer), placement: fold * transform * place,
+                window: isWholeSurface ? nil : (frame, fold * transform),
+                opacity: opacity, blend: currentBlend)))
+        }
+        return true
     }
 
     /// Draw a depth scene into `rect`: `color` is the backdrop and `depth` is a

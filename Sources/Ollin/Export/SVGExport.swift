@@ -25,6 +25,41 @@ struct SVGStyle {
     var strokeWidth: Double
     var join: StrokeJoin
     var cap: StrokeCap
+    /// How the primitive combines with what is under it. A file carries the
+    /// modes its format has a name for; the rest are written plain and named
+    /// in a note (see `BlendMode.svgName`).
+    var blend: BlendMode = .normal
+}
+
+extension BlendMode {
+    /// The `mix-blend-mode` an SVG reader composites this mode with, or `nil`
+    /// where the format has none. A reader blends encoded values where the
+    /// canvas blends light, so a mid-tone overlap reads a little differently;
+    /// full and empty channels agree.
+    var svgName: String? {
+        switch self {
+        case .normal: "normal"
+        case .add: "plus-lighter"
+        case .multiply: "multiply"
+        case .screen: "screen"
+        case .lightest: "lighten"
+        case .darkest: "darken"
+        case .subtract: nil
+        }
+    }
+
+    /// The name a note about a dropped mode calls it by: the call a sketch wrote.
+    var callName: String {
+        switch self {
+        case .normal: "blendMode(.normal)"
+        case .add: "blendMode(.add)"
+        case .subtract: "blendMode(.subtract)"
+        case .multiply: "blendMode(.multiply)"
+        case .screen: "blendMode(.screen)"
+        case .lightest: "blendMode(.lightest)"
+        case .darkest: "blendMode(.darkest)"
+        }
+    }
 }
 
 /// One vector primitive, in user space (before the CTM). The serializer maps each
@@ -70,13 +105,42 @@ struct RecordedSVG {
     var transform: simd_float3x3
 }
 
-/// One recorded event: a drawn primitive, or a clip-region boundary (`withClip`).
-/// Clip pushes/pops serialize as native `<clipPath>` defs referenced by nested
-/// `<g clip-path=…>` groups, so the vector output clips exactly like the render.
+/// One recorded event: a drawn primitive, a clip-region boundary (`withClip`),
+/// or the boundary of a group composited as one (a layer drawn back see-through
+/// or under a blend mode). Clip pushes/pops serialize as native `<clipPath>` defs
+/// referenced by nested `<g clip-path=…>` groups, so the vector output clips
+/// exactly like the render; a group is a `<g>` with its opacity and blend.
 enum SVGCommand {
     case draw(RecordedSVG)
     case clipPush(shape: Shape, transform: simd_float3x3)
     case clipPop
+    case groupPush(opacity: Double, blend: BlendMode)
+    case groupPop
+    /// A layer drawn onto the surface being recorded. It stands for whatever
+    /// the frame draws into that layer, before this call or after it, so it is
+    /// replaced by the layer's own commands once the frame's draw has ended
+    /// (`resolvedLayers`) and never reaches a serializer.
+    case layer(VectorLayerDraw)
+}
+
+/// One `drawImage` of a layer, as the vector record keeps it until the frame
+/// has ended: which layer, where its own coordinates land on the surface, the
+/// rectangle of the surface it shows through, and how it is composited.
+struct VectorLayerDraw {
+    var layer: ObjectIdentifier
+    /// Layer space to the recording surface's device space.
+    var placement: simd_float3x3
+    /// The rectangle the picture was drawn into, with the CTM it was drawn
+    /// under, or `nil` when it is the whole page and nothing needs cutting.
+    var window: (shape: Shape, transform: simd_float3x3)?
+    var opacity: Double
+    var blend: BlendMode
+}
+
+/// What one frame drew into one layer, for a vector export.
+struct VectorLayer {
+    var target: RenderTarget
+    var commands: [SVGCommand] = []
 }
 
 /// Accumulates the recorded primitives for one frame. Held by the `Drawer` while
@@ -89,6 +153,120 @@ final class SVGRecorder {
     /// `drawImage` calls dropped from the vector output (raster has no place in an
     /// SVG/plotter file); surfaced as a comment so the omission is visible.
     var skippedImages = 0
+    /// The clip regions open on this surface, outermost first, so a wipe can
+    /// put them back: what is drawn after a `background` inside a `withClip`
+    /// block is still clipped.
+    private var openClips: [(shape: Shape, transform: simd_float3x3)] = []
+    /// The recorder this one's commands will join, when it holds an overlay
+    /// block's: a wipe of the canvas reaches it too.
+    var outer: SVGRecorder?
+
+    func pushClip(_ shape: Shape, transform: simd_float3x3) {
+        // The canvas clips to a shape's filled region, and an open contour
+        // fills nothing; a reader would close it.
+        let region = Shape(contours: shape.contours.filter(\.isClosed), winding: shape.winding)
+        openClips.append((region, transform))
+        commands.append(.clipPush(shape: region, transform: transform))
+    }
+
+    func popClip() {
+        if !openClips.isEmpty { openClips.removeLast() }
+        commands.append(.clipPop)
+    }
+
+    /// What was recorded, with any clip or group left open closed, so the
+    /// commands can be placed inside another surface's.
+    var closedCommands: [SVGCommand] {
+        var depth = 0
+        for command in commands {
+            switch command {
+            case .clipPush, .groupPush: depth += 1
+            case .clipPop, .groupPop: depth = max(0, depth - 1)
+            case .draw, .layer: break
+            }
+        }
+        return commands + [SVGCommand](repeating: .clipPop, count: depth)
+    }
+
+    /// Forget what this surface has recorded, as a `background` does on the
+    /// canvas, keeping the clips still open.
+    func wipe() {
+        commands = openClips.map { .clipPush(shape: $0.shape, transform: $0.transform) }
+        overlayCommands.removeAll()
+        outer?.wipe()
+    }
+}
+
+/// Leave out what was drawn inside a clip whose region is empty: nothing of it
+/// shows on the canvas, and readers disagree about a clip path with nothing in
+/// it (one clips everything, another nothing).
+func withoutEmptyClips(_ commands: [SVGCommand]) -> [SVGCommand] {
+    func isEmpty(_ shape: Shape) -> Bool { !shape.contours.contains { $0.isClosed && $0.points.count >= 3 } }
+    guard commands.contains(where: { if case let .clipPush(shape, _) = $0 { return isEmpty(shape) }; return false }) else {
+        return commands
+    }
+    var out: [SVGCommand] = []
+    var hidden = 0   // how deep inside an empty clip the walk is; 0 outside any
+    for command in commands {
+        switch command {
+        case let .clipPush(shape, _):
+            if hidden > 0 || isEmpty(shape) { hidden += 1 } else { out.append(command) }
+        case .groupPush:
+            if hidden > 0 { hidden += 1 } else { out.append(command) }
+        case .clipPop, .groupPop:
+            if hidden > 0 { hidden -= 1 } else { out.append(command) }
+        case .draw, .layer:
+            if hidden == 0 { out.append(command) }
+        }
+    }
+    return out
+}
+
+/// Replace every layer a recording drew back with what the frame drew into it:
+/// the layer's own commands under the placement of the draw, inside the
+/// rectangle it was drawn into, as a group when it was drawn see-through or
+/// under a blend mode. A layer drawn into itself, directly or through another,
+/// shows nothing there, as a layer cannot hold this frame's picture of itself.
+func resolvedLayers(_ commands: [SVGCommand], _ layers: [ObjectIdentifier: VectorLayer],
+                    visiting: Set<ObjectIdentifier> = []) -> [SVGCommand] {
+    guard commands.contains(where: { if case .layer = $0 { return true }; return false }) else { return commands }
+    var out: [SVGCommand] = []
+    for command in commands {
+        guard case let .layer(draw) = command else {
+            out.append(command)
+            continue
+        }
+        guard let layer = layers[draw.layer], !visiting.contains(draw.layer) else { continue }
+        let inner = resolvedLayers(layer.commands, layers, visiting: visiting.union([draw.layer]))
+        let clear = layer.target.clearColor
+        guard !inner.isEmpty || clear.alpha > 0 else { continue }
+        let isGroup = draw.opacity < 1 || draw.blend != .normal
+        if isGroup { out.append(.groupPush(opacity: draw.opacity, blend: draw.blend)) }
+        if let window = draw.window { out.append(.clipPush(shape: window.shape, transform: window.transform)) }
+        if clear.alpha > 0 {
+            // The layer's own background, set by `background` inside its block.
+            let sheet = SVGGeometry.rect(corner: .zero, width: Double(layer.target.width),
+                                         height: Double(layer.target.height), cornerRadii: CornerRadii(0))
+            out.append(.draw(RecordedSVG(geometry: sheet,
+                                         style: SVGStyle(fill: .color(clear), stroke: nil, strokeWidth: 0,
+                                                         join: .miter, cap: .butt),
+                                         transform: draw.placement)))
+        }
+        for command in inner {
+            switch command {
+            case .draw(var record):
+                record.transform = draw.placement * record.transform
+                out.append(.draw(record))
+            case let .clipPush(shape, transform):
+                out.append(.clipPush(shape: shape, transform: draw.placement * transform))
+            case .clipPop, .groupPush, .groupPop, .layer:
+                out.append(command)
+            }
+        }
+        if draw.window != nil { out.append(.clipPop) }
+        if isGroup { out.append(.groupPop) }
+    }
+    return out
 }
 
 // MARK: - Hatching transform
@@ -170,7 +348,10 @@ func fillContours(_ geometry: SVGGeometry) -> (contours: [[Vector2]], winding: F
     case let .rect(corner, w, h, radii):
         return ([SDFOutline.roundedRect(corner: corner, width: w, height: h, radii: radii)], .evenOdd)
     case let .polygon(points):
-        return points.count >= 3 ? ([points], .evenOdd) : nil
+        // A polygon fills by the nonzero rule on the canvas and in the file
+        // (a `<polygon>` with no rule), so a star drawn in one stroke is solid
+        // through its middle.
+        return points.count >= 3 ? ([points], .nonZero) : nil
     case let .path(shape):
         let contours = shape.contours.filter(\.isClosed).map(\.points).filter { $0.count >= 3 }
         return contours.isEmpty ? nil : (contours, shape.winding)
@@ -203,7 +384,8 @@ private func opaque(_ c: Color) -> Color { Color(red: c.red, green: c.green, blu
 func serializeSVG(_ commands: [SVGCommand], background: Color,
                   width: Int, height: Int, skippedImages: Int = 0,
                   recipe: String? = nil,
-                  description: SketchDescription = SketchDescription()) -> String {
+                  description: SketchDescription = SketchDescription(),
+                  page: (width: Int, height: Int)? = nil) -> String {
     let resolved = approximateAlongPaths(commands)
     let (defs, ids) = gradientDefs(resolved)
     let (clipDefs, clipIDs) = clipPathDefs(resolved)
@@ -212,9 +394,13 @@ func serializeSVG(_ commands: [SVGCommand], background: Color,
     // attributes are what make a reader treat the whole file as one picture.
     // A sketch that described nothing writes exactly the file it always did.
     let (a11yAttributes, a11yElements) = svgDescription(description)
+    // A canvas given in pixels is written in pixels, which is how a browser
+    // shows it at its own size. A paper canvas is written at its page's size in
+    // points, so it opens as the sheet it is, the size its PDF has.
+    let size = page.map { "width=\"\($0.width)pt\" height=\"\($0.height)pt\"" } ?? "width=\"\(width)\" height=\"\(height)\""
     var out = """
     <?xml version="1.0" encoding="UTF-8"?>
-    <svg xmlns="http://www.w3.org/2000/svg" width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)"\(a11yAttributes)>
+    <svg xmlns="http://www.w3.org/2000/svg" \(size) viewBox="0 0 \(width) \(height)" stroke-miterlimit="\(n(vectorMiterLimit))"\(a11yAttributes)>
     \(a11yElements)
     """
     if let recipe {
@@ -225,6 +411,9 @@ func serializeSVG(_ commands: [SVGCommand], background: Color,
     out += "  <rect width=\"\(width)\" height=\"\(height)\" fill=\"\(svgColor(background))\"\(svgOpacity("fill", background))/>\n"
     if skippedImages > 0 {
         out += "  <!-- \(skippedImages) image draw(s) skipped: raster is omitted from vector export -->\n"
+    }
+    for (mode, count) in droppedBlends(resolved, named: \.svgName) {
+        out += "  <!-- \(count) shape(s) drawn under \(mode.callName) are written unblended: SVG has no such blend -->\n"
     }
     // Clip regions serialize as nested groups referencing the defs above, so
     // nesting intersects exactly like the render's stencil levels.
@@ -238,11 +427,20 @@ func serializeSVG(_ commands: [SVGCommand], background: Color,
             out += indent() + "<g clip-path=\"url(#\(clipIDs[pushIndex]))\">\n"
             pushIndex += 1
             open += 1
-        case .clipPop:
+        case .clipPop, .groupPop:
             if open > 0 {
                 open -= 1
                 out += indent() + "</g>\n"
             }
+        case let .groupPush(opacity, blend):
+            // A group with an opacity or a blend is composited as one picture,
+            // which is what a layer drawn back is.
+            var attributes = opacity < 1 ? " opacity=\"\(n(opacity))\"" : ""
+            attributes += blendAttr(blend, isolated: true)
+            out += indent() + "<g\(attributes)>\n"
+            open += 1
+        case .layer:
+            break   // resolved before serialization
         }
     }
     while open > 0 {   // balance a block left open by an early exit
@@ -428,6 +626,16 @@ private func gradientDefs(_ commands: [SVGCommand]) -> (defs: String, ids: [Grad
 /// pass through untouched. Shared by both serializers.
 func flattenedRampStops(_ ramp: Ramp) -> [(position: Double, color: Color)] {
     var stops: [(position: Double, color: Color)] = []
+    if ramp.isStepped {
+        // A stepped ramp holds each color flat up to the next stop: the color
+        // is written at both ends of its band, and two stops at one position
+        // are a hard edge to a reader.
+        for (i, stop) in ramp.stops.enumerated() {
+            stops.append((stop.position, stop.color))
+            stops.append((i + 1 < ramp.stops.count ? ramp.stops[i + 1].position : 1, stop.color))
+        }
+        return stops
+    }
     for (i, stop) in ramp.stops.enumerated() {
         stops.append((stop.position, stop.color))
         if ramp.space != .rgb, i + 1 < ramp.stops.count {
@@ -520,12 +728,44 @@ private func fillStrokeAttrs(_ s: SVGStyle, _ ids: [Gradient: String]) -> String
     var attrs = " fill=\"\(s.fill.map { paintValue($0, ids) } ?? "none")\""
     if let fill = s.fill { attrs += paintOpacity("fill", fill) }
     attrs += strokeAttrs(s, ids)
-    return attrs
+    return attrs + blendAttr(s.blend)
 }
 
 /// Attributes for a stroke-only shape (no fill).
 private func strokeOnlyAttrs(_ s: SVGStyle, _ ids: [Gradient: String]) -> String {
-    " fill=\"none\"" + strokeAttrs(s, ids)
+    " fill=\"none\"" + strokeAttrs(s, ids) + blendAttr(s.blend)
+}
+
+/// The blend a primitive or a group composites with, as a `style` (the
+/// property has no presentation attribute); nothing for the ordinary blend or
+/// for a mode the format cannot name. A group that stands for a layer is
+/// `isolated`: what is inside it blends with the layer's own content, never
+/// with the page under it.
+private func blendAttr(_ blend: BlendMode, isolated: Bool = false) -> String {
+    var declarations: [String] = []
+    if blend != .normal, let name = blend.svgName { declarations.append("mix-blend-mode:\(name)") }
+    if isolated { declarations.append("isolation:isolate") }
+    return declarations.isEmpty ? "" : " style=\"\(declarations.joined(separator: ";"))\""
+}
+
+/// The canvas's miter limit: past this ratio of a corner's miter length to its
+/// stroke's width the corner bevels. Written into both files, whose own
+/// default is 4, so a sharp corner reaches as far as it does on the canvas.
+let vectorMiterLimit = 8.0
+
+/// The blend modes a recording uses that a format cannot name (`named` gives
+/// the format's name for a mode, or `nil`), each with how many primitives were
+/// drawn under it, in a fixed order.
+func droppedBlends<Name>(_ commands: [SVGCommand], named: (BlendMode) -> Name?) -> [(BlendMode, Int)] {
+    var counts: [BlendMode: Int] = [:]
+    for command in commands {
+        switch command {
+        case .draw(let record) where named(record.style.blend) == nil: counts[record.style.blend, default: 0] += 1
+        case .groupPush(_, let blend) where named(blend) == nil: counts[blend, default: 0] += 1
+        default: break
+        }
+    }
+    return BlendMode.allCases.compactMap { mode in counts[mode].map { (mode, $0) } }
 }
 
 /// The stroke half: nothing when there's no visible stroke.
@@ -591,8 +831,6 @@ private func pathData(_ shape: Shape) -> String {
     return parts.joined(separator: " ")
 }
 
-/// Format a coordinate: up to 3 decimals, trailing zeros trimmed, so the output
-/// stays compact and `-0` reads as `0`.
 /// The path data of a rectangle with a radius per corner: clockwise from the
 /// end of the top-left corner, a line along each side and a quarter arc
 /// (`A r r 0 0 1`, the small clockwise arc) at each rounded corner. A square
@@ -614,9 +852,17 @@ func roundedRectPath(corner: Vector2, width w: Double, height h: Double, radii: 
     return d + " Z"
 }
 
+/// Format a number: trailing zeros trimmed, so the output stays compact and
+/// `-0` reads as `0`.
 private func n(_ value: Double) -> String {
-    if value == 0 { return "0" }
-    var s = String(format: "%.3f", value)
+    if value == 0 || !value.isFinite { return "0" }
+    // Three decimals for a number of ordinary size, and more for a small one,
+    // so every number keeps six significant digits: a transform's scale of
+    // 0.0123 is written whole, and with it the geometry of a sketch drawn in
+    // a unit square. Nine decimals is the limit, past any canvas's precision.
+    let magnitude = Int(floor(log10(abs(value))))
+    let decimals = min(9, max(3, 5 - magnitude))
+    var s = String(format: "%.\(decimals)f", value)
     if s.contains(".") {
         while s.hasSuffix("0") { s.removeLast() }
         if s.hasSuffix(".") { s.removeLast() }
@@ -635,6 +881,7 @@ struct VectorRecording {
     var height: Int
     var pointWidth: Int     // physical page in PDF points (differs from the
     var pointHeight: Int    // pixels only for a `dpi(_:)`-scaled canvas)
+    var isPage: Bool        // the canvas declared itself a physical page
     var skippedImages: Int
     var recipe: String      // the reproduction recipe (see ExportMetadata.swift)
     var description: SketchDescription   // what the sketch said about itself
@@ -667,16 +914,23 @@ extension OllinApp {
                 sketch.advance(time: Double(k) / fps, deltaTime: 1 / fps, frameRate: fps)
                 recorder = SVGRecorder()
                 sketch.drawer.svgRecorder = recorder
+                sketch.drawer.vectorLayers.removeAll()
+                sketch.drawer.vectorPageSize = Vector2(Double(size.width), Double(size.height))
                 sketch.performDraw()
             }
             if sketch.exportHoldsFrame { break }
         }
         sketch.drawer.svgRecorder = nil
-        let drawn = recorder.commands + recorder.overlayCommands
+        // A layer drawn back stands for everything the frame drew into it, so
+        // it is filled in now that the frame's draw has ended.
+        let drawn = withoutEmptyClips(resolvedLayers(recorder.commands + recorder.overlayCommands,
+                                                     sketch.drawer.vectorLayers))
+        sketch.drawer.vectorLayers.removeAll()
         let commands = hatching.map { applyHatching(drawn, $0) } ?? drawn
         return VectorRecording(commands: commands, background: sketch.drawer.backgroundColor,
                                width: size.width, height: size.height,
                                pointWidth: size.pointSize.width, pointHeight: size.pointSize.height,
+                               isPage: size.isPage,
                                skippedImages: recorder.skippedImages,
                                recipe: ExportMetadata.capture(from: sketch, frame: frame, fps: fps).recipe,
                                description: sketch.accessibleDescription)
@@ -712,7 +966,8 @@ public extension OllinApp {
         return serializeSVG(recording.commands, background: recording.background,
                             width: recording.width, height: recording.height,
                             skippedImages: recording.skippedImages, recipe: recording.recipe,
-                            description: recording.description)
+                            description: recording.description,
+                            page: recording.isPage ? (recording.pointWidth, recording.pointHeight) : nil)
     }
 
     /// Render one frame of `sketch` and write it as an SVG file — no window, no GPU.

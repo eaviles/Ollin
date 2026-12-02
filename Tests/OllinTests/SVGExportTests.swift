@@ -46,7 +46,8 @@ struct SVGExportTests {
     @Test func documentStructure() throws {
         let svg = try OllinApp.svg(of: Fixture())
         #expect(svg.hasPrefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"))
-        #expect(svg.contains("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\" viewBox=\"0 0 100 100\">"))
+        // The size in pixels, and the canvas's miter limit for every stroke in the file.
+        #expect(svg.contains("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\" viewBox=\"0 0 100 100\" stroke-miterlimit=\"8\">"))
         #expect(svg.contains("<rect width=\"100\" height=\"100\" fill=\"rgb(255,255,255)\"/>"))   // background first
         #expect(svg.hasSuffix("</svg>\n"))
     }

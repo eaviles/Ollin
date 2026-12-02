@@ -1286,7 +1286,7 @@ noSymmetry()
 drawCircle(0, 0, 26)               // the center medallion, drawn once
 ```
 
-Replication covers all 2D drawing: shapes, strokes, images, text, and SDF fields. It also carries into SVG export, while 3D geometry and GPU particles are left untouched. Each copy is real geometry, so `folds` multiplies the drawing cost as well, exactly as the equivalent loop would. See the [`Patterns/Kaleidoscope`](../../Examples/Patterns/Kaleidoscope/Sketch.swift) example.
+Replication covers all 2D drawing: shapes, strokes, images, text, and SDF fields. It also carries into SVG and PDF export, fields and layers drawn back included, while 3D geometry and GPU particles are left untouched. Each copy is real geometry, so `folds` multiplies the drawing cost as well, exactly as the equivalent loop would. See the [`Patterns/Kaleidoscope`](../../Examples/Patterns/Kaleidoscope/Sketch.swift) example.
 
 <a name="clip"></a>
 

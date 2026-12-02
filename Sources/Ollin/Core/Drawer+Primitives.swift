@@ -20,7 +20,7 @@ extension Drawer {
     func drawCircle(_ x: Double, _ y: Double, _ radius: Double) {
         guard radius > 0 else { return }
         if svgRecorder != nil {
-            svgRecord(.ellipse(center: Vector2(x, y), radiusX: radius, radiusY: radius), fill: fillPaint, stroke: strokePaint)
+            svgRecord(.ellipse(center: Vector2(x, y), radiusX: radius, radiusY: radius), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         withDashedOutline(circleOutline(radiusX: radius, radiusY: radius, at: Vector2(x, y)),
@@ -43,7 +43,7 @@ extension Drawer {
     func drawEllipse(_ x: Double, _ y: Double, _ radiusX: Double, _ radiusY: Double) {
         guard radiusX > 0, radiusY > 0 else { return }
         if svgRecorder != nil {
-            svgRecord(.ellipse(center: Vector2(x, y), radiusX: radiusX, radiusY: radiusY), fill: fillPaint, stroke: strokePaint)
+            svgRecord(.ellipse(center: Vector2(x, y), radiusX: radiusX, radiusY: radiusY), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         withDashedOutline(circleOutline(radiusX: radiusX, radiusY: radiusY, at: Vector2(x, y)),
@@ -110,11 +110,11 @@ extension Drawer {
         if svgRecorder != nil {
             let r = size / 2, c = Vector2(x, y), arm = (size / 2) * 0.28
             switch marker {
-            case .circle:  svgRecord(.ellipse(center: c, radiusX: r, radiusY: r), fill: fill, stroke: nil)
-            case .square:  svgRecord(.polygon(svgOffset(SDFOutline.markerSquare(r), c)), fill: fill, stroke: nil)
-            case .diamond: svgRecord(.polygon(svgOffset(SDFOutline.markerDiamond(r), c)), fill: fill, stroke: nil)
-            case .cross:   svgRecord(.polygon(svgOffset(SDFOutline.markerCross(r, arm), c)), fill: fill, stroke: nil)
-            case .x:       svgRecord(.polygon(svgOffset(SDFOutline.markerX(r, arm), c)), fill: fill, stroke: nil)
+            case .circle:  svgRecord(.ellipse(center: c, radiusX: r, radiusY: r), fill: fill, stroke: nil, as: .mark)
+            case .square:  svgRecord(.polygon(svgOffset(SDFOutline.markerSquare(r), c)), fill: fill, stroke: nil, as: .mark)
+            case .diamond: svgRecord(.polygon(svgOffset(SDFOutline.markerDiamond(r), c)), fill: fill, stroke: nil, as: .mark)
+            case .cross:   svgRecord(.polygon(svgOffset(SDFOutline.markerCross(r, arm), c)), fill: fill, stroke: nil, as: .mark)
+            case .x:       svgRecord(.polygon(svgOffset(SDFOutline.markerX(r, arm), c)), fill: fill, stroke: nil, as: .mark)
             }
             return
         }
@@ -152,7 +152,7 @@ extension Drawer {
         guard radius > 0 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(svgOffset(SDFOutline.triangleEquilateral(radius: radius), Vector2(x, y))),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let height = radius * 1.5                          // apex-to-base distance
@@ -178,7 +178,7 @@ extension Drawer {
         guard base > 0, height > 0 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(svgOffset(SDFOutline.triangleIsosceles(base: base, height: height), Vector2(x, y))),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         withDashedOutline(svgOffset(SDFOutline.triangleIsosceles(base: base, height: height), Vector2(x, y)),
@@ -202,7 +202,7 @@ extension Drawer {
         let lo = Vector2(min(a.x, min(b.x, c.x)), min(a.y, min(b.y, c.y)))
         let hi = Vector2(max(a.x, max(b.x, c.x)), max(a.y, max(b.y, c.y)))
         if svgRecorder != nil {
-            svgRecord(.polygon([a, b, c]), fill: fillPaint, stroke: strokePaint)
+            svgRecord(.polygon([a, b, c]), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let center = (lo + hi) / 2
@@ -268,7 +268,7 @@ extension Drawer {
         guard radius > 0, sides >= 3 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(svgOffset(SDFOutline.ngon(radius: radius, sides: sides), Vector2(x, y))),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         // A regular polygon is the special case of a star whose inner radius is the
@@ -299,7 +299,7 @@ extension Drawer {
         guard outerRadius > 0, innerRadius > 0, innerRadius <= outerRadius, points >= 3 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(svgOffset(SDFOutline.star(outer: outerRadius, inner: innerRadius, points: points), Vector2(x, y))),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         withDashedOutline(svgOffset(SDFOutline.star(outer: outerRadius, inner: innerRadius, points: points), Vector2(x, y)),
@@ -319,7 +319,7 @@ extension Drawer {
         if svgRecorder != nil {
             let loops = r > 0 ? SDFOutline.rhombusRounded(width: width, height: height, cornerRadius: r)
                               : [SDFOutline.rhombus(width: width, height: height)]
-            svgRecordTraced(loops, at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+            svgRecordTraced(loops, at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         appendSDF(shape: .rhombus, center: Vector2(x, y),
@@ -335,7 +335,7 @@ extension Drawer {
         guard width > 0, height > 0 else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.vesica(width: width, height: height, cornerRadius: max(0, cornerRadius)),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let horizontal = width > height
@@ -369,7 +369,7 @@ extension Drawer {
         let rr = max(0, cornerRadius)
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.moon(outerRadius: outerRadius, innerRadius: innerRadius, offset: offset, cornerRadius: rr),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         appendSDF(shape: .moon, center: Vector2(x, y),
@@ -391,7 +391,7 @@ extension Drawer {
         if svgRecorder != nil {
             let loops = r > 0 ? SDFOutline.crossRounded(length: length, thickness: thickness, cornerRadius: r)
                               : [SDFOutline.cross(length: length, thickness: thickness)]
-            svgRecordTraced(loops, at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+            svgRecordTraced(loops, at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         appendSDF(shape: .cross, center: Vector2(x, y),
@@ -412,7 +412,7 @@ extension Drawer {
             if innerRadius > 0 {
                 contours.append(Contour(svgOffset(SDFOutline.circle(radius: innerRadius), c), closed: true))
             }
-            svgRecord(.path(Shape(contours: contours, winding: .evenOdd)), fill: fillPaint, stroke: nil)
+            svgRecord(.path(Shape(contours: contours, winding: .evenOdd)), fill: fillPaint, stroke: nil, as: .mark)
             return
         }
         let mid = (outerRadius + innerRadius) / 2
@@ -431,7 +431,7 @@ extension Drawer {
         guard height > 0, topWidth >= 0, bottomWidth >= 0, topWidth + bottomWidth > 0 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(svgOffset(SDFOutline.trapezoid(topWidth: topWidth, bottomWidth: bottomWidth, height: height), Vector2(x, y))),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let halfMax = max(topWidth, bottomWidth) / 2
@@ -451,7 +451,7 @@ extension Drawer {
         guard width > 0, height > 0 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(svgOffset(SDFOutline.parallelogram(width: width, height: height, skew: skew), Vector2(x, y))),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         withDashedOutline(svgOffset(SDFOutline.parallelogram(width: width, height: height, skew: skew), Vector2(x, y)),
@@ -471,7 +471,7 @@ extension Drawer {
         guard bottomRadius > 0, topRadius > 0, topRadius <= bottomRadius else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.egg(bottomRadius: bottomRadius, topRadius: topRadius),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         // Native span is y in [-bottomRadius, apex]; the fragment recenters on the
@@ -490,7 +490,7 @@ extension Drawer {
     func drawHeart(_ x: Double, _ y: Double, _ size: Double) {
         guard size > 0 else { return }
         if svgRecorder != nil {
-            svgRecordTraced(SDFOutline.heart(size: size), at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+            svgRecordTraced(SDFOutline.heart(size: size), at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         // The unit heart spans width 1.2036, height 1.0985 (lobes up); scale so the
@@ -512,7 +512,7 @@ extension Drawer {
         guard radius > 0, abs(cut) < radius else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.cutDisk(radius: radius, cut: cut),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         appendSDF(shape: .cutDisk, center: Vector2(x, y),
@@ -533,7 +533,7 @@ extension Drawer {
         guard len > 1e-6, len >= abs(ra - rb) else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.unevenCapsule(a: a, b: b, ra: ra, rb: rb),
-                            at: (a + b) / 2, fill: fillPaint, stroke: strokePaint)
+                            at: (a + b) / 2, fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let dir = d / len
@@ -555,7 +555,7 @@ extension Drawer {
         guard radius > 0, thickness > 0 else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.horseshoe(radius: radius, thickness: thickness, gap: gap),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         // `c` is the (cos, sin) of half the opening angle: the band then wraps
@@ -578,7 +578,7 @@ extension Drawer {
         guard width > 0, height > 0 else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.parabola(width: width, height: height),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         appendSDF(shape: .parabola, center: Vector2(x, y),
@@ -595,7 +595,7 @@ extension Drawer {
         guard length > 0, thickness > 0 else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.roundedX(length: length, thickness: thickness),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let r = thickness / 2
@@ -616,7 +616,7 @@ extension Drawer {
         guard radius > 0 else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.blobbyCross(radius: radius, blobbiness: blobbiness),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let he = min(max(blobbiness, 0.3), 0.6)
@@ -641,7 +641,7 @@ extension Drawer {
         guard width > 0, height >= width / 2 else { return }
         if svgRecorder != nil {
             svgRecordTraced(SDFOutline.tunnel(width: width, height: height),
-                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+                            at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let whx = width / 2                 // half-width = arch radius
@@ -660,7 +660,7 @@ extension Drawer {
         guard stepWidth > 0, stepHeight > 0, steps >= 1 else { return }
         if svgRecorder != nil {
             svgRecord(.polygon(svgOffset(SDFOutline.stairs(stepWidth: stepWidth, stepHeight: stepHeight, steps: steps), Vector2(x, y))),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         let n = Double(steps)
@@ -676,10 +676,10 @@ extension Drawer {
     func drawCoolS(_ x: Double, _ y: Double, _ size: Double) {
         guard size > 0 else { return }
         if svgRecorder != nil {
-            svgRecordTraced(SDFOutline.coolS(size: size), at: Vector2(x, y), fill: fillPaint, stroke: strokePaint)
+            svgRecordTraced(SDFOutline.coolS(size: size), at: Vector2(x, y), fill: fillPaint, stroke: strokePaint, as: .region)
             if strokePaint != nil {
                 for line in SDFOutline.coolSInteriorLines(size: size) {
-                    svgRecord(.polyline(svgOffset(line, Vector2(x, y))), fill: nil, stroke: strokePaint)
+                    svgRecord(.polyline(svgOffset(line, Vector2(x, y))), fill: nil, stroke: strokePaint, as: .mark)
                 }
             }
             return
@@ -783,7 +783,8 @@ extension Drawer {
             if shape == .box {
                 let corner = Vector2(center.x - Double(size.x), center.y - Double(size.y))
                 svgRecord(.rect(corner: corner, width: Double(size.x) * 2, height: Double(size.y) * 2,
-                                cornerRadii: CornerRadii(Double(extra))), fill: fill, stroke: stroke)
+                                cornerRadii: CornerRadii(Double(extra))), fill: fill, stroke: stroke,
+                          as: applyHollow ? .region : .mark)
             }
             return
         }
@@ -928,9 +929,12 @@ extension Drawer {
     /// or `stroke` paints the whole merged region/outline by field position instead
     /// (along-path has no single path on a merged field, so it isn't supported there).
     func drawSDF(_ sdf: SDF) {
-        // A field has no polygonal outline to serialize; SVG export of one would need
-        // marching-squares contouring (a follow-up), so for now it records nothing.
-        if svgRecorder != nil { return }
+        // A vector file has no fragment to evaluate the field, so its outline
+        // is traced and written as a path.
+        if svgRecorder != nil {
+            recordVectorField(sdf)
+            return
+        }
 
         let defaultFill: Color = {
             if case .some(.color(let c)) = fillPaint { return c }
@@ -1224,6 +1228,7 @@ extension Drawer {
             drawSDF(field)
             transform = saved
         }
+        vectorLeafOutlines.removeAll()
         if let field3D {
             let savedM = modelMatrix
             if let groupM { modelMatrix = groupM }
@@ -1273,6 +1278,89 @@ extension Drawer {
             return result
         }
     }
+    /// A vector export's capture of one shape inside a combine block: the
+    /// outline it would be written with becomes a leaf of the block's field,
+    /// placed in the group's field space by the relative CTM. Geometry with no
+    /// region (a line, an open path) is no leaf, as on the canvas.
+    func captureVectorLeaf(_ geometry: SVGGeometry, fill: Paint?) {
+        guard let frame = combineStack.last else { return }
+        let loops: [[Vector2]], winding: FillWinding
+        switch geometry {
+        case let .ellipse(center, rx, ry):
+            let sides = circleSegments(for: max(rx, ry) * vectorScale)
+            loops = [svgOffset(SDFOutline.ellipse(radiusX: rx, radiusY: ry, segments: sides), center)]
+            winding = .nonZero
+        default:
+            guard let region = fillContours(geometry) else { return }
+            (loops, winding) = region
+        }
+        let groupT = combineGroupTransform ?? transform
+        let rel = simd_inverse(groupT) * transform
+        let placed = loops.map { $0.map { transformed($0, rel) } }
+        var lo = SIMD2<Float>(repeating: .greatestFiniteMagnitude), hi = SIMD2<Float>(repeating: -.greatestFiniteMagnitude)
+        for point in placed.joined() {
+            lo = simd_min(lo, point.simd2); hi = simd_max(hi, point.simd2)
+        }
+        let outline = VectorOutline(loops: placed, winding: winding)
+        guard !outline.isEmpty else { return }
+        let color: Color? = { if case .some(.color(let c)) = fill { return c }; return nil }()
+        frame.append(SDF(.outline(index: vectorLeafOutlines.count, lo: lo, hi: hi, color: color)))
+        vectorLeafOutlines.append(outline)
+    }
+
+    /// How many canvas points one unit of the current transform covers: what a
+    /// vector export sizes a curve's sides and a trace's cells by, so a shape
+    /// drawn small and scaled up is as fine as one drawn large.
+    var vectorScale: Double {
+        let a = Double(transform.columns.0.x), b = Double(transform.columns.0.y)
+        let c = Double(transform.columns.1.x), d = Double(transform.columns.1.y)
+        return max(abs(a * d - b * c).squareRoot(), 1e-9)
+    }
+
+    /// A merged field in a vector export: its outline traced where the field
+    /// is zero, and written as one path filled and stroked as the canvas
+    /// paints the field. A field the canvas would refuse is left out here too.
+    func recordVectorField(_ sdf: SDF) {
+        let defaultFill: Color = {
+            if case .some(.color(let c)) = fillPaint { return c }
+            return .white
+        }()
+        var nodes: [SDFNode] = []
+        let bounds = sdf.flatten(defaultFill: defaultFill, into: &nodes)
+        guard !nodes.isEmpty, nodes.count <= SDF.maxNodes,
+              bounds.valueDepth <= SDF.maxValueDepth, bounds.pointDepth <= SDF.maxPointDepth else { return }
+        let scale = vectorScale
+        guard var field = VectorField(nodes: nodes, captured: vectorLeafOutlines,
+                                      segments: { self.circleSegments(for: $0 * scale) }) else {
+            noteOnce("a field holds a shape a vector export has no outline for; the field is left out of the file.")
+            return
+        }
+        field.setFar(cell: 1.5 / scale)
+        let loops = SDFOutline.trace(lo: Vector2(Double(bounds.lo.x), Double(bounds.lo.y)),
+                                     hi: Vector2(Double(bounds.hi.x), Double(bounds.hi.y)),
+                                     cell: 1.5 / scale, steepness: field.steepness) { field.distance(at: $0) }
+        guard !loops.isEmpty else { return }
+        // The fill: a positional gradient paints the whole region, as on the
+        // canvas; otherwise the leaves carry their colors, and a file holds one
+        // fill for the path.
+        var fill: Paint?
+        if let fillPaint, case .gradient(let gradient) = fillPaint, gradient.geometry != .alongPath {
+            fill = fillPaint
+        } else if let first = field.leafColors.first {
+            if field.leafColors.contains(where: { $0 != first }) {
+                noteOnce("the shapes of a merged field carry different fills, which the canvas melts at their seams; a vector export writes the region in the first shape's fill.")
+            }
+            fill = first.alpha > 0 ? .color(first) : nil
+        }
+        // The stroke follows the merged outline. One that reads a place along
+        // a path has no single path here, and the canvas draws none either.
+        var stroke: Paint? = strokeWidth > 0 ? strokePaint : nil
+        if case .some(.gradient(let gradient)) = stroke, gradient.geometry == .alongPath { stroke = nil }
+        if case .some(.shader) = stroke { stroke = nil }
+        svgRecord(.path(Shape(contours: loops.map { Contour($0, closed: true) }, winding: .evenOdd)),
+                  fill: fill, stroke: stroke, as: .mark)
+    }
+
     /// Capture one region shape (already decoded by its draw method) as an `SDF` leaf,
     /// placed in the active group's field space via the relative CTM.
     private func captureCombineLeaf(shape: SDFShape, center: Vector2, size: SIMD2<Float>,
@@ -1588,7 +1676,7 @@ extension Drawer {
         if svgRecorder != nil {
             svgRecord(.rect(corner: Vector2(rect.x, rect.y), width: rect.width, height: rect.height,
                             cornerRadii: CornerRadii(r)),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         withDashedOutline(SDFOutline.roundedRect(corner: Vector2(rect.x, rect.y), width: rect.width,
@@ -1615,7 +1703,7 @@ extension Drawer {
         if svgRecorder != nil {
             svgRecord(.rect(corner: Vector2(rect.x, rect.y), width: rect.width, height: rect.height,
                             cornerRadii: radii),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         withDashedOutline(SDFOutline.roundedRect(corner: Vector2(rect.x, rect.y), width: rect.width,

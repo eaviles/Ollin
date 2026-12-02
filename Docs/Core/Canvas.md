@@ -103,13 +103,13 @@ directly.
 | `.vertical1080` | 1080 × 1920 | 9:16 | full-screen vertical: stories, reels, TikTok, Shorts |
 | `.portrait1080` | 1080 × 1350 | 4:5 | the portrait feed crop (for example Instagram) |
 | `.photo1080` | 1080 × 1440 | 3:4 | the photographic frame stood up tall, and the shape of a feed grid |
-| `.usLetter` | 612 × 792 | 8.5:11 | US Letter paper (8.5×11 in), for PDF export |
-| `.usLegal` | 612 × 1008 | 8.5:14 | US Legal paper (8.5×14 in), for PDF export |
-| `.a3` | 842 × 1191 | 1:√2 | ISO A3 paper (297×420 mm), for PDF export |
-| `.a4` | 595 × 842 | 1:√2 | ISO A4 paper (210×297 mm), for PDF export |
-| `.a5` | 420 × 595 | 1:√2 | ISO A5 paper (148×210 mm), for PDF export |
+| `.usLetter` | 612 × 792 | 8.5:11 | US Letter paper (8.5×11 in), for PDF and SVG export |
+| `.usLegal` | 612 × 1008 | 8.5:14 | US Legal paper (8.5×14 in), for PDF and SVG export |
+| `.a3` | 842 × 1191 | 1:√2 | ISO A3 paper (297×420 mm), for PDF and SVG export |
+| `.a4` | 595 × 842 | 1:√2 | ISO A4 paper (210×297 mm), for PDF and SVG export |
+| `.a5` | 420 × 595 | 1:√2 | ISO A5 paper (148×210 mm), for PDF and SVG export |
 
-The paper presets are sized in PDF points, 72 per inch, and they come portrait like the physical sheet. The [PDF export](../Output/Export.md#vector-pdf) maps one canvas pixel to one point, so a sketch on `.a4` exports as a true A4 page. The vector geometry then prints sharp at any resolution. When the *raster* export needs print resolution too, add `.dpi(_:)`. Writing `.a4.dpi(300)` renders and `--export`s at 2479×3508 pixels, which is 300 dots per inch. With that in place, `--export-pdf` still writes the page at exactly A4, and the pixel geometry is scaled back onto it. It works on any size, and the size it is called on is taken as the 72-dpi page. Calling `.dpi(72)` changes nothing.
+The paper presets are sized in PDF points, 72 per inch, and they come portrait like the physical sheet. The [PDF export](../Output/Export.md#vector-pdf) maps one canvas pixel to one point, so a sketch on `.a4` exports as a true A4 page, and its SVG carries the same size in points. The vector geometry then prints sharp at any resolution. When the *raster* export needs print resolution too, add `.dpi(_:)`. Writing `.a4.dpi(300)` renders and `--export`s at 2479×3508 pixels, which is 300 dots per inch. With that in place, `--export-pdf` still writes the page at exactly A4, and the pixel geometry is scaled back onto it. It works on any size, and the size it is called on is taken as the 72-dpi page. Calling `.dpi(72)` changes nothing.
 
 Use `.portrait` and `.landscape` to flip any preset's orientation, so `.uhd4K.portrait` is 2160×3840 and `.a4.landscape` is 842×595. The flips compose with `.dpi(_:)` in either order. Headless `--export` always renders at `canvasSize`, so a sketch produces the same pixels on any machine. The `--export-sequence <dir> --frames N` flags render a deterministic numbered PNG sequence at a fixed timestep, so it is reproducible and assembles into a smooth video. See [Sketch ▸ Running a sketch](../Core/Sketch.md#running-a-sketch).
 

@@ -97,7 +97,10 @@ public struct PaperSize: Hashable, Sendable {
         func at(_ millimeters: Double, _ perInch: Int) -> Int {
             max(1, Int((millimeters / 25.4 * Double(perInch)).rounded()))
         }
-        guard dpi > 0, dpi != 72 else { return .size(at(width, 72), at(height, 72)) }
+        guard dpi > 0, dpi != 72 else {
+            return .page(width: at(width, 72), height: at(height, 72),
+                         pointWidth: at(width, 72), pointHeight: at(height, 72))
+        }
         return .page(width: at(width, dpi), height: at(height, dpi),
                      pointWidth: at(width, 72), pointHeight: at(height, 72))
     }

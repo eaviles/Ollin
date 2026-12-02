@@ -117,7 +117,7 @@ struct PDFExportTests {
         #expect(CanvasSize.a4.dpi(300).height == 3508)        // 842 × 300 / 72
         let landscape = CanvasSize.a4.dpi(300).landscape
         #expect(landscape.width == 3508 && landscape.height == 2479)
-        #expect(CanvasSize.a4.dpi(300).dpi(72) == .size(595, 842))   // back to one pixel per point
+        #expect(CanvasSize.a4.dpi(300).dpi(72) == .a4)               // back to one pixel per point
         #expect(CanvasSize.square1080.dpi(72) == .square1080)        // a no-op stays itself
     }
 

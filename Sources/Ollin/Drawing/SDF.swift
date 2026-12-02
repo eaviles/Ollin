@@ -53,7 +53,17 @@ public struct SDF {
         case combine(Combine, SDF, SDF, Float, Float)   // op, lhs, rhs, k (smoothing / morph / joint size), extra (stairs steps)
         case modify(Modifier, SDF, Float)        // round/onion, child, amount
         case transformed(Transform, SDF)         // a point-space scope around a child
+        /// A leaf given by its outline instead of its shader slots: what a
+        /// vector export captures inside a combine block, where every shape
+        /// arrives as the outline it would be written with. `index` names the
+        /// outline in the drawer's list, already placed in the field's space,
+        /// and `lo`/`hi` are its bounds there. The canvas never draws one.
+        case outline(index: Int, lo: SIMD2<Float>, hi: SIMD2<Float>, color: Color?)
     }
+
+    /// The `sel` an outline leaf's node carries where a shape leaf carries its
+    /// shape tag; its `extra` is the outline's index.
+    static let outlineLeaf: UInt32 = 0xFFFF
 
     var node: Node
     init(_ node: Node) { self.node = node }
@@ -184,6 +194,8 @@ public extension SDF {
         case let .leaf(shape, size, p0, p1, p2, extra, existing):
             return .init(.leaf(shape: shape, size: size, p0: p0, p1: p1, p2: p2,
                                extra: extra, color: existing ?? color))
+        case let .outline(index, lo, hi, existing):
+            return .init(.outline(index: index, lo: lo, hi: hi, color: existing ?? color))
         case let .combine(op, a, b, k, n):
             return .init(.combine(op, a.painting(color), b.painting(color), k, n))
         case let .modify(m, c, amt):
@@ -325,6 +337,11 @@ extension SDF {
                                  geo0: SIMD4(size.x, size.y, p0.x, p0.y),
                                  geo1: SIMD4(p1.x, p1.y, p2.x, p2.y)))
             return FlattenResult(lo: -size, hi: size, valueDepth: 1, pointDepth: 0)
+
+        case let .outline(index, lo, hi, color):
+            nodes.append(SDFNode(kind: 0, sel: SDF.outlineLeaf, k: 0, extra: Float(index),
+                                 color: (color ?? defaultFill).simd4, geo0: .zero, geo1: .zero))
+            return FlattenResult(lo: lo, hi: hi, valueDepth: 1, pointDepth: 0)
 
         case let .combine(op, a, b, k, n):
             let ra = a.flatten(defaultFill: defaultFill, into: &nodes)

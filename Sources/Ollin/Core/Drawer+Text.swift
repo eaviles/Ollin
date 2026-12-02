@@ -905,11 +905,13 @@ extension Drawer {
     func drawLine(_ a: Vector2, _ b: Vector2) {
         guard let stroke = strokePaint, strokeWidth > 0 else { return }
         if strokedAsBrush([a, b], closed: false) { return }
+        // A line of no length lays no ink, whatever its cap, on the canvas and
+        // in a file alike.
+        guard (b - a).length > 1e-9 else { return }
         if svgRecorder != nil {
             svgRecord(.line(a, b), fill: nil, stroke: stroke)
             return
         }
-        guard (b - a).length > 1e-9 else { return }
         // A hairline is almost impossible to hit with a pointer, so the region a
         // host picks it by is at least a few points wide either side of it.
         if recordsSourceSites {
@@ -944,7 +946,7 @@ extension Drawer {
             let along = dir * halfLen, across = perp * halfThick
             svgRecord(.polygon([center + along + across, center + along - across,
                                 center - along - across, center - along + across]),
-                      fill: fillPaint, stroke: strokePaint)
+                      fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         appendSDF(shape: .orientedBox, center: center, size: half,
@@ -982,7 +984,7 @@ extension Drawer {
             let perp = Vector2(-dir.y, dir.x)
             let local = SDFOutline.orientedVesica(halfLength: halfLen, halfWidth: halfWidth)
             svgRecordTraced(local.map { loop in loop.map { center + dir * $0.x + perp * $0.y } },
-                            fill: fillPaint, stroke: strokePaint)
+                            fill: fillPaint, stroke: strokePaint, as: .region)
             return
         }
         appendSDF(shape: .orientedVesica, center: center, size: half,

@@ -189,14 +189,15 @@ struct DescriptionTests {
     }
 
     /// A sketch that describes nothing writes exactly the file it wrote before
-    /// any of this existed: no attributes on the tag, no elements inside it.
+    /// any of this existed: no description's attributes on the tag, no elements
+    /// inside it.
     @Test func aSilentSketchWritesTheFileItAlwaysDid() throws {
         let svg = try OllinApp.svg(of: Silent())
         #expect(!svg.contains("role=\"img\""))
         #expect(!svg.contains("aria-labelledby"))
         #expect(!svg.contains("<title"))
         #expect(!svg.contains("<desc"))
-        #expect(svg.contains("viewBox=\"0 0 100 100\">\n"))
+        #expect(svg.contains("viewBox=\"0 0 100 100\" stroke-miterlimit=\"8\">\n"))
     }
 
     // MARK: - What the window hands to the accessibility layer
