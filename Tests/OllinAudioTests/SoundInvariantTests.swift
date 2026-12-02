@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Metal
 import Testing
 @testable import Ollin
 @testable import OllinAudio
@@ -950,5 +951,119 @@ struct SoundInvariantTests {
             return (acc / Double(end - start)).squareRoot()
         }
         #expect(later(0) > later(1) * 1.5, "placed again to the left, the note reads \(later(0)) left and \(later(1)) right")
+    }
+
+    // MARK: The sound of a video file, read back
+
+    /// Where a video file's sound begins, read by AVFoundation: the time of the
+    /// first sample louder than `floor` on the file's own timeline, with the
+    /// lengths of the sound and of the picture.
+    @MainActor
+    private func soundOfMovie(_ path: String, floor: Float = 0.02) async throws -> (onset: Double, sound: Double, picture: Double) {
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first, "the file carries no sound")
+        let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let picture = try await video.load(.timeRange).duration.seconds
+        let sound = try await track.load(.timeRange).duration.seconds
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false,
+        ])
+        reader.add(output)
+        reader.startReading()
+        var onset = -1.0
+        while let sample = output.copyNextSampleBuffer() {
+            guard onset < 0, let format = CMSampleBufferGetFormatDescription(sample),
+                  let description = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
+                  let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+            let length = CMBlockBufferGetDataLength(block)
+            var samples = [Float](repeating: 0, count: length / 4)
+            samples.withUnsafeMutableBytes { raw in _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: raw.baseAddress!) }
+            if let first = samples.firstIndex(where: { abs($0) > floor }) {
+                onset = CMSampleBufferGetPresentationTimeStamp(sample).seconds + Double(first / max(Int(description.mChannelsPerFrame), 1)) / description.mSampleRate
+            }
+        }
+        return (onset, sound, picture)
+    }
+
+    /// A path for one test's movie, in a folder for the caller to remove.
+    private func moviePath() throws -> (folder: String, path: String) {
+        let folder = NSTemporaryDirectory() + "ollin-sound-invariants-\(UUID().uuidString)/"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        return (folder, folder + "movie.mp4")
+    }
+
+    /// A note in a video file is heard on the frame that asked for it, and the
+    /// sound runs as long as the picture: read from the written file, the note
+    /// of frame n starts at n over the rate.
+    @MainActor
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil), arguments: [(12, 24), (0, 30)])
+    func aNoteInAVideoIsHeardOnItsFrame(frame: Int, fps: Int) async throws {
+        let movie = try moviePath()
+        defer { try? FileManager.default.removeItem(atPath: movie.folder) }
+        let sketch = PlaysOnOneFrame()
+        sketch.onFrame = frame
+        try OllinApp.exportVideo(sketch, to: movie.path, frames: 2 * fps, fps: FrameRate(fps, per: 1))
+        let read = try await soundOfMovie(movie.path)
+        #expect(abs(read.onset - Double(frame) / Double(fps)) < 0.002, "the note of frame \(frame) is heard at \(read.onset) s")
+        #expect(abs(read.sound - read.picture) < 0.03 && abs(read.picture - 2) < 0.002, "the sound runs \(read.sound) s under a picture of \(read.picture) s")
+    }
+
+    /// In slow motion a note is still heard with the picture that made it, and
+    /// the sound runs as long as the slowed picture.
+    @MainActor
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func aNoteIsHeardWithItsPictureInSlowMotion() async throws {
+        let movie = try moviePath()
+        defer { try? FileManager.default.removeItem(atPath: movie.folder) }
+        let sketch = PlaysOnOneFrame()
+        sketch.onFrame = 30
+        try OllinApp.exportVideo(sketch, to: movie.path, frames: 60, fps: 30, slowMotion: .drawn(2))
+        let read = try await soundOfMovie(movie.path)
+        #expect(abs(read.picture - 2) < 0.002)
+        withKnownIssue("measured 2026-12-02: under slow motion by drawn frames the sound keeps the sketch's own clock, so the note of the file's frame 30, whose picture is at 1.0 s, is heard at 0.5 s, and the sound runs 1.0 s under a picture of 2.0 s (the export page says both that a note arrives with its picture and that the sound is shorter)") {
+            #expect(abs(read.onset - 1) < 0.002, "the note is heard at \(read.onset) s")
+            #expect(abs(read.sound - read.picture) < 0.03, "the sound runs \(read.sound) s")
+        }
+    }
+
+    /// A start skipped into the sketch keeps sound and picture together, also
+    /// when the skip is not a whole number of frames.
+    @MainActor
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil), arguments: [0.3, 0.26])
+    func aSkippedStartKeepsSoundWithPicture(skip: Double) async throws {
+        let movie = try moviePath()
+        defer { try? FileManager.default.removeItem(atPath: movie.folder) }
+        // The picture skips three frames at 10 a second either way, so the note of
+        // sketch frame 8 belongs to the file's frame 5, at half a second.
+        let sketch = PlaysOnOneFrame()
+        sketch.onFrame = 8
+        try OllinApp.exportVideo(sketch, to: movie.path, frames: 20, fps: 10, skipSeconds: skip)
+        let read = try await soundOfMovie(movie.path)
+        if skip == 0.3 {
+            #expect(abs(read.onset - 0.5) < 0.002, "the note is heard at \(read.onset) s")
+        } else {
+            withKnownIssue("measured 2026-12-02: the picture skips a whole number of frames (0.26 s rounds to three, 0.3 s) and the sound skips the seconds as written, so the note is heard at 0.540 s, 40 ms after its frame") {
+                #expect(abs(read.onset - 0.5) < 0.002, "the note is heard at \(read.onset) s")
+            }
+        }
+    }
+
+    /// A live recording hears every instrument an export hears.
+    @MainActor
+    @Test func aLiveRecordingHearsWhatAnExportHears() {
+        final class Held: Sketch {
+            @MainActor struct Pair { var inner = Synth(.bell) }
+            var one = Synth(.bell)
+            var many: [Synth] = [Synth(.bell), Synth(.bell)]
+            var pair = Pair()
+            var maybe: Synth? = Synth(.bell)
+        }
+        let sketch = Held()
+        #expect(sketch.exportAudioSources().count == 5)
+        withKnownIssue("measured 2026-12-02: the live recorder looks one level into the sketch's own properties where the exporter walks arrays and structs too, so of five instruments (one held directly, one optional, two in an array, one in a struct) a recording hears two and an export five") {
+            #expect(sketch.captureAudioSources().count == 5, "a recording finds \(sketch.captureAudioSources().count) instruments")
+        }
     }
 }
