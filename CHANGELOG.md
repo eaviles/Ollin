@@ -21,6 +21,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **A recording's own sound.** A recording made with the microphone is now heard with the sketch, in step with the picture, and `--export-video` carries it beside the sketch's instruments. Set `recording.volume`, or `recording.isMuted = true` for the silence it had before. [Its sound](Docs/3D/Phone.md#its-sound)
 - **A recording names the frames it lost.** `recording.droppedFrames` lists each dropped frame with its time and why, beside `droppedFrameCount`. [A recording](Docs/3D/Phone.md#a-recording)
 - **A path cut as finely as you say.** `path.contour(tolerance:)` and `path.shape(tolerance:)` flatten a path's curves to within a distance you name, for a shape made once and drawn enlarged: `path.shape(tolerance: 0.01)` for one drawn at ten times its size. [Path](Docs/Drawing/Geometry.md#path)
+- **Lygia Pape, a new artist in the Recreations.** `Tecelar` is a black woodblock with thirty-one white lines cut into it, eighteen of them turning a right angle, after her print of 1957. `Tteia` is thirteen columns of gold thread in a dark room, lit as a viewer walks round them, after *Ttéia 1, C*. Both loop. [Lygia Pape](Examples/Recreations/LygiaPape/)
 
 ### Changed
 

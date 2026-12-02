@@ -1186,5 +1186,10 @@ let package = Package(
         // by candles, after Mathias Goeritz.
         example("Recreations/MathiasGoeritz/TorresDeSatelite"),
         example("Recreations/MathiasGoeritz/Mensaje"),
+        // A black woodblock with white lines cut into it, some of them turning
+        // a right angle, and columns of gold thread in a dark room, lit as a
+        // viewer walks round them, after Lygia Pape.
+        example("Recreations/LygiaPape/Tecelar"),
+        example("Recreations/LygiaPape/Tteia"),
     ]
 )

@@ -478,6 +478,10 @@
     "Recreations/MathiasGoeritz": [
       "Recreations/MathiasGoeritz/TorresDeSatelite",
       "Recreations/MathiasGoeritz/Mensaje"
+    ],
+    "Recreations/LygiaPape": [
+      "Recreations/LygiaPape/Tecelar",
+      "Recreations/LygiaPape/Tteia"
     ]
   },
   "groups": {
@@ -906,6 +910,14 @@
       ],
       "image": "groups/Recreations-KazuyaSakai.jpg?v=cf28a4fe",
       "imageSmall": "groups/Recreations-KazuyaSakai-640.jpg?v=db452603"
+    },
+    "Recreations/LygiaPape": {
+      "of": [
+        "Recreations/LygiaPape/Tecelar",
+        "Recreations/LygiaPape/Tteia"
+      ],
+      "image": "groups/Recreations-LygiaPape.jpg?v=5eccac60",
+      "imageSmall": "groups/Recreations-LygiaPape-640.jpg?v=6f16d27b"
     },
     "Recreations/MacEntyreVidal": {
       "of": [
@@ -11268,6 +11280,51 @@
       "still": "examples/Recreations/KazuyaSakai/RightOff/still.jpg?v=1986c45c",
       "stillSmall": "examples/Recreations/KazuyaSakai/RightOff/still-640.jpg?v=5c206a4b",
       "seed": 1
+    },
+    "Recreations/LygiaPape/Tecelar": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 9.062,
+      "sound": false,
+      "source": "ba9c7399edd4969c",
+      "rendered": "2026-12-01",
+      "bytes": {
+        "loop": 2604085,
+        "loopSmall": 984636,
+        "still": 272496,
+        "stillSmall": 95846
+      },
+      "loop": "examples/Recreations/LygiaPape/Tecelar/loop.mp4?v=150db00d",
+      "loopSmall": "examples/Recreations/LygiaPape/Tecelar/loop-640.mp4?v=5433c37e",
+      "still": "examples/Recreations/LygiaPape/Tecelar/still.jpg?v=ecf27e92",
+      "stillSmall": "examples/Recreations/LygiaPape/Tecelar/still-640.jpg?v=2eb914b8",
+      "seed": 1
+    },
+    "Recreations/LygiaPape/Tteia": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 11.099,
+      "sound": false,
+      "source": "1828864cb336e3dc",
+      "rendered": "2026-12-01",
+      "bytes": {
+        "loop": 15609179,
+        "loopSmall": 2207754,
+        "still": 189049,
+        "stillSmall": 48687
+      },
+      "loop": "examples/Recreations/LygiaPape/Tteia/loop.mp4?v=bfdee715",
+      "loopSmall": "examples/Recreations/LygiaPape/Tteia/loop-640.mp4?v=069225bb",
+      "still": "examples/Recreations/LygiaPape/Tteia/still.jpg?v=f1d3713e",
+      "stillSmall": "examples/Recreations/LygiaPape/Tteia/still-640.jpg?v=ec70e6db",
+      "seed": 1,
+      "settled": "2026-12-01"
     },
     "Recreations/MacEntyreVidal/Circunferencias": {
       "bytes": {

@@ -52,11 +52,11 @@ The pictures in this wing grow by themselves. The artist writes a small rule for
 
 #### Line
 
-The work in this wing is made of lines. Some are ruled by hand and some are drawn by a plotter. In others, one line or circle is repeated a small step at a time until a form appears.
+The work in this wing is made of lines. Some are ruled by hand, some are cut into wood or strung across a room, and some are drawn by a plotter. In others, one line or circle is repeated a small step at a time until a form appears.
 
-| [![Eduardo Mac Entyre and Miguel Ángel Vidal](https://media.ollin.art/groups/Recreations-MacEntyreVidal-640.jpg?v=7e8fae8c)](MacEntyreVidal/) | [![Roman Verostko](https://media.ollin.art/groups/Recreations-RomanVerostko-640.jpg?v=8405fe17)](RomanVerostko/) | [![Nasreen Mohamedi](https://media.ollin.art/groups/Recreations-NasreenMohamedi-640.jpg?v=11a16983)](NasreenMohamedi/) |  |
+| [![Lygia Pape](https://media.ollin.art/groups/Recreations-LygiaPape-640.jpg?v=6f16d27b)](LygiaPape/) | [![Eduardo Mac Entyre and Miguel Ángel Vidal](https://media.ollin.art/groups/Recreations-MacEntyreVidal-640.jpg?v=7e8fae8c)](MacEntyreVidal/) | [![Roman Verostko](https://media.ollin.art/groups/Recreations-RomanVerostko-640.jpg?v=8405fe17)](RomanVerostko/) | [![Nasreen Mohamedi](https://media.ollin.art/groups/Recreations-NasreenMohamedi-640.jpg?v=11a16983)](NasreenMohamedi/) |
 |---|---|---|---|
-| [**Eduardo Mac Entyre and Miguel Ángel Vidal**](MacEntyreVidal/). Two painters who named their work *Arte Generativo* in 1959. | [**Roman Verostko**](RomanVerostko/), 1929 to 2024. A painter who wrote the software that made his paintings. | [**Nasreen Mohamedi**](NasreenMohamedi/), 1937 to 1990. The artist India's abstraction is measured against. |  |
+| [**Lygia Pape**](LygiaPape/), 1927 to 2004. Cut white lines into black woodblocks, then strung gold thread across a dark room. | [**Eduardo Mac Entyre and Miguel Ángel Vidal**](MacEntyreVidal/). Two painters who named their work *Arte Generativo* in 1959. | [**Roman Verostko**](RomanVerostko/), 1929 to 2024. A painter who wrote the software that made his paintings. | [**Nasreen Mohamedi**](NasreenMohamedi/), 1937 to 1990. The artist India's abstraction is measured against. |
 
 #### Color
 
@@ -110,7 +110,7 @@ Each artist is in one wing only. This list groups some of them another way.
 
 ### All artists, A to Z
 
-[Albers](JosefAlbers/) · [Bonačić](VladimirBonacic/) · [Cave](NickCave/) · [Choucair](SalouaRaoudaChoucair/) · [Cordeiro](WaldemarCordeiro/) · [Cruz-Diez](CarlosCruzDiez/) · [Farmanfarmaian](MonirFarmanfarmaian/) · [Felguérez](ManuelFelguerez/) · [Gego](Gego/) · [Gerzso](GuntherGerzso/) · [Goeritz](MathiasGoeritz/) · [Kawano](HiroshiKawano/) · [LeWitt](SolLeWitt/) · [Mac Entyre and Vidal](MacEntyreVidal/) · [Maurer](DoraMaurer/) · [Melehi](MohamedMelehi/) · [Mohamedi](NasreenMohamedi/) · [Mohr](ManfredMohr/) · [Molnár](VeraMolnar/) · [Nake](FriederNake/) · [Nees](GeorgNees/) · [Reas](CaseyReas/) · [Riley](BridgetRiley/) · [Rojo](VicenteRojo/) · [Sakai](KazuyaSakai/) · [Sato](OsamuSato/) · [Schuh](OwenSchuh/) · [Sharif](HassanSharif/) · [Shemza](AnwarJalalShemza/) · [Soto](JesusRafaelSoto/) · [Sýkora](ZdenekSykora/) · [Tarbell](JaredTarbell/) · [Terrazas](EduardoTerrazas/) · [Thomas](AlmaThomas/) · [Verostko](RomanVerostko/) · [Whitney](JohnWhitney/) · [Winiarski](RyszardWiniarski/)
+[Albers](JosefAlbers/) · [Bonačić](VladimirBonacic/) · [Cave](NickCave/) · [Choucair](SalouaRaoudaChoucair/) · [Cordeiro](WaldemarCordeiro/) · [Cruz-Diez](CarlosCruzDiez/) · [Farmanfarmaian](MonirFarmanfarmaian/) · [Felguérez](ManuelFelguerez/) · [Gego](Gego/) · [Gerzso](GuntherGerzso/) · [Goeritz](MathiasGoeritz/) · [Kawano](HiroshiKawano/) · [LeWitt](SolLeWitt/) · [Mac Entyre and Vidal](MacEntyreVidal/) · [Maurer](DoraMaurer/) · [Melehi](MohamedMelehi/) · [Mohamedi](NasreenMohamedi/) · [Mohr](ManfredMohr/) · [Molnár](VeraMolnar/) · [Nake](FriederNake/) · [Nees](GeorgNees/) · [Pape](LygiaPape/) · [Reas](CaseyReas/) · [Riley](BridgetRiley/) · [Rojo](VicenteRojo/) · [Sakai](KazuyaSakai/) · [Sato](OsamuSato/) · [Schuh](OwenSchuh/) · [Sharif](HassanSharif/) · [Shemza](AnwarJalalShemza/) · [Soto](JesusRafaelSoto/) · [Sýkora](ZdenekSykora/) · [Tarbell](JaredTarbell/) · [Terrazas](EduardoTerrazas/) · [Thomas](AlmaThomas/) · [Verostko](RomanVerostko/) · [Whitney](JohnWhitney/) · [Winiarski](RyszardWiniarski/)
 
 ### Where the idea comes from
 
