@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import simd
@@ -88,3 +90,5 @@ func visionOrientation(forQuarterTurnsCW turns: UInt8) -> CGImagePropertyOrienta
     default: return .up
     }
 }
+
+#endif

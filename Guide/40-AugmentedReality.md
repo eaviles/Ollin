@@ -6,7 +6,7 @@
 
 <img src="Images/40-AugmentedReality/BallInTheWall.jpg" alt="A phone's picture of a tiled wall with a poster of red, blue, and yellow rectangles on it, and a blue post standing in front. A yellow ball floats just in front of the wall beside the poster. Around the place it came out of, an arch of the wall's own tiles stands out from the wall, each a small gray slab with dark sides, and two of them carry pieces of the poster" width="560">
 
-Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, a face to draw on, and the recording's own sound. Last is the same sketch running live, with a phone in your hand.
+Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, a face to draw on, and the recording's own sound. Last is the same sketch running live with a phone in your hand: on the cable, and then on the phone alone.
 
 ## A film that knows where the camera stood: a recording
 
@@ -492,9 +492,9 @@ override func setup() {
 
 Nothing switches the sound on. It follows the recording, and the recording follows the sketch's clock. Pause the recording and the sound stops. Seek, and it moves. At the end of a lap it starts over with the picture. `volume` sets how loud it is, and `isMuted` turns it off. `--export-video` writes it into the file on the same frames, beside what the sketch's own instruments play, as [sound in an export](../Docs/Output/Export.md#sound) describes. Ollin keeps the sound within two thousandths of a second of its place. The recordings that ship with the examples were drawn on the Mac and are silent, so try this with one of your own. [Its sound](../Docs/3D/Phone.md#its-sound) is the reference.
 
-## The same sketch, live: the phone on the cable
+## The same sketch, live: on the cable, and on the phone alone
 
-Everything so far played a recording. The same `draw()` runs with a phone plugged in, because a recording and the cable feed one object. The camera's picture comes up the cable, and the result can go back down to the phone's screen.
+Everything so far played a recording. The same `draw()` runs with a phone plugged in, because a recording and the cable feed one object. The camera's picture comes up the cable, and the result can go back down to the phone's screen. Built for the phone, the same sketch runs there with no cable at all.
 
 ### The camera's picture off the cable: a live `PhoneDevice`
 
@@ -548,6 +548,25 @@ final class Viewfinder: Sketch {
 The figure follows one frame around. The camera's picture goes up the cable with where the camera stood. The sketch draws in it, and the finished frame comes back down to the phone. The sketch never leaves the Mac. Save the file under the live window, and the phone shows the edit as soon as the Mac has compiled it.
 
 A tap on the phone is a press on the canvas. `view.ray(through:covering:)` turns the tap into a line of sight into the room, and a surface the phone found says where that line lands. [`PhoneViewfinder`](../Examples/3D/Phone/PhoneViewfinder/Sketch.swift) stands a stack of blocks wherever you tap. The person holding the phone can put the picture away with the arrow in its corner, and bring it back. The picture on the phone has crossed the cable twice, so it trails the camera a little. [The phone as a viewfinder](../Docs/3D/Phone.md#the-phone-as-a-viewfinder) has the rest.
+
+### No Mac in the room: the sketch on the phone
+
+A sketch built for the phone reads the phone's own camera. Nothing is on the cable, and no Mac is in the room. It is for a piece that is finished: the viewfinder is where you work on a sketch, and this is the sketch handed over. It is how an AR app on a phone has worked since ARKit arrived in 2017. The app that draws is the app that reads the camera. [Chapter 48](48-HandingItOver.md#in-your-pocket-the-sketch-on-the-phone) teaches the command that builds it, `ollin phone`.
+
+```swift
+let device = PhoneDevice()          // on the phone: the phone's own sensors
+
+override func setup() {
+    device.use(.room)               // the sketch chooses the mode
+    device.show(self)               // on the phone this sends nothing
+}
+```
+
+Not one line differs from the viewfinder's. `PhoneDevice()` means the phone, wherever the sketch runs. On the Mac that is the phone on the cable. On the phone it is the phone the sketch is on, and `device.readsOwnSensors` says which. The code that reads each sensor is the capture app's own, built into the library. So a surface, a face, and the camera's place are the same values in all three places: a recording, the cable, and the phone.
+
+Two things change on the phone. Nobody taps a mode there, so `use(_:)` is what starts the camera. And every mode starts its room over. A place the sketch kept from the last mode, or from before the last save, is no longer the same spot.
+
+`ollin phone Examples/3D/Phone/PhoneViewfinder/Sketch.swift` installs the viewfinder example as that app. Its recording goes along, and it plays whenever the phone's sensors have nothing to report. No phone has run this yet. It is proven on the Mac, where the same frames read the same from a recording, the cable, and the phone's own path. [The sketch on the phone itself](../Docs/3D/Phone.md#the-sketch-on-the-phone-itself) has the rest.
 
 ## Where this comes from
 

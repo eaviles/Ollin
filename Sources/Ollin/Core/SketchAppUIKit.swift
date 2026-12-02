@@ -33,9 +33,11 @@ public extension Sketch {
 public extension OllinApp {
     /// Start an app around `sketch` and run it; does not return.
     ///
-    /// The canvas takes the whole screen, edges included, with the status bar
+    /// The canvas has the whole screen, edges included, with the status bar
     /// and the home indicator hidden, because a piece has no chrome to leave
-    /// room for. A sketch that declares `@Param`s has them a keystroke away,
+    /// room for. A canvas of a set size is fitted inside it in its own
+    /// proportion, on black; one that follows its view (`.resizable`) is the
+    /// screen's own size. A sketch that declares `@Param`s has them a keystroke away,
     /// Command-/ with a keyboard: a panel beside the canvas on a tablet or a
     /// Mac, a sheet on a phone. A development build also shows a small button
     /// in the top corner that opens them, whatever the sketch declares, since

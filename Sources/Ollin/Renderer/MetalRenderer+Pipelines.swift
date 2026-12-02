@@ -15,11 +15,26 @@ extension MetalRenderer {
 
     /// Return the cached pipeline for `kind`, building and caching it on first
     /// use.
+    ///
+    /// Most callers take a failure as "draw nothing" (`try?`), which is right
+    /// for the picture and tells nobody anything: a whole kind of drawing is
+    /// then missing with no sign of why. A simulated GPU is where it happens
+    /// to every mesh, since a shader there may name fewer textures than the
+    /// lit one does. So the first failure of each fragment is said on standard
+    /// error, with Metal's own reason.
     func pipeline(_ key: PipelineKey) throws -> MTLRenderPipelineState {
         if let existing = pipelines[key] { return existing }
-        let built = try makePipeline(key)
-        pipelines[key] = built
-        return built
+        do {
+            let built = try makePipeline(key)
+            pipelines[key] = built
+            return built
+        } catch {
+            if fragmentsNotedAsFailing.insert(key.fragment).inserted {
+                FileHandle.standardError.write(Data(("Ollin: the pipeline for \(key.fragment) could not be "
+                    + "built, so what it draws is left out (\(error.localizedDescription))\n").utf8))
+            }
+            throw error
+        }
     }
 
     /// The compiled compute pipeline for `kernel`, built and cached on first use.

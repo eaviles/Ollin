@@ -327,6 +327,8 @@ public extension CommandFlag {
     private static let phone: [CommandFlag] = [
         .init("--device", .phone, .value("name-or-id"), "which paired phone or tablet"),
         .init("--devices", .phone, .nothing, "list the paired devices and stop"),
+        .init("--simulator", .phone, .nothing, "run in the iOS simulator in place of a device"),
+        .init("--no-open", .phone, .nothing, "print where the parameters are without opening the address"),
         .init("--team", .phone, .value("id"), "the signing team"),
         .init("--once", .phone, .nothing, "build, install, launch, and stop watching"),
         .init("--fresh", .phone, .nothing, "start the sketch over instead of carrying its state"),

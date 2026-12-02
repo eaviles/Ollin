@@ -98,7 +98,13 @@ extension ProjectGenerator {
         var sources = ""
         for resource in resources {
             sources += "      - path: \(yamlQuoted("\(sourceDir)/\(resource)"))\n"
-            if resource.hasSuffix(".metal") {
+            if resource.hasSuffix(".ollinrecording") {
+                // A recording of the phone's stream is a folder a sketch opens
+                // by name, so it goes in as that folder; listed like a folder
+                // of pictures, its three files would land flat in the bundle
+                // and the recording would not be found.
+                sources += "        type: folder\n        buildPhase: resources\n"
+            } else if resource.hasSuffix(".metal") {
                 sources += "        buildPhase:\n          copyFiles:\n            destination: resources\n"
             } else {
                 sources += "        buildPhase: resources\n"
@@ -210,7 +216,9 @@ extension ProjectGenerator {
     static func iOSInfoPlist(_ request: ProjectRequest, target: String) -> String {
         var usageKeys = ""
         let capabilities = request.resolvedCapabilities.map(\.id)
-        if capabilities.contains(Capability.vision.id) {
+        // The phone library opens the camera too: on a phone it reads that
+        // phone's own sensors.
+        if capabilities.contains(Capability.vision.id) || capabilities.contains(Capability.phone.id) {
             usageKeys += """
 
             \t<!-- Shown the first time the app opens the camera. Without this
@@ -392,9 +400,9 @@ extension ProjectGenerator {
 
         A sketch that declares an installation (a checkpoint alone is one) also keeps the screen from sleeping, unless it sets `keepsDisplayAwake: false`.
 
-        ## The simulator does not run it
+        ## The simulator draws part of it
 
-        It builds for the simulator and stops on the first frame. The simulated GPU reports itself as an older family with neither MetalFX nor cube-array textures, and the renderer binds a cube array on every frame. Use a device: iOS 26, paired with this Mac and trusted, with Developer Mode on.
+        A 2D sketch runs in the simulator, and a canvas of a set size sits on its screen as it does on a phone. A 3D mesh is left out: the simulated GPU gives a shader fewer texture slots than the lit mesh shader names, so that pipeline is not built there, and the app says so once in its console. Nothing else of the 3D kind has been tried there, and a simulated phone has no camera. Judge a 3D sketch on a device: iOS 26, paired with this Mac and trusted, with Developer Mode on.
 
         ## Giving it to somebody else
 

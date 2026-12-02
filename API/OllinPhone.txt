@@ -279,6 +279,7 @@ final class PhoneDevice: ExportAudioSource, FrameAdvancing, FrameSource, Transpo
   var latestWand: PhoneWand? { get }
   var planes: PhonePlanes { get }
   var planesVersion: Int? { get }
+  var readsOwnSensors: Bool { get }
   var sceneMesh: PhoneSceneMesh { get }
   var sceneMeshVersion: Int? { get }
   var waitingMessage: String { get }

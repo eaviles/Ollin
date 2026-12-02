@@ -106,6 +106,8 @@ _ollin() {
           _arguments \
             '--device[which paired phone or tablet]:name-or-id:' \
             '--devices[list the paired devices and stop]' \
+            '--simulator[run in the iOS simulator in place of a device]' \
+            '--no-open[print where the parameters are without opening the address]' \
             '--team[the signing team]:id:' \
             '--once[build, install, launch, and stop watching]' \
             '--fresh[start the sketch over instead of carrying its state]' \

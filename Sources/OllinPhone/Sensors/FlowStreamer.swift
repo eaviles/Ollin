@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import Vision
@@ -208,3 +210,5 @@ final class FlowStreamer: NSObject, ARSessionDelegate, LightReporting, @unchecke
         return (outW, outH, out)
     }
 }
+
+#endif

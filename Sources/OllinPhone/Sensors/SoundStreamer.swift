@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import AVFoundation
 import SoundAnalysis
@@ -182,3 +184,5 @@ final class SoundStreamer: NSObject, SNResultsObserving, @unchecked Sendable {
 
     func requestDidComplete(_ request: SNRequest) {}
 }
+
+#endif

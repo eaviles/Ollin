@@ -25,12 +25,16 @@ enum OllinTether {
     usage: ollin phone <path/to/Sketch.swift> [options]
 
       --device <name or id>   which paired phone or tablet (default: the first)
+      --simulator             run in the iOS simulator in place of a device: the
+                              one that is booted, or the first iPhone it has
       --team <id>             the signing team (default: OLLIN_TEAM, then the
                               reference app's)
       --once                  build, install, launch, and stop watching
       --fresh                 start the sketch over instead of carrying its state
       --port <n>              the local port the parameters are proxied to over
                               the cable (default 9330)
+      --no-open               print where the parameters are without opening
+                              the address in a browser
       --devices               list the paired devices and stop
       --verbose               show every build line
     """
@@ -67,6 +71,10 @@ struct Options {
     var once = false
     var fresh = false
     var verbose = false
+    /// Run in the iOS simulator in place of a paired device.
+    var simulator = false
+    /// Print the parameters' address without opening it.
+    var opensParameters = true
     var localPort: UInt16 = UInt16(PhoneProject.remotePort)
 
     enum OptionError: Error, CustomStringConvertible {
@@ -99,6 +107,8 @@ struct Options {
                 guard let port = UInt16(text), port > 0 else { throw OptionError.badPort(text) }
                 localPort = port
             case "--once": once = true
+            case "--simulator": simulator = true
+            case "--no-open": opensParameters = false
             case "--fresh": fresh = true
             case "--verbose": verbose = true
             default:
@@ -129,6 +139,7 @@ struct Device {
         switch transport {
         case "wired": return "USB"
         case "localNetwork": return "Wi-Fi"
+        case Device.simulatorTransport: return "the iOS simulator"
         case "unknown": return "not reachable right now"
         default: return transport
         }
@@ -160,6 +171,49 @@ struct Device {
         }
     }
 
+    static let simulatorTransport = "simulator"
+
+    /// A simulated phone to run in: the one a query names, else one that is
+    /// already booted, else the first iPhone this Mac has a simulator of,
+    /// booted here. `simctl` is asked for the list, newest system first.
+    static func simulator(_ query: String?) throws -> Device {
+        let listed = Shell.run(["xcrun", "simctl", "list", "devices", "available", "--json"])
+        guard listed.status == 0,
+              let json = try? JSONSerialization.jsonObject(with: Data(listed.output.utf8)) as? [String: Any],
+              let runtimes = json["devices"] as? [String: [[String: Any]]] else { throw DeviceError.noSimulator }
+        var found: [(device: Device, isBooted: Bool)] = []
+        for runtime in runtimes.keys.sorted(by: >) where runtime.contains("iOS") {
+            let version = runtime.components(separatedBy: "iOS-").last?.replacingOccurrences(of: "-", with: ".")
+            for entry in runtimes[runtime] ?? [] {
+                guard let udid = entry["udid"] as? String, let name = entry["name"] as? String else { continue }
+                found.append((Device(identifier: udid, udid: udid, name: name, transport: simulatorTransport,
+                                     osVersion: version),
+                              entry["state"] as? String == "Booted"))
+            }
+        }
+        guard !found.isEmpty else { throw DeviceError.noSimulator }
+        let chosen: (device: Device, isBooted: Bool)
+        if let query {
+            let needle = query.lowercased()
+            guard let match = found.first(where: {
+                $0.device.name.lowercased().contains(needle) || $0.device.identifier.lowercased().hasPrefix(needle)
+            }) else { throw DeviceError.noMatch(query, found.map(\.device.name)) }
+            chosen = match
+        } else {
+            chosen = found.first(where: \.isBooted)
+                ?? found.first(where: { $0.device.name.contains("iPhone") }) ?? found[0]
+        }
+        if !chosen.isBooted {
+            let booted = Shell.run(["xcrun", "simctl", "boot", chosen.device.identifier])
+            guard booted.status == 0 || booted.output.contains("current state: Booted") else {
+                throw DeviceError.simulatorWouldNotBoot(chosen.device.name, booted.output)
+            }
+            // Wait until it can take an app.
+            _ = Shell.run(["xcrun", "simctl", "bootstatus", chosen.device.identifier, "-b"])
+        }
+        return chosen.device
+    }
+
     /// The device a query names, or the first one when there is no query.
     static func pick(_ query: String?) throws -> Device {
         let devices = paired()
@@ -181,8 +235,14 @@ struct Device {
 
     enum DeviceError: Error, CustomStringConvertible {
         case nonePaired, noMatch(String, [String])
+        case noSimulator, simulatorWouldNotBoot(String, String)
         var description: String {
             switch self {
+            case .noSimulator:
+                return "no iOS simulator on this Mac; add one in Xcode's settings, under Components"
+            case .simulatorWouldNotBoot(let name, let why):
+                return "the simulator \"\(name)\" would not start: "
+                    + why.trimmingCharacters(in: .whitespacesAndNewlines)
             case .nonePaired:
                 return "no paired device; connect the phone, trust this Mac, and turn on Developer Mode"
             case .noMatch(let query, let names):
@@ -216,7 +276,8 @@ final class Tether: @unchecked Sendable {
 
     init(_ options: Options) throws {
         self.options = options
-        device = try Device.pick(options.deviceQuery)
+        device = try options.simulator ? Device.simulator(options.deviceQuery)
+                                       : Device.pick(options.deviceQuery)
         frameworkPath = try Self.findFramework()
         team = try Self.findTeam(options.team, frameworkPath: frameworkPath)
         sketchFolder = (options.sketchPath as NSString).deletingLastPathComponent
@@ -235,13 +296,21 @@ final class Tether: @unchecked Sendable {
         print("  phone     \(device.name)" + (device.osVersion.map { ", iOS \($0)" } ?? "")
               + ", \(device.transportLabel)")
         print("  project   \(projectFolder.path)")
+        if options.simulator {
+            // Said before the build, so nobody reads an empty room as a bug of
+            // their own: the simulated GPU cannot build the mesh pipeline, and
+            // a simulated phone has no camera to track with.
+            print("  note      the simulator draws no 3D meshes and has no camera. It shows how the "
+                  + "canvas sits on a phone, 2D drawing, touch, and a recording's picture")
+        }
         let ok = cycle(first: true)
         if options.once {
             if ok { Thread.sleep(forTimeInterval: 2) }   // long enough for the surface to open
             exit(ok ? 0 : 1)
         }
         startWatching()
-        print("watching \(sketchFolder) (^C stops; the app stays on the phone)")
+        print("watching \(sketchFolder) (^C stops; the app stays "
+              + (options.simulator ? "in the simulator)" : "on the phone)"))
         dispatchMain()
     }
 
@@ -265,7 +334,7 @@ final class Tether: @unchecked Sendable {
                       + "if the build fails, start there")
             }
             if !plan.assets.isEmpty {
-                print("  assets    \(plan.assets.count) file(s) beside the sketch are bundled too")
+                print("  assets    \(plan.assets.count) beside the sketch are bundled too")
             }
         }
 
@@ -287,10 +356,13 @@ final class Tether: @unchecked Sendable {
         let build = Shell.run([
             "xcodebuild",
             "-project", projectFolder.appendingPathComponent("\(PhoneProject.targetName).xcodeproj").path,
-            "-scheme", PhoneProject.targetName,
+            "-scheme", PhoneProject.schemeName,
             // Generic, not the phone by id: the build then never waits on the
             // phone being awake and on the network, only the install does.
-            "-destination", "generic/platform=iOS",
+            // A simulator is named by its id, which builds for this Mac's own
+            // processor alone; the generic simulator builds for two.
+            "-destination", options.simulator ? "platform=iOS Simulator,id=\(device.identifier)"
+                                              : "generic/platform=iOS",
             "-allowProvisioningUpdates",
             "-derivedDataPath", derivedData.path,
             "-quiet", "build",
@@ -314,10 +386,12 @@ final class Tether: @unchecked Sendable {
 
         // Onto the phone. Installing over a running copy replaces it, and the
         // state it wrote a second ago is what the next launch reads.
-        let app = derivedData.appendingPathComponent("Build/Products/Debug-iphoneos/\(PhoneProject.targetName).app").path
+        let products = options.simulator ? "Debug-iphonesimulator" : "Debug-iphoneos"
+        let app = derivedData.appendingPathComponent("Build/Products/\(products)/\(PhoneProject.targetName).app").path
         let installStart = Date()
-        let install = Shell.run(["xcrun", "devicectl", "device", "install", "app",
-                                 "--device", device.identifier, app])
+        let install = options.simulator
+            ? Shell.run(["xcrun", "simctl", "install", device.identifier, app])
+            : Shell.run(["xcrun", "devicectl", "device", "install", "app", "--device", device.identifier, app])
         guard install.status == 0 else {
             print("  install   failed after \(Self.seconds(since: installStart))")
             if install.output.contains("usage assertion") || install.output.contains("not connected") {
@@ -331,8 +405,11 @@ final class Tether: @unchecked Sendable {
         }
         print("  install   \(Self.seconds(since: installStart))")
 
-        var launchArguments = ["xcrun", "devicectl", "device", "process", "launch", "--terminate-existing",
-                               "--device", device.identifier, PhoneProject.bundleIdentifier]
+        var launchArguments = options.simulator
+            ? ["xcrun", "simctl", "launch", "--terminate-running-process", device.identifier,
+               PhoneProject.bundleIdentifier]
+            : ["xcrun", "devicectl", "device", "process", "launch", "--terminate-existing",
+               "--device", device.identifier, PhoneProject.bundleIdentifier]
         if first, options.fresh { launchArguments.append("--fresh") }
         let launch = Shell.run(launchArguments)
         if launch.status == 0 {
@@ -357,6 +434,15 @@ final class Tether: @unchecked Sendable {
     /// to a local port, which needs no network at all; otherwise the phone's
     /// own name on the local network is the address.
     private func announceParameters(for plan: PhoneProject) {
+        if options.simulator {
+            // A simulated phone listens on the Mac itself.
+            let url = "http://localhost:\(PhoneProject.remotePort)"
+            print("  parameters  " + url)
+            if options.opensParameters {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { _ = Shell.run(["open", url]) }
+            }
+            return
+        }
         var urls: [String] = []
         if let udid = device.udid,
            let usb = try? USBMux.listDevices(), usb.contains(where: { $0.serialNumber == udid }) {
@@ -370,7 +456,7 @@ final class Tether: @unchecked Sendable {
         urls.append("http://\(Self.localHostname(for: device.name)):\(PhoneProject.remotePort)")
         print("  parameters  " + urls.joined(separator: "  or  "))
         // Opened once the app has had a moment to bind its port.
-        if let url = urls.first {
+        if options.opensParameters, let url = urls.first {
             DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
                 _ = Shell.run(["open", url])
             }

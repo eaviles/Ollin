@@ -125,7 +125,7 @@ See the [design notes](DESIGN-NOTES.md#swift-playgrounds-and-ios).
 - **More of a surface.** A scope that takes plain 2D calls onto a wall with no layer in the sketch. The room's own shape, beyond its flat surfaces, hiding what goes behind it. The wall filled in behind a piece that floats clear of it.
 - **More of a recording.** Its sound as something a sketch reads: a level, a spectrum, an onset to draw from. A World-mode recording bundled with an example, so the depth examples run with no phone, and one with sound. What a recording weighs and what it loses, measured on a phone.
 - **More of a face.** The view as someone else would see it, in one call. Names for the places on a face. A head that hides by its own measured shape. A lighter Face recording.
-- **The sketch on the phone, with the phone's own sensors.** The same sketch that read a recording at the desk, built as an app, with the camera behind it.
+- **More of the phone alone.** A sketch on the phone reading every finger on the glass, what the microphone hears, and the barometer. A room that survives a save. A sketch's 3D drawn in the simulator, so a first look needs no phone.
 - **Capture and share.** The effect's own output saved as a video or a still on the phone.
 - **Templates.** A generator kind with a starter for each tracker: a face, a surface, a printed picture, a body, hands. With a starter, an AR sketch is "fill in the `draw()`, the tracking is handed to you". It aims at the gap left by discontinued template-driven AR tools.
 

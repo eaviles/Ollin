@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import simd
@@ -105,3 +107,5 @@ final class LightSampler {
 protocol LightReporting: AnyObject {
     var lightSampler: LightSampler { get }
 }
+
+#endif

@@ -221,10 +221,9 @@ extension Capability {
     public static let phone = Capability(
         id: "phone",
         title: "iPhone sensors",
-        summary: "A tethered phone's depth, body, face, segmentation, and motion.",
+        summary: "An iPhone's depth, body, face, segmentation, and motion: on the cable from a Mac, or its own in an app on it.",
         module: "OllinPhone",
-        starterHint: "let phone = PhoneDevice()",
-        staysOnTheDesk: "the phone link runs on the Mac end of the cable"
+        starterHint: "let phone = PhoneDevice()"
     )
 
     public static let record3D = Capability(

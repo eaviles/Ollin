@@ -90,6 +90,16 @@ picture ends after five seconds and leaves no folder behind.
   is the fourth (the media frameworks only): the compressor both directions use, and
   the phone's half of the camera's video, which decides frame by frame whether the
   cable can take another picture before one is compressed.
+- **The readers are shared the other way round.** The code that reads each sensor
+  ([`Sources/OllinPhone/Sensors/`](../../Sources/OllinPhone/Sensors): `ARStreamer`,
+  `FaceStreamer`, `RoomStreamer`, and the rest, with the helpers they lean on) lives in
+  the library and is compiled into this app from there, by the same `project.yml`.
+  The library runs the same readers for a sketch that is
+  [on the phone itself](../../Docs/3D/Phone.md#the-sketch-on-the-phone-itself), with no
+  capture app, so there is one copy of each. They import Apple's frameworks only,
+  never Ollin, and each is guarded for iOS. What stays in this folder is the app's
+  own: its screen, the listener, the camera's video sender, the recorder, and the
+  touch pad.
 - **Transport is the standard usbmuxd USB tunnel.** The app opens an `NWListener` on
   TCP `PhoneWire.streamPort` (1338, distinct from Record3D's 1337); the Mac's
   `PhoneDevice` tunnels to it through usbmuxd. No Wi-Fi, no pairing — just the cable.

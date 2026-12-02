@@ -24,20 +24,36 @@ package struct PhoneProject: Sendable, Equatable {
     package static let satellitesOnThePhone: Set<String> = [
         "OllinRemote", "OllinPhysics", "OllinOSC", "OllinMIDI", "OllinController",
         "OllinVideo", "OllinBluetooth", "OllinAudio", "OllinVision", "OllinHaptics",
-        "OllinMQTT",
+        "OllinMQTT", "OllinPhone",
     ]
 
     /// The satellites that cannot reach a phone by nature: each wraps a service
     /// that lives on the Mac (a camera extension, Syphon, the displays, or the
-    /// Mac end of the phone link itself), so the import is refused with its
-    /// reason rather than failing somewhere inside the build.
+    /// Mac end of a cable to another app), so the import is refused with its
+    /// reason rather than failing somewhere inside the build. `OllinPhone` is
+    /// not among them: on a phone its device reads that phone's own sensors.
     package static let satellitesDeskOnly: [String: String] = [
         "OllinCamera": "a virtual camera is a Mac camera extension",
         "OllinSyphon": "Syphon shares frames between Mac apps",
         "OllinScreen": "screen capture reads the Mac's displays",
         "OllinRecord3D": "the phone link runs on the Mac end of the cable",
-        "OllinPhone": "the phone link runs on the Mac end of the cable",
     ]
+
+    /// What the system asks the person before a satellite's sensor opens, by
+    /// the property-list key it reads the sentence from. An app that opens the
+    /// camera, the microphone, or Bluetooth without its line is closed by the
+    /// system, not asked, so the line follows the import.
+    package static let usageKeys: [(satellite: String, key: String, reason: String)] = [
+        ("OllinPhone", "NSCameraUsageDescription", "draws on what the camera sees"),
+        ("OllinVision", "NSCameraUsageDescription", "draws with what the camera sees"),
+        ("OllinAudio", "NSMicrophoneUsageDescription", "listens and draws what it hears"),
+        ("OllinBluetooth", "NSBluetoothAlwaysUsageDescription", "draws with what a Bluetooth sensor reads"),
+    ]
+
+    /// Folders beside the sketch that are bundled whole, as one resource each:
+    /// a recording of the phone's stream is a folder, and a sketch opens it by
+    /// its name the way it opens a file.
+    package static let assetFolderExtensions: Set<String> = ["ollinrecording"]
 
     /// Files beside the sketch that are bundled as the app's own resources, so
     /// what `Bundle.module` finds on the desk it finds on the phone too.
@@ -50,6 +66,17 @@ package struct PhoneProject: Sendable, Equatable {
 
     package static let bundleIdentifier = "dev.ollin.OllinPhone"
     package static let targetName = "OllinPhone"
+    /// The Swift module the app's own code compiles into. It is not the
+    /// target's name, because that name is also a library's: a sketch that
+    /// says `import OllinPhone` would be importing the module it is in, and
+    /// the build would make two modules of one name.
+    package static let moduleName = "OllinTetheredSketch"
+    /// The scheme the app is built through, written into the project by name.
+    /// Xcode makes a scheme of its own for every target and for every product
+    /// of the package, the phone library among them, so the target's name
+    /// names two schemes and a build asked for by it may build the library
+    /// and no app at all.
+    package static let schemeName = moduleName
     /// The link inside the project folder that stands for the sketch's folder.
     package static let sketchLink = "Sketch"
     /// The link inside the project folder that stands for the checkout.
@@ -130,7 +157,10 @@ package struct PhoneProject: Sendable, Equatable {
         let untried = imports.filter { !satellitesOnThePhone.contains($0) }.sorted()
         let assets = siblings
             .filter { $0 != sketchPath }
-            .filter { assetExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
+            .filter {
+                let kind = ($0 as NSString).pathExtension.lowercased()
+                return assetExtensions.contains(kind) || assetFolderExtensions.contains(kind)
+            }
             .filter { !(($0 as NSString).lastPathComponent).hasPrefix(".") }
             .sorted()
         let carriesEntryPoint = SketchDeclarations(source).classes.contains { $0.name == typeName && $0.isMain }
@@ -190,7 +220,12 @@ package struct PhoneProject: Sendable, Equatable {
         for asset in assets {
             let name = (asset as NSString).lastPathComponent
             sources += "      - path: \(yamlQuoted(Self.sketchLink + "/" + name))\n"
-            if name.lowercased().hasSuffix(".metal") {
+            if Self.assetFolderExtensions.contains((name as NSString).pathExtension.lowercased()) {
+                // A folder goes in as itself, by reference, so what is inside
+                // it arrives under its name; listed plainly, its files would
+                // be flattened into the app beside everything else.
+                sources += "        type: folder\n        buildPhase: resources\n"
+            } else if name.lowercased().hasSuffix(".metal") {
                 // Xcode runs its build rules over the resources phase too, and
                 // compiles a Metal file there into a library the framework
                 // never reads; a copy-files phase only copies, so the shader
@@ -228,6 +263,12 @@ package struct PhoneProject: Sendable, Equatable {
           Ollin:
             path: \(Self.frameworkLink)
 
+        schemes:
+          \(Self.schemeName):
+            build:
+              targets:
+                \(Self.targetName): all
+
         targets:
           \(Self.targetName):
             type: application
@@ -238,6 +279,7 @@ package struct PhoneProject: Sendable, Equatable {
               base:
                 PRODUCT_BUNDLE_IDENTIFIER: \(Self.bundleIdentifier)
                 PRODUCT_NAME: \(Self.targetName)
+                PRODUCT_MODULE_NAME: \(Self.moduleName)
                 INFOPLIST_FILE: Info.plist
                 TARGETED_DEVICE_FAMILY: "1,2"
                 ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -248,7 +290,13 @@ package struct PhoneProject: Sendable, Equatable {
     /// The app's property list. The display name is the sketch's type, so the
     /// icon on the phone says which sketch is loaded.
     package var infoPlist: String {
-        """
+        // One line per key, however many imports ask for it, in the list's order.
+        var usage = ""
+        var written: Set<String> = []
+        for entry in Self.usageKeys where satellites.contains(entry.satellite) && written.insert(entry.key).inserted {
+            usage += "\t<key>\(entry.key)</key>\n\t<string>\(xmlEscaped(typeName)) \(entry.reason).</string>\n"
+        }
+        return """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
@@ -275,7 +323,7 @@ package struct PhoneProject: Sendable, Equatable {
         \t<true/>
         \t<key>UILaunchScreen</key>
         \t<dict/>
-        \t<key>UIApplicationSceneManifest</key>
+        \(usage)\t<key>UIApplicationSceneManifest</key>
         \t<dict>
         \t\t<key>UIApplicationSupportsMultipleScenes</key>
         \t\t<false/>

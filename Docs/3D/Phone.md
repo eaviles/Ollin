@@ -63,6 +63,7 @@ final class Pose: Sketch {
 - [The air around it](#the-air-around-it) - `latestAir`, the pressure and how far the phone has risen
 - [Device motion](#device-motion) - `PhoneMotion`, the transport smoke-test
 - [A recording](#a-recording) - `PhoneRecording`, `PhoneDevice(playing:)`, the Record button, playing on the sketch's clock, any frame by its number, and [its sound](#its-sound) (`volume`, `isMuted`)
+- [The sketch on the phone itself](#the-sketch-on-the-phone-itself) - `PhoneDevice()` reading the phone it runs on, `readsOwnSensors`, one sketch in three places
 - [Notes](#notes) - the wire, coordinate space, what's ahead
 
 ---
@@ -86,7 +87,7 @@ let device = PhoneDevice()
 device.start()                       // begins connecting; safe to call once
 
 device.isRunning                   // Bool, frames currently arriving
-device.isLive                      // Bool, true on the cable and false playing a recording
+device.isLive                      // Bool, true on the cable or on the phone itself, false playing a recording
 device.waitingMessage                // a notice reflecting the live connection state, or what to call when it was never started
 device.latestBody                    // PhoneBody?, the tracked skeleton (Body mode)
 device.latestBodies                  // [PhoneBody], every tracked body (= one today)
@@ -1417,6 +1418,71 @@ A message is stamped with the time of the newest camera frame when the phone han
 The recording decodes through the path the cable uses, so a payload the cable gains is recorded with no further work. A large message is stored compressed.
 
 **A depth map is stored lighter than the cable carries it.** On the cable a depth is a 32-bit float, and a float's low bits are noise no compressor shrinks. A recording stores each depth as a 16-bit count of millimeters, written as its difference from what its neighbors predict. It leaves out the frame's small JPEG, since the video holds the picture. A depth comes back within half a millimeter of what the phone measured, up to 65.5 m. A sample with no reading comes back as zero. Everything else in the frame is stored bit for bit, and every map stands alone, so a recording still opens on any frame. On a rendered room with a depth camera's noise, a map weighs 22 to 43 KB that way against 162 KB as floats. A phone in World mode wrote about 10.6 MB a second of depth stored as floats. So a minute of World mode should fall from about 760 MB to about a third of that. The phone's own figure is still to be measured. This is format 2 of a recording. Format 1 still plays, and an Ollin from before it says that the recording is newer than it reads.
+
+## The sketch on the phone itself
+
+Everything above runs the sketch on the Mac. The phone is its camera on the cable, or a recording stands in for it. The same sketch can also run on the phone, with no Mac and no cable. Built for a phone with [`ollin phone`](../Tools/OnThePhone.md), `PhoneDevice()` reads that phone's own sensors:
+
+```swift
+import Ollin
+import OllinPhone
+
+final class InTheRoom: Sketch {
+    // The canvas is the size of the screen, however the phone is held.
+    override var windowMode: WindowMode { .resizable }
+
+    let device = PhoneDevice()        // on a Mac, the phone on the cable; on a phone, its own sensors
+
+    override func setup() {
+        device.use(.room)             // the mode the sketch wants read
+        device.start()
+    }
+
+    override func draw() {
+        background(.black)
+        guard let view = device.latestCamera else {
+            return drawStatus(device.waitingMessage, style: .info)
+        }
+        drawPhonePicture(view)
+        camera(view)
+        translate(0, 0, -1)
+        drawBox(size: 0.2)
+    }
+}
+```
+
+Nothing in the file says where it is running. That makes three places one sketch reads the phone from: [a recording](#a-recording) at the desk, the cable, and the phone itself. `device.readsOwnSensors` is `true` for a device that reads the phone the sketch runs on, and `false` on a Mac and for a device that plays a recording.
+
+The readers are the ones the capture app runs. They are compiled into the library for iOS. On the cable a reader's result crosses from one program to another. On the phone the same reader hands its result to the device inside the app. So a reading is what it is on the cable. It has the same types and the same coordinates, and the picture is upright for how the phone is held.
+
+**None of this has run on a phone yet.** It is proven on the Mac. A test hands the same frames to three devices. One plays a recording, one is fed the way the cable feeds it, and one the way the phone's readers do. All three read the same. It builds for a phone, and it runs in the iOS simulator as far as a simulator goes. The frame rate in each mode, the heat, and the picture in each hold have not been seen on a real phone.
+
+A few things differ from the cable. Each follows from there being nobody to tap a screen.
+
+- **The sketch chooses the mode.** `use(_:)` is the one way a mode begins. No camera starts before it is called: `start()` alone reads the phone's motion and nothing else.
+- **Each mode measures the room afresh.** Each mode is a camera session, and a session measures the room from where the phone is when it starts. So asking for another mode forgets what the last one read: its surfaces, its faces, and the camera's place.
+- **Live means reporting.** `isLive` is `true` while the sensors report anything, the phone's motion included. `latestState?.isSupported` and `waitingMessage` say when this phone cannot run the mode. `lastError` says why a camera session failed, until a frame arrives again.
+- **`show(_:)` sends nothing.** The sketch is on the phone's screen already. The call starts the device and returns a screen that says it is showing, so the [viewfinder's](#the-phone-as-a-viewfinder) `setup()` runs unchanged.
+- **The system asks for the camera once.** `ollin phone` writes the sentence it shows into the app, for any sketch that imports `OllinPhone`.
+
+Four things the capture app has are not read this way yet. **Touch** and **Sketch** modes are that app's own screen. A sketch on the phone reads its own touches, through `mouseX` and `mouseY`. The pad under the thumb in **Wand** mode is the app's too, so a wand reports where the phone is and never a press. The sound classifier and the barometer each ask a permission of their own, and neither is started.
+
+A sketch that keeps a recording beside the live device runs in all three places, and at the desk with no phone at all:
+
+```swift
+final class Anywhere: Sketch {
+    let phone = PhoneDevice()
+    let recorded = PhoneDevice(playing: try! PhoneRecording(resource: "Room", withExtension: "ollinrecording",
+                                                            in: .module))
+
+    /// The phone when it is there, and the recording when it is not.
+    var device: PhoneDevice { phone.isLive && !isExporting ? phone : recorded }
+}
+```
+
+`ollin phone` carries the recording into the app as the folder it is. The bundled example is [`PhoneViewfinder`](../../Examples/3D/Phone/PhoneViewfinder/Sketch.swift), unchanged from the one the cable runs. `ollin phone Examples/3D/Phone/PhoneViewfinder/Sketch.swift` installs it on a phone. With `--simulator` it runs with no phone and plays its recording's picture. The blocks it stands in the room are missing there, because the [simulator](../Tools/OnThePhone.md#in-the-simulator) draws no 3D meshes.
+
+**A save starts the room over.** A phone takes no new code into a running app, so each save installs the app again and it starts from the top. The clock and the parameters come back from the checkpoint. The camera session does not. Every start of a mode resets its tracking, so the room has a new origin. A place the sketch kept as a point of the room no longer names the same spot.
 
 ## Notes
 

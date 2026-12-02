@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import Vision
@@ -141,3 +143,5 @@ final class TextStreamer: NSObject, ARSessionDelegate, LightReporting, @unchecke
         }
     }
 }
+
+#endif

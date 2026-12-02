@@ -56,16 +56,19 @@ public final class PhoneScreen: SketchExtension {
     /// wants the Mac's mouse left alone.
     public var drivesPointer = true {
         didSet {
-            guard drivesPointer != oldValue, !isStopped else { return }
+            guard drivesPointer != oldValue, !isStopped, !isOnThePhone else { return }
             if drivesPointer { device.touches.armPointer() } else { pendingRelease = true }
         }
     }
 
     /// Whether the phone is showing this sketch: its screen is given over to
     /// the sketch (in **Sketch** mode, or as the viewfinder of a camera mode)
-    /// and a picture has reached it on the current connection.
+    /// and a picture has reached it on the current connection. For a sketch
+    /// that runs on the phone itself it is `true` until `stop()`: the sketch
+    /// is on that phone's screen with nothing sent anywhere.
     public var isShowing: Bool {
-        !isStopped && phoneShowsSketch() && sender.hasSent
+        if isOnThePhone { return !isStopped }
+        return !isStopped && phoneShowsSketch() && sender.hasSent
     }
 
     /// Where the screen is, in the words the other publishers of the sketch's
@@ -79,6 +82,11 @@ public final class PhoneScreen: SketchExtension {
         return isShowing ? .publishing : .waiting
     }
     private var isStopped = false
+
+    /// Whether the sketch runs on the phone whose screen this is. There is
+    /// then no picture to compress and no connection to open, and the finger
+    /// on the glass is the sketch's pointer already.
+    private let isOnThePhone: Bool
 
     let sender: PhonePictureSender
     /// Whether the phone says its screen is the sketch's. The device's answer,
@@ -98,7 +106,18 @@ public final class PhoneScreen: SketchExtension {
         self.sender = sender
         self.phoneShowsSketch = phoneShowsSketch
             ?? { [device] in device.latestState?.isShowingSketch ?? false }
+        isOnThePhone = false
         device.touches.armPointer()
+    }
+
+    /// The screen of a sketch that runs on the phone itself: it sends nothing
+    /// and dials nothing, and says it is showing, which it is.
+    init(onThePhone device: PhoneDevice, frameRate: FrameRate) {
+        self.device = device
+        self.frameRate = frameRate
+        sender = PhonePictureSender(dials: false)
+        phoneShowsSketch = { true }
+        isOnThePhone = true
     }
 
     deinit { sender.stop() }
@@ -119,7 +138,7 @@ public final class PhoneScreen: SketchExtension {
             pendingRelease = false
             apply(device.touches.disarmPointer(), to: sketch, showing: false)
         }
-        guard !isStopped else { return }
+        guard !isStopped, !isOnThePhone else { return }
         sender.keepWanted()
 
         // A screen that has just been given to the sketch has nothing to build on.
@@ -257,8 +276,18 @@ public extension PhoneDevice {
     /// The pictures are HEVC at the canvas size, fitted under 1920 pixels on the
     /// long side, on a connection of their own beside the sensor stream. Returns
     /// the screen, for `isShowing` and `drivesPointer`.
+    ///
+    /// In a sketch that runs on the phone itself (`readsOwnSensors`) there is
+    /// nothing to send: the sketch is on the phone's screen already. The call
+    /// starts the device and returns a screen that says it is showing, so one
+    /// `setup()` serves the sketch on the Mac with the phone as its viewfinder
+    /// and the same sketch installed on the phone.
     @discardableResult
     func show(_ sketch: Sketch, frameRate: FrameRate = 60) -> PhoneScreen {
+        if readsOwnSensors {
+            start()
+            return PhoneScreen(onThePhone: self, frameRate: frameRate)
+        }
         let screen = PhoneScreen(device: self, frameRate: frameRate)
         sketch.extend(screen)
         if !hasAskedForMode { use(.sketch) }

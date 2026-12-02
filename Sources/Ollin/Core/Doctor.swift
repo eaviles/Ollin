@@ -1,15 +1,17 @@
+// The desk only. What this reports on is a Mac that runs the `ollin` command:
+// the toolchain that compiles a sketch, the command itself on a PATH, a shell's
+// completions, and the screen-recording grant. Two of its questions cannot even
+// be asked elsewhere, since `Process` and the screen-capture preflight are
+// macOS-only, and a phone running a sketch has none of it to answer for. The
+// imports sit inside the guard with the rest: one of them names a module the
+// iOS simulator does not carry, and an import outside would stop the build there.
+#if os(macOS)
+
 import AVFoundation
 import CoreGraphics
 import Foundation
 import Metal
 import MetalFX
-
-// The desk only. What this reports on is a Mac that runs the `ollin` command:
-// the toolchain that compiles a sketch, the command itself on a PATH, a shell's
-// completions, and the screen-recording grant. Two of its questions cannot even
-// be asked elsewhere, since `Process` and the screen-capture preflight are
-// macOS-only, and a phone running a sketch has none of it to answer for.
-#if os(macOS)
 
 /// What this machine can run, asked once and said in plain lines.
 ///

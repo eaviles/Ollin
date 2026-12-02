@@ -6,6 +6,8 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **A sketch on the phone reads the phone's own sensors.** Built with `ollin phone`, `PhoneDevice()` is the phone the sketch runs on, with no Mac and no cable. `readsOwnSensors` says so, and `use(_:)` starts the camera. It has not yet run on a real phone. [The sketch on the phone itself](Docs/3D/Phone.md#the-sketch-on-the-phone-itself)
+- **`ollin phone --simulator`.** Runs the sketch in the iOS simulator with no phone. It draws 2D, text, images, and a recording's picture, and no 3D meshes. `--no-open` prints the parameters' address without opening it. [In the simulator](Docs/Tools/OnThePhone.md#in-the-simulator)
 - **Depth in meters from one camera.** `MetricDepthTracker(camera, modelAt:)` answers `meters(at:in:)` and fills an `RGBDFrame` from a webcam or a clip, over a metric depth model you download yourself. It was written for Apple's Depth Pro 2, which is licensed for research use only. [MetricDepthTracker](Docs/Vision/Vision.md#metricdepthtracker)
 - **Models to bring yourself.** The reference lists eight perception models worth knowing that nothing in Ollin fetches, each with its license and what running it would take. [Models to bring yourself](Docs/Vision/Vision.md#models-to-bring-yourself)
 - **Dashes on a line in space.** `strokeDash` now cuts a line drawn with 3D points, each dash at the depth of its own stretch of the line. `strokeDash([0.2, 0.1], in: .world)` reads the lengths along the line in space, so the dashes hold their places while the camera moves. [A dash, a taper, and a brush](Docs/3D/Lines.md#strokes)
@@ -25,6 +27,9 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **A canvas of a set size keeps its shape on a phone.** It is fitted whole and centered on black. Before, it was stretched to the screen. A `.resizable` canvas still fills the screen. [The canvas on the screen](Docs/Tools/OnThePhone.md#the-canvas-on-the-screen)
+- **`ollin phone` takes `import OllinPhone`.** It was refused as Mac-only. The app now carries the system's question for the camera, the microphone, or Bluetooth when the sketch imports a library that opens one, and a recording beside the sketch goes in as its folder. `ollin new --kind ios-app` does the same. [What comes along](Docs/Tools/OnThePhone.md#what-comes-along)
+- **A pipeline that cannot be built says so.** A kind of drawing the GPU could not build was left out with no word. Its first failure is now printed to standard error with Metal's reason. [In the simulator](Docs/Tools/OnThePhone.md#in-the-simulator)
 - **A built-in shape's outline lays exact ink.** The `stroke` on a circle, a box, or a star covers each pixel by the share the outline takes of it, as a plain line does. Thin outlines read about 5% lighter, evenly at every angle, and a stroked circle a pixel across keeps its weight as it moves. [Basic shapes](Docs/Drawing/Drawing.md#point)
 - **Curves are cut by how much they bend.** A curve from `drawShape { }`, `drawCurve`, `drawBezier`, a `Path`, an arc, or an imported SVG keeps its facets under a tenth of a pixel, and one drawn under `scale` is cut for the pixels it lands on. A `Path`'s points can be more than before, never fewer. [Path](Docs/Drawing/Geometry.md#path)
 - **Plain shapes draw faster.** A run of shapes is drawn by a shader built for what it holds. Measured against 0.19.0: a field of filled dots takes a third less GPU time and outlined boxes an eighth less. Rings a few pixels across cost an eighth more, the price of the exact outline.
@@ -37,6 +42,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **The framework builds for the iOS simulator again.** An import outside its file's own platform guard had broken the build, and the first frame stopped on a kind of texture a simulated GPU lacks. [In the simulator](Docs/Tools/OnThePhone.md#in-the-simulator)
 - **A gradient along a 3D line no longer starts over at the camera.** An `.alongPath` gradient on a line the camera's near plane cuts now reads its place on the whole line. It used to stretch itself over the part in view.
 - **A recording starts whole.** Ollin Capture dropped frames in the first half second of every recording, while its video opened. A recording now begins on the first frame the video can take and holds every frame from there. [Making one](Docs/3D/Phone.md#making-one)
 - **A recording's first frames are lit, and its room is there.** The room's light and the surfaces found before Record was pressed are written with the first frame. They used to arrive 4 to 11 frames in.

@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import simd
@@ -89,3 +91,5 @@ final class DepthStreamer: NSObject, ARSessionDelegate, LightReporting {
             confidence: (confidence?.count == depth.count) ? confidence : nil))
     }
 }
+
+#endif

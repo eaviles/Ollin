@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import CoreMotion
 import simd
@@ -32,3 +34,5 @@ final class MotionStreamer {
 
     func stop() { manager.stopDeviceMotionUpdates() }
 }
+
+#endif

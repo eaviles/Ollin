@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import simd
@@ -344,3 +346,5 @@ final class RoomStreamer: NSObject, ARSessionDelegate, LightReporting, @unchecke
         }
     }
 }
+
+#endif

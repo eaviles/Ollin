@@ -45,6 +45,12 @@ targets:
       # a recording with the writer the phone runs. AVFoundation and Compression
       # only, never Ollin.
       - path: ../../Sources/OllinPhone/PhoneRecordingFormat.swift
+      # The readers: one per sensor, each turning what ARKit, Vision, or Core
+      # Motion reports into the wire's own samples. They live in the library so
+      # a sketch that runs on the phone reads the same sensors through the same
+      # code, and this app compiles them from there. Apple's frameworks only,
+      # never Ollin, and iOS only.
+      - path: ../../Sources/OllinPhone/Sensors
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.ollin.OllinPhoneApp

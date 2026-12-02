@@ -567,15 +567,8 @@ final class SensorStreamer {
             status = statusBeforeFailure
             sendState(force: true)
         }
-        let camera = frame.camera
-        let lens = camera.intrinsics
-        let size = camera.imageResolution
-        let tracked: Bool = if case .normal = camera.trackingState { true } else { false }
-        let sample = PhoneCameraSample(
-            isTracked: tracked, timestamp: frame.timestamp, frameIndex: cameraFrames,
-            imageWidth: Int(size.width), imageHeight: Int(size.height),
-            fx: lens.columns.0.x, fy: lens.columns.1.y, cx: lens.columns.2.x, cy: lens.columns.2.y,
-            transform: camera.transform, quarterTurnsCW: captureQuarterTurns())
+        let size = frame.camera.imageResolution
+        let sample = PhoneCameraSample(frame, index: cameraFrames, quarterTurnsCW: captureQuarterTurns())
         cameraFrames &+= 1
         if clientCount > 0 { server?.send(PhoneWire.encode(.camera(sample))) }
         // The picture, as video, to a sketch that reads it. A frame the cable

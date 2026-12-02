@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import UIKit
 
@@ -24,3 +26,5 @@ func captureQuarterTurns() -> UInt8 {
     default:                  return 1
     }
 }
+
+#endif

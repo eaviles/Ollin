@@ -33,6 +33,12 @@ import OllinPhone
 /// plays the recording, so it shows the same frames every time and never
 /// films the room the phone happens to be in.
 ///
+/// The same file runs in a third place. `ollin phone Sketch.swift` installs it
+/// on the phone, where `PhoneDevice()` is that phone's own sensors: no Mac, no
+/// cable, and no capture app. `show(self)` then has nothing to send, since the
+/// sketch is on the phone's screen already, and a tap is a tap. Nothing in the
+/// file says which of the three it is running in.
+///
 /// Keys: **R** clears the stacks.
 @main
 final class PhoneViewfinder: Sketch {
@@ -148,8 +154,11 @@ final class PhoneViewfinder: Sketch {
         if isLive {
             if view.picture == nil { return "Waiting for the camera's picture" }
             if surfaces == 0 { return "Move the phone slowly so it can find a floor or a table" }
-            return "Tap the phone's screen on a surface to stand something there"
+            return "Tap the screen on a surface to stand something there"
         }
+        // On a phone the sketch reads that phone's own sensors, and the recording
+        // plays when they have nothing to report; why is the device's to say.
+        if phone.readsOwnSensors { return "A recording. " + phone.waitingMessage }
         return "A recording. Connect an iPhone running Ollin Capture and the phone is the viewfinder"
     }
 

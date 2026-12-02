@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import AVFoundation
 import Vision
@@ -189,3 +191,5 @@ final class SelfieStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         DispatchQueue.main.async { [weak self] in self?.onSegmentation?(sample) }
     }
 }
+
+#endif

@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import simd
@@ -120,3 +122,5 @@ final class ARStreamer: NSObject, ARSessionDelegate, LightReporting {
         .rightFoot: "right_toes_joint",
     ]
 }
+
+#endif

@@ -27,8 +27,38 @@ struct PhoneProjectBuildTests {
 
     @Test("The host ollin phone writes compiles for iOS", .enabled(if: xcodegenInstalled, "xcodegen is not installed"))
     func theHostCompilesForIOS() async throws {
+        _ = try await Self.build(sketch: "Apps/OllinSketchApp/Sources/TouchRings.swift")
+    }
+
+    /// A sketch that reads the phone: it imports the phone library, whose name
+    /// is also the generated app's, and it opens a recording that sits beside
+    /// it as a folder. Both have to survive a real build: the app's own code
+    /// in a module that is not the library's, and the recording inside the
+    /// app as the folder it was, with the camera's question in the app's
+    /// property list, since the library opens the camera on a phone.
+    @Test("A sketch that reads the phone compiles for iOS, its recording inside the app",
+          .enabled(if: xcodegenInstalled, "xcodegen is not installed"))
+    func aSketchThatReadsThePhoneCompilesForIOS() async throws {
+        let app = try await Self.build(sketch: "Examples/3D/Phone/PhoneRecordingPins/Sketch.swift")
+        let files = FileManager.default
+        for name in ["camera.mov", "stream.bin", "recording.json"] {
+            let inside = app.appendingPathComponent("Room.ollinrecording/\(name)").path
+            #expect(files.fileExists(atPath: inside), "\(name) is not inside the app's recording folder")
+            // Flattened beside the executable is what a folder listed as files becomes.
+            #expect(!files.fileExists(atPath: app.appendingPathComponent(name).path), "\(name) was flattened")
+        }
+        let info = try #require(NSDictionary(contentsOf: app.appendingPathComponent("Info.plist")))
+        #expect(info["NSCameraUsageDescription"] as? String == "PhoneRecordingPins draws on what the camera sees.")
+    }
+
+    /// Plan, write, generate, and build the app around one sketch of the
+    /// checkout, and return the app that came out. The app of the build before
+    /// is taken away first, so what is found inside afterwards was put there
+    /// by this build: Xcode leaves a resource in a bundle after the project
+    /// stops naming it.
+    private static func build(sketch relativePath: String) async throws -> URL {
         let repository = try #require(Self.repositoryRoot(), "could not find the Ollin folder from the test file")
-        let sketch = repository.appendingPathComponent("Apps/OllinSketchApp/Sources/TouchRings.swift").path
+        let sketch = repository.appendingPathComponent(relativePath).path
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("ollin-phone-build-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -40,10 +70,12 @@ struct PhoneProjectBuildTests {
         #expect(generated.status == 0, Comment(rawValue: generated.output))
 
         let derivedData = repository.appendingPathComponent(".build/PhoneProjectBuild/DerivedData")
+        let app = derivedData.appendingPathComponent("Build/Products/Debug-iphoneos/\(PhoneProject.targetName).app")
+        try? FileManager.default.removeItem(at: app)
         let build = try await Self.run([
             "xcodebuild",
-            "-project", folder.appendingPathComponent("OllinPhone.xcodeproj").path,
-            "-scheme", "OllinPhone",
+            "-project", folder.appendingPathComponent("\(PhoneProject.targetName).xcodeproj").path,
+            "-scheme", PhoneProject.schemeName,
             "-destination", "generic/platform=iOS",
             "-derivedDataPath", derivedData.path,
             "CODE_SIGNING_ALLOWED=NO",
@@ -51,6 +83,12 @@ struct PhoneProjectBuildTests {
         ], in: folder)
         let errors = build.output.split(separator: "\n").filter { $0.contains("error:") }.joined(separator: "\n")
         #expect(build.status == 0, Comment(rawValue: errors.isEmpty ? String(build.output.suffix(2000)) : errors))
+        // A build can end well having built something else: asked for by a
+        // name the phone library's own scheme shares, it builds the library
+        // and no app, and still succeeds. So the app itself is looked for.
+        #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent("Info.plist").path),
+                "the build ended well and left no app at \(app.path)")
+        return app
     }
 
     private static func repositoryRoot() -> URL? {

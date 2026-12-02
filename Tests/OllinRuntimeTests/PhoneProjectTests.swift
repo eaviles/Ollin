@@ -55,6 +55,19 @@ struct PhoneProjectTests {
         #expect(message.contains("Syphon shares frames"))
     }
 
+    /// On a phone the phone library reads that phone's own sensors, so it is
+    /// among the satellites that run there. The library that reads another
+    /// app's stream over the cable still is not.
+    @Test func thePhoneLibraryRunsOnThePhone() throws {
+        let planned = try plan("import Ollin\nimport OllinPhone\n\nclass Room: Sketch {}\n")
+        #expect(planned.satellites == ["OllinPhone", "OllinRemote"])
+        #expect(planned.untried.isEmpty)
+        #expect(planned.projectSpec.contains("product: OllinPhone"))
+        #expect(throws: PhoneProject.PlanError.deskOnly(["OllinRecord3D"])) {
+            try plan("import Ollin\nimport OllinRecord3D\n\nclass Room: Sketch {}\n")
+        }
+    }
+
     @Test func theImportScanIgnoresTheCoreAndCommentedLines() {
         let source = """
         import Ollin
@@ -91,6 +104,22 @@ struct PhoneProjectTests {
 
     // MARK: What gets written
 
+    /// A recording of the phone's stream is a folder, and it goes in as one:
+    /// by reference, so its files arrive inside it under its own name. Listed
+    /// like a file, its contents would be flattened in beside everything else
+    /// and the sketch would not find the recording.
+    @Test func aRecordingBesideTheSketchIsBundledAsAFolder() throws {
+        let folder = (sketchPath as NSString).deletingLastPathComponent
+        let siblings = ["Room.ollinrecording", "photo.png"].map { (folder as NSString).appendingPathComponent($0) }
+        let planned = try plan("import OllinPhone\nclass Waves: Sketch {}", siblings: siblings)
+        #expect(planned.assets.map { ($0 as NSString).lastPathComponent } == ["Room.ollinrecording", "photo.png"])
+        let spec = planned.projectSpec
+        #expect(spec.contains(
+            "- path: \"Sketch/Room.ollinrecording\"\n        type: folder\n        buildPhase: resources\n"))
+        #expect(spec.contains("- path: \"Sketch/photo.png\"\n        buildPhase: resources"))
+        #expect(!spec.contains("photo.png\"\n        type: folder"))
+    }
+
     @Test func theSpecNamesEverythingThroughTheTwoLinks() throws {
         let folder = (sketchPath as NSString).deletingLastPathComponent
         let asset = (folder as NSString).appendingPathComponent("photo.png")
@@ -106,6 +135,15 @@ struct PhoneProjectTests {
         #expect(spec.contains("product: OllinRemote"))
         #expect(spec.contains("DEVELOPMENT_TEAM: \"TEAM123456\""))
         #expect(spec.contains("PRODUCT_BUNDLE_IDENTIFIER: dev.ollin.OllinPhone"))
+        // The app's own code is a module of its own name: the target's name is
+        // a library's too, and a sketch may import that library.
+        #expect(spec.contains("PRODUCT_NAME: OllinPhone\n        PRODUCT_MODULE_NAME: OllinTetheredSketch\n"))
+        #expect(PhoneProject.moduleName != PhoneProject.targetName)
+        #expect(!PhoneProject.satellitesOnThePhone.contains(PhoneProject.moduleName))
+        // And it is built through a scheme of its own name, for the same reason:
+        // the target's name is also the scheme Xcode makes for the library.
+        #expect(spec.contains("schemes:\n  OllinTetheredSketch:\n    build:\n      targets:\n        OllinPhone: all\n"))
+        #expect(PhoneProject.schemeName != PhoneProject.targetName)
         // The sketch's own file is never also a resource.
         #expect(!spec.contains("\"Sketch/Sketch.swift\"\n        buildPhase"))
     }
@@ -195,6 +233,40 @@ struct PhoneProjectTests {
         let plist = try plan("class Waves: Sketch {}").infoPlist
         #expect(plist.contains("<key>CFBundleDisplayName</key>\n\t<string>Waves</string>"))
         #expect(plist.contains("UIInterfaceOrientationPortrait"))
+    }
+
+    /// The system asks before a sensor opens, and reads its sentence from the
+    /// property list; an app without the line is closed, not asked. So the
+    /// lines follow the imports: one per key, and none for a sketch that opens
+    /// nothing. The list is read back as a property list, so a line put in
+    /// the wrong place fails here and not on a phone.
+    @Test func theSystemsQuestionsFollowTheImports() throws {
+        func keys(_ source: String) throws -> [String: Any] {
+            let plist = try plan(source).infoPlist
+            let parsed = try PropertyListSerialization.propertyList(from: Data(plist.utf8), format: nil)
+            return try #require(parsed as? [String: Any])
+        }
+        func questions(_ list: [String: Any]) -> [String] {
+            list.keys.filter { $0.hasSuffix("UsageDescription") }.sorted()
+        }
+        let plain = try keys("class Waves: Sketch {}")
+        #expect(questions(plain).isEmpty)
+        #expect(plain["CFBundleDisplayName"] as? String == "Waves")
+
+        let onThePhone = try keys("import OllinPhone\nclass Waves: Sketch {}")
+        #expect(onThePhone["NSCameraUsageDescription"] as? String == "Waves draws on what the camera sees.")
+        #expect(questions(onThePhone) == ["NSCameraUsageDescription"])
+        #expect(onThePhone["UIApplicationSceneManifest"] != nil)
+
+        // Two imports that open the camera ask once.
+        let both = try plan("import OllinVision\nimport OllinPhone\nclass Waves: Sketch {}").infoPlist
+        #expect(both.components(separatedBy: "<key>NSCameraUsageDescription</key>").count == 2)
+
+        let heard = try keys("import OllinAudio\nimport OllinBluetooth\nclass Waves: Sketch {}")
+        #expect(heard["NSMicrophoneUsageDescription"] as? String == "Waves listens and draws what it hears.")
+        #expect(heard["NSBluetoothAlwaysUsageDescription"] as? String
+                == "Waves draws with what a Bluetooth sensor reads.")
+        #expect(questions(heard) == ["NSBluetoothAlwaysUsageDescription", "NSMicrophoneUsageDescription"])
     }
 
     @Test func writingPutsTheFilesAndLinksDownAndWritesOverThem() throws {

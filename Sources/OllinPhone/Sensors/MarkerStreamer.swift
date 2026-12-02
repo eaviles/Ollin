@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import ARKit
 import UIKit
@@ -332,3 +334,5 @@ final class MarkerStreamer: NSObject, ARSessionDelegate, LightReporting, @unchec
                                  size: reference.extent, center: reference.center)
     }
 }
+
+#endif

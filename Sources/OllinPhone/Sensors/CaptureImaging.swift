@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import Accelerate
 import CoreVideo
@@ -92,3 +94,5 @@ func cameraJPEG(from pixelBuffer: CVPixelBuffer, context: CIContext,
     guard CGImageDestinationFinalize(dest) else { return nil }
     return out as Data
 }
+
+#endif

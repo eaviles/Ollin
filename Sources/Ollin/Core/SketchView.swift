@@ -2816,6 +2816,9 @@ public struct SketchView: View {
         }
         .animation(.easeOut(duration: 0.2), value: cameraState.is3D)
         .animation(.easeOut(duration: 0.2), value: keyFocus.isFocused)
+        #if !os(macOS)
+        .modifier(CanvasProportion(sketch: sketch))
+        #endif
         .onAppear { syncPanel() }
         .onChange(of: showStats) { _, _ in syncPanel() }
         #if os(macOS)
@@ -2832,6 +2835,37 @@ public struct SketchView: View {
         #endif
     }
 }
+
+#if !os(macOS)
+/// Keeps a canvas of a set size in its own proportion on a screen that is not
+/// its shape.
+///
+/// On the desk a window is sized to its canvas. A phone's screen is whatever
+/// it is, and the canvas view stretches to the frame it is given: left to
+/// that, a canvas three across and four down on a screen twice as tall as it
+/// is wide draws half again too tall. So the canvas is fitted whole inside
+/// the space it is offered and centered there, with black around it, and
+/// since the pointer is mapped through the view's own bounds a touch still
+/// lands on the canvas point under the finger. A sketch whose canvas follows its view
+/// (`.resizable`) is the size of the screen already and fills it.
+private struct CanvasProportion: ViewModifier {
+    let sketch: Sketch
+
+    func body(content: Content) -> some View {
+        let size = sketch.canvasSize.cgSize
+        if case .resizable = sketch.windowMode {
+            content
+        } else if size.width > 0, size.height > 0 {
+            content
+                .aspectRatio(size, contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(SwiftUI.Color.black)
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// The one name for the two SwiftUI bridges, so the canvas below is written
 /// once. This is the AppKit/UIKit seam itself.

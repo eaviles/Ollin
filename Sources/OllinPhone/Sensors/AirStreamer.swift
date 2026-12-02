@@ -1,3 +1,5 @@
+#if os(iOS) && !targetEnvironment(macCatalyst)
+
 import Foundation
 import CoreMotion
 
@@ -66,3 +68,5 @@ final class AirStreamer {
         altimeter.stopRelativeAltitudeUpdates()
     }
 }
+
+#endif

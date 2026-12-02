@@ -178,18 +178,54 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// two reads in one `draw()` wrap one texture.
     private var cachedCameraPicture: (number: Int, image: Image)?
     private var isStarted = false
-    /// Whether `start()` opens the sensor connection. False only for a test
-    /// that feeds the device itself and must not find a phone on the desk.
+    /// Whether `start()` opens the sensor connection. False for a test that
+    /// feeds the device itself and must not find a phone on the desk, and for
+    /// a device that reads the phone it runs on.
     private let dialsCable: Bool
 
-    /// Create a device bound to the capture app's stream port.
+    /// The phone's own sensors, when the sketch runs on the phone: the readers
+    /// hand their readings and the camera's frames over inside this process.
+    /// `nil` for a device on the cable and for one that plays a recording.
+    let ownSensors: PhoneOwnSensors?
+
+    /// Create a device that reads the phone.
+    ///
+    /// On a Mac that is the phone on the cable, running the capture app, on
+    /// its stream port. In a sketch that runs on a phone or a tablet it is
+    /// that device's own sensors, with no capture app and no cable, and `port`
+    /// means nothing: the sketch asks for what it wants read with `use(_:)`.
+    /// `readsOwnSensors` says which of the two this is.
     public init(port: UInt16 = PhoneDevice.streamPort) {
         recording = nil
-        dialsCable = true
         let reader = PhoneStreamReader(port: port, sounds: sounds, touches: touches,
                                        expressions: expressions)
         self.reader = reader
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        dialsCable = false
+        cameraFeed = nil
+        let sensors = PhoneOwnSensors(reader: reader)
+        sensors.driver = PhoneSensorHub(feeding: sensors)
+        ownSensors = sensors
+        #else
+        dialsCable = true
         cameraFeed = PhoneCameraFeed(onPictureTime: Self.pictureClock(of: reader))
+        ownSensors = nil
+        #endif
+    }
+
+    /// A device for a test that stands in for the phone's own sensors: `driver`
+    /// starts nothing, and the test hands frames and readings to `ownSensors`
+    /// the way the readers do.
+    init(sensing driver: PhoneSensorDriver) {
+        recording = nil
+        dialsCable = false
+        let reader = PhoneStreamReader(port: PhoneDevice.streamPort, sounds: sounds, touches: touches,
+                                       expressions: expressions)
+        self.reader = reader
+        cameraFeed = nil
+        let sensors = PhoneOwnSensors(reader: reader)
+        sensors.driver = driver
+        ownSensors = sensors
     }
 
     /// A device for a test that stands in for the phone: its sensor connection
@@ -204,6 +240,7 @@ public final class PhoneDevice: FrameSource, VideoFeed {
         self.reader = reader
         cameraFeed = PhoneCameraFeed(wantedFor: wantedFor, onPictureTime: Self.pictureClock(of: reader),
                                      connect: connect)
+        ownSensors = nil
     }
 
     /// Create a device that plays a recording in place of a phone on the cable.
@@ -218,6 +255,7 @@ public final class PhoneDevice: FrameSource, VideoFeed {
         reader = PhoneStreamReader(port: PhoneDevice.streamPort, sounds: sounds, touches: touches,
                                        expressions: expressions)
         cameraFeed = nil
+        ownSensors = nil
     }
 
     deinit { cameraFeed?.stop() }
@@ -232,13 +270,16 @@ public final class PhoneDevice: FrameSource, VideoFeed {
 
     /// Begin connecting and streaming. Safe to call once; the reader retries on its
     /// own until the phone is attached and the app is serving. A device that
-    /// plays a recording begins handing its frames over.
+    /// plays a recording begins handing its frames over. A device that reads
+    /// the phone it runs on starts that phone's motion and the mode asked for
+    /// with `use(_:)`, and no camera before a mode is asked for.
     public func start() {
         guard recording == nil else {
             isFeeding = true
             return
         }
         isStarted = true
+        if let ownSensors { return ownSensors.start() }
         if dialsCable { reader.start() }
     }
 
@@ -248,6 +289,7 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     public func stop() {
         guard let recording else {
             isStarted = false
+            ownSensors?.stop()
             reader.stop()
             cameraFeed?.stop()
             cachedCameraPicture = nil
@@ -260,13 +302,31 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// Whether sensor frames are currently arriving, from the phone or from the
     /// recording.
     public var isRunning: Bool {
-        recording == nil ? reader.isConnected : (isFeeding && fedFrame != nil)
+        if let ownSensors { return ownSensors.isDelivering() }
+        return recording == nil ? reader.isConnected : (isFeeding && fedFrame != nil)
     }
 
     /// Whether the feed shows the world as it happens (`VideoFeed`): `true`
-    /// while the phone's frames arrive over the cable, and `false` for a
-    /// device that plays a recording.
-    public var isLive: Bool { recording == nil && reader.isConnected }
+    /// while the phone's frames arrive, over the cable or from the sensors of
+    /// the phone the sketch runs on, and `false` for a device that plays a
+    /// recording.
+    public var isLive: Bool {
+        if let ownSensors { return ownSensors.isDelivering() }
+        return recording == nil && reader.isConnected
+    }
+
+    /// Whether this device reads the sensors of the phone or tablet the sketch
+    /// is running on, in place of a phone on the cable. Always `false` on a
+    /// Mac and for a device that plays a recording.
+    ///
+    /// Such a device runs the mode the sketch asks for with `use(_:)`. It is
+    /// live while the sensors report anything at all, the phone's motion
+    /// included, so being live does not say the mode is running: `latestState`
+    /// is where a sketch learns that the hardware cannot run what it asked
+    /// for, and `waitingMessage` says so in a sentence. Where nothing reports
+    /// at all it is never live, and a sketch that keeps a recording beside it
+    /// plays that.
+    public var readsOwnSensors: Bool { ownSensors != nil }
 
     // MARK: - The camera (every mode that runs an ARKit session)
 
@@ -297,6 +357,23 @@ public final class PhoneDevice: FrameSource, VideoFeed {
                 }
             }
             return recording.camera(for: sample, frame: fedFrame)
+        }
+        // The phone's own camera: the newest frame as delivered, with its
+        // picture stood upright when it is read. With no session running (it
+        // was stopped) it is the last record taken, without a picture.
+        if let ownSensors {
+            let mirrored = ownSensors.mode?.isMirrored ?? false
+            guard let frame = ownSensors.newest else {
+                return reader.latestCamera.map {
+                    var camera = PhoneCamera($0)
+                    camera.isMirrored = mirrored
+                    return camera
+                }
+            }
+            var camera = PhoneCamera(frame.sample)
+            camera.isMirrored = mirrored
+            camera.pictureSource = { [weak ownSensors] in ownSensors?.picture(of: frame) }
+            return camera
         }
         // On the cable the phone says which mode it is in, and the mode says
         // whether its picture is a mirror.
@@ -344,8 +421,10 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// as a sentence worth drawing, or `nil`. It is cleared when a picture
     /// decodes again. A `picture` that is `nil` with no error here has not
     /// arrived yet, which is not a failure. A device that plays a recording
-    /// reports through `recording.lastError`.
-    public var lastError: String? { cameraFeed?.lastError }
+    /// reports through `recording.lastError`. A device that reads the phone it
+    /// runs on reports why the running mode's camera session failed, until a
+    /// frame arrives again.
+    public var lastError: String? { ownSensors?.lastError ?? cameraFeed?.lastError }
 
     /// Every body the phone is tracking, newest set each frame, empty before any
     /// arrive or when nobody is in view. ARKit follows one body today; the list
@@ -772,10 +851,17 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// The person keeps the last word. A tap on the phone's own screen moves it,
     /// and nothing here moves it back, which is what lets somebody take over a
     /// running piece. `latestState` is how the sketch learns where it ended up.
-    public func use(_ mode: PhoneCaptureMode) { reader.declare(mode: mode) }
+    ///
+    /// A device that reads the phone it runs on has nobody to tap it, so this
+    /// is the one way a mode begins there. Each mode is a camera session of
+    /// its own, and a new one starts the room over from where the phone is.
+    public func use(_ mode: PhoneCaptureMode) {
+        if let ownSensors { return ownSensors.use(mode) }
+        reader.declare(mode: mode)
+    }
 
     /// Whether the sketch has asked the phone for a mode.
-    var hasAskedForMode: Bool { reader.declaredMode != nil }
+    var hasAskedForMode: Bool { ownSensors?.hasAskedForMode ?? (reader.declaredMode != nil) }
 
     /// Tell the phone what to look for in **Markers** mode: the pictures and the
     /// scanned objects, each with the width it was printed at.
@@ -800,6 +886,7 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// folder in charge, and the phone goes back to it when the cable comes out.
     /// At most `PhoneWire.maxReferences` travel; the rest are dropped.
     public func look(for references: [PhoneReference]) {
+        if let ownSensors { return ownSensors.look(for: references) }
         reader.declare(references: references)
     }
 
@@ -834,6 +921,7 @@ public final class PhoneDevice: FrameSource, VideoFeed {
     /// (no device, refused, reconnecting). For a recording it says why nothing
     /// is playing.
     public var waitingMessage: String {
+        if let ownSensors { return ownSensors.waitingMessage }
         guard recording != nil else {
             // A device nobody started is not connecting, and one that was
             // stopped is not reconnecting: say what to do instead.

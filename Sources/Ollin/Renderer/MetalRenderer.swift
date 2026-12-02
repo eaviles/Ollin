@@ -729,6 +729,11 @@ final class MetalRenderer {
     /// more inline construction in `init` (see CLAUDE.md).
     var pipelines: [PipelineKey: MTLRenderPipelineState] = [:]
 
+    /// The fragments whose pipeline would not build, each said once (see
+    /// `pipeline(_:)`), so a kind of drawing that cannot be done says so one
+    /// time and not on every frame.
+    var fragmentsNotedAsFailing: Set<String> = []
+
     /// Compute kernels are open-ended (one per user source), so they can't be a
     /// fixed enum like the render pipelines. They're cached separately, keyed by a
     /// hash of the composed source + the entry name. The composed *library* is

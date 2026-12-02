@@ -162,7 +162,7 @@ struct IOSAppProjectTests {
 
     @Test("A capability that wraps a Mac service is refused with its reason")
     func deskCapabilitiesAreRefused() throws {
-        for capability in [Capability.syphon, .screen, .virtualCamera, .phone, .record3D] {
+        for capability in [Capability.syphon, .screen, .virtualCamera, .record3D] {
             var wanted = request(named: "Rings")
             wanted.capabilities = [capability]
             #expect(throws: ProjectGeneratorError.staysOnTheDesk(capability, .iOSApp)) {
@@ -175,8 +175,10 @@ struct IOSAppProjectTests {
         #expect(error.description.contains("Syphon shares frames between Mac apps"))
         #expect(error.description.contains("bound for a device (iPhone and iPad app)"))
 
-        // The ones that reach a phone still go through.
-        for capability in [Capability.audio, .vision, .physics, .midi, .osc, .bluetooth, .controller] {
+        // The ones that reach a phone still go through. The phone's sensors
+        // are among them: in an app on a phone, the device is that phone's own.
+        #expect(Capability.phone.staysOnTheDesk == nil)
+        for capability in [Capability.audio, .vision, .physics, .midi, .osc, .bluetooth, .controller, .phone] {
             var wanted = request(named: "Rings")
             wanted.capabilities = [capability]
             #expect(throws: Never.self) { _ = try ProjectGenerator.plan(wanted) }
@@ -220,6 +222,47 @@ struct IOSAppProjectTests {
         #expect(plist.contains("NSCameraUsageDescription"))
         #expect(plist.contains("NSMicrophoneUsageDescription"))
         #expect(plist.contains("NSBluetoothAlwaysUsageDescription"))
+
+        // The phone's own sensors open the camera, so the phone library asks
+        // too, once, whether it is wired alone or beside the vision library.
+        for wired in [[Capability.phone], [.phone, .vision]] {
+            var onThePhone = request(named: "Rings")
+            onThePhone.capabilities = wired
+            let asked = try #require(try ProjectGenerator.plan(onThePhone).files.first { $0.path == "Info.plist" })
+                .contents
+            #expect(asked.components(separatedBy: "<key>NSCameraUsageDescription</key>").count == 2)
+            #expect(!asked.contains("NSMicrophoneUsageDescription"))
+        }
+    }
+
+    /// An example that plays a recording of the phone's stream keeps it as the
+    /// folder it is. A folder of pictures is listed so its files land flat in
+    /// the app, where a lookup by name finds them; a recording is opened by
+    /// its own name and holds three files that mean nothing apart.
+    @Test("A recording beside an example goes in as a folder, and its camera line with it")
+    func aRecordingBesideAnExampleGoesInWhole() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ollin-ios-recording-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recording = folder.appendingPathComponent("Room.ollinrecording", isDirectory: true)
+        try FileManager.default.createDirectory(at: recording, withIntermediateDirectories: true)
+        for name in ["camera.mov", "stream.bin", "recording.json"] {
+            try Data("x".utf8).write(to: recording.appendingPathComponent(name))
+        }
+        try "import Ollin\nimport OllinPhone\n@main\nfinal class Viewfinder: Sketch {}\n"
+            .write(to: folder.appendingPathComponent("Sketch.swift"), atomically: true, encoding: .utf8)
+
+        var wanted = request(named: "Viewfinder")
+        wanted.example = ExampleSource.Example(
+            path: "3D/Phone/PhoneViewfinder", directory: folder,
+            modules: ["OllinPhone"], resources: ["Room.ollinrecording"]
+        )
+        let project = try ProjectGenerator.plan(wanted)
+        let spec = try #require(project.files.first { $0.path == "project.yml" }).contents
+        #expect(spec.contains("Room.ollinrecording\"\n        type: folder\n        buildPhase: resources\n"))
+        #expect(spec.contains("product: OllinPhone"))
+        let plist = try #require(project.files.first { $0.path == "Info.plist" }).contents
+        #expect(plist.contains("NSCameraUsageDescription"))
     }
 
     // MARK: - What it says

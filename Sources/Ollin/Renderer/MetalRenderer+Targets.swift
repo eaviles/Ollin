@@ -213,6 +213,12 @@ extension MetalRenderer {
     /// is sized to the frame and never to the caster ceiling.
     static let pointShadowColorFormat: MTLPixelFormat = .rg32Float
     private func ensurePointShadowMap(cubes: Int) -> MTLTexture? {
+        #if targetEnvironment(simulator)
+        // The simulated GPU has no cube-array textures: Metal refuses the
+        // descriptor outright and stops the process. There a point light casts
+        // no shadow, which is what a caller already does with no map.
+        return nil
+        #else
         let want = max(1, min(cubes, Int(OLLIN_MAX_SHADOW_CASTERS)))
         if let m = pointShadowMap, m.arrayLength >= want { return m }
         let n = MetalRenderer.pointShadowMapResolution
@@ -226,6 +232,7 @@ extension MetalRenderer {
         desc.storageMode = .private
         pointShadowMap = device.makeTexture(descriptor: desc)
         return pointShadowMap
+        #endif
     }
 
     /// A 1×1 single-cube `rg32Float` cube array bound to the mesh fragment's cube-shadow
@@ -234,6 +241,15 @@ extension MetalRenderer {
     /// (1, 0) once on creation (all six faces in one layered pass) so it's never read
     /// uninitialized.
     func ensureDummyPointShadowMap() -> MTLTexture? {
+        #if targetEnvironment(simulator)
+        // No cube-array textures on the simulated GPU (see `ensurePointShadowMap`),
+        // so there is no stand-in to bind and the slot is left empty there. The
+        // lit mesh fragment is what reads it, and that GPU cannot build that
+        // fragment's pipeline at all: it names more texture slots than a shader
+        // has there. So no mesh is drawn in the simulator to read the slot, and
+        // this is what lets everything else be drawn.
+        return nil
+        #else
         if let m = dummyPointShadowMap { return m }
         let desc = MTLTextureDescriptor()
         desc.textureType = .typeCubeArray
@@ -256,6 +272,7 @@ extension MetalRenderer {
         }
         dummyPointShadowMap = texture
         return dummyPointShadowMap
+        #endif
     }
 
     /// The shadow map(s) a frame produced: the 2D map for a directional/spot caster, or
