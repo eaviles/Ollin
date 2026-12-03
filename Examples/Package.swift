@@ -1078,6 +1078,11 @@ let package = Package(
         // slide apart and lock, after Saloua Raouda Choucair.
         example("Recreations/SalouaRaoudaChoucair/Poem"),
         example("Recreations/SalouaRaoudaChoucair/Duals"),
+        // A second visit to Saloua Raouda Choucair: GreenModule is a painting of colored
+        // bars locked together by half circles, and TrajectoryOfArches is straight thread
+        // laced between a mast and slanted bars until arches appear.
+        example("Recreations/SalouaRaoudaChoucair/GreenModule"),
+        example("Recreations/SalouaRaoudaChoucair/TrajectoryOfArches"),
         // A photograph read to seven levels and printed as struck characters,
         // then derived three times, each degree its own sheet, after Waldemar
         // Cordeiro and Giorgio Moscati.

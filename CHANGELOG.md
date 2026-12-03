@@ -28,6 +28,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **A path cut as finely as you say.** `path.contour(tolerance:)` and `path.shape(tolerance:)` flatten a path's curves to within a distance you name, for a shape made once and drawn enlarged: `path.shape(tolerance: 0.01)` for one drawn at ten times its size. [Path](Docs/Drawing/Geometry.md#path)
 - **Lygia Pape, a new artist in the Recreations.** `Tecelar` is a black woodblock with thirty-one white lines cut into it, eighteen of them turning a right angle, after her print of 1957. `Tteia` is thirteen columns of gold thread in a dark room, lit as a viewer walks round them, after *Ttéia 1, C*. Both loop. [Lygia Pape](Examples/Recreations/LygiaPape/)
 - **A second visit to Waldemar Cordeiro.** Two homages from his Concrete painting join the two computer pieces. `EspiralDeArquimedes` rules the circles that find a spiral of Archimedes, then sends a yellow disk along it. `IdeiaVisivel` draws twenty-one lines, each stopped by one drawn before it. Both loop. [Waldemar Cordeiro](Examples/Recreations/WaldemarCordeiro/)
+- **A second visit to Saloua Raouda Choucair.** Two more homages join `Poem` and `Duals`. `GreenModule` is a painting of colored bars that lock together with half circles, each sliding along its side. `TrajectoryOfArches` laces straight thread between a mast and slanted bars until arches appear. Both loop. [Saloua Raouda Choucair](Examples/Recreations/SalouaRaoudaChoucair/)
 
 ### Changed
 

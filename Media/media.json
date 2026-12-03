@@ -347,7 +347,9 @@
     ],
     "Recreations/SalouaRaoudaChoucair": [
       "Recreations/SalouaRaoudaChoucair/Poem",
-      "Recreations/SalouaRaoudaChoucair/Duals"
+      "Recreations/SalouaRaoudaChoucair/Duals",
+      "Recreations/SalouaRaoudaChoucair/GreenModule",
+      "Recreations/SalouaRaoudaChoucair/TrajectoryOfArches"
     ],
     "Recreations/SolLeWitt": [
       "Recreations/SolLeWitt/FiftyPoints",
@@ -1031,10 +1033,12 @@
     "Recreations/SalouaRaoudaChoucair": {
       "of": [
         "Recreations/SalouaRaoudaChoucair/Poem",
-        "Recreations/SalouaRaoudaChoucair/Duals"
+        "Recreations/SalouaRaoudaChoucair/Duals",
+        "Recreations/SalouaRaoudaChoucair/GreenModule",
+        "Recreations/SalouaRaoudaChoucair/TrajectoryOfArches"
       ],
-      "image": "groups/Recreations-SalouaRaoudaChoucair.jpg?v=b9573c35",
-      "imageSmall": "groups/Recreations-SalouaRaoudaChoucair-640.jpg?v=c63b6730"
+      "image": "groups/Recreations-SalouaRaoudaChoucair.jpg?v=469023b0",
+      "imageSmall": "groups/Recreations-SalouaRaoudaChoucair-640.jpg?v=7aeae61d"
     },
     "Recreations/SolLeWitt": {
       "of": [
@@ -12128,6 +12132,28 @@
       "stillSmall": "examples/Recreations/SalouaRaoudaChoucair/Duals/still-640.jpg?v=8e53c25f",
       "seed": 1
     },
+    "Recreations/SalouaRaoudaChoucair/GreenModule": {
+      "width": 1260,
+      "height": 1092,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 1.176,
+      "sound": false,
+      "source": "37193897737ea7ab",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 1364704,
+        "loopSmall": 290135,
+        "still": 46234,
+        "stillSmall": 20098
+      },
+      "loop": "examples/Recreations/SalouaRaoudaChoucair/GreenModule/loop.mp4?v=ceec174f",
+      "loopSmall": "examples/Recreations/SalouaRaoudaChoucair/GreenModule/loop-640.mp4?v=ac35889d",
+      "still": "examples/Recreations/SalouaRaoudaChoucair/GreenModule/still.jpg?v=4ba4e60a",
+      "stillSmall": "examples/Recreations/SalouaRaoudaChoucair/GreenModule/still-640.jpg?v=c201cfd9",
+      "seed": 1
+    },
     "Recreations/SalouaRaoudaChoucair/Poem": {
       "width": 1080,
       "height": 1350,
@@ -12148,6 +12174,23 @@
       "loopSmall": "examples/Recreations/SalouaRaoudaChoucair/Poem/loop-640.mp4?v=de782c73",
       "still": "examples/Recreations/SalouaRaoudaChoucair/Poem/still.jpg?v=c839adc0",
       "stillSmall": "examples/Recreations/SalouaRaoudaChoucair/Poem/still-640.jpg?v=350555ec",
+      "seed": 1
+    },
+    "Recreations/SalouaRaoudaChoucair/TrajectoryOfArches": {
+      "width": 1080,
+      "height": 1350,
+      "length": "still",
+      "stillBecause": "holds still",
+      "frame": 720,
+      "motion": 0.354,
+      "source": "d7f89e9ea0f60372",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "still": 45350,
+        "stillSmall": 15748
+      },
+      "still": "examples/Recreations/SalouaRaoudaChoucair/TrajectoryOfArches/still.jpg?v=4a9a51a8",
+      "stillSmall": "examples/Recreations/SalouaRaoudaChoucair/TrajectoryOfArches/still-640.jpg?v=3c6a27a0",
       "seed": 1
     },
     "Recreations/SolLeWitt/ArcsCirclesGrids": {
