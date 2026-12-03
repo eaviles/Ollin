@@ -1231,6 +1231,11 @@ let package = Package(
         // by candles, after Mathias Goeritz.
         example("Recreations/MathiasGoeritz/TorresDeSatelite"),
         example("Recreations/MathiasGoeritz/Mensaje"),
+        // Mathias Goeritz, a second visit: the two works he made for the patio of El Eco in 1953.
+        // LaSerpiente is one line of black steel broken at sharp angles, walked through in light 3D.
+        // PoemaPlastico writes an unreadable poem of iron signs on a yellow wall, with the sun crossing.
+        example("Recreations/MathiasGoeritz/LaSerpiente"),
+        example("Recreations/MathiasGoeritz/PoemaPlastico"),
         // A black woodblock with white lines cut into it, some of them turning
         // a right angle, and columns of gold thread in a dark room, lit as a
         // viewer walks round them, after Lygia Pape.

@@ -495,7 +495,9 @@
     ],
     "Recreations/MathiasGoeritz": [
       "Recreations/MathiasGoeritz/TorresDeSatelite",
-      "Recreations/MathiasGoeritz/Mensaje"
+      "Recreations/MathiasGoeritz/Mensaje",
+      "Recreations/MathiasGoeritz/LaSerpiente",
+      "Recreations/MathiasGoeritz/PoemaPlastico"
     ],
     "Recreations/LygiaPape": [
       "Recreations/LygiaPape/Tecelar",
@@ -974,10 +976,12 @@
     "Recreations/MathiasGoeritz": {
       "of": [
         "Recreations/MathiasGoeritz/TorresDeSatelite",
-        "Recreations/MathiasGoeritz/Mensaje"
+        "Recreations/MathiasGoeritz/Mensaje",
+        "Recreations/MathiasGoeritz/LaSerpiente",
+        "Recreations/MathiasGoeritz/PoemaPlastico"
       ],
-      "image": "groups/Recreations-MathiasGoeritz.jpg?v=60fb3061",
-      "imageSmall": "groups/Recreations-MathiasGoeritz-640.jpg?v=04d6779d"
+      "image": "groups/Recreations-MathiasGoeritz.jpg?v=582d7309",
+      "imageSmall": "groups/Recreations-MathiasGoeritz-640.jpg?v=9afa557c"
     },
     "Recreations/MohamedMelehi": {
       "of": [
@@ -11729,6 +11733,28 @@
       "width": 1440,
       "settled": "2026-11-29"
     },
+    "Recreations/MathiasGoeritz/LaSerpiente": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 72.049,
+      "sound": false,
+      "source": "4ab743163c00b2e0",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 9187387,
+        "loopSmall": 1657904,
+        "still": 95238,
+        "stillSmall": 34143
+      },
+      "loop": "examples/Recreations/MathiasGoeritz/LaSerpiente/loop.mp4?v=dfbddfa9",
+      "loopSmall": "examples/Recreations/MathiasGoeritz/LaSerpiente/loop-640.mp4?v=22b4efda",
+      "still": "examples/Recreations/MathiasGoeritz/LaSerpiente/still.jpg?v=c45a593e",
+      "stillSmall": "examples/Recreations/MathiasGoeritz/LaSerpiente/still-640.jpg?v=84a92b82",
+      "seed": 1
+    },
     "Recreations/MathiasGoeritz/Mensaje": {
       "width": 1080,
       "height": 1080,
@@ -11749,6 +11775,28 @@
       "loopSmall": "examples/Recreations/MathiasGoeritz/Mensaje/loop-640.mp4?v=1ffabe4a",
       "still": "examples/Recreations/MathiasGoeritz/Mensaje/still.jpg?v=0451001b",
       "stillSmall": "examples/Recreations/MathiasGoeritz/Mensaje/still-640.jpg?v=b372efbb",
+      "seed": 1
+    },
+    "Recreations/MathiasGoeritz/PoemaPlastico": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 300,
+      "motion": 7.116,
+      "sound": false,
+      "source": "7d226c6624945525",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 4690773,
+        "loopSmall": 1192179,
+        "still": 209092,
+        "stillSmall": 69864
+      },
+      "loop": "examples/Recreations/MathiasGoeritz/PoemaPlastico/loop.mp4?v=ff12c33e",
+      "loopSmall": "examples/Recreations/MathiasGoeritz/PoemaPlastico/loop-640.mp4?v=26e679f8",
+      "still": "examples/Recreations/MathiasGoeritz/PoemaPlastico/still.jpg?v=a8c9fda3",
+      "stillSmall": "examples/Recreations/MathiasGoeritz/PoemaPlastico/still-640.jpg?v=81f41ef0",
       "seed": 1
     },
     "Recreations/MathiasGoeritz/TorresDeSatelite": {

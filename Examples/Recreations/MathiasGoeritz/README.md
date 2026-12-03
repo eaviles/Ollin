@@ -4,9 +4,9 @@
 
 ## Mathias Goeritz
 
-| [![Mensaje](https://media.ollin.art/examples/Recreations/MathiasGoeritz/Mensaje/still-640.jpg?v=b372efbb)](Mensaje/) | [![TorresDeSatelite](https://media.ollin.art/examples/Recreations/MathiasGoeritz/TorresDeSatelite/still-640.jpg?v=e59c9908)](TorresDeSatelite/) |  |  |
+| [![LaSerpiente](https://media.ollin.art/examples/Recreations/MathiasGoeritz/LaSerpiente/still-640.jpg?v=84a92b82)](LaSerpiente/) | [![Mensaje](https://media.ollin.art/examples/Recreations/MathiasGoeritz/Mensaje/still-640.jpg?v=b372efbb)](Mensaje/) | [![PoemaPlastico](https://media.ollin.art/examples/Recreations/MathiasGoeritz/PoemaPlastico/still-640.jpg?v=81f41ef0)](PoemaPlastico/) | [![TorresDeSatelite](https://media.ollin.art/examples/Recreations/MathiasGoeritz/TorresDeSatelite/still-640.jpg?v=e59c9908)](TorresDeSatelite/) |
 |---|---|---|---|
-| [Mensaje](Mensaje/) | [TorresDeSatelite](TorresDeSatelite/) |  |  |
+| [LaSerpiente](LaSerpiente/) | [Mensaje](Mensaje/) | [PoemaPlastico](PoemaPlastico/) | [TorresDeSatelite](TorresDeSatelite/) |
 
 | Born | Died | Wing |
 |---|---|---|
@@ -24,13 +24,17 @@ He kept teaching, at schools of architecture and of art in Mexico City. In 1961 
 
 He worked at every size, from a gilded panel on a wall to towers beside a motorway. He used very few shapes: a prism, a wedge, a bent line. Often a piece is one color and nothing else. He was not trained as an architect. When Mont asked for a building, he planned El Eco as a sculpture to be lived in. Its main function, he said, was to be "la emoción", emotion. For its patio he made *La serpiente*, a geometric snake of metal. It gave the patio its scale and framed the ballet danced there on opening night. He also made a monumental visual poem for the building, the *Poema plástico*. Years later the serpent became the logo of the Museo de Arte Moderno. El Eco closed within a year of opening. The national university bought and restored the building in 2004 and reopened it in 2005. It is an experimental museum again.
 
+***La serpiente de El Eco* (1953)** was made for the patio of the museum, and its first name was *Ataque*, the attack. In his notes for the opening, the great iron cross of the window onto the patio is "atacada" by a monumental serpent. It is one line of welded sheet metal, black and hollow, broken at sharp angles. He wrote that it had to become almost a piece of architecture, "con aperturas para el ballet", with openings for the ballet. It could be taken, he said, for a building or for a sculpture alike. El Eco's own account likens the shape to the crests of an electrocardiogram. As he told it in 1970, the serpent was taken apart and sold when El Eco closed. In 1984 the Museo de Arte Moderno in Mexico City showed a serpent in its retrospective of his work. Afterward it set the piece up outdoors for good. The museum dates the piece 1953 and gives it as 8 meters long by 3 high, though which version it is has been questioned. Its staff describe how it is made: he starts from a basic element, the line, and with it forms pronounced angles. A version in sheet steel, made in 1986 to the design of 1953, stands by the Danube in Linz. He called his own account of the piece *A Primary Structure of 1953*, after the name given to minimal sculpture in the 1960s.
+
+**The *Poema plástico* (1953)** is a poem nobody can read. He had it placed, in iron, on one face of the tall yellow wall of El Eco. He called it "una composición visual de tipografía abstracta que se dirige sólo a la sensibilidad del espectador". That is a visual composition of abstract typography, addressed only to the feelings of the person looking. The historian Jennifer Josten counts nine rows of characters, "organized into two four-line stanzas followed by a single line coda". The alphabets are his own inventions. Rita Eder tells the three hands apart. Some have read the signs of the first stanza as cuneiform, the wedge writing of Mesopotamia. The second stanza draws on Arabic calligraphy. The last row is a chain of linked forms. The iron stands out from the plaster, so each sign throws a shadow, and Marianne Gast's photograph of 1953 is as much shadow as iron. In 1987 a copy was set up at the school of architecture of the national university, on a wall painted deep yellow. It was a tribute to him and to the course in visual education he taught for more than thirty years. In the 1960s he joined the concrete poets, who build a poem out of the look of its letters. This wall is read as where that began.
+
 **Torres de Satélite (1957 to 1958)** stand at the south entrance of Ciudad Satélite, a new town that Mario Pani's office planned outside Mexico City. Pani asked the architect Luis Barragán for a landmark that could be seen from the motorway. Barragán invited Goeritz to work on it with him. They made five hollow towers of concrete, each a triangular prism, on a long traffic island in the middle of the road. The concrete was cast a band at a time, the way factory chimneys are built, which left a groove about every meter. Both men said the idea came from two skylines: the medieval towers of San Gimignano and the skyscrapers of Manhattan. What a driver sees depends on where the car is, and the Barragan Foundation describes it. From the south the towers are "sharp blades". Alongside the island they turn into "flat rectangular planes". From the north they read as "slender, tall towers". The first coat of paint, early in 1958, was three white towers, one orange, and one yellow. Soon after, one of the white ones was painted blue. In 1967 all five were repainted in oranges and yellow, and that is how the 1968 Olympics saw them. Today there are two white towers, one blue, one yellow, and one red. The painter Jesús Reyes Ferreira is credited with advice on the color. Sources do not agree on the heights. The Mexico City government gives 52 meters for the tallest and 30 for the shortest. The Barragan Foundation gives the design as about 57 and 37. From 1968 Goeritz and Barragán disputed which of them was the author. In 1987 their friend Díaz Morales had them sign a document that says the work belongs to both.
 
 **The *Mensajes* (from the late 1950s)** are panels of one color, gold. Some are gold leaf on wood and nothing more. Others are a thin sheet of metal, gilded and punched until the flat sheet has a grain. They are also known as *Dorados*. With them he wanted to bring religious ideas into modern art. The shine of the gold alludes to the sacred. A panel of one color pictures nothing, which is his answer to the old ban on picturing God. What such a panel shows is the light in the room. In 1960, at the Galería Antonio Souza, they hung in the dark, lit only by candles. The Los Angeles County Museum of Art holds one from 1967, *Message (Mensaje)*. It is a square of wood, steel sheet, and gilding, about 70 centimeters on a side. Scott Tennent, writing for the museum, looked at it long and set down how it is made. He saw "rigid horizontal lines across the panel, the density of the lines letting up in places." Some punches go right through, "creating tiny black voids all over." Where the gilding was left alone it has turned a greenish purple.
 
 ### Rebuilding his work
 
-Both works take one sentence to describe, and neither can be seen all at once. Five wedges that point the same way are a few lines of a sketch. What they look like depends on where the eye is, so most of the sketch is the road the eye travels. A gilded sheet punched in rows is one loop inside another. What it looks like depends on where the light is, so most of that sketch is the light. In both, the geometry is small and fixed, and the thing that changes belongs to the person looking.
+All four works take one sentence to describe, and none can be seen all at once. Five wedges that point the same way are a few lines of a sketch. What they look like depends on where the eye is, so most of that sketch is the road the eye travels. A gilded sheet punched in rows is one loop inside another. What it looks like depends on where the light is, so most of that sketch is the light. The serpent is eight points joined by straight runs of steel, and most of its sketch is the walk through them. The poem is three ways of writing and a count of rows, and what moves on its wall is the sun. In all four the geometry is small and fixed. What changes is where the eye is, or where the light is.
 
 - [**TorresDeSatelite**](TorresDeSatelite/): five wedges of painted concrete on a traffic island, seen from a passing car, after Goeritz and Barragán's *Torres de Satélite* (1957 to 1958).
 
@@ -72,6 +76,46 @@ Both works take one sentence to describe, and neither can be seen all at once. F
   swift run Example-Recreations-MathiasGoeritz-Mensaje --param candles=5 --export-loop mensaje.mp4
   ```
 
+- [**LaSerpiente**](LaSerpiente/): one line of black steel broken at sharp angles, walked through in the patio it was made for, after Goeritz's *La serpiente de El Eco* (1953).
+
+  The serpent is one line of eight points. It starts at the jaws, open on the floor, climbs the neck, and comes down to the floor twice more before the tail. Each run is a hollow box of plate. Where two runs meet, both are cut on the angle between them, as a welder joins them. The eye walks a lap through two openings: between the neck and the body, then round behind and back under the last arch. `view` is where you are. `walk` goes through it and `patio` circles it from near the walls. `chart` unrolls the line flat, height against length, over a plan of the patio. `neck` is how tall the serpent stands, in meters, and `girth` swells or thins every run. `hour` moves the sun, and in the afternoon the shadow of the west wall crosses the floor and takes the serpent's own. The line is read off photographs of 1953 and is approximate. It runs about 8 meters from end to end, as the museum's does. It stands taller than the museum's 3 meters, because the photographs show a neck well over twice a dancer's height. The patio is drawn plainer than it is. An original Ollin interpretation written from published descriptions and from pictures of the work.
+
+  ```sh
+  swift run Example-Recreations-MathiasGoeritz-LaSerpiente
+  ```
+
+  Late afternoon, from near the walls, with the serpent at its lowest:
+
+  ```sh
+  swift run Example-Recreations-MathiasGoeritz-LaSerpiente --param view=patio --param hour=15.5 --param neck=4.6
+  ```
+
+  The line as a drawing, its chart and its plan:
+
+  ```sh
+  swift run Example-Recreations-MathiasGoeritz-LaSerpiente --param view=chart --export-svg serpiente.svg
+  ```
+
+- [**PoemaPlastico**](PoemaPlastico/): a poem in three invented hands, iron signs on a yellow wall with the sun going over, after Goeritz's *Poema plástico* (1953).
+
+  The sketch writes a poem of nine rows that nobody can read. Four rows are heavy solid signs, four are a thin running line, and the last is linked rings. The seed deals the poem, and a press deals another. The iron is thick, so every sign throws a shadow that starts at its own edge and runs away from the sun. The sun comes round the left edge of the wall, climbs in front of it, and leaves by the right, once every `seconds`. Move the pointer and the sun goes with it. `depth` is how far the iron stands out from the plaster, which sets how long the shadows run. `climb` is how high the sun gets, and `rough` is how coarse the plaster reads under a low sun. The count of rows is his, and the number of signs to a row is read off photographs of the wall. Which way the real wall faces is not in any source read for this, so the sun here moves in an arc of its own. The signs are this sketch's, written in his three hands, and none is copied from his. An original Ollin interpretation written from published descriptions and from pictures of the work.
+
+  ```sh
+  swift run Example-Recreations-MathiasGoeritz-PoemaPlastico
+  ```
+
+  Another poem, as outlines:
+
+  ```sh
+  swift run Example-Recreations-MathiasGoeritz-PoemaPlastico --seed 7 --export-svg poema.svg
+  ```
+
+  One crossing of the sun as a loop:
+
+  ```sh
+  swift run Example-Recreations-MathiasGoeritz-PoemaPlastico --export-loop poema.mp4
+  ```
+
 ### Further reading
 
 - The [Museo Experimental El Eco](https://eleco.unam.mx/en/about/), the building he designed, run today by the Universidad Nacional Autónoma de México
@@ -84,6 +128,13 @@ Both works take one sentence to describe, and neither can be seen all at once. F
 - [*Architecture Classics: Torres de Satélite*](https://www.archdaily.com/969361/architecture-classics-torres-de-satelite-luis-barragan), Karina Duque's piece for ArchDaily (2021), on how the towers were cast and repainted
 - [*La ruptura de Fernando Gamboa*](https://discursovisual.net/dvweb16/aportes/apoana.htm), Ana Garduño's essay (in Spanish), on the 1976 exhibition of Mexican geometric art
 - [Mathias Goeritz at the Academia de Artes](https://academiadeartes.org.mx/miembros/goeritz-mathias/) (in Spanish), and [Mathias Goeritz on Wikipedia](https://en.wikipedia.org/wiki/Mathias_Goeritz)
+- [*La serpiente de El Eco*](https://mam.inba.gob.mx/descargas/Fichas-interactivas-ENG_2023.pdf) (1953) in the sculpture garden of the Museo de Arte Moderno, Mexico City: the museum's sheets for the garden, with the size and how the piece is made
+- [*The Sculpture "The Serpent of El Eco": A Primary Structure of 1953*](https://icaa.mfah.org/s/en/item/757389), Goeritz's own account in *Leonardo* (1970), in the record kept by the International Center for the Arts of the Americas, Houston
+- [*La disonancia de El Eco*](https://eleco.unam.mx/storage/2021/06/2017_PUBLICACION_La-disonancia-de-El-eco.pdf), El Eco's book of 2017 (in Spanish and English), which reprints the manifesto and his 1954 description of the patio, the serpent, and the poem
+- [*Mathias Goeritz and International Concrete Poetry*](https://eleco.unam.mx/?p=3324), Jennifer Josten's essay for El Eco (2019), on the *Poema plástico* and the concrete poems that followed
+- [*El Poema plástico de Mathias Goeritz*](https://www.gaceta.unam.mx/el-poema-plastico-de-mathias-goeritz/), Rita Eder in the *Gaceta UNAM* (2022, in Spanish), on the three hands and the copy at the school of architecture
+- [*Helen Escobedo, el MAM y la serpiente*](https://eleco.unam.mx/storage/2021/09/2021_09_Re_vista04_PARPADEOS_RebecaBarquera.pdf), Natalia de la Rosa in El Eco's *Re_vista* 4 (2021, in Spanish), on how a serpent came to the Museo de Arte Moderno in 1984
+- [*La realidad de la ficción: El Eco de Mathias Goeritz*](https://polired.upm.es/index.php/proyectos_arquitectonicos/article/download/3225/3335/12056), Fernando Quesada's study of the building (2016, in Spanish), with the heights of its walls
 
 ### About these homages
 
