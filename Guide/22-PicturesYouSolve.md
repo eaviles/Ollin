@@ -83,15 +83,15 @@ The third panel is the direction channel doing its work. Each pixel walks to its
 ```metal
 float4 shade(float2 uv, ShaderInfo info) {
     float4 field = sampleRaw(info, uv);
-    float2 here = uv * info.resolution;
+    float2 here = uv / info.pixel;
     float2 inside = here + field.gb * (abs(field.r) + 4.0 * sign(field.r));
-    return sampleAux(info, inside / info.resolution);
+    return sampleAux(info, inside * info.pixel);
 }
 ```
 
-Every pixel ends up with the color of whichever mark is nearest to it. That is a Voronoi diagram, built out of the shapes themselves rather than out of a list of points. It costs one lookup per pixel. `combined(with:_:)` is `filtered` for an effect that reads a second layer, and `.shader` wraps a `Shader` as one, so the call is `field.combined(with: marks, .shader(...))`. The panel dims the territories and draws the marks back on top, so the shapes stay visible.
+Every pixel ends up with the color of whichever mark is nearest to it. That is a Voronoi diagram, built out of the shapes themselves rather than out of a list of points. It costs one lookup per pixel. `combined(with:_:)` is `filtered` for an effect that reads a second layer, and `.shader` wraps a `Shader` as one, so the call is `field.combined(with: marks, .shader(...))`. The second layer can be a plain layer, as here. It can also be a feedback layer, a running mean, or a simulation field, handed over as it is. `photo.combined(with: trail, .mask())` shows a photograph only where the trails of [Chapter 19](19-LayersAndEffects.md#the-canvas-that-remembers-itself-feedback) are. The panel dims the territories and draws the marks back on top, so the shapes stay visible.
 
-> **Metal note.** A shader given two layers reads the first with `sampleRaw` and the second with `sampleAux`. It is `sampleRaw` rather than `sample`, the ordinary read of a layer, because the ordinary read hands a layer over as a color. A distance in pixels is not one. `sampleRaw` gives you the stored numbers untouched. `field.r` and `field.gb` pick channels out of [Chapter 18](18-YourFirstShader.md)'s `float4` by letter, the red one and the green-and-blue pair. `sign` is 1 or -1 by the sign of its argument, so the four-pixel step goes past the edge from either side. `info.resolution` is the layer's pixel size, from the same `info`.
+> **Metal note.** A shader given two layers reads the first with `sampleRaw` and the second with `sampleAux`. It is `sampleRaw` rather than `sample`, the ordinary read of a layer, because the ordinary read hands a layer over as a color. A distance in pixels is not one. `sampleRaw` gives you the stored numbers untouched. `field.r` and `field.gb` pick channels out of [Chapter 18](18-YourFirstShader.md)'s `float4` by letter, the red one and the green-and-blue pair. `sign` is 1 or -1 by the sign of its argument, so the four-pixel step goes past the edge from either side. `info.pixel` is one canvas pixel in uv, from the same `info`. Dividing by it counts in the pixels the field measures in, and multiplying turns a place back into uv.
 
 One practical note is the cost. Measuring the whole canvas costs a few milliseconds. The measurement works outward in steps, and it needs one step per doubling of the distance it carries. When you only care about a band near the marks, say so and it gets shorter:
 

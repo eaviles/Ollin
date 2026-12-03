@@ -835,7 +835,9 @@ public struct Sim: Sendable {
     /// (the cell itself) and `cell(info, dx, dy)` (a neighbor, `dy` positive downward like
     /// the canvas), or `sampleRaw(info, p)` at any position; the state is data, so what
     /// you return is stored as it is, with no color conversion either way. `info.texel`
-    /// is one cell in `uv` units, `info.pass` which of the `substeps` this is, and
+    /// is one cell in `uv` units (and `info.pixel` one canvas pixel, which is
+    /// several cells on a field kept finer than the canvas and a share of one on
+    /// a coarser field), `info.pass` which of the `substeps` this is, and
     /// `info.age` how many frames the field has run. The field's `edge` decides what a
     /// read past the border returns (a torus by default, walls with `.clamped`), and its
     /// `precision` how exactly a number keeps (`.float32` for a state that counts).

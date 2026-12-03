@@ -84,8 +84,8 @@ Most shaders repeat this one sentence: measure a distance, shape it with `smooth
 The disc holds still because nothing in it changes. The `info` argument carries the outside world in. These are the four you reach for first:
 
 - `info.time` is seconds, so anything you feed it moves.
-- `info.mouse` is the cursor, in canvas points. Divide it by `info.resolution` and it is in the pixel's own `0...1` uv.
-- `info.resolution` is the layer's pixel size.
+- `info.mouse` is the cursor, in canvas points. Multiply it by `info.pixel` and it is in the pixel's own `0...1` uv.
+- `info.pixel` is one canvas pixel in uv, so `uv / info.pixel` is where this pixel sits, counted in canvas pixels.
 - `info.frame` is the frame count.
 
 The [user shaders](../Docs/Shaders/Shaders.md) page lists the rest. A pulsing disc is the disc shader with one line changed:
@@ -109,11 +109,30 @@ var sky: Shader {
 
 `shaderSource` stands for the string you wrote. Rebuilding the `Shader` value every frame is the normal pattern, and it costs nothing. The compiled pipeline is cached by the source text, so only the numbers travel. The aurora uses this shape.
 
+### Sizes that hold on a smaller layer: info.pixel
+
+The disc measured itself in uv, so it fills the same share of the layer whatever the layer's size. A size you mean in pixels, a ring 10 wide or dots every 25, needs to know what a pixel is. There are two answers. `info.resolution` is the layer's size in its own texels. `info.pixel` is one pixel of the canvas, in uv. On a full-size layer the two agree. They part when the layer is kept smaller to save work, as `generate(shader, scale: 0.25)` does:
+
+```metal
+float2 p = uv / info.pixel;                                    // this pixel, in canvas pixels
+float ring = abs(length(p - float2(125.0)) - 70.0) - 5.0;      // 70 in radius, 10 wide
+float dots = length((fract(p / 25.0) - 0.5) * 25.0) - 4.0;     // one every 25
+float d = min(ring, dots);
+float a = clamp(0.5 - d / fwidth(p.x), 0.0, 1.0);              // an edge one texel soft
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Images/18-YourFirstShader/CanvasPixel-dark.jpg">
+  <img src="Images/18-YourFirstShader/CanvasPixel.jpg" alt="Three square panels of the same shader, a ring over a grid of dots: at full size it is crisp, a hundred small dots and a ring that fills the middle; on a quarter-size layer measured in the layer's own texels the same numbers draw everything four times as large, so nine fat dots fill the panel and the ring falls outside it; on the same quarter-size layer measured by info.pixel the picture is the first one again, only softer" width="680">
+</picture>
+
+Measured in texels, the same numbers draw four times as large on the quarter-size layer, and the ring no longer fits. Measured by `info.pixel`, the picture is the full-size one, softer. The same value steps a filter: `sample(info, uv + float2(12.0, 0.0) * info.pixel)` reads 12 canvas pixels to the right at any scale. Every built-in filter and pattern measures this way. A shader of your own that does too can sit on a half-size layer beside them, and nothing changes size.
+
 ## The shader library: fbm, hash12, palette, and the distance functions
 
 A disc, a pulse, and a parameter are enough to draw with. The aurora needs three more things: noise, randomness per pixel, and a designed palette. Ollin splices its own shader library into every shader you write, so the helpers its built-in effects use are yours too, with no import. Several you already know by other names. `fbm` is [Chapter 5](05-Noise.md)'s layered noise as one call, the same idea over a simpler noise. The rest of that chapter's field family (`simplexNoise`, `worley`, `ridgedFbm`, `turbulence`, `warpedFbm`) is here under the same names. `hash12` is a random number that never changes between frames. Feed it a cell and it is [Chapter 4](04-Randomness.md)'s seeded random, per pixel. The `sd*` family measures distance to ellipses, stars, hearts, and Béziers the way `length` measured distance to a point. And `palette(t, a, b, c, d)` turns a `0...1` value into color along a designed gradient, where four `float3`s shape the ramp. It is [Chapter 2](02-Color.md)'s cosine palette: `a` is the middle color, `b` how far each channel swings from it, `c` how many times it swings along `t`, and `d` where each channel's swing starts. It is the formula behind [Chapter 2](02-Color.md#kits-you-carry-palette-and-ramp)'s `CosinePalette`, with its four numbers open to you. Take starting values from its documentation and nudge them.
 
-The library is one source file. It is spliced into the framework's own effects, every shader you write, and every compute kernel of [Chapter 24](24-GridSimulations.md). So `fbm` means the same thing in all three places. A field you prototype in a shader behaves the same way when you move it into a kernel. The [shader library reference](../Docs/Shaders/ShaderLibrary.md) lists every function by section and says how to splice in only the sections you use. One section, `.complex`, reads a `float2` as a number you can multiply. [Chapter 23](23-IteratedForms.md#multiplying-turns-the-complex-plane) paints with it.
+The library is one source file. It is spliced into the framework's own effects, every shader you write, and every compute kernel of [Chapter 24](24-GridSimulations.md). So `fbm` means the same thing in all three places. A field you prototype in a shader behaves the same way when you move it into a kernel. The [shader library reference](../Docs/Shaders/ShaderLibrary.md) lists every function by section and says how to splice in only the sections you use. One section, `.complex`, reads a `float2` as a number you can multiply. [Chapter 23](23-IteratedForms.md#multiplying-turns-the-complex-plane) paints with it. One more helper is for light brighter than white, the light [Chapter 19](19-LayersAndEffects.md#brighter-than-the-screen-tonemap) rolls off. `shade` returns sRGB, and `linearToSrgb` stops at white. A shader that works out its color as light and wants more than white returns `float4(linearToExtendedSrgb(light), 1.0)`. It is the same curve, carried past 1.
 
 ## Putting it together: aurora
 

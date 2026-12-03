@@ -1,4 +1,5 @@
 import Metal
+import MetalKit
 import CoreGraphics
 import Foundation
 import OllinWebGate
@@ -1060,6 +1061,90 @@ struct EffectInvariantTests {
         }
         let away = Self.centerX(shadowed, 0) - Self.centerX(shadowed, 2)
         #expect(abs(away - 40) < 0.3, "on a layer at \(layerScale) a shadow offset by 40 lands \(away) away")
+    }
+
+    /// One refresh of a window whose drawable is `drawable` pixels square,
+    /// showing a square canvas of `side`: the frame the window showed, handed
+    /// back at the canvas's size, as light. A window's frame is as large as
+    /// its drawable, which is the canvas's size only when the window shows the
+    /// canvas one to one.
+    static func window(side: Int, drawable: Int,
+                       _ body: @escaping @MainActor (Probe) -> Void) throws -> Frame {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let renderer = try MetalRenderer(device: device, pixelFormat: ollinColorPixelFormat,
+                                         sampleCount: ollinPreferredSampleCount(device))
+        let view = MTKView(frame: CGRect(x: 0, y: 0, width: drawable, height: drawable), device: device)
+        view.colorPixelFormat = ollinColorPixelFormat
+        view.framebufferOnly = false
+        view.drawableSize = CGSize(width: drawable, height: drawable)
+        view.isPaused = true
+        view.enableSetNeedsDisplay = true
+        let probe = Probe()
+        probe.side = side
+        probe.body = body
+        probe.setCanvasSize(width: Double(side), height: Double(side))
+        try probe.setup()
+        probe.performDraw()
+        final class Delivery { var image: CGImage? }
+        let delivery = Delivery()
+        let request = MetalRenderer.FrameGrabRequest(width: side, height: side, wantsImage: true,
+                                                     wantsTexture: false) { image, _ in delivery.image = image }
+        renderer.render(probe.drawer, viewport: SIMD2<Float>(Float(side), Float(side)), in: view, grab: request)
+        let deadline = Date().addingTimeInterval(20)
+        while delivery.image == nil {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            if Date() > deadline { break }
+        }
+        let image = try #require(delivery.image, "the window handed back no frame")
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try #require(CGContext(data: &bytes, width: image.width, height: image.height,
+                                             bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        var rgba = [Float](repeating: 1, count: bytes.count)
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            for c in 0..<3 { rgba[i + c] = Float(Color.srgbToLinear(Double(bytes[i + c]) / 255)) }
+        }
+        return Frame(width: image.width, height: image.height, rgba: rgba)
+    }
+
+    /// A whole-frame filter's sizes are canvas pixels in a window of any size.
+    /// The window's frame has the drawable's pixels, so a blur counted in
+    /// those would be half as wide in a window twice the canvas's size as in
+    /// the exported frame; a blur of 6 is 6 canvas pixels wide in all three.
+    @Test(arguments: [128, 192, 256])
+    func aWholeFrameFilterIsAsWideInAWindowOfAnySize(drawable: Int) throws {
+        func shown(_ filter: Filter?) throws -> Frame {
+            try Self.window(side: 128, drawable: drawable) { s in
+                s.background(.black)
+                s.noStroke(); s.fill(.white)
+                s.drawCircle(64.3, 63.8, 14)
+                if let filter { s.postProcess(filter) }
+            }
+        }
+        let base = Self.spread(try shown(nil), 0), blurred = Self.spread(try shown(.gaussianBlur(radius: 6)), 0)
+        let sigma = ((blurred.varX - base.varX).squareRoot() + (blurred.varY - base.varY).squareRoot()) / 2
+        #expect(abs(sigma / 6 - 1) < 0.05,
+                "in a window \(drawable) pixels across showing a canvas of 128, a blur of 6 spread the disc by a sigma of \(sigma) canvas pixels")
+        // A mosaic of 16 has cells sixteen canvas pixels across.
+        let mosaic = try Self.window(side: 128, drawable: drawable) { s in
+            s.background(.black)
+            s.noStroke()
+            for b in 0..<8 {
+                let v = Double(b + 1) / 9
+                s.fill(Color(linear: v, green: v, blue: v))
+                s.drawRect(Double(b) * 16, 0, 16, 128)
+            }
+            s.postProcess(.pixelate(size: 16))
+        }
+        var within = 0.0, smallestStep = 9.0
+        for k in 0..<8 {
+            within = max(within, abs(mosaic.value(16 * k + 4, 67) - mosaic.value(16 * k + 11, 67)))
+            if k < 7 { smallestStep = min(smallestStep, mosaic.value(16 * k + 24, 67) - mosaic.value(16 * k + 8, 67)) }
+        }
+        #expect(within < 0.01, "in a window \(drawable) pixels across a cell of 16 holds two values \(within) apart")
+        #expect(smallestStep > 0.05, "in a window \(drawable) pixels across two cells of 16 side by side differ by \(smallestStep), a band is \(1.0 / 9)")
     }
 
     /// Something that takes a size, with every size it takes multiplied by `k`.

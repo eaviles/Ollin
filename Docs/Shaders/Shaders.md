@@ -30,6 +30,8 @@ override func draw() {
 - [Generator, filter, combine](#generator-filter-combine)
 - [A shader as paint](#a-shader-as-paint)
 - [`ShaderInfo` and params](#shaderinfo-and-params)
+- [Sizes in canvas pixels](#sizes-in-canvas-pixels)
+- [Light past white](#light-past-white)
 - [The shader library](#the-shader-library)
 - [Inline source or a `.metal` file](#inline-source-or-a-metal-file)
 - [Pulling in another file](#pulling-in-another-file)
@@ -46,8 +48,8 @@ float4 shade(float2 uv, ShaderInfo info) { ... }
 ```
 
 - **`uv`** runs `0…1` across the layer from a **top-left origin**, so `(0,0)` is the top left and `(1,1)` is the bottom right. That is the same orientation as the rest of the canvas. A shader ported from a bottom-left convention needs `uv.y = 1.0 - uv.y`.
-- **`info`** carries the per-frame values: `info.time`, `info.deltaTime`, `info.frame`, `info.resolution` (the layer size in pixels), `info.mouse` (in points), and your `params` (see below).
-- **Return** a straight (non-premultiplied) **sRGB** color in `0…1`. Ollin converts it to the premultiplied linear color that a layer composites in, so `float4(0.5, 0.5, 0.5, 1.0)` reads as mid-gray on screen.
+- **`info`** carries the per-frame values: `info.time`, `info.deltaTime`, `info.frame`, `info.resolution` (the layer's size in its own texels), `info.pixel` (one canvas pixel in `uv`, see [Sizes in canvas pixels](#sizes-in-canvas-pixels)), `info.mouse` (in canvas points), and your `params` (see below).
+- **Return** a straight (non-premultiplied) **sRGB** color in `0…1`. Ollin converts it to the premultiplied linear color that a layer composites in, so `float4(0.5, 0.5, 0.5, 1.0)` reads as mid-gray on screen. A component past 1 is light past white, and it is kept: see [Light past white](#light-past-white).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/18-YourFirstShader/UVSpace-dark.jpg">
@@ -133,13 +135,60 @@ You can pass up to 64 floats, and `info.paramCount` is how many you passed. Driv
 
 ---
 
+## Sizes in canvas pixels
+
+A layer can be kept at fewer texels than the canvas has pixels: `generate(shader, scale: 0.5)` and `makeRenderTarget(scale: 0.5)` both make one at half size. `info.resolution` is the layer's size in its own texels, so a size worked out from it follows the layer's scale. A ring 40 texels across is 80 canvas pixels across on a half-size layer.
+
+`info.pixel` is one canvas pixel in `uv`, at any scale. Divide by it to measure in canvas pixels, and multiply by it to step by them:
+
+```metal
+float4 shade(float2 uv, ShaderInfo info) {
+    float2 p = uv / info.pixel;                              // this pixel's place, in canvas pixels
+    float d = abs(length(p - float2(540.0)) - 200.0) - 3.0;  // a ring 200 in radius and 6 wide
+    float a = clamp(0.5 - d / fwidth(d), 0.0, 1.0);          // its edge, one texel soft
+    return float4(1.0, 1.0, 1.0, a);
+}
+```
+
+```metal
+float4 shade(float2 uv, ShaderInfo info) {
+    return sample(info, uv - float2(12.0, 0.0) * info.pixel);   // the layer, 12 canvas pixels to the right
+}
+```
+
+Both draw the same picture on a layer kept at a quarter, a half, or twice the canvas's size, only softer or sharper. What else the value gives:
+
+- `info.mouse * info.pixel` is the cursor in `uv`.
+- `info.pixel * info.resolution` is how many texels the layer keeps to a canvas pixel, its `scale`. On a full-size layer that is 1 and `info.pixel` is `1.0 / info.resolution`, so a shader written without it draws what it always drew.
+- `fwidth` of a distance in canvas pixels is one texel in those units, which is the softness an edge wants at any scale.
+
+A combine's pixel is its base layer's, whatever scale the second layer is kept at. In a [simulation kernel](../Drawing/Effects.md#simfield-shader) it sits beside `info.texel`: one is a canvas pixel, the other one cell of the field. Under a [paint](#a-shader-as-paint), `uv` runs across the shape and not the layer. There `info.pixel` is a canvas pixel as a share of the surface the shape is drawn into. So `info.position * info.pixel` is the pixel's place on that surface, from 0 to 1. Every built-in filter and pattern measures the same way ([`makeRenderTarget(scale:)`](../Drawing/Effects.md#makerendertargetscale)), and a page made with `--export-web` hands its shaders the same value.
+
+---
+
+## Light past white
+
+A layer holds light, and light can be brighter than white: `Color(linear: 4, green: 4, blue: 4)`, a pile of added marks, the core of a bloom. `shade` returns sRGB, and a component past 1 is read as light past white, so it is kept. Which curve a shader encodes with decides whether it can hand such a value back. `linearToSrgb` stops at 0 and at 1. `linearToExtendedSrgb` carries the same curve past both, as the exact inverse of `srgbToLinear`, so a shader that works in light encodes with it:
+
+```metal
+float4 shade(float2 uv, ShaderInfo info) {
+    float4 s = sampleRaw(info, uv);                 // the layer as stored: light, premultiplied
+    float3 light = s.rgb / max(s.a, 1e-4) * 2.0;    // twice the light, past white where it lands there
+    return float4(linearToExtendedSrgb(light), s.a);
+}
+```
+
+`sample` and `sampleAux` read a layer through the curve that stops at white, so a shader that needs the light above it reads with `sampleRaw`. Light past white is what a later bloom or exposure works on, and what a [tone map](../Drawing/HDR.md) or an [HDR output](../Drawing/ColorOutput.md) brings to the screen.
+
+---
+
 ## The shader library
 
 Ollin's shader library is spliced into every user shader, so you can call these helpers inside `shade` with no import. They are the same helpers Ollin's own shaders use, written from the published techniques and credited in the README's *Techniques* list.
 
 | Group | Helpers |
 | --- | --- |
-| **always there** | `srgbToLinear` / `linearToSrgb` / `unipolar` / `bipolar` / `perceptualCoverage`. These are spliced whatever you ask for, because the generated fragment reads them. |
+| **always there** | `srgbToLinear` / `linearToSrgb` / `linearToExtendedSrgb` / `unipolar` / `bipolar` / `perceptualCoverage`. These are spliced whatever you ask for. |
 | **color** | `luma`, `palette(t, a, b, c, d)` (cosine gradient), `linearToOklab` / `oklabToLinear` / `oklabToOklch` / `oklchToOklab` |
 | **hash** | `hash12`, `hash22`, `hash33` |
 | **noise** | `valueNoise`, `fbm`, `gradientNoise`, `simplexNoise`, `worley` / `worley2`, `ridgedFbm`, `turbulence`, `warpedFbm`, `curlNoise` |

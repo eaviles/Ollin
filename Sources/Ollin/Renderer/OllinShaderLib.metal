@@ -19,7 +19,7 @@
 // named here. Sections are delimited with `// OLLIN_LIB_BEGIN <module>` /
 // `// OLLIN_LIB_END <module>` so a user shader can opt into a subset of the
 // library (the `using:` lever); the framework library always splices the whole
-// file. The `base` section is always included.
+// file. The `base` and `user` sections are always included.
 
 #include <metal_stdlib>
 using namespace metal;
@@ -98,6 +98,26 @@ static inline float2 bipolar(float2 v) { return v * 2.0 - 1.0; }
 static inline float3 bipolar(float3 v) { return v * 2.0 - 1.0; }
 static inline float4 bipolar(float4 v) { return v * 2.0 - 1.0; }
 // OLLIN_LIB_END base
+
+// OLLIN_LIB_BEGIN user
+// MARK: - Light past white
+//
+// The sRGB encode with nothing cut off: the curve of `linearToSrgb` carried past
+// 1 and mirrored about zero, so it is the inverse of `srgbToLinear` everywhere.
+// A shader that works in light returns through it, and light past white (or a
+// negative an earlier pass left) survives the return, where `linearToSrgb` hands
+// back white. Written to give exactly 1 at 1.
+//
+// A section of its own, and one no module names: a shader of a sketch's own is
+// given it whatever library it asks for, and the framework's own programs on an
+// exported page, which carry `base` whole, do not carry it.
+static inline float3 linearToExtendedSrgb(float3 c) {
+    float3 v = abs(c);
+    float3 lo = v * 12.92;
+    float3 hi = 1.055 * (pow(v, float3(1.0 / 2.4)) - 1.0) + 1.0;
+    return sign(c) * select(lo, hi, v > 0.0031308);
+}
+// OLLIN_LIB_END user
 
 // OLLIN_LIB_BEGIN hash
 // MARK: - Hashing

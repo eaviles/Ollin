@@ -6,6 +6,9 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **A shader's sizes hold on a smaller layer.** `info.pixel` is one canvas pixel in `uv`: `uv / info.pixel` measures in canvas pixels and `uv + float2(12.0, 0.0) * info.pixel` steps by them, on a layer kept at any `scale`. `info.resolution` is unchanged, so no shader moves. An exported page reads the same value. [Sizes in canvas pixels](Docs/Shaders/Shaders.md#sizes-in-canvas-pixels)
+- **A shader can hand back light past white.** `linearToExtendedSrgb` is the sRGB encode with nothing cut off, the inverse of `srgbToLinear`. Return `float4(linearToExtendedSrgb(light), 1.0)` and light brighter than white is kept, where `linearToSrgb` stops at white. [Light past white](Docs/Shaders/Shaders.md#light-past-white)
+- **A feedback layer as a combine's second input.** `scene.combined(with: trails, .mask())` takes a `Feedback`, an `Accumulator`, or a `SimField` as it is, where it took only a plain layer. [combined(with:_:)](Docs/Drawing/Effects.md#combined)
 - **A sketch on the phone reads the phone's own sensors.** Built with `ollin phone`, `PhoneDevice()` is the phone the sketch runs on, with no Mac and no cable. `readsOwnSensors` says so, and `use(_:)` starts the camera. It has not yet run on a real phone. [The sketch on the phone itself](Docs/3D/Phone.md#the-sketch-on-the-phone-itself)
 - **`ollin phone --simulator`.** Runs the sketch in the iOS simulator with no phone. It draws 2D, text, images, and a recording's picture, and no 3D meshes. `--no-open` prints the parameters' address without opening it. [In the simulator](Docs/Tools/OnThePhone.md#in-the-simulator)
 - **Depth in meters from one camera.** `MetricDepthTracker(camera, modelAt:)` answers `meters(at:in:)` and fills an `RGBDFrame` from a webcam or a clip, over a metric depth model you download yourself. It was written for Apple's Depth Pro 2, which is licensed for research use only. [MetricDepthTracker](Docs/Vision/Vision.md#metricdepthtracker)
@@ -27,6 +30,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **A whole-frame filter is as wide in a window as in its export.** `postProcess(.gaussianBlur(radius: 12))` and every other sized filter over the whole frame now measure in canvas pixels in a live window. Before, a window larger than the canvas showed a blur or a bloom narrower than the exported frame had. Exports are unchanged. [postProcess](Docs/Drawing/Effects.md#postprocess)
 - **A canvas of a set size keeps its shape on a phone.** It is fitted whole and centered on black. Before, it was stretched to the screen. A `.resizable` canvas still fills the screen. [The canvas on the screen](Docs/Tools/OnThePhone.md#the-canvas-on-the-screen)
 - **`ollin phone` takes `import OllinPhone`.** It was refused as Mac-only. The app now carries the system's question for the camera, the microphone, or Bluetooth when the sketch imports a library that opens one, and a recording beside the sketch goes in as its folder. `ollin new --kind ios-app` does the same. [What comes along](Docs/Tools/OnThePhone.md#what-comes-along)
 - **A pipeline that cannot be built says so.** A kind of drawing the GPU could not build was left out with no word. Its first failure is now printed to standard error with Metal's reason. [In the simulator](Docs/Tools/OnThePhone.md#in-the-simulator)

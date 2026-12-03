@@ -160,6 +160,10 @@ struct WebLayer: Hashable {
     var pixelWidth: Int
     var pixelHeight: Int
     var kind: Kind
+    /// One canvas pixel in the layer's own 0 to 1 coordinates
+    /// (`LayerMeasure.pixel`): what a user shader on the layer reads as
+    /// `info.pixel`, written to the page for a user layer alone.
+    var pixel: SIMD2<Float> = .zero
 
     enum Kind: Hashable {
         /// Drawn into: the clear (linear rgb and alpha), then the items.
@@ -1097,6 +1101,7 @@ final class WebGraphRecorder {
             let measure = LayerMeasure(width: pw, height: ph, scale: target.scale)
             var layer = WebLayer(key: -1, width: target.width, height: target.height,
                                  pixelWidth: pw, pixelHeight: ph, kind: .geometry(clear: [], items: []))
+            layer.pixel = SIMD2(measure.pixel.x, measure.pixel.y)
             switch target.origin {
             case .geometry:
                 layer.kind = .geometry(clear: clearOf(target), items: try items(for: target))
@@ -1446,6 +1451,7 @@ extension WebGraph {
                 d["t"] = "cx"; d["base"] = base; d["aux"] = aux; d["pass"] = pass(n)
             case let .user(shader, inputs, offset, rows):
                 d["t"] = "u"; d["shader"] = shader; d["inputs"] = inputs; d["p"] = offset; d["r"] = rows
+                d["px"] = [Double(layer.pixel.x), Double(layer.pixel.y)]
             case let .feedback(clear, list):
                 d["t"] = "fb"; d["clear"] = clear; d["items"] = items(list)
             case let .sim(sim, clear, list):

@@ -312,6 +312,29 @@ public final class RenderTarget {
     public func combined(with aux: RenderTarget, _ op: Combine) -> RenderTarget {
         drawer?.recordCombine(self, aux, op) ?? self
     }
+
+    /// The same combine with a feedback layer as the second input: what its
+    /// block drew this frame (its `image`), read once the block is filled. On a
+    /// frame that opens no block on it, that is what the last block drew.
+    ///
+    /// ```swift
+    /// drawImage(scene.combined(with: trails, .mask()).image, 0, 0)   // the scene, where the trails are
+    /// ```
+    public func combined(with aux: Feedback, _ op: Combine) -> RenderTarget {
+        combined(with: aux.combineLayer, op)
+    }
+
+    /// The same combine with an accumulator's running mean as the second input.
+    public func combined(with aux: Accumulator, _ op: Combine) -> RenderTarget {
+        combined(with: aux.combineLayer, op)
+    }
+
+    /// The same combine with a simulation field's state as the second input: a
+    /// field as the map that displaces a picture, or the mask that reveals it.
+    /// Like the field's `image`, reading it here keeps the field stepping.
+    public func combined(with aux: SimField, _ op: Combine) -> RenderTarget {
+        combined(with: aux.combineLayer, op)
+    }
 }
 
 /// The camera geometry needed to rebuild a view-space position from a normalized depth

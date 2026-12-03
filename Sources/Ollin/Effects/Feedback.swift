@@ -114,7 +114,7 @@ public final class Feedback {
     /// This frame's written content as the base of a two-input `Combine`, with
     /// `aux` as the second input: mask the trails by another layer, displace them
     /// by a field, mix them with a scene. Returns a new layer to composite or
-    /// filter further, exactly as ``RenderTarget/combined(with:_:)`` does; the
+    /// filter further, exactly as `RenderTarget.combined(with:_:)` does; the
     /// persistent state the loop carries forward stays untouched.
     ///
     /// ```swift
@@ -123,4 +123,23 @@ public final class Feedback {
     public func combined(with aux: RenderTarget, _ op: Combine) -> RenderTarget {
         writeLayer.combined(with: aux, op)
     }
+
+    /// The same combine with another persistent layer as the second input: a
+    /// feedback layer's picture of this frame, an accumulator's mean, or a
+    /// simulation field's state, as `RenderTarget.combined(with:_:)` takes them.
+    public func combined(with aux: Feedback, _ op: Combine) -> RenderTarget {
+        writeLayer.combined(with: aux.combineLayer, op)
+    }
+    /// The same combine with an accumulator's running mean as the second input.
+    public func combined(with aux: Accumulator, _ op: Combine) -> RenderTarget {
+        writeLayer.combined(with: aux.combineLayer, op)
+    }
+    /// The same combine with a simulation field's state as the second input.
+    public func combined(with aux: SimField, _ op: Combine) -> RenderTarget {
+        writeLayer.combined(with: aux.combineLayer, op)
+    }
+
+    /// The layer a combine reads when this feedback layer is one of its two
+    /// inputs: this frame's written content, the picture `image` shows.
+    var combineLayer: RenderTarget { writeLayer }
 }

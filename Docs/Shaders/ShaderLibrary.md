@@ -44,8 +44,9 @@ These are always available. The render pipeline composites in linear light, so t
 
 | Function | Description |
 | --- | --- |
-| `float3 srgbToLinear(float3 c)` | sRGB → linear RGB. |
+| `float3 srgbToLinear(float3 c)` | sRGB → linear RGB. A component past 1 is light past white, and one below 0 keeps its sign. |
 | `float3 linearToSrgb(float3 c)` | linear RGB → sRGB (clamped to 0…1). |
+| `float3 linearToExtendedSrgb(float3 c)` | linear RGB → sRGB with nothing cut off: the same curve carried past 1 and mirrored below 0, the exact inverse of `srgbToLinear`. What a shader that works in light returns through to [hand back light past white](./Shaders.md#light-past-white). |
 | `float perceptualCoverage(float c)` | remap anti-aliasing coverage so a thin dark mark reads evenly dark in linear light (for hand-rolled AA). |
 | `unipolar(v)` | a signed `-1…1` value read as a `0…1` amount (`v * 0.5 + 0.5`), for `float` through `float4`. Apply it to `sin` or `cos` before the result drives a mix, a brightness, or a size. |
 | `bipolar(v)` | the inverse, which maps a `0…1` fraction onto `-1…1`, for `float` through `float4`. |

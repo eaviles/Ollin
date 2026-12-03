@@ -1804,16 +1804,19 @@ typedef struct {
 // no plumbing. Scalars only (no array member), so the Swift side fills it with the
 // plain memberwise initializer; the user's free `params` go in a separate `float4`
 // buffer (index 0), read through the `param(info, i)` helper the wrapper defines.
-// Stride 32 (16-aligned).
+// Stride 40.
 #define OLLIN_SHADER_PARAM_ROWS 16
 #define OLLIN_SHADER_PARAM_COUNT (OLLIN_SHADER_PARAM_ROWS * 4)
 typedef struct {
-    simd_float2 resolution;     // the layer this shader draws into, in pixels
+    simd_float2 resolution;     // the layer this shader draws into, in its own texels
     simd_float2 mouse;          // cursor position in points (top-left origin)
     float time;                 // seconds since the sketch started
     float deltaTime;            // seconds since the previous frame
     unsigned int frame;         // frames drawn so far
     unsigned int paramCount;    // number of valid user floats in the params buffer
+    simd_float2 pixel;          // one canvas pixel as a share of that layer: a step in
+                                // `uv` for a layer's shader (`LayerMeasure.pixel`), and
+                                // one over the pass's size in canvas points for a paint
 } OllinShaderUniforms;
 
 // A stroke medium (`strokeMedium(_:)`): the settings the medium fragment

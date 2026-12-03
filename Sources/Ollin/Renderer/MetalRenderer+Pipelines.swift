@@ -942,7 +942,8 @@ extension MetalRenderer {
     /// lines (the preamble and the always-on `base` section) are always kept; a
     /// section whose module isn't requested is dropped, trimming compile time. The
     /// dependencies `noise → hash` and `complex → color` are resolved so a request
-    /// for one alone still compiles.
+    /// for one alone still compiles. A section no module names (`user`, the
+    /// encode past white) is kept like `base`.
     private static func filterLibModules(_ lib: String, _ modules: Shader.Modules) -> String {
         if modules == .all { return lib }   // the common case: splice everything
         var mods = modules
@@ -1103,8 +1104,13 @@ extension MetalRenderer {
         inline float4 ollin_layer_read(texture2d<float> t, sampler s, float2 uv) {
             return t.sample(s, clamp(uv, 0.0, 1.0));
         }
+        // `resolution` is the layer in its own texels; `pixel` is one canvas pixel
+        // in `uv`, so a size a shader writes in pixels holds on a layer kept at
+        // any scale (under a paint, whose `uv` spans the shape, it is a canvas
+        // pixel as a share of the surface the shape is drawn into).
         struct ShaderInfo {
             float2 resolution;
+            float2 pixel;
             float2 mouse;
             float time;
             float deltaTime;
@@ -1174,6 +1180,7 @@ extension MetalRenderer {
                                             constant OllinShaderUniforms &ollin_u [[buffer(1)]]) {
             ShaderInfo info;
             info.resolution = ollin_u.resolution;
+            info.pixel = ollin_u.pixel;
             info.mouse = ollin_u.mouse;
             info.time = ollin_u.time;
             info.deltaTime = ollin_u.deltaTime;
@@ -1204,6 +1211,7 @@ extension MetalRenderer {
                                               float halfWidth = 0.0) {
         ShaderInfo info;
         info.resolution = u.resolution;
+        info.pixel = u.pixel;
         info.mouse = u.mouse;
         info.time = u.time;
         info.deltaTime = u.deltaTime;

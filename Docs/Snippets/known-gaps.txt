@@ -250,9 +250,9 @@ b785ec4fb130  Docs/Drawing/DepthOfField.md:134  cannot find 'samples' in scope
 94548f0a96c2  Docs/Drawing/DepthOfField.md:73  cannot find 'spray' in scope
 8c1e355373f1  Docs/Drawing/DepthOfField.md:96  cannot find 'spray' in scope
 671a77e4a4db  Docs/Drawing/DistanceFields.md:107  cannot find 'field' in scope
-f217cb6898e7  Docs/Drawing/DistanceFields.md:141  cannot find 'field' in scope
-20760d26b2ab  Docs/Drawing/DistanceFields.md:155  cannot find 'marks' in scope
-b2388a221e5e  Docs/Drawing/DistanceFields.md:177  cannot find 'marks' in scope
+f217cb6898e7  Docs/Drawing/DistanceFields.md:143  cannot find 'field' in scope
+20760d26b2ab  Docs/Drawing/DistanceFields.md:157  cannot find 'marks' in scope
+b2388a221e5e  Docs/Drawing/DistanceFields.md:179  cannot find 'marks' in scope
 674cbdf10ab3  Docs/Drawing/DistanceFields.md:93  cannot find 'marks' in scope
 0375abf145ad  Docs/Drawing/Drawing.md:1003  expected ',' separator
 6d78937929ce  Docs/Drawing/Drawing.md:1023  expected ',' separator
@@ -1080,11 +1080,11 @@ d6af9cd76d9a  Docs/Output/Export.md:293  cannot find 'images' in scope
 f4ea0f70c060  Docs/Output/Export.md:434  cannot find 'sketch' in scope
 7232b3dd06c7  Docs/Output/Export.md:451  cannot find 'MySketch' in scope
 c1560bc3ed9b  Docs/Output/Export.md:471  'canvasSize' has already been overridden
-9cce5cca05b5  Docs/Output/Export.md:526  cannot find 'MySketch' in scope
-69e3179f9546  Docs/Output/Export.md:533  cannot find 'someShape' in scope
-63d4bbf9aef5  Docs/Output/Export.md:545  cannot find 'sketch' in scope
-d687b05f736d  Docs/Output/Export.md:768  cannot find 'MySketch' in scope
-b050cb53bae3  Docs/Output/Export.md:795  cannot find 'MySketch' in scope
+9cce5cca05b5  Docs/Output/Export.md:546  cannot find 'MySketch' in scope
+69e3179f9546  Docs/Output/Export.md:553  cannot find 'someShape' in scope
+63d4bbf9aef5  Docs/Output/Export.md:565  cannot find 'sketch' in scope
+d687b05f736d  Docs/Output/Export.md:788  cannot find 'MySketch' in scope
+b050cb53bae3  Docs/Output/Export.md:815  cannot find 'MySketch' in scope
 5d07534919d9  Docs/Output/Fabrication.md:104  expected expression in list of expressions
 bea28874882f  Docs/Output/Fabrication.md:21  cannot find 'sculpture' in scope
 ab8b301ea87b  Docs/Output/Fabrication.md:62  cannot find 'sculpture' in scope
@@ -1126,9 +1126,9 @@ d7184a472a94  Docs/Shaders/Compute.md:345  cannot find 'steer' in scope
 01d73cff8aa9  Docs/Shaders/Compute.md:372  cannot find 'focalDistance' in scope
 e2eef799045a  Docs/Shaders/Compute.md:403  cannot use instance member 'makeSpatialHash' within property initializer; property initializers run before 'self' is available
 c9f48908e8ff  Docs/Shaders/ShaderLibrary.md:13  cannot find 'source' in scope
-fb6fa9118c0f  Docs/Shaders/Shaders.md:120  cannot find 'metalSource' in scope
-a938ccb90b53  Docs/Shaders/Shaders.md:154  cannot find 'metalSource' in scope
-ce9030c22f3b  Docs/Shaders/Shaders.md:164  'module' is inaccessible due to 'internal' protection level
+fb6fa9118c0f  Docs/Shaders/Shaders.md:122  cannot find 'metalSource' in scope
+a938ccb90b53  Docs/Shaders/Shaders.md:203  cannot find 'metalSource' in scope
+ce9030c22f3b  Docs/Shaders/Shaders.md:213  'module' is inaccessible due to 'internal' protection level
 67f26bb524cc  Docs/Shaders/Visuals.md:104  cannot find 'driver' in scope
 a25c12e1a098  Docs/Shaders/Visuals.md:146  cannot find 'chain' in scope
 d6df8fe7b65e  Docs/Shaders/Visuals.md:42  cannot find 'target' in scope
@@ -1241,8 +1241,8 @@ ac82ff8cc8b3  Docs/Simulation/Watercolor.md:71  cannot find 'paint' in scope
 db053ea5fd33  Docs/Tools/Extensions.md:127  attribute 'public' can only be used in a non-local scope
 43678beac50b  Docs/Tools/Extensions.md:136  cannot find 'GuidesOverlay' in scope
 c0b9297f465c  Docs/Tools/Extensions.md:82  cannot find 'cornerShadeSource' in scope
-209408dc5cf8  Docs/Tools/OnThePhone.md:111  '@main' attribute cannot be applied to this declaration
-031788c48bd5  Docs/Tools/OnThePhone.md:95  '@main' attribute cannot be applied to this declaration
+031788c48bd5  Docs/Tools/OnThePhone.md:121  '@main' attribute cannot be applied to this declaration
+209408dc5cf8  Docs/Tools/OnThePhone.md:137  '@main' attribute cannot be applied to this declaration
 d6acdc662c79  Docs/Tools/ProjectGenerator.md:179  'module' is inaccessible due to 'internal' protection level
 9416ce8ce603  Docs/Tools/SceneImport.md:35  cannot find 'drawPart' in scope
 ca46f27c17f3  Docs/Tools/SceneImport.md:54  attribute 'private' can only be used in a non-local scope

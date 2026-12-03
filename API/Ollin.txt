@@ -163,7 +163,10 @@
   static func buildExpression(_: [ComposeLayer]) -> [ComposeLayer]
   static func buildOptional(_: [ComposeLayer]?) -> [ComposeLayer]
 class SimField
+  func combined(with: Accumulator, _: Combine) -> RenderTarget
+  func combined(with: Feedback, _: Combine) -> RenderTarget
   func combined(with: RenderTarget, _: Combine) -> RenderTarget
+  func combined(with: SimField, _: Combine) -> RenderTarget
   func filtered(_: Filter) -> RenderTarget
   func snapshot() -> FieldSnapshot?
   let height: Int
@@ -961,7 +964,10 @@ extension SwiftUICore.EnvironmentValues
 extension SwiftUICore.View
   func endsTypingOnBackgroundTap() -> some SwiftUI.View
 final class Accumulator
+  func combined(with: Accumulator, _: Combine) -> RenderTarget
+  func combined(with: Feedback, _: Combine) -> RenderTarget
   func combined(with: RenderTarget, _: Combine) -> RenderTarget
+  func combined(with: SimField, _: Combine) -> RenderTarget
   func developed(exposure: Double, ground: Color = default) -> RenderTarget
   func filtered(_: Filter) -> RenderTarget
   func reset()
@@ -1220,7 +1226,10 @@ final class Evolution: Sendable
   var tournament: Int { get set }
   var trialDuration: Double? { get set }
 final class Feedback
+  func combined(with: Accumulator, _: Combine) -> RenderTarget
+  func combined(with: Feedback, _: Combine) -> RenderTarget
   func combined(with: RenderTarget, _: Combine) -> RenderTarget
+  func combined(with: SimField, _: Combine) -> RenderTarget
   func filtered(_: Filter) -> RenderTarget
   let height: Int
   let precision: LayerPrecision
@@ -1605,7 +1614,10 @@ final class PushFeed: Sendable
   var timeSinceUpdate: Double? { get }
   var updateCount: Int { get }
 final class RenderTarget: VideoFeed
+  func combined(with: Accumulator, _: Combine) -> RenderTarget
+  func combined(with: Feedback, _: Combine) -> RenderTarget
   func combined(with: RenderTarget, _: Combine) -> RenderTarget
+  func combined(with: SimField, _: Combine) -> RenderTarget
   func filtered(_: Filter) -> RenderTarget
   func snapshot() -> Image?
   let height: Int

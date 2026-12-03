@@ -6103,6 +6103,58 @@ bound uniform struct `OllinShaderUniforms` is scalars-only (no array) so Swift
 fills it with the plain memberwise init; user params (up to 32 floats, read via
 `param(info, i)`) are passed in a separate `float4` buffer at index 0.
 
+**What a shader is told about its layer.** `info.resolution` is the pass's
+output in its own texels. A layer kept at a `scale` other than 1 has fewer or
+more of those than the canvas has pixels, so a size worked out from
+`resolution` follows the scale, which was the one place a layer's scale still
+changed a look once every built-in pass measured in canvas pixels. The ruling
+(2026-11-15) kept `resolution` as it is, since making it canvas pixels would
+move every shader that addresses texels on a scaled layer, and added one value:
+`info.pixel`, a canvas pixel in the shader's own coordinates. `encodeUserShader`
+takes the output's `scale` and fills it from `LayerMeasure.pixel`, the same
+measure every built-in kernel steps by, so a shader of the sketch's own and the
+blur beside it agree on what a pixel is, and at a scale of 1 the value is
+`1 / resolution` to the bit. A combine's is its output's, which is its base's.
+A simulation kernel's is its field's. A paint is the case that differs: its
+`uv` spans the shape, and its pass may be the drawable (two texels to a point on
+a Retina screen), an export drawn several times as large, or a scaled layer, so
+its `pixel` is one over the pass's size in canvas points (`bindPaint(viewport:)`)
+and `info.position * info.pixel` is the fragment's place on that surface from 0
+to 1 on all of them. The page's twin is the uniform `ollin_pixel`, written into
+the record of a user shader's layer as the two floats the Mac computed.
+
+**A whole-frame shader, and every whole-frame filter, in a window.** The
+measure above was written for layers, and a layer is kept in canvas pixels
+whatever window shows it. The frame is not: `render(_:viewport:in:)` draws it at
+`pictureSize`, the drawable's size, and `postProcess` ran over it at a scale of
+1, so a size a whole-frame filter took was counted in the window's pixels live
+and in the canvas's in an export. Measured through an offscreen view on
+2026-12-03: a blur of 6 spread a disc by 6.00 canvas pixels in the export and
+in a window the canvas's size, 4.00 in a window 1.5 times as large, and 3.00 at
+twice, and a whole-frame shader was told a scale of 1 in all three. The live
+call now hands `applyFrameFilters` the drawable's height over the canvas's, the
+number the canvas depth of field already took as `pointScale`. The export paths
+pass nothing: their frame is the canvas's size (the supersample is resolved
+before the filters), which is why no exported pixel moved.
+
+**The encode past white is a section of its own.** A picture shader returns
+sRGB and the wrapper decodes it with `srgbToLinear`, which runs past 1 and is
+mirrored about zero, so the return always could carry light past white. What
+was missing was the inverse under a public name: the library's `linearToSrgb`
+clamps, and the unclamped curve lived as `ollin_as_written` in the effects
+segment. `linearToExtendedSrgb` is that curve in the library, written to give
+exactly 1 at 1. It sits in a section named `user`, and where it sits is the
+design: `filterLibModules` keeps any section no module names (as it keeps
+`base`), so every shader of a sketch's own has it whatever `using:` says, while
+the exported page takes a marked section only when a program asks for it, and
+only a user shader's program asks for `user`. In `base` the function would have
+ridden in every program of every page (the image, glyph, triangle, shape,
+fringe, and present fragments carry `base` whole), and in the generated site
+hero besides. The readers were left alone: `sample` and `sampleAux` still hand
+a layer over through `linearToSrgb`, so a shader that wants the light above
+white reads `sampleRaw`; changing them is a look change filed in
+`DESIGN-NOTES.md`.
+
 **The readers are functions, and that is load-bearing.** `param`, `sample`,
 `sampleAux`, `sampleRaw` and `sampleAuxRaw` were function-like macros until
 2026-08-27. They spelled the right thing but obeyed no scope, and `sample` is a

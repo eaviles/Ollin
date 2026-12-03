@@ -205,11 +205,33 @@ public class SimField {
 
     /// The field's current state as the base of a two-input `Combine`, with
     /// `aux` as the second input, returning a new layer as
-    /// ``RenderTarget/combined(with:_:)`` does. Like `filtered(_:)`, reading the
+    /// `RenderTarget.combined(with:_:)` does. Like `filtered(_:)`, reading the
     /// field this way keeps it stepping.
     public func combined(with aux: RenderTarget, _ op: Combine) -> RenderTarget {
+        combineLayer.combined(with: aux, op)
+    }
+
+    /// The same combine with another persistent layer as the second input: a
+    /// feedback layer's picture of this frame, an accumulator's mean, or a
+    /// simulation field's state, as `RenderTarget.combined(with:_:)` takes them.
+    public func combined(with aux: Feedback, _ op: Combine) -> RenderTarget {
+        combineLayer.combined(with: aux.combineLayer, op)
+    }
+    /// The same combine with an accumulator's running mean as the second input.
+    public func combined(with aux: Accumulator, _ op: Combine) -> RenderTarget {
+        combineLayer.combined(with: aux.combineLayer, op)
+    }
+    /// The same combine with a simulation field's state as the second input.
+    public func combined(with aux: SimField, _ op: Combine) -> RenderTarget {
+        combineLayer.combined(with: aux.combineLayer, op)
+    }
+
+    /// The layer a combine reads when this field is one of its two inputs: the
+    /// state `image` shows. Asking for it keeps the field stepping, as reading
+    /// `image` does.
+    var combineLayer: RenderTarget {
         drawer?.ensureFieldSteps(self)
-        return writeLayer.combined(with: aux, op)
+        return writeLayer
     }
 
     /// The field's current state, read back to the CPU as a `FieldSnapshot`: every

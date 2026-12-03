@@ -80,8 +80,8 @@ c51dbc7f841e  Guide/19-LayersAndEffects.md:414  cannot find 'day' in scope
 be3fc1a1ca07  Guide/21-GlassChromeAndTape.md:257  use of 'layer' refers to instance method rather than var 'layer' in module 'the probe'
 b90980627481  Guide/21-GlassChromeAndTape.md:59  use of 'layer' refers to instance method rather than var 'layer' in module 'the probe'
 587b69c323bc  Guide/21-GlassChromeAndTape.md:91  use of 'layer' refers to instance method rather than var 'layer' in module 'the probe'
-bb7b95cccca9  Guide/22-PicturesYouSolve.md:110  cannot convert value of type '[Vector2]' to expected argument type 'RenderTarget'
-07eb14ccae6f  Guide/22-PicturesYouSolve.md:126  cannot convert value of type '[Vector2]' to expected argument type 'RenderTarget'
+bb7b95cccca9  Guide/22-PicturesYouSolve.md:110  no exact matches in call to instance method 'combined'
+07eb14ccae6f  Guide/22-PicturesYouSolve.md:126  no exact matches in call to instance method 'combined'
 aa6d090c2749  Guide/22-PicturesYouSolve.md:17  cannot convert value of type 'RenderTarget?' to expected argument type 'Contour'
 fcd9161ec84b  Guide/22-PicturesYouSolve.md:252  cannot convert value of type 'RenderTarget' to expected argument type 'Image'
 d96f98b7e848  Guide/22-PicturesYouSolve.md:325  cannot find 'word' in scope

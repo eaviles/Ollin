@@ -187,6 +187,34 @@ import OllinWebGate
         }
     }
 
+    /// Two shaders that measure in canvas pixels on layers kept at half: a
+    /// generator's rings every 20 pixels, and a filter that lays the picture
+    /// (15, 9) pixels over and hands its light back through the extended
+    /// encode. A page that told its shaders another pixel would space the rings
+    /// twice as far apart and lay the picture somewhere else.
+    final class ScaledUser: Sketch {
+        override var canvasSize: CanvasSize { .square(120) }
+        private let rings = Shader("""
+        float4 shade(float2 uv, ShaderInfo info) {
+            float2 p = uv / info.pixel;
+            float d = abs(fract(length(p - float2(60.0)) / 20.0) - 0.5) * 20.0 - 3.0;
+            float a = clamp(0.5 - d / max(fwidth(p.x), 1e-4), 0.0, 1.0);
+            return float4(0.95, 0.75, 0.3, a);
+        }
+        """)
+        private let laid = Shader("""
+        float4 shade(float2 uv, ShaderInfo info) {
+            float4 s = sampleRaw(info, uv - float2(15.0, 9.0) * info.pixel);
+            float3 light = s.rgb / max(s.a, 1e-4) * 1.5;
+            return float4(linearToExtendedSrgb(light), s.a);
+        }
+        """)
+        override func draw() {
+            background(Color(hex: 0x0E1116))
+            drawImage(generate(rings, scale: 0.5).filtered(.shader(laid)).image, 0, 0)
+        }
+    }
+
     /// A chain compiled into one pass.
     final class Chained: Sketch {
         override var canvasSize: CanvasSize { .square(120) }
@@ -949,6 +977,31 @@ import OllinWebGate
         #expect(chained.shaders.count == 1 && chained.shaders[0].variant == 0)
     }
 
+    @Test func aUserShadersCanvasPixelTravels() throws {
+        let recording = try OllinApp.recordWebFrames(of: ScaledUser(), frames: 2, fps: 30)
+        let layers = recording.frames[0].graph.layers
+        #expect(layers.count == 2)
+        // Both layers keep 60 texels across a canvas of 120, so a canvas pixel
+        // is one part in 120 of each: the measure the Mac's passes step by.
+        for layer in layers {
+            #expect(layer.pixelWidth == 60 && layer.pixelHeight == 60)
+            #expect(layer.pixel == SIMD2(Float(0.5) / 60, Float(0.5) / 60))
+        }
+        let sources = try recording.shaders.map { try WebUserShaderGLSL.make($0) }
+        for glsl in sources {
+            #expect(glsl.contains("uniform vec2 ollin_pixel;"))
+            #expect(glsl.contains("info.pixel = ollin_pixel;"))
+            // The encode past white is given to every shader of the sketch's own.
+            #expect(glsl.contains("vec3 linearToExtendedSrgb(vec3 c)"))
+        }
+        // The page writes the value on a user shader's layer, and on no other:
+        // a page with no shader of its own weighs what it weighed.
+        let page = try OllinApp.webPage(of: recording, form: .inline)
+        #expect(page.contains("\"px\":["))
+        let plain = try OllinApp.webPage(of: try OllinApp.recordWebFrames(of: Filtered(), frames: 2, fps: 30), form: .inline)
+        #expect(!plain.contains("\"px\":[") && !plain.contains("linearToExtendedSrgb"))
+    }
+
     @Test func feedbackAndFieldsAreStateful() throws {
         let remembering = try OllinApp.recordWebFrames(of: Remembering(), frames: 4, fps: 30)
         #expect(remembering.isStateful)
@@ -1077,6 +1130,7 @@ import OllinWebGate
             ("Argued", { Argued() }, 4, 2),
             ("UserFilter", { UserFilter() }, 4, 3),
             ("UserCombine", { UserCombine() }, 4, 1),
+            ("ScaledUser", { ScaledUser() }, 4, 2),
             ("Chained", { Chained() }, 4, 2),
             ("Composed", { Composed() }, 6, 4),
             ("Ordered", { Ordered() }, 6, 5),

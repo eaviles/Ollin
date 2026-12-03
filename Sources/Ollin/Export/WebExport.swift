@@ -1900,6 +1900,8 @@ enum WebUserShaderGLSL {
         if modules.contains(.domain) { sections.insert("domain") }
         if modules.contains(.complex) { sections.insert("complex") }
         if modules.contains(.visual) { sections.insert("visual") }
+        // What a shader of a sketch's own is given whatever it asks for.
+        sections.insert("user")
         let library = WebShaderLibrary.translate(WebShaderSources.library, wanted: sections)
         guard library.isClean else { throw WebShaderError(diagnostics: library.unsupported) }
         let source = user.source
@@ -1922,6 +1924,7 @@ enum WebUserShaderGLSL {
         if user.variant >= 2 { out += "uniform sampler2D ollin_src1;\n" }
         out += """
         uniform vec2 ollin_resolution;
+        uniform vec2 ollin_pixel;
         uniform vec2 ollin_mouse;
         uniform float ollin_time;
         uniform float ollin_dt;
@@ -1935,6 +1938,7 @@ enum WebUserShaderGLSL {
         out += """
         struct ShaderInfo {
             vec2 resolution;
+            vec2 pixel;
             vec2 mouse;
             float time;
             float deltaTime;
@@ -1968,6 +1972,7 @@ enum WebUserShaderGLSL {
         void main() {
             ShaderInfo info;
             info.resolution = ollin_resolution;
+            info.pixel = ollin_pixel;
             info.mouse = ollin_mouse;
             info.time = ollin_time;
             info.deltaTime = ollin_dt;
@@ -2618,7 +2623,7 @@ enum WebPlayer {
         var p = program(FX_VS, USERS[index]);
         function u(n) { return gl.getUniformLocation(p, n); }
         entry = { p: p, viewport: u('ollin_viewport'), src0: u('ollin_src0'), src1: u('ollin_src1'),
-                  resolution: u('ollin_resolution'), mouse: u('ollin_mouse'), time: u('ollin_time'),
+                  resolution: u('ollin_resolution'), pixel: u('ollin_pixel'), mouse: u('ollin_mouse'), time: u('ollin_time'),
                   dt: u('ollin_dt'), frame: u('ollin_frame'), paramCount: u('ollin_paramCount'),
                   params: u('ollin_params') };
         userPrograms[index] = entry;
@@ -3592,6 +3597,7 @@ enum WebPlayer {
           gl.uniform1i(i === 0 ? e.src0 : e.src1, i);
         }
         gl.uniform2f(e.resolution, out.w, out.h);
+        gl.uniform2f(e.pixel, layer.px[0], layer.px[1]);
         gl.uniform2f(e.mouse, mouse.x, mouse.y);
         gl.uniform1f(e.time, sketchTime(kf));
         gl.uniform1f(e.dt, 1 / D.rate);

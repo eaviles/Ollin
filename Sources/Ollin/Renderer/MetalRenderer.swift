@@ -3066,7 +3066,10 @@ final class MetalRenderer {
         let flared = applyLensFlare(drawer, resolved: blurred, depth: mainDepthResolve,
                                     into: commandBuffer, width: width, height: height,
                                     pooled: true)
+        // The window's frame is as large as the drawable, so its filters are
+        // told how many of its texels make a canvas pixel and keep their sizes.
         let filtered = applyFrameFilters(drawer, resolved: flared, width: width, height: height,
+                                         scale: viewport.y > 0 ? Double(height) / Double(viewport.y) : 1,
                                          into: commandBuffer, pooled: true)
         // The overlay, over everything the frame did to itself. Untouched when
         // the frame drew none.

@@ -14,8 +14,19 @@ import COllinShaders
 /// ```
 ///
 /// `uv` runs 0…1 across the layer (top-left origin), and `info` carries `time`,
-/// `deltaTime`, `frame`, `resolution`, `mouse`, and your own `params` (read with
-/// `param(info, i)`). Return a straight (non-premultiplied) sRGB color.
+/// `deltaTime`, `frame`, `resolution`, `pixel`, `mouse`, and your own `params`
+/// (read with `param(info, i)`). Return a straight (non-premultiplied) sRGB color.
+///
+/// `resolution` is the layer's size in its own texels, and `pixel` is one canvas
+/// pixel in `uv`. A layer kept at a `scale` other than 1 has fewer or more
+/// texels than the canvas has pixels, so a size meant in pixels is measured by
+/// `pixel` (`uv / info.pixel` is the place in canvas pixels, and
+/// `uv + float2(12.0, 0.0) * info.pixel` is 12 of them to the right) and holds
+/// at any scale. On a full-size layer the two agree.
+///
+/// A component past 1 in what `shade` returns is light past white, and it is
+/// kept. A shader that works in light encodes with `linearToExtendedSrgb`, the
+/// curve of `linearToSrgb` with nothing cut off.
 ///
 /// How many input layers the shader reads decides what it is: none makes it a
 /// *generator* (`generate(.shader(s))`), one makes it a *filter*
@@ -27,7 +38,9 @@ import COllinShaders
 /// bounding box (so it turns with the shape under a transform) and three more
 /// fields in `info`: `position`, the pixel in canvas points; `distance`, the
 /// signed distance to the shape's edge in the shape's own units (negative
-/// inside); and `along`, the 0...1 fraction along a stroke. Coverage is applied
+/// inside); and `along`, the 0...1 fraction along a stroke. `pixel` is there a
+/// canvas pixel as a share of the surface the shape is drawn into, so
+/// `info.position * info.pixel` is the place on that surface from 0 to 1. Coverage is applied
 /// after `shade` returns, so a shader-painted edge is as sharp as a flat one. A
 /// mesh under `fill(shader)` draws with the shader as its surface texture, read
 /// at the mesh's uvs. Everything below applies to the paint form too: the

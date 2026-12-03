@@ -143,11 +143,30 @@ public final class Accumulator {
     public func filtered(_ filter: Filter) -> RenderTarget { meanLayer.filtered(filter) }
 
     /// The mean as the base of a two-input `Combine`, with `aux` as the second
-    /// input, returning a new layer as ``RenderTarget/combined(with:_:)`` does.
+    /// input, returning a new layer as `RenderTarget.combined(with:_:)` does.
     /// The running state stays untouched.
     public func combined(with aux: RenderTarget, _ op: Combine) -> RenderTarget {
         meanLayer.combined(with: aux, op)
     }
+
+    /// The same combine with another persistent layer as the second input: a
+    /// feedback layer's picture of this frame, an accumulator's mean, or a
+    /// simulation field's state, as `RenderTarget.combined(with:_:)` takes them.
+    public func combined(with aux: Feedback, _ op: Combine) -> RenderTarget {
+        meanLayer.combined(with: aux.combineLayer, op)
+    }
+    /// The same combine with an accumulator's running mean as the second input.
+    public func combined(with aux: Accumulator, _ op: Combine) -> RenderTarget {
+        meanLayer.combined(with: aux.combineLayer, op)
+    }
+    /// The same combine with a simulation field's state as the second input.
+    public func combined(with aux: SimField, _ op: Combine) -> RenderTarget {
+        meanLayer.combined(with: aux.combineLayer, op)
+    }
+
+    /// The layer a combine reads when this accumulator is one of its two
+    /// inputs: the running mean, the picture `image` shows.
+    var combineLayer: RenderTarget { meanLayer }
 
     /// The mean printed as a picture: scaled by `exposure`, rolled off by the
     /// Reinhard curve, and laid on `ground`, which is added after the curve as a

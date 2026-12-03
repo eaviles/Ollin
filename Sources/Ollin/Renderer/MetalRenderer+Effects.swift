@@ -485,7 +485,7 @@ extension MetalRenderer {
                                   sampler: sampler, format: format,
                                   wrapsX: sf.sim.honorsEdge && sf.edge.wrapsX,
                                   wrapsY: sf.sim.honorsEdge && sf.edge.wrapsY,
-                                  width: pw, height: ph, into: cb, pooled: pooled)
+                                  width: pw, height: ph, scale: sf.scale, into: cb, pooled: pooled)
                     slot.age += 1
                 }
                 target.texture = back
@@ -584,13 +584,20 @@ extension MetalRenderer {
 
     /// Apply the whole-frame `postProcess` filters to the resolved float frame,
     /// returning the texture to present (the input itself when there are none).
+    ///
+    /// `scale` is how many of the frame's texels make a canvas pixel: 1 for an
+    /// export, whose frame is the canvas's size, and the drawable's height over
+    /// the canvas's for a window, whose frame is as large as the window shows
+    /// it. A filter's sizes are canvas pixels, so a blur is as wide in a window
+    /// of any size as in the exported frame.
     func applyFrameFilters(_ drawer: Drawer, resolved: MTLTexture,
-                                   width: Int, height: Int, into cb: MTLCommandBuffer,
+                                   width: Int, height: Int, scale: Double = 1,
+                                   into cb: MTLCommandBuffer,
                                    pooled: Bool) -> MTLTexture {
         var current = resolved
         for filter in drawer.frameFilters {
             if let out = applyFilter(filter, input: current, width: width, height: height,
-                                     into: cb, pooled: pooled) {
+                                     scale: scale, into: cb, pooled: pooled) {
                 current = out
             }
         }
@@ -683,7 +690,7 @@ extension MetalRenderer {
         case let .shader(shader):
             guard let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
             encodeUserShader(shader, variant: .filter, inputs: [input], output: output,
-                             width: width, height: height, into: cb)
+                             width: width, height: height, scale: scale, into: cb)
             return output
         case let .slitScan(history, delay):
             // The layer joins the ring once a frame (a second scan of the same
@@ -1731,7 +1738,7 @@ extension MetalRenderer {
         case let .shader(shader):
             guard let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
             encodeUserShader(shader, variant: .combine, inputs: [base, aux], output: output,
-                             width: width, height: height, into: cb)
+                             width: width, height: height, scale: scale, into: cb)
             return output
         case .mask, .displace, .lineIntegralConvolution, .disperse, .mix, .paintMix, .anaglyph, .wipe:
             return nil   // encoded from `singlePass` above
@@ -1912,7 +1919,8 @@ extension MetalRenderer {
                                modulation: MTLTexture? = nil, inputs: [MTLTexture] = [], age: Int = 0,
                                sampler: MTLSamplerState? = nil, format: MTLPixelFormat? = nil,
                                wrapsX: Bool = false, wrapsY: Bool = false,
-                               width: Int, height: Int, into cb: MTLCommandBuffer, pooled: Bool) {
+                               width: Int, height: Int, scale: Double = 1,
+                               into cb: MTLCommandBuffer, pooled: Bool) {
         // The scratch pair matches the field's precision, or a `.float32` state would
         // lose its low bits on every pass through a half-float intermediate.
         guard let s0 = acquireFilterTexture(width: width, height: height, pooled: pooled, format: format),
@@ -1931,7 +1939,7 @@ extension MetalRenderer {
             }
             if let inject = kernel.inject {
                 encodeUserShader(inject, variant: .simInject, inputs: [state, seed] + inputs, output: s0,
-                                 width: width, height: height, into: cb,
+                                 width: width, height: height, scale: scale, into: cb,
                                  format: format, sampler: sampler, extraRows: simRows(pass: 0))
             } else {
                 encodeEffectFragment(sim.injectFragment, inputs: [state, seed], output: s0,
@@ -1941,7 +1949,7 @@ extension MetalRenderer {
             for i in 0..<steps {
                 let write = (i == steps - 1) ? output : (read === s0 ? s1 : s0)
                 encodeUserShader(kernel.step, variant: .simStep, inputs: [read] + inputs, output: write,
-                                 width: width, height: height, into: cb,
+                                 width: width, height: height, scale: scale, into: cb,
                                  format: format, sampler: sampler, extraRows: simRows(pass: i))
                 read = write
             }
@@ -2916,7 +2924,7 @@ extension MetalRenderer {
                                  into cb: MTLCommandBuffer) {
         if case let .shader(shader) = generator.kind {
             encodeUserShader(shader, variant: .generator, inputs: [], output: output,
-                             width: width, height: height, into: cb)
+                             width: width, height: height, scale: scale, into: cb)
             return
         }
         // Every pattern is one fragment pass described as data (the same
@@ -2965,9 +2973,14 @@ extension MetalRenderer {
     /// at buffer 1. A compile error is reported (stderr once per source, and to the host
     /// sink) and the pass is skipped, so a broken shader never crashes the frame; a
     /// later clean compile clears the reported error.
+    ///
+    /// `scale` is how many texels the output keeps to a canvas pixel. The shader
+    /// is told the layer as it is kept (`resolution`) and one canvas pixel in its
+    /// own coordinates (`pixel`, the measure every built-in pass steps by), so
+    /// which of the two it measures with is the shader's choice.
     private func encodeUserShader(_ shader: Shader, variant: UserShaderVariant,
                                   inputs: [MTLTexture], output: MTLTexture,
-                                  width: Int, height: Int,
+                                  width: Int, height: Int, scale: Double = 1,
                                   into cb: MTLCommandBuffer,
                                   format: MTLPixelFormat? = nil,
                                   sampler: MTLSamplerState? = nil,
@@ -2979,13 +2992,15 @@ extension MetalRenderer {
             return
         }
 
+        let pixel = LayerMeasure(width: width, height: height, scale: scale).pixel
         var u = OllinShaderUniforms(
             resolution: SIMD2(Float(width), Float(height)),
             mouse: frameComputeUniforms.mouse,
             time: frameComputeUniforms.time,
             deltaTime: frameComputeUniforms.dt,
             frame: frameComputeUniforms.frameCount,
-            paramCount: UInt32(min(shader.params.count, Int(OLLIN_SHADER_PARAM_COUNT))))
+            paramCount: UInt32(min(shader.params.count, Int(OLLIN_SHADER_PARAM_COUNT))),
+            pixel: SIMD2(pixel.x, pixel.y))
         // A simulation kernel's rows (texel, pass, age, substeps, inputs) follow the
         // user's own, at the row index the wrapper reads them from.
         let params = shader.paddedParams + extraRows
@@ -3004,10 +3019,6 @@ extension MetalRenderer {
         enc.endEncoding()
     }
 
-    /// Bind what a paint fragment reads beside its geometry: the shader's `params`
-    /// at fragment buffer 0 and the per-frame uniforms at 1 (`resolution` is the
-    /// pass's pixel size, the rest the frame's clock and cursor), the same two
-    /// bindings a layer shader gets.
     /// Draw one stroke medium's run (its pipeline already set, its vertex pairs
     /// bound): the medium's settings and the wet ground bound to the fragment,
     /// then the stroke laid as one coat when the pass carries a stencil (each
@@ -3059,14 +3070,23 @@ extension MetalRenderer {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertexCount)
     }
 
-    func bindPaint(_ shader: Shader, resolution: SIMD2<Float>, into encoder: MTLRenderCommandEncoder) {
+    /// Bind what a paint fragment reads beside its geometry: the shader's `params`
+    /// at fragment buffer 0 and the per-frame uniforms at 1, the same two bindings
+    /// a layer shader gets. `resolution` is the pass's size in texels and
+    /// `viewport` its size in canvas points, so the `pixel` a paint is told is
+    /// one canvas pixel as a share of the surface it draws into: its `position`
+    /// times that is its place on the surface from 0 to 1, however finely the
+    /// surface is kept. The rest is the frame's clock and cursor.
+    func bindPaint(_ shader: Shader, resolution: SIMD2<Float>, viewport: SIMD2<Float>,
+                   into encoder: MTLRenderCommandEncoder) {
         var u = OllinShaderUniforms(
             resolution: resolution,
             mouse: frameComputeUniforms.mouse,
             time: frameComputeUniforms.time,
             deltaTime: frameComputeUniforms.dt,
             frame: frameComputeUniforms.frameCount,
-            paramCount: UInt32(min(shader.params.count, Int(OLLIN_SHADER_PARAM_COUNT))))
+            paramCount: UInt32(min(shader.params.count, Int(OLLIN_SHADER_PARAM_COUNT))),
+            pixel: SIMD2(viewport.x > 0 ? 1 / viewport.x : 0, viewport.y > 0 ? 1 / viewport.y : 0))
         let params = shader.paddedParams
         params.withUnsafeBytes { encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0) }
         encoder.setFragmentBytes(&u, length: MemoryLayout<OllinShaderUniforms>.stride, index: 1)
@@ -4511,7 +4531,7 @@ extension MetalRenderer {
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(triangleBuffer, offset: batch.vertexStart * vertexStride, index: 0)
                 if let paintShader = batch.paintShader {
-                    bindPaint(paintShader, resolution: attachmentSize, into: encoder)
+                    bindPaint(paintShader, resolution: attachmentSize, viewport: viewport, into: encoder)
                 }
                 // A ribbon run's vertices come in pairs (`ollin_ribbon_vertex`).
                 let drawn = batch.isRibbon ? count / 2 : count
@@ -4538,7 +4558,7 @@ extension MetalRenderer {
                 encoder.setFragmentTexture(strip, index: 0)
                 encoder.setFragmentSamplerState(imageSampler, index: 0)
                 if let paintShader = batch.paintShader {
-                    bindPaint(paintShader, resolution: attachmentSize, into: encoder)
+                    bindPaint(paintShader, resolution: attachmentSize, viewport: viewport, into: encoder)
                 }
                 profile.countDraw(batch.kind, count)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: count)
@@ -5238,7 +5258,7 @@ extension MetalRenderer {
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(buffer, offset: run.vertexStart * vertexStride, index: 0)
                 if let paintShader = run.paintShader {
-                    bindPaint(paintShader, resolution: resolution, into: encoder)
+                    bindPaint(paintShader, resolution: resolution, viewport: loopUniforms.viewport, into: encoder)
                 }
                 let drawn = run.isRibbon ? count / 2 : count
                 profile.countDraw(run.kind, drawn)
@@ -5267,7 +5287,7 @@ extension MetalRenderer {
                 encoder.setFragmentTexture(strip, index: 0)
                 encoder.setFragmentSamplerState(imageSampler, index: 0)
                 if let paintShader = run.paintShader {
-                    bindPaint(paintShader, resolution: resolution, into: encoder)
+                    bindPaint(paintShader, resolution: resolution, viewport: loopUniforms.viewport, into: encoder)
                 }
                 profile.countDraw(run.kind, count)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: count)

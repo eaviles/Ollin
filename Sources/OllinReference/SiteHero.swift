@@ -360,7 +360,7 @@ enum SiteHero {
         var p = program(FX_VS, USERS[index]);
         function u(n) { return gl.getUniformLocation(p, n); }
         entry = { p: p, viewport: u('ollin_viewport'), src0: u('ollin_src0'), src1: u('ollin_src1'),
-                  resolution: u('ollin_resolution'), mouse: u('ollin_mouse'), time: u('ollin_time'),
+                  resolution: u('ollin_resolution'), pixel: u('ollin_pixel'), mouse: u('ollin_mouse'), time: u('ollin_time'),
                   dt: u('ollin_dt'), frame: u('ollin_frame'), paramCount: u('ollin_paramCount'),
                   params: u('ollin_params') };
         userPrograms[index] = entry;
@@ -1334,6 +1334,7 @@ enum SiteHero {
           gl.uniform1i(i === 0 ? e.src0 : e.src1, i);
         }
         gl.uniform2f(e.resolution, out.w, out.h);
+        gl.uniform2f(e.pixel, layer.px[0], layer.px[1]);
         gl.uniform2f(e.mouse, mouse.x, mouse.y);
         gl.uniform1f(e.time, sketchTime(kf));
         gl.uniform1f(e.dt, 1 / D.rate);

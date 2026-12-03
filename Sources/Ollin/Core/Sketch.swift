@@ -4413,14 +4413,16 @@ open class Sketch {
 
     /// Run a user-supplied `Shader` as a source layer, returning the `RenderTarget`
     /// it filled. Sugar for `generate(.shader(shader))`; draw it with `.image`,
-    /// filter it, or feed it into another effect.
+    /// filter it, or feed it into another effect. `scale` keeps the layer at
+    /// fewer texels (or more); a shader that measures by `info.pixel` draws the
+    /// same picture at any scale, softer or sharper.
     public func generate(_ shader: Shader, scale: Double = 1) -> RenderTarget {
         generate(.shader(shader), scale: scale)
     }
 
     /// Run a user-supplied `Shader` as a source layer of an explicit size (rather
-    /// than the canvas size): the shader's `info.resolution` is that size, so a
-    /// tile or panel gets its own undistorted render.
+    /// than the canvas size): the shader's `info.resolution` is that size times
+    /// `scale`, so a tile or panel gets its own undistorted render.
     public func generate(_ shader: Shader, width: Int, height: Int,
                          scale: Double = 1) -> RenderTarget {
         generate(.shader(shader), width: width, height: height, scale: scale)

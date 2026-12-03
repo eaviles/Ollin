@@ -127,14 +127,16 @@ closer to it than to any other mark:
 ```metal
 float4 shade(float2 uv, ShaderInfo info) {
     float4 field = sampleRaw(info, uv);
-    float2 here = uv * info.resolution;
+    float2 here = uv / info.pixel;          // this pixel, in the canvas pixels the field measures in
     // Step to the edge and a little past it, so the lookup lands in the mark rather than
     // on its soft rim. Signing the overshoot serves both sides: from outside the shape the
     // direction already points inward, and from inside it points out.
     float2 inside = here + field.gb * (abs(field.r) + 4.0 * sign(field.r));
-    return sampleAux(info, inside / info.resolution);
+    return sampleAux(info, inside * info.pixel);
 }
 ```
+
+The field's distance is in canvas pixels on a layer kept at any scale. So the shader measures by [`info.pixel`](../Shaders/Shaders.md#sizes-in-canvas-pixels), a canvas pixel in `uv`, and the walk lands on the edge on a half-size layer too.
 
 Run it as a combine, with the field as the base and the drawn marks as the second input:
 

@@ -9,7 +9,7 @@ import Foundation
 package enum WebShaderLibrary {
 
     /// The section names, in the order the library defines them.
-    package static let sectionNames = ["base", "hash", "noise", "color", "sdf", "domain", "complex", "visual"]
+    package static let sectionNames = ["base", "user", "hash", "noise", "color", "sdf", "domain", "complex", "visual"]
 
     /// The sections the framework's own segments mark for the page, beyond the
     /// helper library: `shapes` (the analytic primitives' coverage, in
