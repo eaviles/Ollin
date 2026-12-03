@@ -1138,6 +1138,11 @@ let package = Package(
         // drawn from chance, after Zdeněk Sýkora.
         example("Recreations/ZdenekSykora/Structure"),
         example("Recreations/ZdenekSykora/Lines"),
+        // Zdenek Sykora, a second visit: GrayStructure is his first Structure of
+        // 1962 to 1963, placed by hand under one rule about neighbors. Macrostructure
+        // is a slanted piece of a Structure, enlarged until its borders read as lines.
+        example("Recreations/ZdenekSykora/GrayStructure"),
+        example("Recreations/ZdenekSykora/Macrostructure"),
         // The letter meem reduced to a disc and a line and written right to
         // left, and the Roots of 1977 on, a flower above the ground and its
         // roots below as words in Urdu script cut at the cloth's edge, after

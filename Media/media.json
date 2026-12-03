@@ -440,7 +440,9 @@
     ],
     "Recreations/ZdenekSykora": [
       "Recreations/ZdenekSykora/Structure",
-      "Recreations/ZdenekSykora/Lines"
+      "Recreations/ZdenekSykora/Lines",
+      "Recreations/ZdenekSykora/GrayStructure",
+      "Recreations/ZdenekSykora/Macrostructure"
     ],
     "Recreations/AnwarJalalShemza": [
       "Recreations/AnwarJalalShemza/Meem",
@@ -1113,10 +1115,12 @@
     "Recreations/ZdenekSykora": {
       "of": [
         "Recreations/ZdenekSykora/Structure",
-        "Recreations/ZdenekSykora/Lines"
+        "Recreations/ZdenekSykora/Lines",
+        "Recreations/ZdenekSykora/GrayStructure",
+        "Recreations/ZdenekSykora/Macrostructure"
       ],
-      "image": "groups/Recreations-ZdenekSykora.jpg?v=ff984a02",
-      "imageSmall": "groups/Recreations-ZdenekSykora-640.jpg?v=d76f49c7"
+      "image": "groups/Recreations-ZdenekSykora.jpg?v=b69f1436",
+      "imageSmall": "groups/Recreations-ZdenekSykora-640.jpg?v=f2549d1f"
     },
     "Rendering": {
       "of": [
@@ -12820,6 +12824,28 @@
       "stillSmall": "examples/Recreations/WaldemarCordeiro/IdeiaVisivel/still-640.jpg?v=1f14b483",
       "seed": 1
     },
+    "Recreations/ZdenekSykora/GrayStructure": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1200,
+      "motion": 65.217,
+      "sound": false,
+      "source": "0cb9bec48c8691df",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 2734993,
+        "loopSmall": 976100,
+        "still": 239798,
+        "stillSmall": 91155
+      },
+      "loop": "examples/Recreations/ZdenekSykora/GrayStructure/loop.mp4?v=cc59c858",
+      "loopSmall": "examples/Recreations/ZdenekSykora/GrayStructure/loop-640.mp4?v=0f5e1c88",
+      "still": "examples/Recreations/ZdenekSykora/GrayStructure/still.jpg?v=424d435e",
+      "stillSmall": "examples/Recreations/ZdenekSykora/GrayStructure/still-640.jpg?v=7dcaa122",
+      "seed": 1
+    },
     "Recreations/ZdenekSykora/Lines": {
       "width": 1080,
       "height": 1080,
@@ -12840,6 +12866,28 @@
       "loopSmall": "examples/Recreations/ZdenekSykora/Lines/loop-640.mp4?v=dbdd264e",
       "still": "examples/Recreations/ZdenekSykora/Lines/still.jpg?v=588def80",
       "stillSmall": "examples/Recreations/ZdenekSykora/Lines/still-640.jpg?v=cc5a2028",
+      "seed": 1
+    },
+    "Recreations/ZdenekSykora/Macrostructure": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 980,
+      "motion": 105.875,
+      "sound": false,
+      "source": "9b2fa581a05e7f8c",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 5927580,
+        "loopSmall": 1158642,
+        "still": 45024,
+        "stillSmall": 18293
+      },
+      "loop": "examples/Recreations/ZdenekSykora/Macrostructure/loop.mp4?v=3d60d86c",
+      "loopSmall": "examples/Recreations/ZdenekSykora/Macrostructure/loop-640.mp4?v=743561a4",
+      "still": "examples/Recreations/ZdenekSykora/Macrostructure/still.jpg?v=227472ad",
+      "stillSmall": "examples/Recreations/ZdenekSykora/Macrostructure/still-640.jpg?v=dbba2b4d",
       "seed": 1
     },
     "Recreations/ZdenekSykora/Structure": {
