@@ -359,7 +359,9 @@
     ],
     "Recreations/VeraMolnar": [
       "Recreations/VeraMolnar/DesOrdres",
-      "Recreations/VeraMolnar/Interruptions"
+      "Recreations/VeraMolnar/Interruptions",
+      "Recreations/VeraMolnar/LettresDeMaMere",
+      "Recreations/VeraMolnar/HommageADurer"
     ],
     "Recreations/VicenteRojo": [
       "Recreations/VicenteRojo/Negaciones",
@@ -1055,10 +1057,12 @@
     "Recreations/VeraMolnar": {
       "of": [
         "Recreations/VeraMolnar/DesOrdres",
-        "Recreations/VeraMolnar/Interruptions"
+        "Recreations/VeraMolnar/Interruptions",
+        "Recreations/VeraMolnar/LettresDeMaMere",
+        "Recreations/VeraMolnar/HommageADurer"
       ],
-      "image": "groups/Recreations-VeraMolnar.jpg?v=06eda3b6",
-      "imageSmall": "groups/Recreations-VeraMolnar-640.jpg?v=3681c702"
+      "image": "groups/Recreations-VeraMolnar.jpg?v=783e2b81",
+      "imageSmall": "groups/Recreations-VeraMolnar-640.jpg?v=549e3bd3"
     },
     "Recreations/VicenteRojo": {
       "of": [
@@ -12301,6 +12305,28 @@
       "stillSmall": "examples/Recreations/VeraMolnar/DesOrdres/still-640.jpg?v=18751e3f",
       "width": 1080
     },
+    "Recreations/VeraMolnar/HommageADurer": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 11.359,
+      "sound": false,
+      "source": "9fefa1cf5ff04c10",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 3456121,
+        "loopSmall": 1476282,
+        "still": 311252,
+        "stillSmall": 125455
+      },
+      "loop": "examples/Recreations/VeraMolnar/HommageADurer/loop.mp4?v=d7a9785c",
+      "loopSmall": "examples/Recreations/VeraMolnar/HommageADurer/loop-640.mp4?v=e4a50c63",
+      "still": "examples/Recreations/VeraMolnar/HommageADurer/still.jpg?v=0072dfcc",
+      "stillSmall": "examples/Recreations/VeraMolnar/HommageADurer/still-640.jpg?v=b5da0f2d",
+      "seed": 1
+    },
     "Recreations/VeraMolnar/Interruptions": {
       "width": 1080,
       "height": 1080,
@@ -12316,6 +12342,28 @@
       },
       "still": "examples/Recreations/VeraMolnar/Interruptions/still.jpg?v=fd2faa1f",
       "stillSmall": "examples/Recreations/VeraMolnar/Interruptions/still-640.jpg?v=ecf815ff",
+      "seed": 1
+    },
+    "Recreations/VeraMolnar/LettresDeMaMere": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 640,
+      "motion": 51.13,
+      "sound": false,
+      "source": "128c053920e974fa",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 7420450,
+        "loopSmall": 1958904,
+        "still": 633754,
+        "stillSmall": 185851
+      },
+      "loop": "examples/Recreations/VeraMolnar/LettresDeMaMere/loop.mp4?v=c01e9ef0",
+      "loopSmall": "examples/Recreations/VeraMolnar/LettresDeMaMere/loop-640.mp4?v=d3c9c04e",
+      "still": "examples/Recreations/VeraMolnar/LettresDeMaMere/still.jpg?v=6f082290",
+      "stillSmall": "examples/Recreations/VeraMolnar/LettresDeMaMere/still-640.jpg?v=ef59f5dd",
       "seed": 1
     },
     "Recreations/VicenteRojo/MexicoBajoLaLluvia": {

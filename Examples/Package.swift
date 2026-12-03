@@ -919,6 +919,11 @@ let package = Package(
         // Examples/Recreations/README.md).
         example("Recreations/VeraMolnar/Interruptions"),
         example("Recreations/VeraMolnar/DesOrdres"),
+        // Vera Molnar, a second visit. LettresDeMaMere writes her wordless letters: each line
+        // calm at its start and restless at its end, more so in each later letter. HommageADurer
+        // joins the sixteen numbers of the magic square in Melencolia I with one line.
+        example("Recreations/VeraMolnar/LettresDeMaMere"),
+        example("Recreations/VeraMolnar/HommageADurer"),
         example("Recreations/GeorgNees/Schotter"),
         example("Recreations/FriederNake/HommageAPaulKlee"),
         example("Recreations/FriederNake/WalkThroughRaster"),
