@@ -72,7 +72,7 @@ These painters worked with flat areas of color placed side by side or laid one o
 
 These pictures are built out of letters, typed characters, and signs. Some of the signs can still be read. Others are only shapes.
 
-| [![Waldemar Cordeiro](https://media.ollin.art/groups/Recreations-WaldemarCordeiro-640.jpg?v=3197384f)](WaldemarCordeiro/) | [![Anwar Jalal Shemza](https://media.ollin.art/groups/Recreations-AnwarJalalShemza-640.jpg?v=52fb02b2)](AnwarJalalShemza/) | [![Vicente Rojo](https://media.ollin.art/groups/Recreations-VicenteRojo-640.jpg?v=5cdcc7ff)](VicenteRojo/) | [![Osamu Sato](https://media.ollin.art/groups/Recreations-OsamuSato-640.jpg?v=f06909c7)](OsamuSato/) |
+| [![Waldemar Cordeiro](https://media.ollin.art/groups/Recreations-WaldemarCordeiro-640.jpg?v=b5f30cb2)](WaldemarCordeiro/) | [![Anwar Jalal Shemza](https://media.ollin.art/groups/Recreations-AnwarJalalShemza-640.jpg?v=52fb02b2)](AnwarJalalShemza/) | [![Vicente Rojo](https://media.ollin.art/groups/Recreations-VicenteRojo-640.jpg?v=5cdcc7ff)](VicenteRojo/) | [![Osamu Sato](https://media.ollin.art/groups/Recreations-OsamuSato-640.jpg?v=f06909c7)](OsamuSato/) |
 |---|---|---|---|
 | [**Waldemar Cordeiro**](WaldemarCordeiro/), 1925 to 1973. Made the first computer art in Brazil, printed in typed characters. | [**Anwar Jalal Shemza**](AnwarJalalShemza/), 1928 to 1985. Took a letter apart into a disc and a line. | [**Vicente Rojo**](VicenteRojo/), 1932 to 2021. A painter and designer who helped turn Mexican art toward abstraction. | [**Osamu Sato**](OsamuSato/), born 1960. Made a book of designs, each built from one basic shape. |
 

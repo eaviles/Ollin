@@ -371,7 +371,9 @@
     ],
     "Recreations/WaldemarCordeiro": [
       "Recreations/WaldemarCordeiro/Derivadas",
-      "Recreations/WaldemarCordeiro/Gente"
+      "Recreations/WaldemarCordeiro/Gente",
+      "Recreations/WaldemarCordeiro/EspiralDeArquimedes",
+      "Recreations/WaldemarCordeiro/IdeiaVisivel"
     ],
     "Rendering": [
       "Rendering/Grassland",
@@ -1073,10 +1075,12 @@
     "Recreations/WaldemarCordeiro": {
       "of": [
         "Recreations/WaldemarCordeiro/Derivadas",
-        "Recreations/WaldemarCordeiro/Gente"
+        "Recreations/WaldemarCordeiro/Gente",
+        "Recreations/WaldemarCordeiro/EspiralDeArquimedes",
+        "Recreations/WaldemarCordeiro/IdeiaVisivel"
       ],
-      "image": "groups/Recreations-WaldemarCordeiro.jpg?v=59867714",
-      "imageSmall": "groups/Recreations-WaldemarCordeiro-640.jpg?v=3197384f"
+      "image": "groups/Recreations-WaldemarCordeiro.jpg?v=2ed3bcb8",
+      "imageSmall": "groups/Recreations-WaldemarCordeiro-640.jpg?v=b5f30cb2"
     },
     "Recreations/ZdenekSykora": {
       "of": [
@@ -12424,6 +12428,28 @@
       "stillSmall": "examples/Recreations/WaldemarCordeiro/Derivadas/still-640.jpg?v=f5a0cbe2",
       "width": 1080
     },
+    "Recreations/WaldemarCordeiro/EspiralDeArquimedes": {
+      "width": 1080,
+      "height": 1268,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 2.635,
+      "sound": false,
+      "source": "1f5a49d2974cdcb5",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 1950103,
+        "loopSmall": 585110,
+        "still": 175461,
+        "stillSmall": 55078
+      },
+      "loop": "examples/Recreations/WaldemarCordeiro/EspiralDeArquimedes/loop.mp4?v=93721c3a",
+      "loopSmall": "examples/Recreations/WaldemarCordeiro/EspiralDeArquimedes/loop-640.mp4?v=b1e430d4",
+      "still": "examples/Recreations/WaldemarCordeiro/EspiralDeArquimedes/still.jpg?v=4a38104f",
+      "stillSmall": "examples/Recreations/WaldemarCordeiro/EspiralDeArquimedes/still-640.jpg?v=06198d99",
+      "seed": 1
+    },
     "Recreations/WaldemarCordeiro/Gente": {
       "width": 1920,
       "height": 1080,
@@ -12444,6 +12470,28 @@
       "loopSmall": "examples/Recreations/WaldemarCordeiro/Gente/loop-640.mp4?v=8c1b4817",
       "still": "examples/Recreations/WaldemarCordeiro/Gente/still.jpg?v=968230c6",
       "stillSmall": "examples/Recreations/WaldemarCordeiro/Gente/still-640.jpg?v=f842578c",
+      "seed": 1
+    },
+    "Recreations/WaldemarCordeiro/IdeiaVisivel": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 4.756,
+      "sound": false,
+      "source": "826027449150fbbf",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 1303164,
+        "loopSmall": 222848,
+        "still": 108595,
+        "stillSmall": 43859
+      },
+      "loop": "examples/Recreations/WaldemarCordeiro/IdeiaVisivel/loop.mp4?v=5d51a5c2",
+      "loopSmall": "examples/Recreations/WaldemarCordeiro/IdeiaVisivel/loop-640.mp4?v=8f9d4f43",
+      "still": "examples/Recreations/WaldemarCordeiro/IdeiaVisivel/still.jpg?v=df3250ff",
+      "stillSmall": "examples/Recreations/WaldemarCordeiro/IdeiaVisivel/still-640.jpg?v=1f14b483",
       "seed": 1
     },
     "Recreations/ZdenekSykora/Lines": {

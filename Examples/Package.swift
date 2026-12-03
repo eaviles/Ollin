@@ -1085,6 +1085,11 @@ let package = Package(
         // A crowd printed on continuous-form paper at four degrees of
         // contrast, hung side by side, after Waldemar Cordeiro.
         example("Recreations/WaldemarCordeiro/Gente", [.samplePhotos]),
+        // Cordeiro's Concrete painting. EspiralDeArquimedes: the 1952 optical development
+        // of the spiral of Archimedes, ruled circles, a red spiral, a traveling disk.
+        // IdeiaVisivel: Ideia visivel of 1956, 21 lines, each stopped by one before it.
+        example("Recreations/WaldemarCordeiro/EspiralDeArquimedes"),
+        example("Recreations/WaldemarCordeiro/IdeiaVisivel"),
         // The Ondulaciones of 1975 and 1976, a ribbon of hard-edge bands that
         // wraps disc after disc in concentric arcs, and the fields cut by
         // circles of 1973, after Kazuya Sakai.
