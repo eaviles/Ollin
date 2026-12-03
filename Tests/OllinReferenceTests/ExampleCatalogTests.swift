@@ -224,7 +224,13 @@ struct ExampleCatalogTests {
         let complex = ExampleCatalog.matches("complex", in: entries).map(\.path)
         #expect(complex.first == "Shaders/ComplexPlane")
         #expect(complex.contains("Shaders/Meromorphic"), "found through its description")
-        let turan = Set(ExampleCatalog.matches("turan", in: entries).map(\.path))
-        #expect(turan == ["Shaders/ComplexPlane", "Shaders/ImaginaryLog", "Shaders/Meromorphic"])
+        // The name alone is a short run of letters, and other sketches' names
+        // hold it too (a painting titled "Pintura" does). So the name finds at
+        // least his three, and the address finds exactly them.
+        let his: Set = ["Shaders/ComplexPlane", "Shaders/ImaginaryLog", "Shaders/Meromorphic"]
+        let byName = Set(ExampleCatalog.matches("turan", in: entries).map(\.path))
+        #expect(byName.isSuperset(of: his))
+        let byAddress = Set(ExampleCatalog.matches("hturan.com", in: entries).map(\.path))
+        #expect(byAddress == his)
     }
 }

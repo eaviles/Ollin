@@ -781,8 +781,8 @@ let package = Package(
         // subscribes to them, so the feedback inset is the round-trip (like
         // OSCLoopback). Open Syphon's Simple Client to see it cross-app.
         example("Integration/SyphonLoopback", [.syphon]),
-        // Subscribes to any external Syphon source (openFrameworks, Resolume, …)
-        // and draws it letterboxed — the "see what's out there" viewer.
+        // Subscribes to any external Syphon source and draws it letterboxed:
+        // the "see what's out there" viewer.
         example("Integration/SyphonViewer", [.syphon]),
         // Publishes its frames to the Ollin Camera virtual camera, so any
         // webcam app (Photo Booth, Zoom, a browser) reads the sketch as a live
