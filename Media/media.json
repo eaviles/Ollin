@@ -481,7 +481,9 @@
     ],
     "Recreations/GuntherGerzso": [
       "Recreations/GuntherGerzso/MansionDelAgua",
-      "Recreations/GuntherGerzso/Simbiosis"
+      "Recreations/GuntherGerzso/Simbiosis",
+      "Recreations/GuntherGerzso/LaCiudadPerdida",
+      "Recreations/GuntherGerzso/RojoAzulAmarillo"
     ],
     "Recreations/MathiasGoeritz": [
       "Recreations/MathiasGoeritz/TorresDeSatelite",
@@ -851,10 +853,12 @@
     "Recreations/GuntherGerzso": {
       "of": [
         "Recreations/GuntherGerzso/MansionDelAgua",
-        "Recreations/GuntherGerzso/Simbiosis"
+        "Recreations/GuntherGerzso/Simbiosis",
+        "Recreations/GuntherGerzso/LaCiudadPerdida",
+        "Recreations/GuntherGerzso/RojoAzulAmarillo"
       ],
-      "image": "groups/Recreations-GuntherGerzso.jpg?v=b7a5f0b8",
-      "imageSmall": "groups/Recreations-GuntherGerzso-640.jpg?v=04c82a81"
+      "image": "groups/Recreations-GuntherGerzso.jpg?v=64d6aa48",
+      "imageSmall": "groups/Recreations-GuntherGerzso-640.jpg?v=1d977342"
     },
     "Recreations/HassanSharif": {
       "of": [
@@ -10793,6 +10797,28 @@
       "stillSmall": "examples/Recreations/GeorgNees/Schotter/still-640.jpg?v=01911a6c",
       "width": 1080
     },
+    "Recreations/GuntherGerzso/LaCiudadPerdida": {
+      "width": 1382,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 9.289,
+      "sound": false,
+      "source": "cdc38224c23af656",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 3747048,
+        "loopSmall": 1063609,
+        "still": 223629,
+        "stillSmall": 77015
+      },
+      "loop": "examples/Recreations/GuntherGerzso/LaCiudadPerdida/loop.mp4?v=6053104b",
+      "loopSmall": "examples/Recreations/GuntherGerzso/LaCiudadPerdida/loop-640.mp4?v=309f395b",
+      "still": "examples/Recreations/GuntherGerzso/LaCiudadPerdida/still.jpg?v=05244ea6",
+      "stillSmall": "examples/Recreations/GuntherGerzso/LaCiudadPerdida/still-640.jpg?v=ede2af16",
+      "seed": 1
+    },
     "Recreations/GuntherGerzso/MansionDelAgua": {
       "width": 1334,
       "height": 1080,
@@ -10813,6 +10839,28 @@
       "loopSmall": "examples/Recreations/GuntherGerzso/MansionDelAgua/loop-640.mp4?v=f0ad2728",
       "still": "examples/Recreations/GuntherGerzso/MansionDelAgua/still.jpg?v=84840372",
       "stillSmall": "examples/Recreations/GuntherGerzso/MansionDelAgua/still-640.jpg?v=7cef765d",
+      "seed": 1
+    },
+    "Recreations/GuntherGerzso/RojoAzulAmarillo": {
+      "width": 1232,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 22.009,
+      "sound": false,
+      "source": "fe1ad12b8476da0d",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 2338168,
+        "loopSmall": 766529,
+        "still": 251494,
+        "stillSmall": 79449
+      },
+      "loop": "examples/Recreations/GuntherGerzso/RojoAzulAmarillo/loop.mp4?v=8f76f718",
+      "loopSmall": "examples/Recreations/GuntherGerzso/RojoAzulAmarillo/loop-640.mp4?v=e11a593e",
+      "still": "examples/Recreations/GuntherGerzso/RojoAzulAmarillo/still.jpg?v=15992a0c",
+      "stillSmall": "examples/Recreations/GuntherGerzso/RojoAzulAmarillo/still-640.jpg?v=fa5229e7",
       "seed": 1
     },
     "Recreations/GuntherGerzso/Simbiosis": {

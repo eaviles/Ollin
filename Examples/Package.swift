@@ -1201,6 +1201,11 @@ let package = Package(
         // Gunther Gerzso.
         example("Recreations/GuntherGerzso/MansionDelAgua"),
         example("Recreations/GuntherGerzso/Simbiosis"),
+        // Gunther Gerzso, a second visit: LaCiudadPerdida is a city of small lit blocks
+        // that sinks into its ground and is found again (1948); RojoAzulAmarillo is a
+        // gold board ruled line by line with a drafting machine (1970).
+        example("Recreations/GuntherGerzso/LaCiudadPerdida"),
+        example("Recreations/GuntherGerzso/RojoAzulAmarillo"),
         // Five wedges of painted concrete on a traffic island, seen from a
         // passing car, and a square of gilded metal punched in rows and lit
         // by candles, after Mathias Goeritz.
