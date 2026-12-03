@@ -262,7 +262,9 @@
     ],
     "Recreations/BridgetRiley": [
       "Recreations/BridgetRiley/Current",
-      "Recreations/BridgetRiley/Fragment3"
+      "Recreations/BridgetRiley/Fragment3",
+      "Recreations/BridgetRiley/MovementInSquares",
+      "Recreations/BridgetRiley/Cataract3"
     ],
     "Recreations/CaseyReas": [
       "Recreations/CaseyReas/Touching",
@@ -781,10 +783,12 @@
     "Recreations/BridgetRiley": {
       "of": [
         "Recreations/BridgetRiley/Current",
-        "Recreations/BridgetRiley/Fragment3"
+        "Recreations/BridgetRiley/Fragment3",
+        "Recreations/BridgetRiley/MovementInSquares",
+        "Recreations/BridgetRiley/Cataract3"
       ],
-      "image": "groups/Recreations-BridgetRiley.jpg?v=b60256e3",
-      "imageSmall": "groups/Recreations-BridgetRiley-640.jpg?v=a2555ef2"
+      "image": "groups/Recreations-BridgetRiley.jpg?v=48ad21fa",
+      "imageSmall": "groups/Recreations-BridgetRiley-640.jpg?v=599edc22"
     },
     "Recreations/CarlosCruzDiez": {
       "of": [
@@ -10284,26 +10288,48 @@
       "stillSmall": "examples/Recreations/AnwarJalalShemza/Roots/still-640.jpg?v=68467839",
       "seed": 1
     },
+    "Recreations/BridgetRiley/Cataract3": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 1.224,
+      "sound": false,
+      "source": "ade9ebeb49eabb63",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 9981505,
+        "loopSmall": 2528763,
+        "still": 1026274,
+        "stillSmall": 265854
+      },
+      "loop": "examples/Recreations/BridgetRiley/Cataract3/loop.mp4?v=5c561a3b",
+      "loopSmall": "examples/Recreations/BridgetRiley/Cataract3/loop-640.mp4?v=a65f7af6",
+      "still": "examples/Recreations/BridgetRiley/Cataract3/still.jpg?v=24bd1791",
+      "stillSmall": "examples/Recreations/BridgetRiley/Cataract3/still-640.jpg?v=c525262a",
+      "seed": 1
+    },
     "Recreations/BridgetRiley/Current": {
       "width": 1080,
       "height": 1080,
-      "length": "10.0s",
+      "length": "lap",
       "seconds": 10.0,
-      "frame": 480,
-      "motion": 14.852,
+      "frame": 0,
+      "motion": 2.086,
       "sound": false,
-      "source": "461a3a24b6f8a3af",
-      "rendered": "2026-10-02",
+      "source": "833625ae33d48dc7",
+      "rendered": "2026-12-03",
       "bytes": {
-        "loop": 7938043,
-        "loopSmall": 2632948,
-        "still": 566151,
-        "stillSmall": 184791
+        "loop": 12415844,
+        "loopSmall": 2706546,
+        "still": 741432,
+        "stillSmall": 202088
       },
-      "loop": "examples/Recreations/BridgetRiley/Current/loop.mp4?v=f23d0bd5",
-      "loopSmall": "examples/Recreations/BridgetRiley/Current/loop-640.mp4?v=65efb422",
-      "still": "examples/Recreations/BridgetRiley/Current/still.jpg?v=84441a39",
-      "stillSmall": "examples/Recreations/BridgetRiley/Current/still-640.jpg?v=121d4eca",
+      "loop": "examples/Recreations/BridgetRiley/Current/loop.mp4?v=3b383952",
+      "loopSmall": "examples/Recreations/BridgetRiley/Current/loop-640.mp4?v=82c0ffd7",
+      "still": "examples/Recreations/BridgetRiley/Current/still.jpg?v=a69ce6c3",
+      "stillSmall": "examples/Recreations/BridgetRiley/Current/still-640.jpg?v=cd24d5a9",
       "seed": 1
     },
     "Recreations/BridgetRiley/Fragment3": {
@@ -10325,6 +10351,28 @@
       "still": "examples/Recreations/BridgetRiley/Fragment3/still.jpg?v=1ff4ea60",
       "stillSmall": "examples/Recreations/BridgetRiley/Fragment3/still-640.jpg?v=bf51efdf",
       "width": 1080
+    },
+    "Recreations/BridgetRiley/MovementInSquares": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 57.557,
+      "sound": false,
+      "source": "eee9027c68339d1f",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 1305675,
+        "loopSmall": 359355,
+        "still": 79543,
+        "stillSmall": 42270
+      },
+      "loop": "examples/Recreations/BridgetRiley/MovementInSquares/loop.mp4?v=35b19774",
+      "loopSmall": "examples/Recreations/BridgetRiley/MovementInSquares/loop-640.mp4?v=eac1b453",
+      "still": "examples/Recreations/BridgetRiley/MovementInSquares/still.jpg?v=2788dc41",
+      "stillSmall": "examples/Recreations/BridgetRiley/MovementInSquares/still-640.jpg?v=d6339179",
+      "seed": 1
     },
     "Recreations/CarlosCruzDiez/Chromointerference": {
       "width": 1920,

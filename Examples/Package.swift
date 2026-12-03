@@ -930,6 +930,11 @@ let package = Package(
         example("Recreations/FriederNake/RandomPolygon"),
         example("Recreations/BridgetRiley/Fragment3"),
         example("Recreations/BridgetRiley/Current"),
+        // Bridget Riley, a second visit. MovementInSquares is a checkerboard whose
+        // columns narrow to a fold (1961). Cataract3 is wavy bands of paired colors
+        // that pass from gray into red and turquoise (1967).
+        example("Recreations/BridgetRiley/MovementInSquares"),
+        example("Recreations/BridgetRiley/Cataract3"),
         example("Recreations/OsamuSato/Totem"),
         example("Recreations/OsamuSato/Alphabet"),
         example("Recreations/OsamuSato/StraightLines"),
