@@ -973,6 +973,11 @@ let package = Package(
         // two-part combinations.
         example("Recreations/SolLeWitt/FiftyPoints"),
         example("Recreations/SolLeWitt/ArcsCirclesGrids"),
+        // Sol LeWitt, a second visit: Wall Drawing 273 (seven walls of red, blue, and yellow
+        // lines from the sides, corners, and center to points on a pencil grid) and Wall
+        // Drawing 237 (a trapezoid placed by one long sentence, written beside it).
+        example("Recreations/SolLeWitt/LinesToPointsOnAGrid"),
+        example("Recreations/SolLeWitt/LocationOfATrapezoid"),
         // A written instruction, elements given behaviors, and the surface
         // left to record what they did to each other, after Casey Reas.
         example("Recreations/CaseyReas/Touching"),

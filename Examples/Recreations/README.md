@@ -28,7 +28,7 @@ These artists let chance make some of the decisions. They wrote a rule, then use
 
 These artists wrote the instructions first. Then they followed them by hand, or gave them to other people to draw on a wall. The instructions are part of the work, and they are often shown beside it.
 
-| [![Sol LeWitt](https://media.ollin.art/groups/Recreations-SolLeWitt-640.jpg?v=edcbd044)](SolLeWitt/) | [![Hassan Sharif](https://media.ollin.art/groups/Recreations-HassanSharif-640.jpg?v=68d4ada2)](HassanSharif/) | [![Owen Schuh](https://media.ollin.art/groups/Recreations-OwenSchuh-640.jpg?v=316d6303)](OwenSchuh/) |  |
+| [![Sol LeWitt](https://media.ollin.art/groups/Recreations-SolLeWitt-640.jpg?v=3ae93ff6)](SolLeWitt/) | [![Hassan Sharif](https://media.ollin.art/groups/Recreations-HassanSharif-640.jpg?v=68d4ada2)](HassanSharif/) | [![Owen Schuh](https://media.ollin.art/groups/Recreations-OwenSchuh-640.jpg?v=316d6303)](OwenSchuh/) |  |
 |---|---|---|---|
 | [**Sol LeWitt**](SolLeWitt/), 1928 to 2007. Separated the idea of a drawing from the hand that draws it. | [**Hassan Sharif**](HassanSharif/), 1951 to 2016. The artist the Gulf's conceptual art starts with. | [**Owen Schuh**](OwenSchuh/), born 1982. Paints and draws mathematics by hand. |  |
 

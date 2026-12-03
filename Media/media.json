@@ -353,7 +353,9 @@
     ],
     "Recreations/SolLeWitt": [
       "Recreations/SolLeWitt/FiftyPoints",
-      "Recreations/SolLeWitt/ArcsCirclesGrids"
+      "Recreations/SolLeWitt/ArcsCirclesGrids",
+      "Recreations/SolLeWitt/LinesToPointsOnAGrid",
+      "Recreations/SolLeWitt/LocationOfATrapezoid"
     ],
     "Recreations/VeraMolnar": [
       "Recreations/VeraMolnar/DesOrdres",
@@ -1043,10 +1045,12 @@
     "Recreations/SolLeWitt": {
       "of": [
         "Recreations/SolLeWitt/FiftyPoints",
-        "Recreations/SolLeWitt/ArcsCirclesGrids"
+        "Recreations/SolLeWitt/ArcsCirclesGrids",
+        "Recreations/SolLeWitt/LinesToPointsOnAGrid",
+        "Recreations/SolLeWitt/LocationOfATrapezoid"
       ],
-      "image": "groups/Recreations-SolLeWitt.jpg?v=cce123ae",
-      "imageSmall": "groups/Recreations-SolLeWitt-640.jpg?v=edcbd044"
+      "image": "groups/Recreations-SolLeWitt.jpg?v=b61d8a8c",
+      "imageSmall": "groups/Recreations-SolLeWitt-640.jpg?v=3ae93ff6"
     },
     "Recreations/VeraMolnar": {
       "of": [
@@ -12236,6 +12240,50 @@
       "stillSmall": "examples/Recreations/SolLeWitt/FiftyPoints/still-640.jpg?v=878f8441",
       "width": 1080,
       "settled": "2026-11-29"
+    },
+    "Recreations/SolLeWitt/LinesToPointsOnAGrid": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1620,
+      "motion": 13.661,
+      "sound": false,
+      "source": "177f897c3c412f2d",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 4339177,
+        "loopSmall": 1581375,
+        "still": 448982,
+        "stillSmall": 166782
+      },
+      "loop": "examples/Recreations/SolLeWitt/LinesToPointsOnAGrid/loop.mp4?v=3dd01716",
+      "loopSmall": "examples/Recreations/SolLeWitt/LinesToPointsOnAGrid/loop-640.mp4?v=9e392a3f",
+      "still": "examples/Recreations/SolLeWitt/LinesToPointsOnAGrid/still.jpg?v=2040a412",
+      "stillSmall": "examples/Recreations/SolLeWitt/LinesToPointsOnAGrid/still-640.jpg?v=15870840",
+      "seed": 1
+    },
+    "Recreations/SolLeWitt/LocationOfATrapezoid": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 1500,
+      "motion": 2.492,
+      "sound": false,
+      "source": "6f09a68a72282399",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 2010284,
+        "loopSmall": 328237,
+        "still": 95758,
+        "stillSmall": 35004
+      },
+      "loop": "examples/Recreations/SolLeWitt/LocationOfATrapezoid/loop.mp4?v=06b7f564",
+      "loopSmall": "examples/Recreations/SolLeWitt/LocationOfATrapezoid/loop-640.mp4?v=935da44f",
+      "still": "examples/Recreations/SolLeWitt/LocationOfATrapezoid/still.jpg?v=abfa0619",
+      "stillSmall": "examples/Recreations/SolLeWitt/LocationOfATrapezoid/still-640.jpg?v=a560bf26",
+      "seed": 1
     },
     "Recreations/VeraMolnar/DesOrdres": {
       "bytes": {
