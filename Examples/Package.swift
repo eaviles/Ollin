@@ -1151,6 +1151,11 @@ let package = Package(
         // Buenos Aires in 1959.
         example("Recreations/MacEntyreVidal/Circunferencias"),
         example("Recreations/MacEntyreVidal/Focos"),
+        // Mac Entyre and Vidal, a second visit. Trama: one family of circles woven
+        // with two rectangles of ruled lines whose gap changes by a constant amount.
+        // CajaGenerativa: a box of tinted acrylic and bent aluminum mirroring a room.
+        example("Recreations/MacEntyreVidal/Trama"),
+        example("Recreations/MacEntyreVidal/CajaGenerativa"),
         // A grid of 10 by 10 units on a surface of 4:5 and eight parts on it,
         // the warm ones displaced a unit a step along the border and the cold
         // ones along the diagonal, ruled in thin lines with a few cells painted

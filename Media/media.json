@@ -448,7 +448,9 @@
     ],
     "Recreations/MacEntyreVidal": [
       "Recreations/MacEntyreVidal/Circunferencias",
-      "Recreations/MacEntyreVidal/Focos"
+      "Recreations/MacEntyreVidal/Focos",
+      "Recreations/MacEntyreVidal/Trama",
+      "Recreations/MacEntyreVidal/CajaGenerativa"
     ],
     "Recreations/DoraMaurer": [
       "Recreations/DoraMaurer/Displacements",
@@ -938,10 +940,12 @@
     "Recreations/MacEntyreVidal": {
       "of": [
         "Recreations/MacEntyreVidal/Circunferencias",
-        "Recreations/MacEntyreVidal/Focos"
+        "Recreations/MacEntyreVidal/Focos",
+        "Recreations/MacEntyreVidal/Trama",
+        "Recreations/MacEntyreVidal/CajaGenerativa"
       ],
-      "image": "groups/Recreations-MacEntyreVidal.jpg?v=129f6548",
-      "imageSmall": "groups/Recreations-MacEntyreVidal-640.jpg?v=7e8fae8c"
+      "image": "groups/Recreations-MacEntyreVidal.jpg?v=dfc55cdb",
+      "imageSmall": "groups/Recreations-MacEntyreVidal-640.jpg?v=81bb5b1c"
     },
     "Recreations/ManfredMohr": {
       "of": [
@@ -11438,6 +11442,28 @@
       "seed": 1,
       "settled": "2026-12-01"
     },
+    "Recreations/MacEntyreVidal/CajaGenerativa": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 60,
+      "motion": 16.725,
+      "sound": false,
+      "source": "ac0e7a657680b46a",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 1469973,
+        "loopSmall": 260531,
+        "still": 68597,
+        "stillSmall": 28503
+      },
+      "loop": "examples/Recreations/MacEntyreVidal/CajaGenerativa/loop.mp4?v=d3d4e516",
+      "loopSmall": "examples/Recreations/MacEntyreVidal/CajaGenerativa/loop-640.mp4?v=c30232fb",
+      "still": "examples/Recreations/MacEntyreVidal/CajaGenerativa/still.jpg?v=51949161",
+      "stillSmall": "examples/Recreations/MacEntyreVidal/CajaGenerativa/still-640.jpg?v=6e406b14",
+      "seed": 1
+    },
     "Recreations/MacEntyreVidal/Circunferencias": {
       "bytes": {
         "loop": 7329510,
@@ -11480,6 +11506,23 @@
       "loopSmall": "examples/Recreations/MacEntyreVidal/Focos/loop-640.mp4?v=ba3fdc13",
       "still": "examples/Recreations/MacEntyreVidal/Focos/still.jpg?v=c181cbdf",
       "stillSmall": "examples/Recreations/MacEntyreVidal/Focos/still-640.jpg?v=779b2ceb",
+      "seed": 1
+    },
+    "Recreations/MacEntyreVidal/Trama": {
+      "width": 656,
+      "height": 1440,
+      "length": "still",
+      "stillBecause": "holds still",
+      "frame": 0,
+      "motion": 0.342,
+      "source": "e6f3b2bf51674b8c",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "still": 284453,
+        "stillSmall": 69798
+      },
+      "still": "examples/Recreations/MacEntyreVidal/Trama/still.jpg?v=ead7e685",
+      "stillSmall": "examples/Recreations/MacEntyreVidal/Trama/still-640.jpg?v=ab94c855",
       "seed": 1
     },
     "Recreations/ManfredMohr/CubicLimit": {
