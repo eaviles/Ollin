@@ -1115,6 +1115,11 @@ let package = Package(
         // circles of 1973, after Kazuya Sakai.
         example("Recreations/KazuyaSakai/Ondulaciones"),
         example("Recreations/KazuyaSakai/RightOff"),
+        // A second visit to Kazuya Sakai. PinturaNo9 is the straight-edged canvas of 1969,
+        // painted in coats with tape over the black and white. Integrales is the canvas on
+        // its corner of 1979: rippling ribbons and rings, cut straight and slid apart.
+        example("Recreations/KazuyaSakai/PinturaNo9"),
+        example("Recreations/KazuyaSakai/Integrales"),
         // The Markov-chain designs of 1964, a grid of five gouaches decided
         // cell by cell from the two before, and the Artificial Mondrian
         // series of 1969, lines of chance lengths closing into colored

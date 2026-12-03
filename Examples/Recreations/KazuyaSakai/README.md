@@ -4,9 +4,9 @@
 
 ## Kazuya Sakai
 
-| [![Ondulaciones](https://media.ollin.art/examples/Recreations/KazuyaSakai/Ondulaciones/still-640.jpg?v=06b63208)](Ondulaciones/) | [![RightOff](https://media.ollin.art/examples/Recreations/KazuyaSakai/RightOff/still-640.jpg?v=5c206a4b)](RightOff/) |  |  |
+| [![Integrales](https://media.ollin.art/examples/Recreations/KazuyaSakai/Integrales/still-640.jpg?v=196d9b38)](Integrales/) | [![Ondulaciones](https://media.ollin.art/examples/Recreations/KazuyaSakai/Ondulaciones/still-640.jpg?v=06b63208)](Ondulaciones/) | [![PinturaNo9](https://media.ollin.art/examples/Recreations/KazuyaSakai/PinturaNo9/still-640.jpg?v=1b119948)](PinturaNo9/) | [![RightOff](https://media.ollin.art/examples/Recreations/KazuyaSakai/RightOff/still-640.jpg?v=5c206a4b)](RightOff/) |
 |---|---|---|---|
-| [Ondulaciones](Ondulaciones/) | [RightOff](RightOff/) |  |  |
+| [Integrales](Integrales/) | [Ondulaciones](Ondulaciones/) | [PinturaNo9](PinturaNo9/) | [RightOff](RightOff/) |
 
 | Born | Died | Wing |
 |---|---|---|
@@ -22,9 +22,15 @@ Around 1973 the circle came into the fields, in canvases named for the music he 
 
 He left Mexico in 1977 and spent the rest of his life in Texas. He held the Tinker Chair at the University of Texas at Austin for a year, taught two years in San Antonio, and from 1980 until he retired in 1997 taught at the University of Texas at Dallas. The bands went on changing after the move. At the McNay in 1979 they were sliced and overlapped on shaped canvases, with gradients in place of flat colors. In the 1980s came the *Genroku* paintings, layered planes after the Japanese period of that name, shown at the Museo de Arte Moderno in 1987. A series of computer-generated *Sky* prints followed, shown at the Second International Symposium on Electronic Art in 1990. He died in Dallas on August 27, 2001. The Museo de Arte Moderno gave his Mexican years a retrospective in 2016, *Kazuya Sakai en México (1965-1977)*. In 2025 it hung the seven *Ondulaciones* canvases it owns, with the music they are named for playing in the room.
 
+### What he made
+
+**Pintura No. 9 (1969)** is from the years when the brush stroke left his painting. It is a square canvas built from straight edges alone. A blue frame runs around a white ground. Inside it stands a shape like a house. It has a roof of nested stripes, a black box cut by a red V, and a yellow mast down the middle. A column of bars rises from the bottom edge and bends into slanted bands. Small boxes with slanted faces hang at the corners. The painting hung in the Central Pavilion of the Venice Biennale in 2024, and Sonia Becce's note for it says how the surface was made. He put several layers of acrylic resin on some sections. He covered the black and white ones with masking tape, to keep the resin off. She writes that the abrupt cuts, sharp points and slanted lines give parts of the picture "an illusion of three-dimensionality."
+
+**Integrales II (Edgard Varèse) (1979)** is from two years after he left Mexico for Texas, and is in the Dallas Museum of Art. It is a square canvas 141 centimeters a side, and the museum's picture shows it hung on its corner. The ground is split between a red field and a blue one. Ribbons run over it that ripple instead of turning around discs, and rings sit around three centers. Each ribbon is a ladder of tones of one or two colors, where the *Ondulaciones* set unlike colors side by side. Straight cuts stop the ribbons and the rings short, and what continues past a cut has moved along it. Lillian Michel describes the paintings he showed at the McNay Art Institute that year in the same terms. The flowing bands and circles, she writes, "were now sliced and overlapped."
+
 ### Rebuilding his work
 
-The rule under the *Ondulaciones* is one line. A ribbon of parallel bands follows a path of arcs and straight runs, and every band is that path moved across by its own width. A computer draws that exactly: on a circle the offset is a concentric arc, on a run a parallel line. Neighbors share their edge point for point, and the fills meet with nothing between them. The two sketches here keep the rule and deal the route he composed by hand.
+The four sketches here follow him across ten years. `PinturaNo9` and `RightOff` come before the ribbons: a canvas of straight edges, and the fields where the circle came in. `Ondulaciones` is the ribbon itself, and its rule is one line. A ribbon of parallel bands follows a path of arcs and straight runs, and every band is that path moved across by its own width. A computer draws that exactly: on a circle the offset is a concentric arc, on a run a parallel line. `Integrales` is from his Texas years, when he cut the ribbon with straight lines and slid the pieces. Each sketch keeps what its painting shows and deals the numbers he chose by hand.
 
 - [**Ondulaciones**](Ondulaciones/): the undulations of 1975 and 1976.
 
@@ -54,6 +60,34 @@ The rule under the *Ondulaciones* is one line. A ribbon of parallel bands follow
   swift run Example-Recreations-KazuyaSakai-RightOff --seed 2 --export-svg right-off.svg --frame 0
   ```
 
+- [**PinturaNo9**](PinturaNo9/): the straight edges of 1969, after *Pintura No. 9*.
+
+  A blue frame, a house with a striped roof, a black box cut by a red V, and a yellow mast. Under the house a column of bars bends into slanted bands, and small boxes are drawn as a flat front with slanted faces. Every area of paint is one flat outline. None lies on another, except inside the small emblem at the lower right. A lap opens on the finished painting and clears to a bare canvas. Then it is painted again. The black and white go on first, with strips of tape over them. The colors follow one coat at a time, and the tape comes off at the end. `chevrons` sets how many stripes each slope of the roof carries, and `stripes` how many black stripes stand in the ramp under the house. `depth` is how far the boxes reach back, and at 0 they are flat squares. `coats` is how many coats the thick colors get, while the frame always stops at one and stays a shade paler. The seed deals the proportions and the boxes, and a click deals the next canvas. An original Ollin interpretation, measured off the Biennale's picture of the painting. The order of the work is a guess from the Biennale's note on how he painted it.
+
+  ```sh
+  swift run Example-Recreations-KazuyaSakai-PinturaNo9
+  ```
+
+  The canvas as flat outlines, one for every area of paint:
+
+  ```sh
+  swift run Example-Recreations-KazuyaSakai-PinturaNo9 --seed 1 --export-svg pintura-no-9.svg --frame 0
+  ```
+
+- [**Integrales**](Integrales/): the cut ribbons of 1979, after *Integrales II (Edgard Varèse)*.
+
+  A square on its corner, half red and half blue, with ring sets under rippling ribbons. The picture is first laid out whole. Then straight cuts cross it, each one upright or along one of the canvas's two edge directions. Everything on the far side of a cut slides along it, so a ribbon that crossed the line whole now arrives in two places. A lap opens on the whole picture and makes the cuts one at a time. It holds the pieces apart, then slides them home, and the ripples travel along their ribbons all the while. `cuts` is how many lines cross the canvas, and `slide` how far the pieces move, with nothing cut at 0. `ripple` is how far each ribbon swings, and at 0 it runs straight. `tones` is the steps in every ladder of color. The seed deals the cuts, the centers and the headings, and a click deals the next canvas. An original Ollin interpretation, read off the museum's picture of the painting. No published account says how he laid the cuts out, so the sliding cut is this sketch's reading.
+
+  ```sh
+  swift run Example-Recreations-KazuyaSakai-Integrales
+  ```
+
+  The pieces as clipped groups, every ring a circle and every band of a ribbon one outline:
+
+  ```sh
+  swift run Example-Recreations-KazuyaSakai-Integrales --seed 1 --export-svg integrales.svg --frame 660
+  ```
+
 ### Further reading
 
 - [*Filles de Kilimanjaro III (Miles Davis)*](https://blanton.emuseum.com/objects/15134/filles-de-kilimanjaro-iii-miles-davis) at the Blanton Museum of Art, with [*Miles Davis, A Tribute to Jack Johnson (II) Right Off*](https://blanton.emuseum.com/objects/13898/miles-davis-a-tribute-to-jack-johnson-ii-right-off), the two paintings this folder was read from, and [the first on Google Arts & Culture](https://artsandculture.google.com/asset/filles-de-kilimanjaro-iii-miles-davis-kazuya-sakai/9QF9GenSAnLZjw)
@@ -62,6 +96,9 @@ The rule under the *Ondulaciones* is one line. A ribbon of parallel bands follow
 - [*Kazuya Sakai y Plural*](https://letraslibres.com/revista/kazuya-sakai-y-plural/), in *Letras Libres*, on the magazine's logotype, covers and pages
 - [Kazuya Sakai](https://mapadelarte.museomoderno.org/en/artistas/kazuya-sakai) in the Museo Moderno de Buenos Aires's map of Argentine art
 - [Kazuya Sakai on Wikipedia](https://es.wikipedia.org/wiki/Kazuya_Sakai) (in Spanish)
+- [Kazuya Sakai at the 60th Venice Biennale](https://www.labiennale.org/en/art/2024/abstractions/kazuya-sakai), with Sonia Becce's note on *Pintura No. 9* and how it was painted, and [a photograph of the whole canvas](https://4columns.org/d-souza-aruna/venice-biennale-2024) in Aruna D'Souza's review of the show for *4Columns*
+- [*Integrales II (Edgard Varèse)*](https://artsandculture.google.com/asset/integrales-ii-edgard-var%C3%A8se-kazuya-sakai/ogFqGWfNsF2nsg), the Dallas Museum of Art's record on Google Arts & Culture
+- [*Aus den sieben Tagen (K. Stockhausen)*](https://muac.unam.mx/objeto/aus-den-sieben-tagen?lang=en) at the Museo Universitario Arte Contemporáneo, a diptych of 1976 that the museum reads as fifteen sets of rings, one for each of the composer's fifteen texts
 
 ### About these homages
 

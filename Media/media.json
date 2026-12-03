@@ -434,7 +434,9 @@
     ],
     "Recreations/KazuyaSakai": [
       "Recreations/KazuyaSakai/Ondulaciones",
-      "Recreations/KazuyaSakai/RightOff"
+      "Recreations/KazuyaSakai/RightOff",
+      "Recreations/KazuyaSakai/PinturaNo9",
+      "Recreations/KazuyaSakai/Integrales"
     ],
     "Recreations/ZdenekSykora": [
       "Recreations/ZdenekSykora/Structure",
@@ -924,10 +926,12 @@
     "Recreations/KazuyaSakai": {
       "of": [
         "Recreations/KazuyaSakai/Ondulaciones",
-        "Recreations/KazuyaSakai/RightOff"
+        "Recreations/KazuyaSakai/RightOff",
+        "Recreations/KazuyaSakai/PinturaNo9",
+        "Recreations/KazuyaSakai/Integrales"
       ],
-      "image": "groups/Recreations-KazuyaSakai.jpg?v=cf28a4fe",
-      "imageSmall": "groups/Recreations-KazuyaSakai-640.jpg?v=db452603"
+      "image": "groups/Recreations-KazuyaSakai.jpg?v=4e2594f1",
+      "imageSmall": "groups/Recreations-KazuyaSakai-640.jpg?v=c8f535f5"
     },
     "Recreations/LygiaPape": {
       "of": [
@@ -11353,6 +11357,28 @@
       "stillSmall": "examples/Recreations/JosefAlbers/Homage/still-640.jpg?v=443362bd",
       "width": 1080
     },
+    "Recreations/KazuyaSakai/Integrales": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 800,
+      "motion": 4.096,
+      "sound": false,
+      "source": "7ac10e5e10e7dcbd",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 2699034,
+        "loopSmall": 590213,
+        "still": 130366,
+        "stillSmall": 51270
+      },
+      "loop": "examples/Recreations/KazuyaSakai/Integrales/loop.mp4?v=1a05c7f4",
+      "loopSmall": "examples/Recreations/KazuyaSakai/Integrales/loop-640.mp4?v=e66e869d",
+      "still": "examples/Recreations/KazuyaSakai/Integrales/still.jpg?v=770df773",
+      "stillSmall": "examples/Recreations/KazuyaSakai/Integrales/still-640.jpg?v=196d9b38",
+      "seed": 1
+    },
     "Recreations/KazuyaSakai/Ondulaciones": {
       "width": 1080,
       "height": 1080,
@@ -11373,6 +11399,28 @@
       "loopSmall": "examples/Recreations/KazuyaSakai/Ondulaciones/loop-640.mp4?v=b701de5f",
       "still": "examples/Recreations/KazuyaSakai/Ondulaciones/still.jpg?v=f2e79655",
       "stillSmall": "examples/Recreations/KazuyaSakai/Ondulaciones/still-640.jpg?v=06b63208",
+      "seed": 1
+    },
+    "Recreations/KazuyaSakai/PinturaNo9": {
+      "width": 1080,
+      "height": 1080,
+      "length": "lap",
+      "seconds": 10.0,
+      "frame": 0,
+      "motion": 94.165,
+      "sound": false,
+      "source": "000c270491968009",
+      "rendered": "2026-12-03",
+      "bytes": {
+        "loop": 1936866,
+        "loopSmall": 435834,
+        "still": 166494,
+        "stillSmall": 74132
+      },
+      "loop": "examples/Recreations/KazuyaSakai/PinturaNo9/loop.mp4?v=ca7f8760",
+      "loopSmall": "examples/Recreations/KazuyaSakai/PinturaNo9/loop-640.mp4?v=f4ed6f7d",
+      "still": "examples/Recreations/KazuyaSakai/PinturaNo9/still.jpg?v=8d7734ff",
+      "stillSmall": "examples/Recreations/KazuyaSakai/PinturaNo9/still-640.jpg?v=1b119948",
       "seed": 1
     },
     "Recreations/KazuyaSakai/RightOff": {
