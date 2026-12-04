@@ -1,5 +1,6 @@
 import Foundation
 import Ollin
+import OllinSamplePhotos
 import OllinVision
 import OllinRecord3D
 
@@ -14,7 +15,10 @@ import OllinRecord3D
 /// drawn afterward at a normalized `depth(_:)` is occluded by the scene: a
 /// field of discs hung at a depth plane is hidden where you (nearer) pass in
 /// front of them, and shows where the wall behind is farther. Drag up and down
-/// to move the plane toward and away from the camera.
+/// to move the plane toward and away from the camera. With no camera, or under
+/// `--photo`, it reads a bundled photograph of a figure standing off a wall,
+/// and since nobody can lean in to a photograph, the plane travels from the
+/// lens to the wall and back by itself.
 ///
 /// The metric mode swaps estimation for measurement.
 /// `camera(.intrinsic(frame.intrinsics))` makes a metric camera from the
@@ -52,8 +56,12 @@ private func modelsPath(_ name: String) -> String {
 final class DepthOcclusion: Sketch {
     static let modelPath = modelsPath("DepthAnythingV2SmallF16.mlpackage")
 
-    let camera = Camera()
-    lazy var depth = ModelTracker(camera, modelAt: URL(fileURLWithPath: Self.modelPath))
+    // A camera where this Mac has one, and a bundled photograph where it does
+    // not, so there is always a figure standing off a wall for the discs to
+    // pass behind. `--photo` takes the picture even where a camera would have
+    // worked, which is how a still of this sketch is made.
+    let feed = Camera.orStill(SamplePhoto.reaching.load())
+    lazy var depth = ModelTracker(feed, modelAt: URL(fileURLWithPath: Self.modelPath))
 
     /// The metric feed: a tethered iPhone streaming RGBD over USB.
     let device = Record3DDevice()
@@ -63,7 +71,6 @@ final class DepthOcclusion: Sketch {
     var planeMeters = 1.0
 
     override func setup() {
-        try? camera.start()
         device.start()
     }
 
@@ -87,14 +94,14 @@ final class DepthOcclusion: Sketch {
             return drawStatus("The depth model isn't downloaded yet.\n" +
                               "Run Scripts/fetch-models.sh, then relaunch.", style: .warning)
         }
-        guard let frame = camera.frame else { return drawStatus("Waiting for camera…") }
+        guard let frame = feed.frame else { return drawStatus(feed.waitingMessage) }
         if let reason = depth.unavailableReason { return drawStatus(reason, style: .warning) }
         if !depth.isLoaded {
             return drawStatus("Loading the depth model…\n" +
                               "The first run prepares it for this Mac; after that it starts instantly.")
         }
 
-        guard let rect = camera.fittedRectangle(in: canvasRectangle) else { return }
+        guard let rect = feed.fittedRectangle(in: canvasRectangle) else { return }
 
         // Reading `map` arms it and returns the latest depth map (white = nearest);
         // until the first one lands, just show the camera.
@@ -113,7 +120,11 @@ final class DepthOcclusion: Sketch {
 
         // The depth plane: drag up/down to move it toward (near) or away (far). The
         // discs hang at this depth, so you hide the ones you stand in front of.
-        let plane = mouseIsPressed ? map(mouseY, 0, height, 0.05, 0.95) : 0.5
+        // In front of the camera it rests halfway and you do the moving; over
+        // the photograph nobody can, so the plane makes the trip itself, from
+        // the lens to the wall and back every twelve seconds.
+        let resting = feed.isLive ? 0.5 : 0.5 - 0.42 * cos(time * .tau / 12)
+        let plane = mouseIsPressed ? map(mouseY, 0, height, 0.05, 0.95) : resting
         depth(plane)
 
         // A field of discs suspended at the plane. Each is a 2D mark, occluded by

@@ -58,6 +58,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 ### Fixed
 
 - **A sketch's camera is never the Ollin Camera.** Where the Ollin Camera was the system's default, `Camera()` opened it and every camera sketch drew its test card. No `Camera.Device` opens it now: `.default` takes the built-in camera, and `.continuity` finds an iPhone listed as an external camera. [Camera](Docs/Vision/Vision.md#camera)
+- **`DepthOcclusion` draws with no camera.** With no camera, or under `--photo`, it showed only "Waiting for camera…". A bundled photograph now stands in, and the discs travel from the lens to the wall and back by themselves. [DepthOcclusion](Examples/3D/Depth/DepthOcclusion/)
 - **The framework builds for the iOS simulator again.** An import outside its file's own platform guard had broken the build, and the first frame stopped on a kind of texture a simulated GPU lacks. [In the simulator](Docs/Tools/OnThePhone.md#in-the-simulator)
 - **A gradient along a 3D line no longer starts over at the camera.** An `.alongPath` gradient on a line the camera's near plane cuts now reads its place on the whole line. It used to stretch itself over the part in view.
 - **A recording starts whole.** Ollin Capture dropped frames in the first half second of every recording, while its video opened. A recording now begins on the first frame the video can take and holds every frame from there. [Making one](Docs/3D/Phone.md#making-one)

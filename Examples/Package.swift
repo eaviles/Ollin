@@ -359,7 +359,7 @@ let package = Package(
         example("3D/Lighting/PointShadow"),
         example("3D/Depth/DepthCompositing"),
         example("3D/Depth/DepthCloud", [.vision, .samplePhotos]),
-        example("3D/Depth/DepthOcclusion", [.vision, .record3D]),
+        example("3D/Depth/DepthOcclusion", [.vision, .record3D, .samplePhotos]),
         example("3D/Depth/Record3DCloud", [.record3D]),
         example("3D/Depth/DepthLiftedPose", [.vision, .record3D]),
         // A made-up hall walked all the way around, scanned side by side; C cycles
