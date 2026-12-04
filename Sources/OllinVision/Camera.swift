@@ -4,11 +4,11 @@ import CoreImage
 import CoreMedia
 import CoreVideo
 import os
-#if canImport(AppKit)
+#if os(macOS)
 import AppKit
 #endif
 
-/// The Mac's camera as a frame source for a sketch — the built-in FaceTime
+/// The Mac's camera as a frame source for a sketch: the built-in FaceTime
 /// camera, a Continuity Camera iPhone, or an external webcam. Create one in
 /// `setup()`, `start()` it, then draw `frame` in `draw()`. Attach a tracker
 /// (`FaceTracker`, and the ones to come) to the same camera to get recognition
@@ -28,7 +28,10 @@ import AppKit
 public final class Camera: FrameSource, VideoFeed {
 
     /// Which camera to use. `.default` is the system's default video device (the
-    /// built-in camera on most Macs); the rest pick the first device of a kind.
+    /// built-in camera on most Macs); the rest pick the first device of a kind,
+    /// and the default when none of that kind is connected. None of them is
+    /// ever the Ollin Camera, the virtual camera sketches publish to: reading
+    /// it would show its test card, or the sketch's own frames.
     public enum Device: Sendable {
         case `default`
         case builtIn
@@ -89,7 +92,7 @@ public final class Camera: FrameSource, VideoFeed {
         // otherwise still in flight while the process deallocates, which races on
         // shared framework state and can crash. `stopRunning()` is synchronous, so
         // the capture queue is drained before termination proceeds.
-        #if canImport(AppKit)
+        #if os(macOS)
         teardown.observer = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [teardown] _ in
@@ -198,7 +201,7 @@ public final class Camera: FrameSource, VideoFeed {
 
     /// The latest captured frame as a drawable `Image`, or `nil` before the first
     /// frame arrives (or while permission is pending). A fresh image each new
-    /// frame — hold it only for the current `draw()`, don't cache it across frames.
+    /// frame, so hold it only for the current `draw()`, never across frames.
     public var frame: Image? {
         guard let box = store.latest else { return nil }
         let id = ObjectIdentifier(box.cgImage)
@@ -262,25 +265,85 @@ public final class Camera: FrameSource, VideoFeed {
         session.addOutput(output)
     }
 
-    private static func resolveDevice(_ device: Device) -> AVCaptureDevice? {
-        let type: AVCaptureDevice.DeviceType
+    /// What choosing a camera reads off a device, so the choice can be tested
+    /// without one.
+    struct Candidate: Equatable {
+        enum Kind: Equatable { case builtIn, continuity, external, deskView }
+        var kind: Kind
+        /// The virtual camera the Ollin Camera extension installs
+        /// (`Apps/OllinCameraApp`): it shows what a sketch publishes, and a
+        /// test card while nothing does.
+        var isOllinCamera = false
+    }
+
+    /// Which of `candidates` a camera asking for `device` opens, given the
+    /// index of the system's default device among them: the first of the
+    /// asked kind, and the default's choice when none is connected. The
+    /// default is the system's own, unless that is the Ollin Camera; then it
+    /// is the built-in camera, or else the first device there is. The Ollin
+    /// Camera is never chosen: a sketch reading it would show the test card,
+    /// or its own frames.
+    nonisolated static func choice(_ device: Device, among candidates: [Candidate],
+                                   systemDefault: Int?) -> Int? {
+        let usable = candidates.indices.filter { !candidates[$0].isOllinCamera }
+        let fallback: Int? = {
+            if let systemDefault, usable.contains(systemDefault) { return systemDefault }
+            return usable.first { candidates[$0].kind == .builtIn } ?? usable.first
+        }()
+        let wanted: Candidate.Kind
         switch device {
-        case .default:    return AVCaptureDevice.default(for: .video)
-        case .builtIn:    type = .builtInWideAngleCamera
-        case .continuity: type = .continuityCamera
-        case .external:   type = .external
-        // The desk view is a camera a Mac makes out of a phone standing beside
-        // it. A phone has no such camera of its own, so the ask falls back to
-        // the one it has.
-        #if os(macOS)
-        case .deskView:   type = .deskViewCamera
-        #else
-        case .deskView:   type = .builtInWideAngleCamera
-        #endif
+        case .default:    return fallback
+        case .builtIn:    wanted = .builtIn
+        case .continuity: wanted = .continuity
+        case .external:   wanted = .external
+        case .deskView:   wanted = .deskView
         }
-        let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [type], mediaType: .video, position: .unspecified)
-        return discovery.devices.first ?? AVCaptureDevice.default(for: .video)
+        return usable.first { candidates[$0].kind == wanted } ?? fallback
+    }
+
+    private static func resolveDevice(_ device: Device) -> AVCaptureDevice? {
+        // The desk view is a camera a Mac makes out of a phone standing beside
+        // it; a phone has no such camera of its own.
+        #if os(macOS)
+        let types: [AVCaptureDevice.DeviceType] = [
+            .builtInWideAngleCamera, .continuityCamera, .external, .deskViewCamera]
+        #else
+        let types: [AVCaptureDevice.DeviceType] = [
+            .builtInWideAngleCamera, .continuityCamera, .external]
+        #endif
+        var devices = AVCaptureDevice.DiscoverySession(
+            deviceTypes: types, mediaType: .video, position: .unspecified).devices
+        let system = AVCaptureDevice.default(for: .video)
+        if let system, !devices.contains(system) { devices.append(system) }
+        let candidates = devices.map {
+            Candidate(deviceType: $0.deviceType, isContinuityCamera: $0.isContinuityCamera,
+                      manufacturer: $0.manufacturer, modelID: $0.modelID)
+        }
+        let index = choice(device, among: candidates,
+                           systemDefault: system.flatMap { devices.firstIndex(of: $0) })
+        return index.map { devices[$0] }
+    }
+}
+
+extension Camera.Candidate {
+    /// A device read from what it says about itself. A nearby iPhone can
+    /// report itself as an external camera that says it is a Continuity
+    /// Camera, so that is asked too; the Ollin Camera is known by the maker
+    /// and model its extension gives it (`OllinCameraProvider.swift`).
+    init(deviceType: AVCaptureDevice.DeviceType, isContinuityCamera: Bool,
+         manufacturer: String, modelID: String) {
+        if deviceType == .continuityCamera || isContinuityCamera {
+            kind = .continuity
+        } else if deviceType == .builtInWideAngleCamera {
+            kind = .builtIn
+        } else {
+            #if os(macOS)
+            kind = deviceType == .deskViewCamera ? .deskView : .external
+            #else
+            kind = .external
+            #endif
+        }
+        isOllinCamera = manufacturer == "Ollin" && modelID == "Ollin Camera"
     }
 }
 
@@ -295,7 +358,7 @@ public enum CameraError: Error, Sendable {
 /// the `FrameStore`, and a copy to the installed frame tap for recognition.
 ///
 /// Defined at file scope (not nested in the `@MainActor` `Camera`) on purpose, so
-/// its delegate method stays **non-isolated** — the capture queue calls it off
+/// its delegate method stays **non-isolated**: the capture queue calls it off
 /// the main thread, and a main-actor-isolated method would trip an executor
 /// assertion the instant that happens. It captures only `Sendable` collaborators,
 /// and its `CIContext` is touched only here on the serial capture queue.
@@ -324,7 +387,7 @@ private final class CameraCaptureDelegate: NSObject,
 
 /// Holds the capture session and the app-termination observer so the camera can
 /// stop the pipeline from the `@Sendable` `willTerminate` block and the nonisolated
-/// `deinit` — both off the main actor. `AVCaptureSession.stopRunning()` is
+/// `deinit`, both off the main actor. `AVCaptureSession.stopRunning()` is
 /// documented safe to call from any thread, and the observer token is set once in
 /// `init` and read once in `deinit`, so the unchecked `Sendable` is sound.
 private final class Teardown: @unchecked Sendable {

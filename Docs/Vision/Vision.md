@@ -110,7 +110,7 @@ guard let rect = drawFrame(camera) else { return }
 
 `drawFrame` accepts any `VideoFeed`. `VideoFeed` is the core protocol that `Camera` and [`VideoPlayer`](../Video/Video.md) conform to, and it supplies `frame`, `frameSize`, and the letterboxing `fittedRectangle(in:)`. If you want the typed pieces, `frame` is the latest captured frame, or `nil` before the first one. `fittedRectangle(in:)` returns the letterboxed rectangle alone. A sketch uses it when it draws something derived from a frame, like a segmentation matte or a cutout, rather than the frame itself.
 
-`Camera.Device` picks which camera. The choices are `.default`, `.builtIn`, `.continuity`, `.external`, and `.deskView`. `.default` is the system default, `.continuity` is a nearby iPhone, and `.external` is a USB or Thunderbolt webcam.
+`Camera.Device` picks which camera. The choices are `.default`, `.builtIn`, `.continuity`, `.external`, and `.deskView`. `.default` is the system default, `.continuity` is a nearby iPhone, and `.external` is a USB or Thunderbolt webcam. A kind that is not connected falls back to `.default`. None of them ever opens the Ollin Camera, the [virtual camera](../Integration/VirtualCamera.md) a sketch publishes to. Reading it would show its test card, or the sketch's own frames. When the system's default is the Ollin Camera, `.default` takes the built-in camera instead.
 
 ```swift
 let camera = Camera(.continuity)   // use a Continuity Camera iPhone
