@@ -79,6 +79,7 @@ struct EtherDreamLoopbackTests {
         let dac = try StandInDAC()
         let port = try await waitFor { dac.boundPort }
         let client = EtherDreamDAC(host: "127.0.0.1", port: port)
+        client.stallTimeout = 60                          // not what is under test here
         defer { client.disconnect(); dac.stop() }
 
         let frame = litSquare()
