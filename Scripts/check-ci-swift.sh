@@ -85,6 +85,11 @@ echo "ci-swift: $("$swift" --version 2>&1 | head -1), against $sdk"
 # it is committed; a target whose own files changed keeps its objects, which
 # the compiler replaces anyway, and every other Swift target's are removed,
 # with the Clang module cache. A change under Tests/ alone removes nothing.
+# A target's folder also holds what SwiftPM writes only while it plans the
+# build (a resource bundle's accessor among it), and a source edited in place
+# reuses the last plan, so the build stopped on a missing input (2026-12-04).
+# When anything is discarded, the build manifest goes too, and the next build
+# plans again.
 { git ls-files -z Sources Tests External Package.swift Package.resolved
   git ls-files -z --others --exclude-standard Sources Tests External } | python3 -c '
 import glob, hashlib, os, shutil, sys
@@ -122,6 +127,9 @@ if discarding:
     for cache in sorted(glob.glob(".build/ci-swift/*/*/ModuleCache*")):
         shutil.rmtree(cache)
         discarded.append(os.path.basename(cache))
+if discarded:
+    for manifest in glob.glob(".build/ci-swift/*.yaml"):
+        os.remove(manifest)
 
 os.makedirs(".build/ci-swift", exist_ok=True)
 with open(marker, "w") as file:
