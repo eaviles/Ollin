@@ -37,6 +37,9 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **A second visit to Kazuya Sakai.** Two more homages join `Ondulaciones` and `RightOff`. `PinturaNo9` is his straight-edged canvas of 1969, painted again each lap in coats, with tape over the black and white. `Integrales` is a canvas on its corner from his Texas years, its rippling ribbons cut straight and slid apart. Both loop. [Kazuya Sakai](Examples/Recreations/KazuyaSakai/)
 - **A second visit to Zdeněk Sýkora.** Two more homages join `Structure` and `Lines`. `GrayStructure` is his first *Structure*, placed by hand under one rule about neighbors and painted a tone at a time. `Macrostructure` cuts a slanted piece from a *Structure* and enlarges it until the borders between black and white stay as lines. Both loop. [Zdeněk Sýkora](Examples/Recreations/ZdenekSykora/)
 - **A second visit to Mathias Goeritz.** Two more homages, both after work he made for El Eco in 1953. `LaSerpiente` is one line of black steel broken at sharp angles, walked through. `PoemaPlastico` writes a poem nobody can read, in iron signs on a yellow wall, with the sun going over. Both loop. [Mathias Goeritz](Examples/Recreations/MathiasGoeritz/)
+- **A sketch on the phone keeps what it shows.** A control at the foot of the screen saves a picture, or a video with the sketch's sound, to Photos. `showsCaptureControls` turns it off. A capture Photos refuses is kept in the app's own files, and the control says so. [On a phone or a tablet](Docs/Output/Recording.md#on-a-phone-or-a-tablet)
+- **`saveFrame()` keeps a frame as a picture.** It writes the next frame to `~/Pictures/Ollin/` on a Mac and to Photos on a phone. `saveFrame(to: "frame.jpg")` picks the format by the extension. [One frame as a picture](Docs/Output/Recording.md#saveFrame)
+- **Record from the viewfinder.** In a camera mode, Ollin Capture shows Record over the sketch's picture, so a piece drawn live over the camera is recorded without putting the picture away. [The phone as a viewfinder](Docs/3D/Phone.md#the-phone-as-a-viewfinder)
 
 ### Changed
 
@@ -54,6 +57,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **`PhoneWallTiles` and `PhonePoster` let you choose the surface.** Click a wall to play on it, in a Room or a World recording. The choice is a parameter (`chosen`, and the poster's four corners), so it can be saved or passed with `--param`.
 - **The Guide's chapter on the iPhone is two chapters.** *The iPhone as a sensor* keeps the body, the hands, the gaze, what the picture shows, and the phone in your hand. The new Chapter 40, [Augmented reality](Guide/40-AugmentedReality.md), plays a recording and draws in the room it shows.
 - **The Guide's Chapter 36 is two chapters.** *Seeing* keeps the camera, motion, labels, and the screen. The new Chapter 37, [Reading people and things](Guide/37-ReadingPeopleAndThings.md), reads bodies, hands, print, and things followed across frames. With both splits, Chapters 37 and 38 are now 38 and 39, and 39 to 47 are 41 to 49.
+- **`stopRecording` and `SessionRecorder.stop` hand back where the take went.** The closure takes a `SessionRecorder.Destination` (`.photos` or `.file(path)`) where it took a `URL`, and it runs with `nil` when nothing was recording. Read the path with `if case .file(let path)? = kept`. [From a sketch](Docs/Output/Recording.md#from-a-sketch)
 
 ### Fixed
 
@@ -70,6 +74,8 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **A vector file's corners and edges are the canvas's.** A built-in shape's outline keeps its round outer corners, a sharp corner reaches as far (a miter limit of 8), a stepped `Ramp` keeps its hard edge, and a hatch covers the middle of a polygon that crosses itself. [What SVG export records](Docs/Output/Export.md#what-svg-export-records)
 - **An SVG keeps small numbers.** Numbers carry six significant digits, so a sketch drawn in a unit square under `scale` lands where the canvas put it. Under a scale of 0.0123 it was 22 pixels off. [What SVG export records](Docs/Output/Export.md#what-svg-export-records)
 - **A place on a wall takes three numbers.** The reference placed a slab on a wall with `translate(0.5, 0.2)`, which is the 2D call and leaves the slab at the wall's middle. Its listings now read `translate(0.5, 0.2, 0)`. [Drawing on a real surface](Docs/3D/Surfaces.md#withPlane)
+- **A take of a canvas that fills the window keeps its frames.** A `.resizable` sketch's recording ended on its first frame with nothing in it. The movie now takes the size of its first frame. [Recording](Docs/Output/Recording.md)
+- **Recording never makes the window wait.** A take's movie now opens off the main thread, so a run's first take no longer freezes after its first frame. A writer that falls behind keeps at most 128 MB of frames waiting and drops the rest, and the stop line counts every frame a take went without. [Recording](Docs/Output/Recording.md)
 
 ## [0.19.0] - 2026-11-29
 

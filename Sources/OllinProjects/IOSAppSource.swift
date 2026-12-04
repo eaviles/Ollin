@@ -245,6 +245,23 @@ extension ProjectGenerator {
             \t<string>\(xmlEscaped(request.folderName)) listens and draws what it hears.</string>
             """
         }
+        // Every piece can keep what it shows: the capture control (or
+        // `saveFrame()` and `startRecording()` in the sketch) saves to Photos.
+        usageKeys += """
+
+        \t<!-- Shown the first time a video or a picture of the piece is saved to
+        \t     Photos. Only the right to add is asked for; the piece never reads
+        \t     the library. A take recording the room's sound needs the
+        \t     microphone's line too. -->
+        \t<key>NSPhotoLibraryAddUsageDescription</key>
+        \t<string>\(xmlEscaped(request.folderName)) saves the videos and pictures you take of it to Photos.</string>
+        \t<!-- What Photos is not allowed to take is kept in the app's own files,
+        \t     which these two show in the Files app under the app's name. -->
+        \t<key>UIFileSharingEnabled</key>
+        \t<true/>
+        \t<key>LSSupportsOpeningDocumentsInPlace</key>
+        \t<true/>
+        """
 
         return """
         <?xml version="1.0" encoding="UTF-8"?>

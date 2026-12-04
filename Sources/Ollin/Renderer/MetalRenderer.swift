@@ -954,7 +954,7 @@ final class MetalRenderer {
     /// rewrites a shared buffer every frame (`LineSpray`) sizes its own ring
     /// by it, since a slot written once per frame is then read only by frames
     /// that have completed.
-    static let maxFramesInFlight = 3
+    nonisolated static let maxFramesInFlight = 3
     private let frameBoundary = DispatchSemaphore(value: MetalRenderer.maxFramesInFlight)
 
     /// The largest point primitive the GPU rasterizes, in texels (Metal's

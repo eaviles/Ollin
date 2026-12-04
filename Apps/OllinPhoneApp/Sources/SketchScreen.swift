@@ -120,10 +120,25 @@ final class SketchScreen {
     }
 }
 
+/// Record, over the sketch's picture: what the viewfinder needs of the
+/// recording, read from the streamer by the view that owns it. `nil` when the
+/// mode under the picture runs no camera through ARKit (Sketch mode itself),
+/// since a recording is that camera's video and where it stood.
+struct ViewfinderRecord {
+    /// Whether a recording is being written.
+    var isRecording: Bool
+    /// What the Record line says: the time and the frames while it runs, and
+    /// the name it was saved under, or why nothing was, once it ends.
+    var info: String
+    var toggle: () -> Void
+}
+
 /// The picture, full screen and fitted, with every finger on it reported.
 struct SketchScreenView: View {
     let screen: SketchScreen
     let touch: TouchStreamer
+    /// Record over the picture, when the mode under it can record.
+    var record: ViewfinderRecord?
     let onLeave: () -> Void
 
     var body: some View {
@@ -160,12 +175,49 @@ struct SketchScreenView: View {
                     Spacer()
                 }
                 Spacer()
+                if let record { recordButton(record) }
             }
             .padding(.horizontal, 12)
             .padding(.top, 4)
+            .padding(.bottom, 8)
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
+    }
+
+    /// Record, at the foot of the picture: the same recording the button under
+    /// the modes writes (what the camera saw, every message, where it stood),
+    /// begun without putting the picture away. So a piece drawn live over the
+    /// camera can be made again from the recording at the desk, at full
+    /// quality, rather than kept only as the picture that crossed the cable.
+    /// The line under it is the recording's own: the time and the frames while
+    /// it runs, and what became of it once it stops.
+    private func recordButton(_ record: ViewfinderRecord) -> some View {
+        VStack(spacing: 6) {
+            Button(action: record.toggle) {
+                ZStack {
+                    Circle()
+                        .strokeBorder(.white.opacity(0.85), lineWidth: 3)
+                        .frame(width: 58, height: 58)
+                    RoundedRectangle(cornerRadius: record.isRecording ? 5 : 22)
+                        .fill(Color.red)
+                        .frame(width: record.isRecording ? 24 : 44, height: record.isRecording ? 24 : 44)
+                }
+                .animation(.easeOut(duration: 0.15), value: record.isRecording)
+            }
+            .accessibilityLabel(record.isRecording ? "Stop recording" : "Record")
+            if !record.info.isEmpty {
+                Text(record.info)
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 

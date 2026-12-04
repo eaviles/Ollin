@@ -6,7 +6,7 @@
 
 <img src="Images/40-AugmentedReality/BallInTheWall.jpg" alt="A phone's picture of a tiled wall with a poster of red, blue, and yellow rectangles on it, and a blue post standing in front. A yellow ball floats just in front of the wall beside the poster. Around the place it came out of, an arch of the wall's own tiles stands out from the wall, each a small gray slab with dark sides, and two of them carry pieces of the poster" width="560">
 
-Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, a face to draw on, and the recording's own sound. Last is the same sketch running live with a phone in your hand: on the cable, and then on the phone alone.
+Augmented reality, AR for short, puts a drawing into a camera's picture. The drawing keeps its place in the room while the camera moves. This chapter draws in a room an iPhone filmed. You play a recording that knows where the camera stood on every frame, and you look through that camera. Then you draw on a wall in meters, lift pieces of the wall off it, and let the real wall hide what goes behind it. The ball at the top does all of that in a recording that ships with Ollin, so the chapter needs no phone. After it come more ways to work on a surface, a face to draw on, and the recording's own sound. Last is the same sketch running live with a phone in your hand: on the cable, and then on the phone alone, where it keeps a picture or a video of itself.
 
 ## A film that knows where the camera stood: a recording
 
@@ -547,7 +547,7 @@ final class Viewfinder: Sketch {
 
 The figure follows one frame around. The camera's picture goes up the cable with where the camera stood. The sketch draws in it, and the finished frame comes back down to the phone. The sketch never leaves the Mac. Save the file under the live window, and the phone shows the edit as soon as the Mac has compiled it.
 
-A tap on the phone is a press on the canvas. `view.ray(through:covering:)` turns the tap into a line of sight into the room, and a surface the phone found says where that line lands. [`PhoneViewfinder`](../Examples/3D/Phone/PhoneViewfinder/Sketch.swift) stands a stack of blocks wherever you tap. The person holding the phone can put the picture away with the arrow in its corner, and bring it back. The picture on the phone has crossed the cable twice, so it trails the camera a little. [The phone as a viewfinder](../Docs/3D/Phone.md#the-phone-as-a-viewfinder) has the rest.
+A tap on the phone is a press on the canvas. `view.ray(through:covering:)` turns the tap into a line of sight into the room, and a surface the phone found says where that line lands. [`PhoneViewfinder`](../Examples/3D/Phone/PhoneViewfinder/Sketch.swift) stands a stack of blocks wherever you tap. The person holding the phone can put the picture away with the arrow in its corner, and bring it back. The picture on the phone has crossed the cable twice, so it trails the camera a little. **Record** sits at the foot of the picture. It records what the camera saw and where it stood, as every recording does, so the piece can be made again from it at the desk, at full quality. [The phone as a viewfinder](../Docs/3D/Phone.md#the-phone-as-a-viewfinder) has the rest.
 
 ### No Mac in the room: the sketch on the phone
 
@@ -568,6 +568,24 @@ Two things change on the phone. Nobody taps a mode there, so `use(_:)` is what s
 
 `ollin phone Examples/3D/Phone/PhoneViewfinder/Sketch.swift` installs the viewfinder example as that app. Its recording goes along, and it plays whenever the phone's sensors have nothing to report. No phone has run this yet. It is proven on the Mac, where the same frames read the same from a recording, the cable, and the phone's own path. [The sketch on the phone itself](../Docs/3D/Phone.md#the-sketch-on-the-phone-itself) has the rest.
 
+### Keeping what it shows: a picture and a video in Photos
+
+A sketch on the phone keeps what it shows in the phone's photo library: a picture of one frame, or a video with the sketch's own sound. A video is how an effect gets passed around. Snapchat's Lenses made that the habit in 2015, when people filmed themselves with an effect on and sent the clip. Here the person holding the phone shares it from Photos, the way they share anything else. The sketch never posts it anywhere.
+
+It takes no code. A sketch running on a phone shows a small control at the foot of its screen, a camera button and a red one. The camera saves the frame, and the red button starts and stops a video. The control keeps the canvas, so it is never in its own picture. The same things are calls, for a sketch that keeps a frame on a cue of its own:
+
+```swift
+saveFrame()                         // the next frame, as a picture in Photos
+startRecording()                    // a video, with the sketch's sound
+stopRecording { kept in             // where it went: .photos, or a file
+    print(kept as Any)
+}
+```
+
+The first save asks the person to let the app add to Photos, and only to add, so the sketch can never read the library. Refused, the video or the picture is kept in the app's own files, and the control says so in a sentence. A canvas that fills the screen is recorded at the screen's own pixels, and turning the phone ends a take, since every frame of a movie is the same size. `override var showsCaptureControls: Bool { false }` takes the control off a piece that should carry nothing but itself.
+
+No phone has run this yet. In the simulator, a picture and a video land in its photo library, and with Photos refused both are kept in the app's files. [On a phone or a tablet](../Docs/Output/Recording.md#on-a-phone-or-a-tablet) has the rest.
+
 ## Where this comes from
 
 Ivan Sutherland built the first display of this kind in 1968. It hung in front of the wearer's eyes and drew wire-frame shapes that kept their place in the room as the head turned. The name came later. Thomas Caudell and David Mizell of Boeing wrote of "augmented reality" in a 1992 paper. It was about a see-through display that showed factory workers where an aircraft's wires go. Ronald Azuma's 1997 survey gave the field its usual definition, in three parts. It combines the real and the virtual, it runs in real time, and its drawing is registered in 3D. The last is this chapter's pin staying on its column. Apple brought it to the phone with ARKit in 2017, and Ollin Capture reads the camera's place and the room's surfaces from it. The picture as paint is projective texture mapping, which Mark Segal and four colleagues introduced in 1992. An image on four points follows Paul Heckbert's 1989 thesis. The mesh that writes depth and no color is the occlusion material every AR toolkit carries. How far sound may part from its picture is from the ITU's recommendation BT.1359 of 1998. Full credits are in the project's [attribution notes](../ATTRIBUTION.md).
@@ -580,7 +598,8 @@ Ivan Sutherland built the first display of this kind in 1968. It hung in front o
 - [Drawing on what the phone saw](../Docs/3D/Phone.md#drawing-on-what-the-phone-saw): the forms of those calls that take a `PhoneCamera` and a `PhonePlane`.
 - [The flat surfaces](../Docs/3D/Phone.md#the-flat-surfaces), [the room's light](../Docs/3D/Phone.md#the-rooms-light), and [the room mesh](../Docs/3D/Phone.md#the-room-mesh): each in full.
 - [The face](../Docs/3D/Phone.md#the-face): everything a `PhoneFace` holds, [drawing on a face in its picture](../Docs/3D/Phone.md#drawing-on-a-face-in-its-picture), [a place on the skin](../Docs/3D/Phone.md#a-place-on-the-skin), [expressions as events](../Docs/3D/Phone.md#expressions-as-events), and [the mirror](../Docs/3D/Phone.md#a-faces-picture-is-a-mirror).
-- [The phone as a viewfinder](../Docs/3D/Phone.md#the-phone-as-a-viewfinder): `show(_:)` beside a camera mode, and who holds the screen.
+- [The phone as a viewfinder](../Docs/3D/Phone.md#the-phone-as-a-viewfinder): `show(_:)` beside a camera mode, who holds the screen, and Record over the picture.
+- [Recording on a phone or a tablet](../Docs/Output/Recording.md#on-a-phone-or-a-tablet): the control, where a capture goes, what Photos asks and what happens when it says no, and [one frame as a picture](../Docs/Output/Recording.md#saveFrame).
 - [Geometry](../Docs/Drawing/Geometry.md#plane3): `Plane3` and `Ray3`, the two values under a surface and a line of sight.
 - Worked examples: [`Examples/3D/Phone/PhoneRecordingPins`](../Examples/3D/Phone/PhoneRecordingPins/Sketch.swift), [`Examples/3D/Phone/PhoneWallTiles`](../Examples/3D/Phone/PhoneWallTiles/Sketch.swift), [`Examples/3D/Phone/PhoneFacePaint`](../Examples/3D/Phone/PhoneFacePaint/Sketch.swift), [`Examples/3D/Phone/PhonePoster`](../Examples/3D/Phone/PhonePoster/Sketch.swift), [`Examples/3D/Phone/PhoneViewfinder`](../Examples/3D/Phone/PhoneViewfinder/Sketch.swift), [`Examples/3D/Phone/PhoneRoomPlanes`](../Examples/3D/Phone/PhoneRoomPlanes/Sketch.swift), and [`Examples/3D/Phone/PhoneRoomMesh`](../Examples/3D/Phone/PhoneRoomMesh/Sketch.swift).
 

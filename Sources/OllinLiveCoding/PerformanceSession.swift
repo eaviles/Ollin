@@ -276,9 +276,9 @@ final class PerformanceSession {
     func toggleRecording() {
         guard let sketch = core.currentSketch else { return }
         if sketch.isRecording {
-            sketch.stopRecording { [weak self] url in
-                guard let self, let url else { return }
-                self.recordingSaved = url.lastPathComponent
+            sketch.stopRecording { [weak self] kept in
+                guard let self, case .file(let path)? = kept else { return }
+                self.recordingSaved = (path as NSString).lastPathComponent
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(3))
                     self.recordingSaved = nil

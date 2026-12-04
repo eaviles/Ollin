@@ -1232,6 +1232,8 @@ The order of the two calls does not matter, and a later `use(_:)` changes the mo
 
 **The person holding the phone keeps the screen.** The arrow in the top corner puts the picture away and shows the mode's own controls. The mode keeps running, and **Show the sketch** brings the picture back. `device.latestState?.isShowingSketch` says which it is, and the Mac sends frames only while it is true.
 
+**Record keeps the piece.** **Record** sits at the foot of the picture, so a piece drawn live over the camera can be recorded without putting the picture away. It writes what every [recording](#a-recording) holds: the camera's video, every reading, and where the camera stood. The picture the Mac sent back is not in it. So the piece is made again from the recording at the desk, at full quality, and [recorded](../Output/Recording.md) or exported from there. Sketch mode runs no camera, so it shows no Record.
+
 **It suits working on a piece.** The picture on the phone has crossed the cable twice, so it trails the camera by both crossings. That delay has not been measured on a phone yet. The sketch [built for the phone](../Tools/OnThePhone.md) is what suits showing a finished one.
 
 The bundled example is `swift run --package-path Examples Example-3D-Phone-PhoneViewfinder`.

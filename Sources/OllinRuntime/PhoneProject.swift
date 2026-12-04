@@ -108,6 +108,10 @@ package struct PhoneProject: Sendable, Equatable {
     package let untried: [String]
     /// Sibling files copied in as resources, absolute, sorted.
     package let assets: [String]
+    /// Whether the sketch asks a take for the room's sound (`.microphone` or
+    /// `.sketchAndMicrophone`), which opens the microphone with no satellite
+    /// imported to say so.
+    package var recordsRoomSound = false
 
     package enum PlanError: Error, CustomStringConvertible, Equatable {
         case unreadable(String)
@@ -164,9 +168,12 @@ package struct PhoneProject: Sendable, Equatable {
             .filter { !(($0 as NSString).lastPathComponent).hasPrefix(".") }
             .sorted()
         let carriesEntryPoint = SketchDeclarations(source).classes.contains { $0.name == typeName && $0.isMain }
+        let roomSound = source.range(of: #"\.(microphone|sketchAndMicrophone)\b"#,
+                                     options: .regularExpression) != nil
         return PhoneProject(sketchPath: sketchPath, typeName: typeName,
                             sketchCarriesEntryPoint: carriesEntryPoint, frameworkPath: frameworkPath,
-                            team: team, satellites: satellites, untried: untried, assets: assets)
+                            team: team, satellites: satellites, untried: untried, assets: assets,
+                            recordsRoomSound: roomSound)
     }
 
     /// Every `import Ollin…` line's module, in file order, the core itself left out.
@@ -289,6 +296,11 @@ package struct PhoneProject: Sendable, Equatable {
 
     /// The app's property list. The display name is the sketch's type, so the
     /// icon on the phone says which sketch is loaded.
+    ///
+    /// Every phone app can keep what it shows: the capture control saves a
+    /// video or a picture to Photos, which asks with the add-only line, and
+    /// one Photos refuses is kept in the app's own files, which the Files app
+    /// shows under the app's name once the app shares them.
     package var infoPlist: String {
         // One line per key, however many imports ask for it, in the list's order.
         var usage = ""
@@ -296,6 +308,14 @@ package struct PhoneProject: Sendable, Equatable {
         for entry in Self.usageKeys where satellites.contains(entry.satellite) && written.insert(entry.key).inserted {
             usage += "\t<key>\(entry.key)</key>\n\t<string>\(xmlEscaped(typeName)) \(entry.reason).</string>\n"
         }
+        if recordsRoomSound && written.insert("NSMicrophoneUsageDescription").inserted {
+            usage += "\t<key>NSMicrophoneUsageDescription</key>\n"
+                + "\t<string>\(xmlEscaped(typeName)) records the room's sound with what it shows.</string>\n"
+        }
+        usage += "\t<key>NSPhotoLibraryAddUsageDescription</key>\n"
+            + "\t<string>\(xmlEscaped(typeName)) saves the videos and pictures you take of it to Photos.</string>\n"
+            + "\t<key>UIFileSharingEnabled</key>\n\t<true/>\n"
+            + "\t<key>LSSupportsOpeningDocumentsInPlace</key>\n\t<true/>\n"
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

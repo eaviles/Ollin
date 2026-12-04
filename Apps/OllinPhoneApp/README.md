@@ -58,7 +58,11 @@ ones before.
 (`device.use(.room)` beside `device.show(self)`) gets both: the mode keeps running under the
 sketch's picture, so the Mac draws over what the camera sees and the phone shows the result.
 The arrow in the top corner puts the picture away and shows the mode's own controls, with
-**Show the sketch** to bring it back; the mode never stops.
+**Show the sketch** to bring it back; the mode never stops. **Record** sits at the foot of the
+picture as well, so a piece drawn live over the camera can be recorded without putting the picture
+away. What it records is what every recording holds (the camera's video, every message, where the
+camera stood), never the picture the Mac sent back, so the piece can be made again from the
+recording at the desk at full quality.
 
 **Record** needs no cable. The button under the modes writes the stream to a folder in the app's own
 documents: the camera's video with the microphone's sound, every message the cable would have

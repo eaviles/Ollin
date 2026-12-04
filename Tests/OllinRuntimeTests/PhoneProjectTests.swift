@@ -249,13 +249,19 @@ struct PhoneProjectTests {
         func questions(_ list: [String: Any]) -> [String] {
             list.keys.filter { $0.hasSuffix("UsageDescription") }.sorted()
         }
+        // Every app can keep what it shows, so Photos is asked of every one,
+        // and the app's own files, where a refused capture is kept, are shown.
         let plain = try keys("class Waves: Sketch {}")
-        #expect(questions(plain).isEmpty)
+        #expect(questions(plain) == ["NSPhotoLibraryAddUsageDescription"])
+        #expect(plain["NSPhotoLibraryAddUsageDescription"] as? String
+                == "Waves saves the videos and pictures you take of it to Photos.")
+        #expect(plain["UIFileSharingEnabled"] as? Bool == true)
+        #expect(plain["LSSupportsOpeningDocumentsInPlace"] as? Bool == true)
         #expect(plain["CFBundleDisplayName"] as? String == "Waves")
 
         let onThePhone = try keys("import OllinPhone\nclass Waves: Sketch {}")
         #expect(onThePhone["NSCameraUsageDescription"] as? String == "Waves draws on what the camera sees.")
-        #expect(questions(onThePhone) == ["NSCameraUsageDescription"])
+        #expect(questions(onThePhone) == ["NSCameraUsageDescription", "NSPhotoLibraryAddUsageDescription"])
         #expect(onThePhone["UIApplicationSceneManifest"] != nil)
 
         // Two imports that open the camera ask once.
@@ -266,7 +272,20 @@ struct PhoneProjectTests {
         #expect(heard["NSMicrophoneUsageDescription"] as? String == "Waves listens and draws what it hears.")
         #expect(heard["NSBluetoothAlwaysUsageDescription"] as? String
                 == "Waves draws with what a Bluetooth sensor reads.")
-        #expect(questions(heard) == ["NSBluetoothAlwaysUsageDescription", "NSMicrophoneUsageDescription"])
+        #expect(questions(heard) == ["NSBluetoothAlwaysUsageDescription", "NSMicrophoneUsageDescription",
+                                     "NSPhotoLibraryAddUsageDescription"])
+
+        // A take that records the room opens the microphone with no satellite
+        // imported to say so; the phone closes an app that asks without the
+        // line, so the call itself brings it. Once, beside the import's.
+        let room = try keys("class Waves: Sketch {\n  func go() { startRecording(audio: .microphone) }\n}")
+        #expect(room["NSMicrophoneUsageDescription"] as? String
+                == "Waves records the room's sound with what it shows.")
+        let mixed = try plan("import OllinAudio\nclass Waves: Sketch {\n"
+            + "  func go() { startRecording(audio: .sketchAndMicrophone) }\n}").infoPlist
+        #expect(mixed.components(separatedBy: "<key>NSMicrophoneUsageDescription</key>").count == 2)
+        #expect(questions(try keys("class Waves: Sketch {\n  func go() { startRecording() }\n}"))
+                == ["NSPhotoLibraryAddUsageDescription"])
     }
 
     @Test func writingPutsTheFilesAndLinksDownAndWritesOverThem() throws {

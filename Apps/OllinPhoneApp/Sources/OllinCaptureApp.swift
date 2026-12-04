@@ -877,7 +877,8 @@ struct ContentView: View {
     var body: some View {
         Group {
             if streamer.showsSketch {
-                SketchScreenView(screen: streamer.screen, touch: streamer.touch) {
+                SketchScreenView(screen: streamer.screen, touch: streamer.touch,
+                                 record: viewfinderRecord) {
                     streamer.leaveSketch()
                 }
             } else {
@@ -928,6 +929,17 @@ struct ContentView: View {
     }
 
     private var showsRecord: Bool { streamer.canRecord || streamer.recording }
+
+    /// Record over the sketch's picture: the phone as a viewfinder keeps a
+    /// camera mode running under the picture, and that mode can be recorded
+    /// without putting the picture away. Sketch mode runs no camera, so it
+    /// shows none.
+    private var viewfinderRecord: ViewfinderRecord? {
+        guard streamer.mode != .sketch, showsRecord else { return nil }
+        return ViewfinderRecord(isRecording: streamer.recording, info: streamer.recordingInfo) {
+            streamer.toggleRecording()
+        }
+    }
 
     /// Whether a sketch is sending its frames and its picture was put away, so
     /// there is something to bring back.

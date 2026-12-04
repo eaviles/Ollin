@@ -44,5 +44,16 @@
 		<string>arm64</string>
 		<string>metal</string>
 	</array>
+	<!-- Shown the first time a video or a picture of the piece is saved to
+	     Photos. Only the right to add is asked for; the piece never reads
+	     the library. -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Ollin Sketch saves the videos and pictures you take of it to Photos.</string>
+	<!-- What Photos is not allowed to take is kept in the app's own files,
+	     which these two show in the Files app under the app's name. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 </dict>
 </plist>

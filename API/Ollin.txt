@@ -1635,10 +1635,14 @@ final class SessionRecorder: SketchExtension, Sendable
     case none
     case sketch
     case sketchAndMicrophone
+  enum Destination: Equatable, Sendable
+    case file(String)
+    case photos
   func frameRendered(_: Sketch, image: CoreGraphics.CGImage)
+  func saveFrame(to: String? = default, completion: ((SessionRecorder.Destination?) -> Void)? = default)
   func setup(_: Sketch)
   func start(to: String? = default)
-  func stop(completion: ((Foundation.URL?) -> Void)? = default)
+  func stop(completion: ((SessionRecorder.Destination?) -> Void)? = default)
   func stopAndWait()
   init(audio: SessionRecorder.Audio = default, codec: VideoCodec = default)
   var audio: SessionRecorder.Audio { get set }
@@ -2692,6 +2696,7 @@ open class Sketch: Sendable
   func saveCheckpoint()
   func saveCue(_: String)
   func saveCues(to: String) throws
+  func saveFrame(to: String? = default, completion: ((SessionRecorder.Destination?) -> Void)? = default)
   func saveMesh(_: Mesh, to: String, as: MeshFileFormat? = default, unit: ModelUnit = default, upAxis: UpAxis = default) throws
   func saveScene(_: Scene, to: String, as: SceneFileFormat? = default, metersPerUnit: Double = default) throws
   func savedProperties() -> [SavedHandle]
@@ -2769,7 +2774,7 @@ open class Sketch: Sendable
   func stepSwarmChemistry(_: SwarmChemistry)
   func stipple(count: Int, in: Rectangle? = default, iterations: Int = default, density: (Vector2) -> Double) -> [Vector2]
   func stipple(of: Image, count: Int, in: Rectangle? = default, iterations: Int = default) -> [Vector2]
-  func stopRecording(completion: ((Foundation.URL?) -> Void)? = default)
+  func stopRecording(completion: ((SessionRecorder.Destination?) -> Void)? = default)
   func stroke(_: Color)
   func stroke(_: Gradient)
   func stroke(_: Paint)
@@ -2893,6 +2898,7 @@ open class Sketch: Sendable
   open var loopDuration: Double? { get }
   open var printInks: [Ink]? { get }
   open var printProfile: ICCProfile? { get }
+  open var showsCaptureControls: Bool { get }
   open var stereoGeometry: StereoGeometry { get }
   open var title: String { get }
   open var widgetTimeline: WidgetTimeline { get }

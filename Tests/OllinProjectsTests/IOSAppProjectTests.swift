@@ -211,6 +211,18 @@ struct IOSAppProjectTests {
         #expect(plist.contains("<string>metal</string>"))
         #expect(!plist.contains("NSCameraUsageDescription"))
         #expect(!plist.contains("NSMicrophoneUsageDescription"))
+
+        // Every piece can keep what it shows: Photos is asked with the
+        // add-only line, and the app's own files, where a capture Photos
+        // refused is kept, are shown in the Files app. Read back as a
+        // property list, so a line in the wrong place fails here.
+        let parsed = try PropertyListSerialization.propertyList(from: Data(plist.utf8), format: nil)
+        let keys = try #require(parsed as? [String: Any])
+        #expect(keys["NSPhotoLibraryAddUsageDescription"] as? String
+                == "Rings saves the videos and pictures you take of it to Photos.")
+        #expect(keys["NSPhotoLibraryUsageDescription"] == nil)
+        #expect(keys["UIFileSharingEnabled"] as? Bool == true)
+        #expect(keys["LSSupportsOpeningDocumentsInPlace"] as? Bool == true)
     }
 
     @Test("Camera, microphone, and Bluetooth usage lines ride the wired capabilities")

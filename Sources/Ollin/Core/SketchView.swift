@@ -1589,8 +1589,19 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
         var grab: MetalRenderer.FrameGrabRequest?
         if !frameAskers.isEmpty {
             let sketch = sketch
+            var size = (width: Int(sketch.width.rounded()), height: Int(sketch.height.rounded()))
+            #if !os(macOS)
+            // A canvas that follows a phone's screen is measured in points, a
+            // third of the screen's pixels each way, so a frame handed out at
+            // the canvas size would keep a ninth of what the screen shows.
+            // There the frame is handed out at the drawable's own size, the
+            // picture on the glass pixel for pixel.
+            if case .resizable = sketch.windowMode, view.drawableSize.width >= 1, view.drawableSize.height >= 1 {
+                size = (Int(view.drawableSize.width), Int(view.drawableSize.height))
+            }
+            #endif
             grab = MetalRenderer.FrameGrabRequest(
-                width: Int(sketch.width.rounded()), height: Int(sketch.height.rounded()),
+                width: size.width, height: size.height,
                 wantsImage: !frameAskers.image.isEmpty,
                 wantsTexture: !frameAskers.texture.isEmpty,
                 deliver: { image, texture in
@@ -2818,6 +2829,11 @@ public struct SketchView: View {
         .animation(.easeOut(duration: 0.2), value: keyFocus.isFocused)
         #if !os(macOS)
         .modifier(CanvasProportion(sketch: sketch))
+        // Over the whole screen rather than the canvas, so a letterboxed
+        // canvas keeps the control in its bars, off the picture.
+        .overlay {
+            if sketch.showsCaptureControls { CaptureControls(sketch: sketch) }
+        }
         #endif
         .onAppear { syncPanel() }
         .onChange(of: showStats) { _, _ in syncPanel() }
@@ -2837,6 +2853,157 @@ public struct SketchView: View {
 }
 
 #if !os(macOS)
+/// The control a phone or a tablet shows over a running sketch to keep what
+/// it shows (`Sketch.showsCaptureControls`): one button saves the next frame
+/// as a picture, the other records a video with the sketch's sound, both to
+/// Photos. What it keeps is the canvas, so the control is never in its own
+/// picture. A take started from the sketch's code shows here too, with its
+/// clock, and can be stopped here.
+private struct CaptureControls: View {
+    let sketch: Sketch
+    /// What the last capture came to, for a few seconds.
+    @State private var note: String?
+    @State private var noteCount = 0
+    /// The white wash a still leaves on the screen for a moment.
+    @State private var flashes = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            SwiftUI.Color.white
+                .opacity(flashes ? 0.5 : 0)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            VStack(spacing: 10) {
+                if let note {
+                    SwiftUI.Text(note)
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+                        .frame(maxWidth: 380)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+                // The recorder is not observed, and a take may start from the
+                // sketch's code, so its state is read twice a second.
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    buttons(recording: sketch.isRecording, elapsed: sketch.recordingElapsed)
+                }
+            }
+            .padding(.horizontal, 16)
+            // Clear of the home indicator, which the hosts hide but keep.
+            .padding(.bottom, 36)
+        }
+        .animation(.easeOut(duration: 0.2), value: note)
+        // The first encoder a process builds is slow to make, so it is built
+        // in the background as the control appears, and the first take opens
+        // as quickly as a later one.
+        .onAppear { RecorderWriter.readyEncoder() }
+    }
+
+    private func buttons(recording: Bool, elapsed: Double) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                savePicture()
+            } label: {
+                SwiftUI.Image(systemName: "camera.fill")
+                    .font(.title3.weight(.semibold))
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(.glass)
+            .accessibilityLabel(SwiftUI.Text("Save a picture"))
+
+            let label: String = recording ? "Stop recording" : "Record a video"
+            let length: String = recording ? Self.clock(elapsed) : ""
+            Button {
+                if recording { stopVideo() } else { startVideo() }
+            } label: {
+                recordLabel(recording: recording, elapsed: elapsed)
+            }
+            .buttonStyle(.glass)
+            .accessibilityLabel(SwiftUI.Text(label))
+            .accessibilityValue(SwiftUI.Text(length))
+        }
+    }
+
+    /// The red button's face: a dot to start, a square and the take's length
+    /// to stop.
+    private func recordLabel(recording: Bool, elapsed: Double) -> some View {
+        let symbol = recording ? "stop.fill" : "record.circle"
+        return HStack(spacing: 8) {
+            SwiftUI.Image(systemName: symbol)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(SwiftUI.Color.red)
+            if recording {
+                SwiftUI.Text(Self.clock(elapsed))
+                    .font(.body.monospacedDigit())
+            }
+        }
+        .frame(minWidth: 30, minHeight: 30)
+    }
+
+    private func savePicture() {
+        flashes = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(40))
+            withAnimation(.easeOut(duration: 0.35)) { flashes = false }
+        }
+        sketch.saveFrame { kept in tell(kept, what: "picture") }
+    }
+
+    /// The take hears what the recorder is set to hear: the sketch's own
+    /// sound, unless the sketch attached a recorder of its own that hears the
+    /// room too.
+    private func startVideo() {
+        let recorder = sketch.captureRecorder()
+        recorder.start()
+        if !recorder.isRecording { tell(nil, what: "video") }
+    }
+
+    private func stopVideo() {
+        sketch.stopRecording { kept in tell(kept, what: "video") }
+    }
+
+    /// Says what became of a capture: where it went, and anything that did
+    /// not go as asked, in the recorder's own words.
+    private func tell(_ kept: SessionRecorder.Destination?, what noun: String) {
+        let problem = sketch.sessionRecorder?.lastError.map(Self.sentence)
+        let text: String
+        switch kept {
+        case .photos?:
+            text = ["\(noun.prefix(1).uppercased())\(noun.dropFirst()) saved to Photos.", problem]
+                .compactMap { $0 }.joined(separator: " ")
+        case .file(let path)?:
+            text = problem ?? "\(noun.prefix(1).uppercased())\(noun.dropFirst()) saved as "
+                + "\((path as NSString).lastPathComponent)."
+        case nil:
+            text = problem ?? "The \(noun) could not be saved."
+        }
+        noteCount += 1
+        let count = noteCount
+        note = text
+        // A sentence about something that went wrong stays long enough to read.
+        let seconds = problem == nil ? 2.5 : 8.0
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if noteCount == count { note = nil }
+        }
+    }
+
+    /// A recorder's reason, begun with a capital and ended with a stop.
+    private static func sentence(_ reason: String) -> String {
+        let begun = reason.prefix(1).uppercased() + reason.dropFirst()
+        return begun.hasSuffix(".") ? begun : begun + "."
+    }
+
+    /// Minutes and seconds, the way a camera shows a take's length.
+    private static func clock(_ seconds: Double) -> String {
+        let whole = max(0, Int(seconds))
+        return String(format: "%d:%02d", whole / 60, whole % 60)
+    }
+}
+
 /// Keeps a canvas of a set size in its own proportion on a screen that is not
 /// its shape.
 ///

@@ -484,6 +484,22 @@ open class Sketch {
     /// `Docs/Output/Installation.md` for the whole surface.
     open var installation: Installation { .off }
 
+    /// Whether a phone or a tablet shows the control that keeps what the
+    /// sketch shows: one button saves the frame as a picture, the other
+    /// records a video with the sketch's sound, and both go to Photos. On by
+    /// default; a piece whose screen should carry nothing of the framework's
+    /// says so:
+    ///
+    /// ```swift
+    /// override var showsCaptureControls: Bool { false }
+    /// ```
+    ///
+    /// The control keeps the canvas, so it is never in its own picture.
+    /// `saveFrame()` and `startRecording()` keep the same things from the
+    /// sketch's own code, with the control shown or not. A Mac window shows no
+    /// such control. See `Docs/Output/Recording.md`.
+    open var showsCaptureControls: Bool { true }
+
     /// How far apart the pictures sit when this piece is shown as a widget.
     ///
     /// ```swift

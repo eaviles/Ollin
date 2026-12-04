@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import ImageIO
 import Testing
 import OllinTestSupport
 @testable import Ollin
@@ -132,10 +133,11 @@ struct SessionRecorderWriterTests {
         recorder.start(to: url)
         try #require(recorder.isRecording)
         #expect(sketch.isRecording)
-        // The writer opens on its queue, and frames handed over before that
-        // are dropped by design (real time never waits), so feed a healthy
-        // number *and* a healthy stretch of clock. Under a loaded parallel
-        // test run the sleeps stretch; only the floors matter, never a cap.
+        // The writer opens on its queue while the frames after the first wait
+        // there, a few at most, and the rest are dropped by design (real time
+        // never waits), so feed a healthy number *and* a healthy stretch of
+        // clock. Under a loaded parallel test run the sleeps stretch; only the
+        // floors matter, never a cap.
         let frame = solidFrame(64)
         var fed = 0
         for _ in 0..<1000 {
@@ -144,10 +146,10 @@ struct SessionRecorderWriterTests {
             fed += 1
             try await Task.sleep(for: .milliseconds(20))
         }
-        let saved: URL? = await withCheckedContinuation { done in
+        let saved: SessionRecorder.Destination? = await withCheckedContinuation { done in
             recorder.stop { done.resume(returning: $0) }
         }
-        #expect(saved == url)
+        #expect(saved == .file(url.path))
         #expect(!recorder.isRecording)
 
         let asset = AVURLAsset(url: url)
@@ -231,7 +233,8 @@ struct SessionRecorderWriterTests {
         recorder.start(to: url)
         try #require(recorder.isRecording)
         // Enough frames that some land after the writer has opened on its
-        // queue (the first few are dropped by design; see above).
+        // queue (frames past the few that may wait are dropped by design; see
+        // above).
         let frame = solidFrame(64)
         for _ in 0..<30 {
             recorder.frameRendered(sketch, image: frame)
@@ -286,8 +289,8 @@ struct SessionRecorderTakesTests {
             .appendingPathComponent("ollin-recorder-\(name)-\(UInt32.random(in: 0..<UInt32.max)).mov")
     }
 
-    /// Feeds frames until the writer has had time to open and take some (the
-    /// first few are dropped by design; see above).
+    /// Feeds frames until the writer has had time to open and take some
+    /// (frames past the few that may wait are dropped by design; see above).
     private func feed(_ recorder: SessionRecorder, _ sketch: Sketch, _ frame: CGImage) async throws {
         for _ in 0..<30 {
             recorder.frameRendered(sketch, image: frame)
@@ -332,15 +335,243 @@ struct SessionRecorderTakesTests {
         #expect(recorder.url == second)
         try await feed(recorder, sketch, frame)
 
-        var saved: URL??
+        var saved: SessionRecorder.Destination??
         recorder.stop { saved = .some($0) }
         let finished = try await waitFor(timeout: 10) { saved }
-        #expect(finished == second)
+        #expect(finished == .file(second.path))
         #expect(!recorder.isRecording)
         #expect(recorder.lastError == nil)
         #expect(recorder.phase == .idle)
 
         #expect(try await movieAppears(at: first), "the first take")
         #expect(try await movieAppears(at: second), "the second take")
+    }
+
+    /// The movie is the size of the frames it is handed, which is the
+    /// runner's to decide: a canvas that follows the screen hands frames at
+    /// the screen's size, never the size the sketch declared. A movie opened
+    /// at the declared size took the first such frame for a canvas that had
+    /// changed size and ended the take with nothing in it.
+    @Test func aTakeIsTheSizeOfItsFrames() async throws {
+        let sketch = Still()                       // declares 64 by 64
+        let recorder = SessionRecorder(audio: .none)
+        sketch.extend(recorder)
+        recorder.setup(sketch)
+        let url = scratch("frames-size")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        recorder.start(to: url)
+        try await feed(recorder, sketch, solidFrame(width: 96, height: 48))
+        #expect(recorder.isRecording, "a frame at the screen's size is the take's own size")
+
+        var saved: SessionRecorder.Destination??
+        recorder.stop { saved = .some($0) }
+        let finished = try await waitFor(timeout: 10) { saved }
+        #expect(finished == .file(url.path))
+        let video = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)
+        try #require(video.count == 1)
+        let size = try await video[0].load(.naturalSize)
+        #expect(Int(size.width) == 96 && Int(size.height) == 48)
+    }
+
+    /// A writer that falls behind costs frames, never memory. With its queue
+    /// held still, the main thread hands it as many frames as its memory
+    /// budget holds (eight at 2048 pixels square) and counts the rest as
+    /// dropped, rather than piling up a copy of the whole picture for each;
+    /// every frame handed over is in the file or the count.
+    @Test func aWriterBehindCostsFramesNotMemory() async throws {
+        let sketch = Still()
+        let recorder = SessionRecorder(audio: .none)
+        sketch.extend(recorder)
+        recorder.setup(sketch)
+        let url = scratch("behind")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let side = 2048
+        let frame = solidFrame(side)
+        let mayWait = RecorderWriter.waitingBudget / (side * side * 4)
+        try #require(mayWait == 8)
+        let handed = mayWait + 4
+
+        recorder.start(to: url)
+        try #require(recorder.isRecording)
+        recorder.writerQueue.suspend()
+        for _ in 0..<handed {
+            recorder.frameRendered(sketch, image: frame)
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        recorder.writerQueue.resume()
+        let saved: SessionRecorder.Destination? = await withCheckedContinuation { done in
+            recorder.stop { done.resume(returning: $0) }
+        }
+        #expect(saved == .file(url.path))
+        let counts = try #require(recorder.lastTakeFrames)
+        #expect(counts.written + counts.dropped == handed)
+        #expect(counts.written >= 1 && counts.written <= mayWait,
+                "\(counts.written) frames reached the file")
+    }
+
+    /// How many frames may wait is what the memory budget holds at the
+    /// movie's size: eight at 2048 pixels square, ten at a phone's full
+    /// screen, half as many for a wide frame's half floats, and never fewer
+    /// than the renderer keeps in flight.
+    @Test func theFramesThatMayWaitAreWhatTheBudgetHolds() throws {
+        func limit(_ width: Int, _ height: Int, _ output: ColorOutput = .standard) throws -> Int {
+            try #require(RecorderWriter(url: scratch("limit"), width: width, height: height, codec: .h264,
+                                        output: output, withSound: false, startSeconds: 0)).maxWaitingFrames
+        }
+        #expect(try limit(2048, 2048) == 8)
+        #expect(try limit(1206, 2622) == 10)
+        #expect(try limit(2048, 2048, .wide) == 4)
+        #expect(try limit(8192, 8192) == MetalRenderer.maxFramesInFlight)
+    }
+
+    /// A movie that cannot be opened ends the take at once, with the reason,
+    /// rather than recording into nothing until the stop.
+    @Test func aMovieThatCannotOpenEndsTheTake() async throws {
+        let sketch = Still()
+        let recorder = SessionRecorder(audio: .none)
+        sketch.extend(recorder)
+        recorder.setup(sketch)
+        recorder.start(to: URL(fileURLWithPath: "/dev/null/take.mov"))
+        try #require(recorder.isRecording)
+        recorder.frameRendered(sketch, image: solidFrame(64))
+        for _ in 0..<500 where recorder.isRecording {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!recorder.isRecording)
+        #expect(recorder.lastError?.contains("could not") == true, "\(recorder.lastError ?? "no reason")")
+    }
+
+    /// Whoever asks to be told when a take is kept is told, every time: at
+    /// once, with nothing, when nothing was recording, so a host waiting on
+    /// the answer to put its record button back is never left waiting.
+    @Test func aStopWithNothingRecordingStillAnswers() {
+        let sketch = Still()
+        var answers: [SessionRecorder.Destination?] = []
+        // No recorder at all.
+        sketch.stopRecording { answers.append($0) }
+        // A recorder that has never started.
+        let recorder = SessionRecorder(audio: .none)
+        sketch.extend(recorder)
+        recorder.setup(sketch)
+        recorder.stop { answers.append($0) }
+        sketch.stopRecording { answers.append($0) }
+        #expect(answers.count == 3)
+        #expect(answers.allSatisfy { $0 == nil })
+    }
+
+    /// A take stopped before any frame arrived has no movie to finish: it
+    /// says so, answers with nothing, and the next take starts as usual.
+    @Test func aTakeWithNoFrameSaysSo() async throws {
+        let sketch = Still()
+        let recorder = SessionRecorder(audio: .none)
+        sketch.extend(recorder)
+        recorder.setup(sketch)
+        let url = scratch("no-frame")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        recorder.start(to: url)
+        try #require(recorder.isRecording)
+        var answer: SessionRecorder.Destination?? = .none
+        recorder.stop { answer = .some($0) }
+        #expect(answer == .some(nil))
+        #expect(!recorder.isRecording)
+        #expect(recorder.lastError?.contains("before a frame was drawn") == true)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+
+        recorder.start(to: url)
+        #expect(recorder.isRecording, "a take after an empty one starts")
+        try await feed(recorder, sketch, solidFrame(64))
+        var saved: SessionRecorder.Destination??
+        recorder.stop { saved = .some($0) }
+        #expect(try await waitFor(timeout: 10) { saved } == .file(url.path))
+        #expect(recorder.lastError == nil, "a take kept well clears the last one's reason")
+    }
+
+    private func solidFrame(width: Int, height: Int) -> CGImage {
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                    | CGBitmapInfo.byteOrder32Little.rawValue)!
+        context.setFillColor(CGColor(red: 0.9, green: 0.4, blue: 0.1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
+}
+
+/// A still kept as a file: written in the format its path names, at the
+/// frame's own size, and answered with where it went. The photo library's
+/// half runs on a phone and is proven in the simulator.
+@Suite
+@MainActor
+struct CaptureKeepingTests {
+
+    private func frame(width: Int, height: Int) -> CGImage {
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                    | CGBitmapInfo.byteOrder32Little.rawValue)!
+        context.setFillColor(CGColor(red: 0.2, green: 0.6, blue: 0.3, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
+
+    @Test func aStillIsWrittenInTheFormatItsPathNames() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ollin-stills-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = frame(width: 80, height: 40)
+        for (name, type) in [("frame.png", "public.png"), ("frame.jpg", "public.jpeg"),
+                             ("frame.heic", "public.heic"), ("frame.tiff", "public.tiff")] {
+            let url = folder.appendingPathComponent("nested").appendingPathComponent(name)
+            var kept: SessionRecorder.Destination??
+            var problem: String?
+            CaptureKeeping.keep(picture: image, as: .init(url: url, home: .file)) {
+                kept = .some($0)
+                problem = $1
+            }
+            let answer = try await waitFor(timeout: 10) { kept }
+            #expect(answer == .file(url.path), "\(name)")
+            #expect(problem == nil)
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            #expect(CGImageSourceGetType(source) as String? == type, "\(name)")
+            let read = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(read.width == 80 && read.height == 40)
+        }
+    }
+
+    /// A path whose extension names no picture format is refused with a
+    /// sentence, rather than written as one format under another's name.
+    @Test func aStillWithAnUnknownExtensionIsRefused() {
+        let sketch = Sketch()
+        let recorder = SessionRecorder(audio: .none)
+        sketch.extend(recorder)
+        recorder.setup(sketch)
+        var answer: SessionRecorder.Destination?? = .none
+        recorder.saveFrame(to: "/tmp/frame.webp") { answer = .some($0) }
+        #expect(answer == .some(nil))
+        #expect(recorder.lastError == "a frame is saved as .png, .jpg, .heic, or .tiff, and frame.webp is none of them")
+        #expect(CaptureKeeping.picturePath(URL(fileURLWithPath: "/tmp/frame")).lastPathComponent == "frame.png")
+    }
+
+    /// Two captures in the same second are two files, never one written over.
+    @Test func aTakenNameGetsACount() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ollin-names-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = CaptureKeeping.unused("Orbit 2026-12-04 at 10.00.00", "png", in: folder)
+        #expect(first.lastPathComponent == "Orbit 2026-12-04 at 10.00.00.png")
+        try Data().write(to: first)
+        let second = CaptureKeeping.unused("Orbit 2026-12-04 at 10.00.00", "png", in: folder)
+        #expect(second.lastPathComponent == "Orbit 2026-12-04 at 10.00.00 2.png")
+    }
+
+    /// A path a sketch names is read from the working directory on a Mac,
+    /// as every path a sketch writes is.
+    @Test func aRelativePathIsReadFromTheWorkingDirectory() {
+        let url = CaptureKeeping.resolved("take.mov")
+        #expect(url.path == (FileManager.default.currentDirectoryPath as NSString).appendingPathComponent("take.mov"))
+        #expect(CaptureKeeping.resolved("/tmp/take.mov").path == "/tmp/take.mov")
     }
 }

@@ -72,6 +72,8 @@ A canvas of a set size keeps its shape on a phone. It is fitted whole inside the
 
 A sketch that wants the whole screen sets `windowMode` to `.resizable`. Its canvas then has no set size: it is the size of the screen, in points.
 
+A small control at the foot of the screen keeps what the sketch shows in Photos: the camera button saves a picture, and the red one records a video with the sketch's sound. `saveFrame()` and `startRecording()` do the same from the sketch's code. [Recording](../Output/Recording.md#on-a-phone-or-a-tablet) has the rest, including what happens when Photos is not allowed.
+
 ### The options
 
 ```
