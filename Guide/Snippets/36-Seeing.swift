@@ -2,8 +2,7 @@
 // See Guide/AUTHORING.md, "The code in the prose".
 // Two things stay out. The chapter's `camera`: inside a sketch the bare name
 // is the sketch's camera(_:) method, which a name declared here cannot outrank.
-// And OllinVision: every preamble's imports reach every page, and its Body and
-// Body3D would make the physics chapters' own types ambiguous.
+// And OllinVision: each block of the chapter that needs it writes the import.
 import OllinSamplePhotos
 import OllinScreen
 import OllinVideo

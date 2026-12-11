@@ -10,7 +10,7 @@ A tracker can find the people in a picture. It hands back a body as a skeleton o
 
 ## A pose as a skeleton: BodyTracker
 
-[Chapter 36](36-Seeing.md#trackers-attach-then-read) attached a tracker to a feed and read its results in `draw()`. **`BodyTracker`** attaches the same way, and what it finds is people. Each one comes back as a `Body`, a **pose** of up to 19 named **joints**. They are the nose, eyes, and ears, the neck, and then the shoulders, elbows, wrists, hips, knees, and ankles. The feed here is the bundled dance film, so the sketch has someone to read on any Mac:
+[Chapter 36](36-Seeing.md#trackers-attach-then-read) attached a tracker to a feed and read its results in `draw()`. **`BodyTracker`** attaches the same way, and what it finds is people. Each one comes back as a `DetectedBody`, a **pose** of up to 19 named **joints**. They are the nose, eyes, and ears, the neck, and then the shoulders, elbows, wrists, hips, knees, and ankles. The feed here is the bundled dance film, so the sketch has someone to read on any Mac:
 
 ```swift
 import Ollin

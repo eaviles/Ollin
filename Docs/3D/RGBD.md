@@ -38,7 +38,7 @@ final class Pose: Sketch {
 - [The RGBD frame](#frame) - `RGBDFrame`, `CameraIntrinsics`, `DepthConfidence`
 - [Lifting one point](#unproject) - `unproject(normalized:)`, `depth(atNormalizedX:y:)`
 - [A flat surface from depth](#surface) - `surface(atColumn:row:pose:tolerance:minConfidence:)`, `DepthSurface`
-- [Depth-lifted pose](#pose) - `Body.lifted(through:)`, `LiftedPose`
+- [Depth-lifted pose](#pose) - `DetectedBody.lifted(through:)`, `LiftedPose`
 - [The coordinate convention](#space)
 - [Where this fits](#ahead)
 
@@ -123,7 +123,7 @@ The fit was measured on a rendered room, with 3 mm of noise at a meter. A wall t
 <a name="pose"></a>
 ## Depth-lifted pose
 
-`Body.lifted(through:)` calls `unproject` for every joint. It back-projects each joint of a 2D [`Body`](../Vision/Vision.md) through a frame's depth and returns a `LiftedPose`, which is the skeleton in metric 3D.
+`DetectedBody.lifted(through:)` calls `unproject` for every joint. It back-projects each joint of a 2D [`DetectedBody`](../Vision/Vision.md) through a frame's depth and returns a `LiftedPose`, which is the skeleton in metric 3D.
 
 ```swift
 let pose = body.lifted(through: frame)        // body from a BodyTracker
@@ -161,7 +161,7 @@ The **input** to `unproject` is Vision-normalized, with a lower-left origin. The
 
 A cloud also reports its own measurements. `centroid` is the mean of its positions, or `nil` when the cloud is empty. `spreadRadius` is the root of the mean squared distance around the centroid. Those are the two numbers you need to frame a camera on the cloud. Ease an orbit target toward `centroid`, at a radius of a few times `spreadRadius`, and the whole cloud stays in view without hand-tuning. Ease rather than snap, because depth flickers a little from frame to frame.
 
-This page covers the core types `RGBDFrame`/`CameraIntrinsics`/`DepthConfidence`, the `unproject`/`pointCloud` calls, and depth-lifted pose (`Body.lifted` to `LiftedPose`). If a depth source also reports a camera **pose**, three more pieces are available to you. `PointCloud.transformed(by:)` places a camera-space cloud into world space. `WorldCloud` fuses a sweep of pose-placed frames into one accumulated cloud. It corrects the tracker's drift as it goes, so a long sweep stays registered. `ScanGraph` covers the other half of that work. It recognizes a place that was already scanned and straightens the whole scan around it. All three are worked through in [Phone › World fusion](../3D/Phone.md#world-fusion).
+This page covers the core types `RGBDFrame`/`CameraIntrinsics`/`DepthConfidence`, the `unproject`/`pointCloud` calls, and depth-lifted pose (`DetectedBody.lifted` to `LiftedPose`). If a depth source also reports a camera **pose**, three more pieces are available to you. `PointCloud.transformed(by:)` places a camera-space cloud into world space. `WorldCloud` fuses a sweep of pose-placed frames into one accumulated cloud. It corrects the tracker's drift as it goes, so a long sweep stays registered. `ScanGraph` covers the other half of that work. It recognizes a place that was already scanned and straightens the whole scan around it. All three are worked through in [Phone › World fusion](../3D/Phone.md#world-fusion).
 
 From there, [depth compositing](../3D/DepthCompositing.md) puts 2D drawing *inside* a depth scene, so a mark occludes the depth and the depth occludes the mark. Drawing a frame's depth map into a layer also feeds [`.defocus`](../Drawing/Effects.md#combined), which gives depth of field over a live feed.
 

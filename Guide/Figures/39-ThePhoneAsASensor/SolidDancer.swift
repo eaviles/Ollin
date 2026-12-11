@@ -119,7 +119,7 @@ struct Person {
         bones = body.bones()
     }
 
-    init?(_ body: Body3D) {
+    init?(_ body: DetectedBody3D) {
         // The film's body counts z away from the camera, and the phone's
         // counts it toward the camera. Turning z around makes them agree.
         func facing(_ p: Vector3) -> Vector3 { Vector3(p.x, p.y, -p.z) }
@@ -139,7 +139,7 @@ struct Person {
 
 /// The film, stepped one of its own frames at a time from `start` seconds in,
 /// with the dancer measured on each frame by the one-shot 3D body request.
-/// `step()` returns the same `Body3D` a live `BodyTracker3D` publishes; only
+/// `step()` returns the same `DetectedBody3D` a live `BodyTracker3D` publishes; only
 /// the timing has changed, so the figure renders the same everywhere.
 @MainActor
 final class StageDancer {
@@ -156,7 +156,7 @@ final class StageDancer {
     }
 
     /// Advance the dance one frame and measure the body in it.
-    func step() -> Body3D? {
+    func step() -> DetectedBody3D? {
         clip.seek(to: start + Double(frame) / 25)    // the film runs at 25 a second
         frame += 1
         guard let picture = clip.snapshot() else { return nil }

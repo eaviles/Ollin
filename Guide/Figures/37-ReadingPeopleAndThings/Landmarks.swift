@@ -4,7 +4,7 @@
 // A hand is 21 named joints, a face is 76 landmark points grouped in named
 // regions, a body is 19 named joints. The joint positions here are drawn by
 // hand for the diagram, but the connections come straight from the API:
-// Finger.chain wires the hand, Body.skeleton wires the body.
+// Finger.chain wires the hand, DetectedBody.skeleton wires the body.
 import Ollin
 import OllinDiagram
 import OllinVision
@@ -118,7 +118,7 @@ final class Landmarks: Sketch {
         caption("Face: 76 points, in regions", x: origin.x + 122)
     }
 
-    // MARK: Body (19 joints, wired by Body.skeleton)
+    // MARK: Body (19 joints, wired by DetectedBody.skeleton)
 
     func drawBodyPanel(origin: Vector2) {
         let joints: [BodyJoint: Vector2] = [
@@ -135,7 +135,7 @@ final class Landmarks: Sketch {
         ]
         stroke(faint)
         strokeWeight(2.5)
-        for (a, b) in Body.skeleton {
+        for (a, b) in DetectedBody.skeleton {
             if let pa = joints[a], let pb = joints[b] {
                 drawLine(origin + pa, origin + pb)
             }

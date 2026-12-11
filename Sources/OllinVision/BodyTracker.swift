@@ -21,7 +21,7 @@ public enum BodyJoint: Sendable, CaseIterable {
 ///     for (a, b) in body.bones(in: bounds) { drawLine(a, b) }
 /// }
 /// ```
-public struct Body: Sendable {
+public struct DetectedBody: Sendable {
 
     /// Overall detection confidence, `0…1`.
     public let confidence: Double
@@ -47,7 +47,7 @@ public struct Body: Sendable {
     /// The skeleton as line segments mapped into `rect`, for the bones whose both
     /// ends were detected (a missing joint simply omits its bones).
     public func bones(in rect: Rectangle, mirrored: Bool = false) -> [(Vector2, Vector2)] {
-        Body.skeleton.compactMap { bone in
+        DetectedBody.skeleton.compactMap { bone in
             guard let a = point(bone.0, in: rect, mirrored: mirrored),
                   let b = point(bone.1, in: rect, mirrored: mirrored) else { return nil }
             return (a, b)
@@ -87,11 +87,11 @@ public final class BodyTracker: VisionTracking, @unchecked Sendable {
     /// Joints below this confidence are dropped (occluded or off-frame).
     private static let minimumJointConfidence: Float = 0.2
 
-    private let lock = OSAllocatedUnfairLock<[Body]>(initialState: [])
+    private let lock = OSAllocatedUnfairLock<[DetectedBody]>(initialState: [])
     private let status = VisionStatus("body pose")
 
     /// The people seen in the most recent analyzed frame.
-    public var bodies: [Body] { lock.withLock { $0 } }
+    public var bodies: [DetectedBody] { lock.withLock { $0 } }
     /// How many people are present right now.
     public var count: Int { lock.withLock { $0.count } }
 
@@ -121,11 +121,11 @@ public final class BodyTracker: VisionTracking, @unchecked Sendable {
     private static let isWarmedForExport = OSAllocatedUnfairLock(initialState: false)
 
     /// Detect body pose in a still image, once.
-    public static func detect(in image: Image) async throws -> [Body] {
+    public static func detect(in image: Image) async throws -> [DetectedBody] {
         try await detect(in: image.currentCGImage())
     }
 
-    private static func detect(in cgImage: CGImage) async throws -> [Body] {
+    private static func detect(in cgImage: CGImage) async throws -> [DetectedBody] {
         let request = DetectHumanBodyPoseRequest()
 
         // Vision loads its 2D body-pose model on the first request that needs
@@ -189,7 +189,7 @@ public final class BodyTracker: VisionTracking, @unchecked Sendable {
 
     // MARK: Decoding
 
-    private static func decode(_ observations: [HumanBodyPoseObservation]) -> [Body] {
+    private static func decode(_ observations: [HumanBodyPoseObservation]) -> [DetectedBody] {
         observations.map { observation in
             var joints: [BodyJoint: Vector2] = [:]
             for (name, joint) in observation.allJoints() {
@@ -197,7 +197,7 @@ public final class BodyTracker: VisionTracking, @unchecked Sendable {
                       let mapped = bodyJoint(name) else { continue }
                 joints[mapped] = Vector2(Double(joint.location.x), Double(joint.location.y))
             }
-            return Body(confidence: Double(observation.confidence), joints: joints)
+            return DetectedBody(confidence: Double(observation.confidence), joints: joints)
         }
     }
 

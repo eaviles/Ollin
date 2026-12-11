@@ -1,10 +1,10 @@
 import Ollin
 
 /// A 2D body pose lifted into space through a depth map — every joint a metric 3D
-/// position in **meters**, where `Body` gives flat picture coordinates.
+/// position in **meters**, where `DetectedBody` gives flat picture coordinates.
 ///
 /// Where `BodyTracker3D` *estimates* a skeleton's depth from a single image, this
-/// reads the depth directly: a 2D `Body` (from `BodyTracker`) back-projected
+/// reads the depth directly: a 2D `DetectedBody` (from `BodyTracker`) back-projected
 /// through an `RGBDFrame`'s depth and intrinsics. So with a real depth source —
 /// an iPhone's LiDAR or TrueDepth camera — the joints sit at their true distance,
 /// not a guessed one.
@@ -33,7 +33,7 @@ public struct LiftedPose: Sendable {
 
     /// Joints that found valid depth, as metric 3D positions (meters) in camera
     /// space. A joint whose depth was a hole (no valid sample nearby) is absent,
-    /// just as a low-confidence 2D joint is absent from the source `Body`.
+    /// just as a low-confidence 2D joint is absent from the source `DetectedBody`.
     let joints: [BodyJoint: Vector3]
 
     init(confidence: Double, joints: [BodyJoint: Vector3]) {
@@ -54,7 +54,7 @@ public struct LiftedPose: Sendable {
     /// The skeleton as 3D segments in metric space, for the bones whose both ends
     /// were lifted — project them however you like, or draw them in the cloud.
     public func bones() -> [(Vector3, Vector3)] {
-        Body.skeleton.compactMap { bone in
+        DetectedBody.skeleton.compactMap { bone in
             guard let a = joints[bone.0], let b = joints[bone.1] else { return nil }
             return (a, b)
         }
@@ -88,9 +88,9 @@ public struct LiftedPose: Sendable {
     }
 }
 
-public extension Collection where Element == Body {
+public extension Collection where Element == DetectedBody {
     /// Lift every pose in this collection into metric 3D through one depth `frame`
-    /// (see `Body.lifted(through:radius:)`). `BodyTracker` finds everyone in view, so
+    /// (see `DetectedBody.lifted(through:radius:)`). `BodyTracker` finds everyone in view, so
     /// this lifts the whole set at once — one `LiftedPose` per person, all in the
     /// frame's own camera space — for drawing several skeletons in their real
     /// relative positions.
@@ -99,12 +99,12 @@ public extension Collection where Element == Body {
     }
 }
 
-public extension Body {
+public extension DetectedBody {
     /// Lift this 2D pose into metric 3D by back-projecting each joint through
     /// `frame`'s depth and intrinsics — true distances from a real depth source,
     /// landing in the same camera space as `frame.pointCloud(...)`.
     ///
-    /// The `Body` must come from the **same color frame** carried by `frame` (run
+    /// The `DetectedBody` must come from the **same color frame** carried by `frame` (run
     /// a `BodyTracker` on the depth source, then lift through its latest frame),
     /// since the joints' normalized points are read against that picture's depth.
     /// `radius` is the depth-sampling window in depth pixels (see

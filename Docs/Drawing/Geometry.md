@@ -220,7 +220,7 @@ A third axis, and what comes with it.
 - **`xy`** drops the depth, which projects the value back onto the canvas plane.
 - **Turning one:** `rotated(by:)` takes a [`Rotation3D`](#rotation3d), because a turn in space needs an axis as well as an angle. The single-angle helpers stay on `Vector2`.
 
-What the axes mean, which way is up and where the origin sits, belongs to whatever produced the value. A producer like [`Body3D`](../Vision/Vision.md#body3d) documents its own spaces.
+What the axes mean, which way is up and where the origin sits, belongs to whatever produced the value. A producer like [`DetectedBody3D`](../Vision/Vision.md#detectedbody3d) documents its own spaces.
 
 ```swift
 let joint = Vector3(0.2, 1.4, -0.3)          // meters, say

@@ -22,7 +22,7 @@ final class BodyInSpace: Sketch {
     var theme: DiagramTheme { DiagramTheme(dark: darkTheme) }
 
     var frame: Image?
-    var body: Body3D?
+    var body: DetectedBody3D?
 
     override func setup() {
         guard frame == nil else { return }          // the dark pass reads the same pose

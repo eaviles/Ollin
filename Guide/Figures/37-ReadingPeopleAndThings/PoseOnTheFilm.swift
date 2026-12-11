@@ -21,7 +21,7 @@ final class PoseOnTheFilm: Sketch {
     var theme: DiagramTheme { DiagramTheme(dark: darkTheme) }
 
     var frames: [Image] = []
-    var bodies: [Body?] = []
+    var bodies: [DetectedBody?] = []
 
     override func setup() {
         guard frames.isEmpty else { return }       // the dark pass reads the same poses

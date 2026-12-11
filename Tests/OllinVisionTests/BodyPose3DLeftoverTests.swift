@@ -165,7 +165,7 @@ import Testing
 
     /// The model over a blank frame, made once: `nil` where it has no compute
     /// device.
-    private static let blank = Task<Body3D??, Never> {
+    private static let blank = Task<DetectedBody3D??, Never> {
         try? await BodyTracker3D.detect(in: Image(width: 128, height: 128, color: .white))
     }
 

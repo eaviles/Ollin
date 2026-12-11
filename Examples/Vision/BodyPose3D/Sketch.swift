@@ -3,14 +3,14 @@ import OllinSamplePhotos
 import OllinVision
 
 /// One webcam, but the skeleton lands in space: a `BodyTracker3D` places all 17
-/// joints in meters — root at the origin, y up, z away from the camera — beside
+/// joints in meters (root at the origin, y up, z away from the camera) beside
 /// their projection onto the picture. The feed gets the usual stick-figure
 /// overlay; the inset re-draws the *same* skeleton from the side, a view no
 /// camera is at, and the caption reads the person's distance straight off the
 /// camera-space root.
 ///
 /// Two ways the 3D model differs from `BodyTracker`: it follows one person (the
-/// most prominent), and it always places the full skeleton — joints it can't
+/// most prominent), and it always places the full skeleton. Joints it can't
 /// see are its best guess, projecting off-frame rather than disappearing (sit
 /// at a desk and it still stands you up in the side view).
 @main
@@ -53,7 +53,7 @@ final class BodyPose3D: Sketch {
     /// The same skeleton seen from the person's side: model space `(z, y)` onto
     /// the panel, meters to pixels. Depth runs left-to-right (the camera is off
     /// the panel's left edge), and y up flips to screen y down.
-    private func drawSideView(_ body: Body3D?) {
+    private func drawSideView(_ body: DetectedBody3D?) {
         let margin = 24 * scale
         let panel = Rectangle(x: width - 0.3 * width - margin,
                               y: height - 0.42 * height - margin,

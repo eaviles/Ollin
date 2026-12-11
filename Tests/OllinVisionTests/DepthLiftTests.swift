@@ -2,10 +2,10 @@ import Testing
 import Ollin
 @testable import OllinVision
 
-/// Pure-CPU checks on `Body.lifted(through:)` and `LiftedPose`: a 2D pose with
+/// Pure-CPU checks on `DetectedBody.lifted(through:)` and `LiftedPose`: a 2D pose with
 /// known normalized joints back-projected through a synthetic constant-depth
 /// frame yields the expected metric joints, drops holes, and builds bones/cloud.
-/// No Metal, no model — the `Body` is constructed directly — so these run on CI.
+/// No Metal, no model (the `DetectedBody` is constructed directly), so these run on CI.
 @Suite struct DepthLiftTests {
 
     /// A frame with constant `depth`, centered square intrinsics, at `n × n`.
@@ -19,8 +19,8 @@ import Ollin
     }
 
     /// Nose high (y 0.8) and centered, neck a little lower (y 0.6) and centered.
-    private var standingBody: Body {
-        Body(confidence: 0.9, joints: [.nose: Vector2(0.5, 0.8), .neck: Vector2(0.5, 0.6)])
+    private var standingBody: DetectedBody {
+        DetectedBody(confidence: 0.9, joints: [.nose: Vector2(0.5, 0.8), .neck: Vector2(0.5, 0.6)])
     }
 
     @Test func jointsLiftToMetricCameraSpace() {
@@ -76,7 +76,7 @@ import Ollin
     }
 
     @Test func anEmptyPoseLiftsToNothing() {
-        let pose = Body(confidence: 0, joints: [:]).lifted(through: constantFrame(depth: 2))
+        let pose = DetectedBody(confidence: 0, joints: [:]).lifted(through: constantFrame(depth: 2))
         #expect(pose.positions.isEmpty)
         #expect(pose.center == nil)
         #expect(pose.bones().isEmpty)

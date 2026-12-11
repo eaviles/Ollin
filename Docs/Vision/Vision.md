@@ -53,7 +53,7 @@ final class Faces: Sketch {
 - [Hand](#hand) - one detected hand, its joints and fingers
 - [BodyTracker](#bodytracker) - find people and their pose skeletons
 - [BodyTracker3D](#bodytracker3d) - one person's pose in space, in meters
-- [Body3D](#body3d) - the 3D skeleton in canvas, model, and camera space
+- [DetectedBody3D](#detectedbody3d) - the 3D skeleton in canvas, model, and camera space
 - [PersonSegmenter](#personsegmenter) - lift the people out of the frame
 - [SubjectSegmenter](#subjectsegmenter) - lift whatever stands out as foreground
 - [PointSegmenter](#pointsegmenter) - lift whatever you point at
@@ -420,9 +420,9 @@ The joints are `HandJoint` values: `.wrist` plus four per finger (`.indexMCP`, `
 
 ```swift
 BodyTracker(_ source: any FrameSource)
-var bodies: [Body] { get }
+var bodies: [DetectedBody] { get }
 var count: Int { get }
-static func detect(in: Image) async throws -> [Body]
+static func detect(in: Image) async throws -> [DetectedBody]
 ```
 
 `BodyTracker` finds people and their 2D pose skeletons of 19 joints, from head to ankles. `HandTracker` is the close-up tool, and this is the whole-body one. Reach, lean, jump, and silhouette all come from the joints. Joints out of view (often the legs at a desk) are dropped, so the figure is whatever Vision can see.
@@ -438,7 +438,7 @@ override func draw() {
 }
 ```
 
-`Body` mirrors `Hand`. `point(_:in:)` maps a single `BodyJoint`, or returns `nil`, and `points(in:)` maps them all. `bones(in:)` returns the skeleton as line segments, and `Body.skeleton` is the list of joint pairs that covers the head, spine, arms, and legs. Body pose is a heavier model, so see [Availability](#availability).
+`DetectedBody` mirrors `Hand`. `point(_:in:)` maps a single `BodyJoint`, or returns `nil`, and `points(in:)` maps them all. `bones(in:)` returns the skeleton as line segments, and `DetectedBody.skeleton` is the list of joint pairs that covers the head, spine, arms, and legs. Body pose is a heavier model, so see [Availability](#availability).
 
 <a name="bodytracker3d"></a>
 
@@ -446,8 +446,8 @@ override func draw() {
 
 ```swift
 BodyTracker3D(_ source: any FrameSource)
-var body: Body3D? { get }
-static func detect(in: Image) async throws -> Body3D?
+var body: DetectedBody3D? { get }
+static func detect(in: Image) async throws -> DetectedBody3D?
 static var freesLeftoverBuffers: Bool { get set }    // on by default
 ```
 
@@ -469,9 +469,9 @@ It is a heavier neural model, so see [Availability](#availability).
 
 The 2D `BodyTracker` leaves nothing behind, so a sketch that needs no depth can run it for any length of time.
 
-<a name="body3d"></a>
+<a name="detectedbody3d"></a>
 
-### Body3D
+### DetectedBody3D
 
 ```swift
 var confidence: Double                      // 0…1
@@ -496,9 +496,9 @@ func cameraRelativePosition(_ joint: BodyJoint3D) -> Vector3?
 static let skeleton: [(BodyJoint3D, BodyJoint3D)]
 ```
 
-`Body3D` is one person's pose, and you can read it in three spaces:
+`DetectedBody3D` is one person's pose, and you can read it in three spaces:
 
-- **Canvas.** `point(_:in:)`, `points(in:)`, and `bones(in:)` work exactly like `Body`'s. They give the joints projected onto the frame and mapped into the rectangle you drew it in, for skeleton overlays.
+- **Canvas.** `point(_:in:)`, `points(in:)`, and `bones(in:)` work exactly like `DetectedBody`'s. They give the joints projected onto the frame and mapped into the rectangle you drew it in, for skeleton overlays.
 - **Model space.** `position(_:)`, `positions`, and the no-argument `bones()` give meters, with the pelvis `root` at the origin. From there, x runs to the picture's right, y runs up, and z runs away from the camera. You can project it from any angle, because it is a real 3D figure. The front view is `(x, y)`, the side view is `(z, y)`, and the top view is `(x, z)`, and no camera was at those angles.
 - **Camera space.** `cameraRelativePosition(_:)` gives meters from the camera itself, with x right, y up, and z out in front of the lens. A joint's z is therefore how far away it is. `distance` is a shortcut for the distance to the person's root.
 

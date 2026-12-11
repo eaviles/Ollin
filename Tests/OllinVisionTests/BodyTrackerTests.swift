@@ -11,7 +11,7 @@ import OllinSamplePhotos
     /// has no compute device (a headless process on a Mac with no Neural
     /// Engine says "No available compute device"), which `modelRuns` reports
     /// as the skip it is.
-    private static let blank = Task<[Body]?, Never> {
+    private static let blank = Task<[DetectedBody]?, Never> {
         try? await BodyTracker.detect(in: Image(width: 128, height: 128, color: .white))
     }
 
@@ -44,15 +44,15 @@ import OllinSamplePhotos
     @Test func skeletonReferencesKnownJoints() {
         // Every bone connects two of the 19 joints, and the skeleton is connected
         // (the neck and root appear, tying head/arms and legs together).
-        #expect(!Body.skeleton.isEmpty)
-        let used = Set(Body.skeleton.flatMap { [$0.0, $0.1] })
+        #expect(!DetectedBody.skeleton.isEmpty)
+        let used = Set(DetectedBody.skeleton.flatMap { [$0.0, $0.1] })
         #expect(used.isSubset(of: Set(BodyJoint.allCases)))
         #expect(used.contains(.neck))
         #expect(used.contains(.root))
     }
 
     @Test func bonesAndPointsAreEmptyForAnEmptyBody() {
-        let body = Body(confidence: 0, joints: [:])
+        let body = DetectedBody(confidence: 0, joints: [:])
         let rect = Rectangle(x: 0, y: 0, width: 100, height: 100)
         #expect(body.bones(in: rect).isEmpty)
         #expect(body.points(in: rect).isEmpty)

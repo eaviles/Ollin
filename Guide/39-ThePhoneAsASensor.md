@@ -221,7 +221,7 @@ struct Person {
         bones = body.bones()
     }
 
-    init?(_ body: Body3D) {
+    init?(_ body: DetectedBody3D) {
         // The film's body counts z away from the camera, and the phone's
         // counts it toward the camera. Turning z around makes them agree.
         func facing(_ p: Vector3) -> Vector3 { Vector3(p.x, p.y, -p.z) }

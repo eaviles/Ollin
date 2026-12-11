@@ -79,6 +79,9 @@
 #                (availableDisplays(), availableSources()). A bare plural reads
 #                as the draining accessor or as held state, so a no-argument
 #                one returning an array is flagged.
+#   twin         No top-level type is declared by two products. A sketch that
+#                imports both would have to qualify every use of the name, and
+#                a page about one reads as a page about the other.
 #
 # What it cannot see: a rule about meaning rather than spelling (`factor` only
 # for a true multiplier, a domain verb for a run-to-completion call), which
@@ -100,7 +103,7 @@ for arg in "$@"; do
     case "$arg" in
     --list) list=1 ;;
     --help | -h)
-        sed -n '3,79p' "$0" | sed 's|^# \?||'
+        sed -n '3,82p' "$0" | sed 's|^# \?||'
         exit 0
         ;;
     *) dir="$arg" ;;
@@ -185,6 +188,7 @@ class Decl:
 
 
 decls = []
+declared_in = collections.defaultdict(dict)      # top-level type -> {product: where}
 members = collections.defaultdict(list)          # owner path -> [Decl]
 owner_kind = {}                                  # owner path -> struct/class/enum/...
 owner_lines = {}
@@ -207,6 +211,8 @@ for listing in sorted(listing_dir.glob("*.txt")):
                 path = ".".join([p for _, p, _ in stack] + [short])
             owner_kind.setdefault(path, kind)
             owner_lines.setdefault(path, line.strip())
+            if kind != "extension" and not stack:
+                declared_in[path].setdefault(listing.stem, f"{listing}:{n}")
             stack.append((indent, path, line.strip()))
             continue
         kind, name = m.group("kind"), m.group("name")
@@ -451,6 +457,19 @@ for owner, ms in members.items():
             fail("lifecycle", m, "`stop()` beside connect(): a connection is undone by disconnect()")
         if m.kind == "func" and m.name == "stop" and "open" in funcs and "close" not in funcs and "start" not in funcs:
             fail("lifecycle", m, "`stop()` beside open(): a port is closed by close()")
+
+# twin, across the products
+for name, products in sorted(declared_in.items()):
+    if len(products) < 2:
+        continue
+    where = sorted(products.values())[0]
+    message = (f"`{name}` is declared by {' and '.join(sorted(products))}: a sketch that imports "
+               "both must qualify it; give one of them a name of its own")
+    if ("twin", name) in allow:
+        allow_used.add(("twin", name))
+        notes.append(f"{where}: [twin, allowed] {name}: {message}")
+    else:
+        errors.append(f"{where}: [twin] {name}: {message}")
 
 # an allow line that matches nothing is stale
 for (rule, key), _ in allow.items():

@@ -108,15 +108,15 @@ final class BarcodeScanner: VisionAvailability, Sendable
   var unavailableReason: String? { get }
 final class BodyTracker3D: VisionAvailability, Sendable
   init(_: any FrameSource)
-  static func detect(in: Image) throws -> Body3D?
+  static func detect(in: Image) throws -> DetectedBody3D?
   static var freesLeftoverBuffers: Bool { get set }
-  var body: Body3D? { get }
+  var body: DetectedBody3D? { get }
   var isAvailable: Bool { get }
   var unavailableReason: String? { get }
 final class BodyTracker: VisionAvailability, Sendable
   init(_: any FrameSource)
-  static func detect(in: Image) throws -> [Body]
-  var bodies: [Body] { get }
+  static func detect(in: Image) throws -> [DetectedBody]
+  var bodies: [DetectedBody] { get }
   var count: Int { get }
   var isAvailable: Bool { get }
   var unavailableReason: String? { get }
@@ -372,31 +372,6 @@ func waitFor(_: [Image], _: ([Image]) async throws -> T) throws -> T
 protocol VisionAvailability where Self : AnyObject
   var isAvailable: Bool { get }
   var unavailableReason: String? { get }
-struct Body3D: Sendable
-  enum HeightEstimation: Equatable, Hashable, Sendable
-    case measured
-    case reference
-  func bones() -> [(Vector3, Vector3)]
-  func bones(in: Rectangle, mirrored: Bool = default) -> [(Vector2, Vector2)]
-  func cameraRelativePosition(_: BodyJoint3D) -> Vector3?
-  func has(_: BodyJoint3D) -> Bool
-  func point(_: BodyJoint3D, in: Rectangle, mirrored: Bool = default) -> Vector2?
-  func points(in: Rectangle, mirrored: Bool = default) -> [BodyJoint3D : Vector2]
-  func position(_: BodyJoint3D) -> Vector3?
-  let confidence: Double
-  let height: Double
-  let heightEstimation: Body3D.HeightEstimation
-  static let skeleton: [(BodyJoint3D, BodyJoint3D)]
-  var distance: Double? { get }
-  var positions: [BodyJoint3D : Vector3] { get }
-struct Body: Sendable
-  func bones(in: Rectangle, mirrored: Bool = default) -> [(Vector2, Vector2)]
-  func has(_: BodyJoint) -> Bool
-  func lifted(through: RGBDFrame, radius: Int = default) -> LiftedPose
-  func point(_: BodyJoint, in: Rectangle, mirrored: Bool = default) -> Vector2?
-  func points(in: Rectangle, mirrored: Bool = default) -> [BodyJoint : Vector2]
-  let confidence: Double
-  static let skeleton: [(BodyJoint, BodyJoint)]
 struct Classification: Sendable
   let confidence: Double
   let label: String
@@ -425,6 +400,31 @@ struct DetectedBarcode: Sendable
     static let qr: DetectedBarcode.Symbology
     static let upce: DetectedBarcode.Symbology
     var description: String { get }
+struct DetectedBody3D: Sendable
+  enum HeightEstimation: Equatable, Hashable, Sendable
+    case measured
+    case reference
+  func bones() -> [(Vector3, Vector3)]
+  func bones(in: Rectangle, mirrored: Bool = default) -> [(Vector2, Vector2)]
+  func cameraRelativePosition(_: BodyJoint3D) -> Vector3?
+  func has(_: BodyJoint3D) -> Bool
+  func point(_: BodyJoint3D, in: Rectangle, mirrored: Bool = default) -> Vector2?
+  func points(in: Rectangle, mirrored: Bool = default) -> [BodyJoint3D : Vector2]
+  func position(_: BodyJoint3D) -> Vector3?
+  let confidence: Double
+  let height: Double
+  let heightEstimation: DetectedBody3D.HeightEstimation
+  static let skeleton: [(BodyJoint3D, BodyJoint3D)]
+  var distance: Double? { get }
+  var positions: [BodyJoint3D : Vector3] { get }
+struct DetectedBody: Sendable
+  func bones(in: Rectangle, mirrored: Bool = default) -> [(Vector2, Vector2)]
+  func has(_: BodyJoint) -> Bool
+  func lifted(through: RGBDFrame, radius: Int = default) -> LiftedPose
+  func point(_: BodyJoint, in: Rectangle, mirrored: Bool = default) -> Vector2?
+  func points(in: Rectangle, mirrored: Bool = default) -> [BodyJoint : Vector2]
+  let confidence: Double
+  static let skeleton: [(BodyJoint, BodyJoint)]
 struct DetectedContours: Sendable
   func contours(in: Rectangle, mirrored: Bool = default) -> [Contour]
   func shapes(in: Rectangle, mirrored: Bool = default) -> [Shape]

@@ -41,7 +41,7 @@ public enum BodyJoint3D: Sendable, CaseIterable {
 ///     for (a, b) in body.bones() { drawSideView(a, b) }           // in meters
 /// }
 /// ```
-public struct Body3D: Sendable {
+public struct DetectedBody3D: Sendable {
 
     /// How the body's height was established. Without real depth data the model
     /// assumes a reference height and scales the skeleton to it; captures that
@@ -107,7 +107,7 @@ public struct Body3D: Sendable {
     /// The skeleton as line segments mapped into `rect`, for the bones whose
     /// both ends were reported.
     public func bones(in rect: Rectangle, mirrored: Bool = false) -> [(Vector2, Vector2)] {
-        Body3D.skeleton.compactMap { bone in
+        DetectedBody3D.skeleton.compactMap { bone in
             guard let a = point(bone.0, in: rect, mirrored: mirrored),
                   let b = point(bone.1, in: rect, mirrored: mirrored) else { return nil }
             return (a, b)
@@ -131,7 +131,7 @@ public struct Body3D: Sendable {
     /// The skeleton as 3D segments in model space — project the endpoints
     /// however you like to draw the figure from any angle.
     public func bones() -> [(Vector3, Vector3)] {
-        Body3D.skeleton.compactMap { bone in
+        DetectedBody3D.skeleton.compactMap { bone in
             guard let a = position(bone.0), let b = position(bone.1) else { return nil }
             return (a, b)
         }
@@ -187,14 +187,14 @@ public final class BodyTracker3D: VisionTracking, @unchecked Sendable {
         /// one held instance runs in ~20 ms — the difference between a slide
         /// show and tracking at the camera's cadence.
         var request: DetectHumanBodyPose3DRequest?
-        var result: Body3D?
+        var result: DetectedBody3D?
     }
     private let lock = OSAllocatedUnfairLock(initialState: State())
     private let status = VisionStatus("3D body pose")
 
     /// The person seen in the most recent analyzed frame, or `nil` while no one
     /// is in view.
-    public var body: Body3D? { lock.withLock { $0.result } }
+    public var body: DetectedBody3D? { lock.withLock { $0.result } }
 
     /// Whether 3D body pose can run on this Mac. Some Macs lack the compute
     /// device (Neural Engine) the model needs; when so, this is `false` and
@@ -211,13 +211,13 @@ public final class BodyTracker3D: VisionTracking, @unchecked Sendable {
     }
 
     /// Detect 3D body pose in a still image, once. `nil` when no person is found.
-    public static func detect(in image: Image) async throws -> Body3D? {
+    public static func detect(in image: Image) async throws -> DetectedBody3D? {
         let request = DetectHumanBodyPose3DRequest()
         let cgImage = image.currentCGImage()
         let observations = try await BodyPose3DLeftovers.counted {
             try await request.perform(on: cgImage)
         }
-        return observations.first.map(Body3D.init)
+        return observations.first.map(DetectedBody3D.init)
     }
 
     /// Whether the buffers the system's 3D body pose model leaves behind are
@@ -265,7 +265,7 @@ public final class BodyTracker3D: VisionTracking, @unchecked Sendable {
                 try await request.perform(on: cgImage)
             }
             status.recordSuccess()
-            lock.withLock { $0.result = observations.first.map(Body3D.init) }
+            lock.withLock { $0.result = observations.first.map(DetectedBody3D.init) }
         } catch {
             status.recordFailure(error)
         }
@@ -274,7 +274,7 @@ public final class BodyTracker3D: VisionTracking, @unchecked Sendable {
 
 // MARK: Decoding
 
-extension Body3D {
+extension DetectedBody3D {
 
     /// Decode from the Vision observation, keeping the Vision types off the
     /// public surface. Positions come out of the matrices' translation columns;
@@ -282,7 +282,7 @@ extension Body3D {
     init(_ observation: HumanBodyPose3DObservation) {
         var joints: [BodyJoint3D: JointRecord] = [:]
         for name in observation.availableJointNames {
-            guard let mapped = Body3D.joint3D(name),
+            guard let mapped = DetectedBody3D.joint3D(name),
                   let joint = observation.joint(for: name) else { continue }
             let model = joint.position.columns.3
             let camera = observation.cameraRelativePosition(for: name).columns.3

@@ -1292,8 +1292,8 @@ dea9b68f19a8  Docs/Vision/Vision.md:301  expected '{' in body of function declar
 a9413a0ef7ac  Docs/Vision/Vision.md:360  cannot find type 'Node' in scope
 2cf42ccf6dda  Docs/Vision/Vision.md:375  expected ',' separator
 52166dfc11a5  Docs/Vision/Vision.md:401  cannot find type 'Chirality' in scope
-af9590cae86a  Docs/Vision/Vision.md:421  expected ',' separator
-3672b99868c9  Docs/Vision/Vision.md:447  expected '{' to start getter definition
+e915cf83beb6  Docs/Vision/Vision.md:421  expected ',' separator
+b7d00d577365  Docs/Vision/Vision.md:447  expected '{' to start getter definition
 62a08cfbf4fe  Docs/Vision/Vision.md:476  expected '{' to start getter definition
 b7b045af9d05  Docs/Vision/Vision.md:507  cannot find 'tracker' in scope
 ab5db32f2c65  Docs/Vision/Vision.md:520  expected ',' separator

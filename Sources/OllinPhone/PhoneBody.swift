@@ -5,7 +5,7 @@ import simd
 /// 3D position in **meters**, model space — the pelvis root at the origin, x to the
 /// picture's right, y up, z toward the camera (ARKit's convention).
 ///
-/// Where `Body3D` (OllinVision) *estimates* a skeleton from a single Mac webcam,
+/// Where `DetectedBody3D` (OllinVision) *estimates* a skeleton from a single Mac webcam,
 /// this is the phone's on-device ARKit skeleton arriving over the wire, with the
 /// same model-space accessor shape. Draw it as a `PointCloud` (`cloud()`, like
 /// `LiftedPose.cloud`), or as solid bones with `drawCapsule(from:to:radius:)`

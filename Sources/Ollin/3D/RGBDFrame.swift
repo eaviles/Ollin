@@ -108,7 +108,7 @@ public struct RGBDFrame {
 
     /// The metric depth (meters) at a **Vision-normalized** image point — `0…1`
     /// across the frame with the origin at the **lower-left**, y pointing up, the
-    /// convention `Body`/`VisionSpace` and the other trackers report points in.
+    /// convention `DetectedBody`/`VisionSpace` and the other trackers report points in.
     ///
     /// A single depth pixel is often a hole (zero/invalid), especially at a
     /// silhouette edge where limbs sit, so this samples a small `radius`-pixel
@@ -150,7 +150,7 @@ public struct RGBDFrame {
     ///
     /// This is the source-agnostic seam behind depth-lifted perception: hand it
     /// any 2D image point (a tracked body joint, a hand tip, a tapped pixel) and a
-    /// depth source, and get a true 3D position back — `Body.lifted(through:)` is
+    /// depth source, and get a true 3D position back: `DetectedBody.lifted(through:)` is
     /// the per-joint sugar over it. Returns `nil` when no valid depth is found near
     /// the point.
     public func unproject(normalizedX x: Double, y: Double, radius: Int = 2) -> Vector3? {
