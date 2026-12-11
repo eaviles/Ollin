@@ -3,7 +3,7 @@
 //  with the engineer Mayer Sasson: designs the machine composed and weighed,
 //  raised off the board in lacquered layers. A homage, not a reproduction,
 //  and not affiliated with or endorsed by the artist or his estate.
-//  https://cultura.uam.mx/manuel-felguerez-una-maquina-estetica/
+//  https://web.archive.org/web/20260817173905/https://cultura.uam.mx/manuel-felguerez-una-maquina-estetica/
 //
 //  An original Ollin interpretation. The composing half repeats the rules the
 //  sibling MaquinaEstetica honors (the six by eight field lying down, the

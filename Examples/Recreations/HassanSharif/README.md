@@ -88,7 +88,7 @@ The draft paper is the program and the drawing is its run. All four sketches her
 
 - [Hassan Sharif on Wikipedia](https://en.wikipedia.org/wiki/Hassan_Sharif)
 - [*Semi-Systems* at Alexander Gray Associates](https://www.alexandergray.com/series/hassan-sharif/hassan-sharif-semi-systems/), the series page with *Dots, Lines and Forms*, *Lines No 2*, and the *Angular Lines*, and the [2018 exhibition](https://www.alexandergray.com/exhibitions/376-hassan-sharif-semi-systems/) of the same name
-- [*Hassan Sharif: I Am The Single Work Artist*](https://universes.art/en/specials/hassan-sharif), the Sharjah Art Foundation retrospective, and [its Berlin showing at KW](https://sharjahart.org/sharjah-art-foundation/exhibitions/hassan-sharif-i-am-the-single-work-artist-at-kw-institute-for-contemporary)
+- [*Hassan Sharif: I Am The Single Work Artist*](https://universes.art/en/specials/hassan-sharif), the Sharjah Art Foundation retrospective, and [its Berlin showing at KW](https://www.kw-berlin.de/en/exhibitions/hassan-sharif)
 - [Hassan Sharif at Mathaf](https://mathaf.org.qa/en/encyclopedia/artists-biographies/hassan-sharif/), a biography with the *White Files*
 - [*Works 1980-2012*](https://www.bidoun.org/articles/little-human-feats) in Bidoun, and [*Hassan Sharif, early art practice*](https://universes.art/en/nafas/articles/2009/hassan-sharif) in Nafas, two essays on the semi-systems and the performances they led to
 - [Kenneth Martin, *Chance, Order, Change Drawing*](https://sainsburycentre.ac.uk/art-and-objects/31609-chance-order-change-drawing/) at the Sainsbury Centre, with Martin's own account of the method

@@ -5,7 +5,7 @@
 //  Biennale in 2009. A homage, not a reproduction, and not affiliated with
 //  or endorsed by the artist's estate or the museums.
 //  https://www.inhotim.org.br/en/item-do-acervo/galeria-lygia-pape/
-//  https://www.metmuseum.org/art/collection/search/693920
+//  https://web.archive.org/web/20251027131149/https://www.metmuseum.org/art/collection/search/693920
 //  https://21-22.anozero-bienaldecoimbra.pt/en/artists/lygia-pape
 //
 //  An original Ollin interpretation, written from published descriptions and

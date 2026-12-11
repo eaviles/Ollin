@@ -61,7 +61,7 @@ He wrote Processing, without which most of the artists in the folders beside thi
 - [Casey Reas on Wikipedia](https://en.wikipedia.org/wiki/Casey_Reas)
 - [reas.com/process](https://reas.com/process), the *Process* works
 - [*{Software} Structures*](https://artport.whitney.org/commissions/softwarestructures/text.html) at the Whitney artport, with the three structures and every implementation
-- [*Process Compendium 2004-2010*](https://reas.com/compendium_b_p/), the book that collects them
+- [*Process Compendium 2004-2010*](https://reas.com/publications), the book that collects them
 - [Processing](https://processing.org) and the [Processing Foundation](https://processingfoundation.org)
 
 ### About these homages

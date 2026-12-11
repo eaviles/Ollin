@@ -3,7 +3,7 @@
 //  typed by a line printer; reconstructed as a print for the retrospective of
 //  2011), ZKM | Center for Art and Media Karlsruhe. A homage, not a
 //  reproduction, and not affiliated with or endorsed by the artist or his estate.
-//  https://zkm.de/en/artworks/simulated-color-mosaic
+//  https://web.archive.org/web/20260510172714/https://zkm.de/en/artworks/simulated-color-mosaic
 //
 //  An original Ollin interpretation, written from the published accounts of
 //  the method and from photographs of the work. Nothing was ported: no

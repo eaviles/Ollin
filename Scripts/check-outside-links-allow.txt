@@ -1,0 +1,23 @@
+# Links Scripts/check-outside-links.sh excuses, each with its reason.
+#
+#   <link>  # <why it is kept>
+#
+# For a link that reads as dead from a script and is known to open in a
+# browser, or a dead one kept on purpose. An excused link is still asked on
+# every run: one that answers again fails the run, and so does one nothing
+# names any more, so a line here lasts only as long as its reason.
+
+# The site is up and its name does not resolve: the registry points
+# algorithmicbotany.org at two name servers that no longer exist (read
+# 2026-12-11; the server answers all four by address). The authors' own copies
+# stay as the links, each with an archived copy beside it in ATTRIBUTION.md.
+http://algorithmicbotany.org/papers/abop/abop.pdf  # the name's delegation is broken, 2026-12-11
+https://algorithmicbotany.org/papers/hanan.dis1992.pdf  # the name's delegation is broken, 2026-12-11
+https://algorithmicbotany.org/lstudio/CPFGman.pdf  # the name's delegation is broken, 2026-12-11
+https://algorithmicbotany.org/papers/sigcourse.2003/2-1-lsystems.pdf  # the name's delegation is broken, 2026-12-11
+
+# The whole site refused connections on 2026-12-11, its home page included.
+https://openlibrary.org/works/OL10458983W  # openlibrary.org was down site-wide, 2026-12-11
+https://openlibrary.org/isbn/0262200600  # openlibrary.org was down site-wide, 2026-12-11
+https://openlibrary.org/isbn/0262022087  # openlibrary.org was down site-wide, 2026-12-11
+https://openlibrary.org/isbn/159200346X  # openlibrary.org was down site-wide, 2026-12-11

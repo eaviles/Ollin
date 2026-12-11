@@ -113,7 +113,7 @@ Felguérez wrote his methods down, and that is what a sketch can follow. The mac
 - [*El espacio múltiple*](https://libros.uanl.mx/index.php/u/catalog/book/3), the 2012 UANL edition of the 1973 show, with Octavio Paz's text and the pairs of drawing and painting, open access
 - [*Espacio múltiple: Manuel Felguérez (1928-2020)*](https://arquine.com/espacio-multiple-manuel-felguerez-1928-2020/), Arquine's note on the show, with his own account of the circle and the square
 - [*Manuel Felguérez*](https://www.uam.mx/difusion/plasticas/felguerez/felguerez.pdf), the UAM's monograph, which quotes his reflection on the show in full
-- [*Manuel Felguérez: una máquina estética*](https://cultura.uam.mx/manuel-felguerez-una-maquina-estetica/), the exhibition of the project at the UAM
+- [*Manuel Felguérez: una máquina estética*](https://boletines.uam.mx/numero-199-2/), the exhibition of the project at the UAM, in the university's bulletin
 - [*La máquina estética*](https://books.google.com/books/about/La_m%C3%A1quina_est%C3%A9tica.html?id=MbVPAAAAMAAJ), the book he and Mayer Sasson published on it (UNAM, 1983)
 - ["La máquina estética de Manuel Felguérez"](https://casadeltiempo.uam.mx/index.php/36-ct-vi-21/681-ct-vi-21-la-maquina-estetica-de-manuel-felguerez-louise-noelle-gras), an account of the project by Louise Noelle Gras
 - [*Conceptos estéticos, encuentros científicos*](https://proyectosmonclova.com/exhibitions-gallery/manuel-felguerez), Proyectos Monclova's 2022 show of the kinetic pieces and the machine's sculptures, with Pilar García's text and photographs of the mirror boxes

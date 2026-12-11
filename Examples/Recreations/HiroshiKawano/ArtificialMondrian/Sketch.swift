@@ -3,8 +3,8 @@
 //  read from "KD 27", "KD 52" (71.4 x 50 cm) and "KD 55", ZKM | Center for
 //  Art and Media Karlsruhe. A homage, not a reproduction, and not affiliated
 //  with or endorsed by the artist or his estate.
-//  https://zkm.de/en/artworks/kd-55
-//  https://zkm.de/en/artworks/kd-28
+//  https://web.archive.org/web/20260712024206/https://zkm.de/en/artworks/kd-55
+//  https://web.archive.org/web/20260807214403/https://zkm.de/en/artworks/kd-28
 //
 //  An original Ollin interpretation, written from the paintings and from the
 //  museum's account of the method. Nothing was ported: no program text was

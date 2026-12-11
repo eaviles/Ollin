@@ -3,8 +3,8 @@
 //  computed on the OKITAC 5090A at the University of Tokyo, 33.2 x 23 cm),
 //  ZKM | Center for Art and Media Karlsruhe. A homage, not a reproduction,
 //  and not affiliated with or endorsed by the artist or his estate.
-//  https://zkm.de/en/artworks/design-3-1-data-4-5-6-6-6-design-1-4-data-1-2-3-3-3
-//  https://zkm.de/en/artworks/design-3-2-data-4-4-5-5-5-design-1-2-data-1-1-2-2-2
+//  https://web.archive.org/web/20261012032256/https://zkm.de/en/artworks/design-3-1-data-4-5-6-6-6-design-1-4-data-1-2-3-3-3
+//  https://web.archive.org/web/20260617161859/https://zkm.de/en/artworks/design-3-2-data-4-4-5-5-5-design-1-2-data-1-1-2-2-2
 //
 //  An original Ollin interpretation, written from the two sheets. Nothing was
 //  ported: no program text was read, and the colors were painted by hand onto

@@ -3,7 +3,7 @@
 //  designs in the geometric language of his own paintings, and a plotter drew
 //  them, one every eleven seconds. A homage, not a reproduction, and not
 //  affiliated with or endorsed by the artist or his estate.
-//  https://cultura.uam.mx/manuel-felguerez-una-maquina-estetica/
+//  https://web.archive.org/web/20260817173905/https://cultura.uam.mx/manuel-felguerez-una-maquina-estetica/
 //
 //  An original Ollin interpretation, written from the work and from published
 //  accounts of how the machine was made. Nothing was ported: the program ran on

@@ -79,6 +79,10 @@
 #       -> Scripts/media-moved.py --selftest (the measure that says whose
 #          picture on the site is out of date reads a picture against itself
 #          as the same and each planted change as moved; about a second)
+#     the outside-link reader or its allow list changed
+#       -> Scripts/check-outside-links.sh --selftest (a planted dead link
+#          goes red and a refusal does not, against a server on this machine;
+#          no network, about two seconds)
 #   building. A gate marked "reaches" runs on a change under Sources/,
 #   External/, or to Package.* only when that change can move what the gate
 #   reads: the changed file's target is the one the gate builds or one it
@@ -147,7 +151,10 @@
 #          anti-rot guard; CI's Examples job compiles them too, but only
 #          after the push), and Scripts/check-determinism.sh (every example
 #          that runs alone, drawn twice in two processes under one seed and
-#          compared pixel for pixel; its self-test first; about an hour)
+#          compared pixel for pixel; its self-test first; about an hour), and
+#          Scripts/check-outside-links.sh (every link that leaves the
+#          repository asked once: a dead one fails, a refusal does not; a few
+#          minutes, needs the network, NOT RUN without it)
 #
 # What a run costs on the M2 (8 GB), measured 2026-11-10 on a diff touching
 # the core, a test, a Docs page and a Guide page: ten and a half minutes when
@@ -450,6 +457,17 @@ if [[ -n "$media_tools" || $milestone -eq 1 ]]; then
     # picture against itself as the site stores it must read as the same, and
     # a tenth of it redrawn or a few levels of tone must read as moved.
     run "media-moved (selftest)" Scripts/media-moved.py --selftest
+fi
+
+# The reader of the links that leave the repository, against a server of its
+# own: a page that is gone must go red and a refusal must not. The real read
+# needs the network and minutes, so it is a milestone's.
+link_tools=$(grep -E '^Scripts/check-outside-links(\.sh|-allow\.txt)$' <<<"$changed")
+if [[ -n "$link_tools" || $milestone -eq 1 ]]; then
+    run "check-outside-links (selftest)" Scripts/check-outside-links.sh --selftest
+fi
+if [[ $milestone -eq 1 ]]; then
+    run "check-outside-links (every link that leaves the repository)" Scripts/check-outside-links.sh
 fi
 
 # From here on every gate builds something, in the main build folder unless it
