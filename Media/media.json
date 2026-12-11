@@ -5881,20 +5881,21 @@
       "width": 1080
     },
     "Effects/Dispersion": {
-      "bytes": {
-        "still": 171392,
-        "stillSmall": 67124
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
       "length": "still",
-      "motion": 0.302,
-      "rendered": "2026-09-10",
-      "source": "f9c03b9af35b9192",
-      "still": "examples/Effects/Dispersion/still.jpg?v=fe6b3777",
       "stillBecause": "holds still",
-      "stillSmall": "examples/Effects/Dispersion/still-640.jpg?v=1d34627d",
-      "width": 1080
+      "frame": 480,
+      "motion": 0.308,
+      "source": "f9c03b9af35b9192",
+      "rendered": "2026-12-11",
+      "bytes": {
+        "still": 171851,
+        "stillSmall": 67184
+      },
+      "still": "examples/Effects/Dispersion/still.jpg?v=5a9e5750",
+      "stillSmall": "examples/Effects/Dispersion/still-640.jpg?v=facee719",
+      "seed": 1
     },
     "Effects/DistanceField": {
       "bytes": {
@@ -6050,20 +6051,20 @@
       "length": "10.0s",
       "seconds": 10.0,
       "frame": 480,
-      "motion": 5.981,
+      "motion": 5.058,
       "sound": false,
-      "source": "e31216a5dd95baa2",
-      "rendered": "2026-11-15",
+      "source": "fefc457a18312e60",
+      "rendered": "2026-12-11",
       "bytes": {
-        "loop": 8052310,
-        "loopSmall": 1793387,
-        "still": 208762,
-        "stillSmall": 45763
+        "loop": 7911504,
+        "loopSmall": 1237399,
+        "still": 207015,
+        "stillSmall": 45688
       },
-      "loop": "examples/Effects/FlowStreaks/loop.mp4?v=99982ebe",
-      "loopSmall": "examples/Effects/FlowStreaks/loop-640.mp4?v=8f28b787",
-      "still": "examples/Effects/FlowStreaks/still.jpg?v=f20d2bb5",
-      "stillSmall": "examples/Effects/FlowStreaks/still-640.jpg?v=14844f7e",
+      "loop": "examples/Effects/FlowStreaks/loop.mp4?v=ce663401",
+      "loopSmall": "examples/Effects/FlowStreaks/loop-640.mp4?v=53e08b4d",
+      "still": "examples/Effects/FlowStreaks/still.jpg?v=71ad391d",
+      "stillSmall": "examples/Effects/FlowStreaks/still-640.jpg?v=db30fe01",
       "seed": 1
     },
     "Effects/Fourier": {
@@ -14876,24 +14877,26 @@
       "settled": "2026-11-29"
     },
     "Text/TextBox": {
-      "bytes": {
-        "loop": 4330793,
-        "loopSmall": 676247,
-        "still": 98326,
-        "stillSmall": 38913
-      },
-      "frame": 480,
+      "width": 1080,
       "height": 1080,
-      "length": "10s",
-      "loop": "examples/Text/TextBox/loop.mp4?v=64ddd242",
-      "loopSmall": "examples/Text/TextBox/loop-640.mp4?v=0336edcf",
-      "motion": 8.895,
-      "rendered": "2026-09-10",
+      "length": "10.0s",
       "seconds": 10.0,
-      "source": "b9e48817490c7fda",
-      "still": "examples/Text/TextBox/still.jpg?v=8dfad851",
-      "stillSmall": "examples/Text/TextBox/still-640.jpg?v=382a3297",
-      "width": 1080
+      "frame": 480,
+      "motion": 8.821,
+      "sound": false,
+      "source": "ccf083cee8723569",
+      "rendered": "2026-12-11",
+      "bytes": {
+        "loop": 4334229,
+        "loopSmall": 682825,
+        "still": 98376,
+        "stillSmall": 38877
+      },
+      "loop": "examples/Text/TextBox/loop.mp4?v=8e800222",
+      "loopSmall": "examples/Text/TextBox/loop-640.mp4?v=8d70a090",
+      "still": "examples/Text/TextBox/still.jpg?v=4c535319",
+      "stillSmall": "examples/Text/TextBox/still-640.jpg?v=ac1ca146",
+      "seed": 1
     },
     "Text/TextMetrics": {
       "bytes": {
