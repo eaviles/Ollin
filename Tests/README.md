@@ -140,6 +140,16 @@ hides the defect. These all looked exactly like load, and none of them was:
   (2026-08-29). Probe first, then read the clock, and poll `>=` on a counter
   rather than `==`, since a full run can hand a task back long after the thing it
   watches happened.
+- **A deadline that times the wait for the actor.** A main-actor suite shares its
+  actor with every drawing test in its process, and a poll there can sit for
+  minutes between two looks while the answer sits in the same queue, behind the
+  waiter's own turn. A plain deadline throws on the first look after the queue
+  moves: a still's save failed that way on the runner, a ten-second wait inside
+  a test that spent 812 s in line (2026-12-04, run 47427148002). `waitFor`
+  charges each look the time since the one before it and never more than a
+  twentieth of a second, so its budget is time spent looking; the `Timeout` it
+  throws says how many looks it had and over how long. A wait written by hand
+  wants the same rule, or better, `waitFor`.
 - **A main-actor hop from a suite that is not on it.** The drawing suites are
   main-actor bound and run one at a time, so each hop waits behind every one of
   them already queued. Measured in one 3,107-test run: no hop 74.8 s, one hop
@@ -453,7 +463,8 @@ a rule written into sixty bodies is checked in none of them. Three homes:
 - **`OllinTestSupport`**, a regular target under `Tests/`, for what crosses
   targets, since a test target may depend on a library target and never on
   another test target (the `OllinWebGate` precedent): `waitFor(timeout:_:)` and
-  its `Timeout`, the poll that probes before it reads the clock, and
+  its `Timeout`, the poll that probes before it reads the clock and charges
+  its budget only the time it spent looking, and
   `Record3DFrameBytes`, the header, the JPEG, and the LZFSE maps of a synthetic
   RGBD frame that the decoder's suite and the mutation harness both build. A
   suite whose budget is not the three-second default keeps a one-line
