@@ -1,10 +1,10 @@
 import Ollin
 import OllinSyphon
 
-/// Subscribes to a **Syphon source** published by another app — openFrameworks
-/// (via `ofxSyphon`), Resolume, MadMapper, VDMX, Syphon's Simple Server, or
-/// another Ollin sketch (`SyphonLoopback`) — and draws its live frames,
-/// letterboxed to fit. The "see what's out there" tool, mirroring `OSCMonitor` /
+/// Subscribes to a **Syphon source** published by another app and draws its live
+/// frames, letterboxed to fit. The source can be openFrameworks (via `ofxSyphon`),
+/// Resolume, MadMapper, VDMX, Syphon's Simple Server, or another Ollin sketch
+/// (`SyphonLoopback`). The "see what's out there" tool, mirroring `OSCMonitor` /
 /// `MIDIMonitor`.
 ///
 /// Unlike the self-contained loopback, this needs a source to view: start one of
@@ -24,7 +24,7 @@ final class SyphonViewer: Sketch {
     override func draw() {
         background(Color(white: 0.05))
 
-        // Keep trying to (re)connect while there's nothing live (gently — each
+        // Keep trying to (re)connect while there's nothing live (gently: each
         // attempt opens and drops a connection).
         if !feed.isConnected, time - lastSeen > 1.5 {
             feed.connect()
@@ -32,7 +32,7 @@ final class SyphonViewer: Sketch {
         }
 
         if let frame = feed.frame {
-            // Letterboxed to fit, centered — the same fit `drawFrame` does.
+            // Letterboxed to fit, centered: the same fit `drawFrame` does.
             drawImage(frame, in: Rectangle(fitting: Vector2(Double(frame.width), Double(frame.height)),
                                            in: bounds))
             fill(Color(white: 0.7))

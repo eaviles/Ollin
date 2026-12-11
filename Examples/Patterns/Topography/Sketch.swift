@@ -1,7 +1,7 @@
 import Ollin
 
 /// Repeated insets read as topographic contour lines: a breathing blob is
-/// offset inward over and over — `offset(by: -spacing, join: .round)` — until
+/// offset inward over and over (`offset(by: -spacing, join: .round)`) until
 /// the region pinches out, and each surviving ring is stroked. Where the blob
 /// narrows, rings crowd together and vanish sooner, exactly like contour lines
 /// climbing a steep slope. Pure line work, so it plots straight to a pen:
@@ -16,7 +16,7 @@ final class Topography_Example: Sketch {
     override func draw() {
         background(Color(red: 0.96, green: 0.95, blue: 0.91))
 
-        // A closed curve through points whose radii drift with noise — the
+        // A closed curve through points whose radii drift with noise: the
         // landform whose "elevation" the insets trace.
         let lobes = 10
         let baseRadius = shortSide * 0.36

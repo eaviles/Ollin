@@ -6,7 +6,7 @@ import OllinVision
 /// asks for camera permission the first time (the system prompts on first run
 /// from `swift run`), and `drawFrame(feed)` draws the latest frame letterboxed
 /// into the canvas, so the picture keeps its proportions whatever the camera's
-/// aspect ratio — and shows a standard waiting notice until the first frame
+/// aspect ratio, and shows a standard waiting notice until the first frame
 /// arrives (or while permission is pending).
 ///
 /// This is the foundation the trackers build on: attach a `FaceTracker` (or any

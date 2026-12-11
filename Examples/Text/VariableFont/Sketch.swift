@@ -2,11 +2,11 @@ import Foundation
 import Ollin
 
 /// Variable fonts. An `OutlineFont` exposes a variable font's continuous design
-/// axes — weight, width, optical size — and `variation(_:)` sets them live, so a
+/// axes (weight, width, optical size), and `variation(_:)` sets them live, so a
 /// word can morph from thin to heavy and narrow to wide every frame. This is a
 /// specimen for **Skia**'s weight (`wght`) and width (`wdth`) axes; the big word
 /// animates both, with a static weight ramp beneath. (Axis values are in the
-/// font's own units — Skia's `wght` runs 0.48…3.2, `wdth` 0.62…1.3.)
+/// font's own units: Skia's `wght` runs 0.48…3.2, `wdth` 0.62…1.3.)
 @main
 final class VariableFont: Sketch {
     let base = OutlineFont(name: "Skia") ?? .system

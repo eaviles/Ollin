@@ -2,10 +2,10 @@ import Foundation
 import Ollin
 
 // Font: "Marble Madness" from playdate-arcade-fonts by idleberg
-//   https://github.com/idleberg/playdate-arcade-fonts — fonts CC0 (public domain),
+//   https://github.com/idleberg/playdate-arcade-fonts, fonts CC0 (public domain),
 //   original homages to classic arcade typography. Copied beside this sketch (the
 //   way you'd bundle your own font) and loaded at runtime by the Playdate `.fnt`
-//   loader. Ollin bundles no arcade fonts itself — only the loader.
+//   loader. Ollin bundles no arcade fonts itself, only the loader.
 
 /// Loading a **Playdate `.fnt`** font and drawing with it. The `.fnt` sits in this
 /// example's own folder; `setup()` loads it from the bundle, and from there it's

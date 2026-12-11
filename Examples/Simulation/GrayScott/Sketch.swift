@@ -5,7 +5,7 @@ import Ollin
 /// layer (like `Feedback`) that the renderer steps every frame; you seed it by
 /// *drawing into it* with `withField`, and the chemicals spread from your marks into
 /// coral-like Turing patterns. The raw field is data (chemical A in red, B in green),
-/// so it's recoloured through the same `Filter` catalog as everything else.
+/// so it's recolored through the same `Filter` catalog as everything else.
 ///
 /// Drag to inject more chemical and watch the reaction chase your cursor. See
 /// `Simulation/Automata` for the cellular-automaton siblings.
@@ -28,7 +28,7 @@ final class GrayScott: Sketch {
             }
             if mouseIsPressed { drawCircle(mouseX, mouseY, 16) }   // drag to inject more
         }
-        // Recolour the raw field through the Filter catalog — the substrate's payoff.
+        // Recolor the raw field through the Filter catalog: the substrate's payoff.
         drawImage(rd.filtered(.gradientMap(.magma)).image, 0, 0)
         drawCaption("Reaction-diffusion · a SimField evolving on the GPU · drag to seed")
     }

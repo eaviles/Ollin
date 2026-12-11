@@ -1,11 +1,11 @@
 import Ollin
 
-/// Wireframe meshes — a mesh drawn as its triangle edges (the mesh "net") instead of
+/// Wireframe meshes: a mesh drawn as its triangle edges (the mesh "net") instead of
 /// filled surfaces. `wireframe()` is drawing state, like `fill`/`stroke`: turn it on
 /// and any mesh after it draws as edges; the faces are see-through.
 ///
 /// The edges take the current `stroke` color and `strokeWeight`. It works on every
-/// mesh — a built-in primitive or a loaded model — so it's a free way to see a
+/// mesh (a built-in primitive or a loaded model), so it's a free way to see a
 /// shape's structure (and the classic look for face/scan meshes).
 @main
 final class WireframeExample: Sketch {

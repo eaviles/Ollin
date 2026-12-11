@@ -2,17 +2,17 @@ import Foundation
 import Ollin
 import OllinVision
 
-/// A model reading *your drawing* — no camera anywhere: you sketch a digit on a
+/// A model reading *your drawing*, no camera anywhere: you sketch a digit on a
 /// pixel-authored `Image` with the mouse, and a `ModelTracker` bound to no
 /// frame source classifies it through the still `detect(in:)` path each time
 /// the mouse lifts. Every other vision example points a model at the world;
 /// this one points it at the canvas, which is the more creative-coding
-/// direction — a sketch can read its *own* output. The weights aren't in the
-/// repo — run `Scripts/fetch-models.sh` once and relaunch (the sketch says so
+/// direction: a sketch can read its *own* output. The weights aren't in the
+/// repo: run `Scripts/fetch-models.sh` once and relaunch (the sketch says so
 /// on the canvas until then).
 ///
-/// Model: MNISTClassifier — Apple's Turi Create-trained handwritten-digit
-/// classifier from the Core ML gallery (MIT) — downloaded by the fetch script,
+/// Model: MNISTClassifier, Apple's Turi Create-trained handwritten-digit
+/// classifier from the Core ML gallery (MIT), downloaded by the fetch script,
 /// never bundled. Provenance in THIRD-PARTY-NOTICES.md.
 /// The fetched weights live in `Models/` at the repo root. This sketch runs both
 /// from there (the gallery compiles it where it sits) and from `Examples/` (a
@@ -29,7 +29,7 @@ final class DigitReader: Sketch {
     lazy var reader = ModelTracker(modelAt: URL(fileURLWithPath: Self.modelPath))
 
     /// The drawing pad: white strokes on black, the form the model was trained
-    /// on. A tenth of the displayed size is plenty — the model reads 28×28.
+    /// on. A tenth of the displayed size is plenty: the model reads 28×28.
     var pad = Image(width: 280, height: 280, color: .black)
 
     /// Where the pen last touched the pad (in pad pixels), `nil` between strokes.
@@ -38,7 +38,7 @@ final class DigitReader: Sketch {
     /// What the model said about the current drawing, strongest first.
     var guesses: [Classification] = []
 
-    /// Classifies in flight — at most one at a time; the mouse lifting again
+    /// Classifies in flight, at most one at a time; the mouse lifting again
     /// just queues the freshest drawing.
     var isReading = false
 
@@ -82,7 +82,7 @@ final class DigitReader: Sketch {
     }
 
     /// While the button is down inside the pad, stamp the stroke into the
-    /// image's pixels — `mouseIsPressed` is the held state, so drawing is just
+    /// image's pixels: `mouseIsPressed` is the held state, so drawing is just
     /// polling it every frame.
     private func paintWhileMouseIsDown() {
         guard mouseIsPressed,
@@ -156,7 +156,7 @@ final class DigitReader: Sketch {
         }
     }
 
-    /// The mouse lifted — the stroke is finished, so hand the drawing to the
+    /// The mouse lifted: the stroke is finished, so hand the drawing to the
     /// model. A snapshot goes, not the pad itself: the model reads the drawing
     /// as it was at lift time while later strokes keep landing on the pad.
     override func mouseReleased() {

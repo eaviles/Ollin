@@ -1,11 +1,11 @@
 import Ollin
 
 /// `hollow(_:)` turns a region shape's solid interior into a constant-width band
-/// hugging its outline — the `opOnion` trick `drawRing` uses, generalized to
+/// hugging its outline: the `opOnion` trick `drawRing` uses, generalized to
 /// every shape. Here a grid of shapes breathes its band width from 0 (solid) up
 /// to a fat ring and back, so you can watch each one open from a filled shape
 /// into a hollow band. Each cell also keeps a thin white `stroke`, which borders
-/// *both* edges of the band — the framed-ring look you can't get from a stroke
+/// *both* edges of the band: the framed-ring look you can't get from a stroke
 /// alone (that would spend the only stroke on the band itself). Every cell is a
 /// single instanced quad, so the whole grid is effectively free. `solid()` (not
 /// shown) returns to filled shapes.

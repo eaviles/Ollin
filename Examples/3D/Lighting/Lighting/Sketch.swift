@@ -1,15 +1,15 @@
 import Ollin
 
-/// Lights & materials — the three light kinds shading solid 3D primitives.
+/// Lights & materials: the three light kinds shading solid 3D primitives.
 ///
 /// A solid takes the current `fill` as its surface color and is shaded by a
 /// Blinn-Phong material. With no lights at all a solid still looks 3D (the auto-lit
 /// default rig); here we set the lights by hand to show each kind:
 ///
-/// - **directional** — a fixed warm key from the upper-left (parallel rays, the sun).
-/// - **point** — a cyan bulb orbiting the scene, so its highlight slides across
+/// - **directional**: a fixed warm key from the upper-left (parallel rays, the sun).
+/// - **point**: a cyan bulb orbiting the scene, so its highlight slides across
 ///   the spheres.
-/// - **spot** — a magenta cone sweeping left-to-right from above, lighting only
+/// - **spot**: a magenta cone sweeping left-to-right from above, lighting only
 ///   what falls inside it, with a soft penumbra edge.
 ///
 /// The front row of spheres shares one fill but climbs in `specularSharpness` left→right, so
@@ -38,7 +38,7 @@ final class Lighting3D: Sketch {
         spotLight(Color(hue: 0.85, saturation: 0.7, brightness: 1.0),
                   at: spotPos, direction: spotAim, coneAngle: .pi / 5, penumbra: 0.5, intensity: 1.4)
 
-        // Ground plane — matte, so it shows the spot's pool and the moving highlights.
+        // Ground plane: matte, so it shows the spot's pool and the moving highlights.
         withState {
             translate(0, -1.3, 0)
             fill(Color(white: 0.5))
@@ -73,7 +73,7 @@ final class Lighting3D: Sketch {
         }
 
         // Mark the moving lights with little balls in their own color. (They're shaded
-        // like everything else — bright because they sit right at the source.)
+        // like everything else, bright because they sit right at the source.)
         markLight(at: pointPos, color: Color(hue: 0.5, saturation: 0.8, brightness: 1.0))
         markLight(at: spotPos, color: Color(hue: 0.85, saturation: 0.7, brightness: 1.0))
 

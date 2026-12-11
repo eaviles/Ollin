@@ -1,6 +1,6 @@
 import Ollin
 
-/// A million particles flowing through a curl-noise field — on the GPU, every
+/// A million particles flowing through a curl-noise field, on the GPU, every
 /// frame. Each particle is updated by a compute kernel (it never touches the CPU)
 /// and drawn as a faint additive disc, so where streams cross they sum into light.
 /// The flow is `curlNoise`, which is divergence-free: particles swirl and braid
@@ -9,12 +9,12 @@ import Ollin
 ///
 /// This is the headline of Ollin's compute path, and it's about *scale*: a count
 /// the CPU draw loop can't approach (the per-particle work is one struct write on
-/// the GPU). The whole simulation is the `step:` snippet below — Ollin generates
+/// the GPU). The whole simulation is the `step:` snippet below: Ollin generates
 /// the kernel around it, owns the double-buffering, and renders the result.
 ///
 /// In the snippet you read and write the particle's fields as plain locals
 /// (`position`, `velocity`, `color`, `size`, `life`, `seedA`/`seedB`), with `id`
-/// (this particle's index), `u` (per-frame constants — `u.time`, `u.dt`,
+/// (this particle's index), `u` (per-frame constants: `u.time`, `u.dt`,
 /// `u.resolution`, …), and the shader-library helpers (`hash12`, `curlNoise`, …) in scope.
 @main
 final class CurlField_Example: Sketch {

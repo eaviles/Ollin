@@ -1,7 +1,7 @@
-//  Recreation after Bridget Riley — "Fragment 3" (1965), one of her black-and-
+//  Recreation after Bridget Riley - "Fragment 3" (1965), one of her black-and-
 //  white "Fragments" screenprints on Plexiglas ("horizontal lines bent at
 //  altering angles across the surface"). An original Ollin interpretation built
-//  from the artwork — not ported from a source sketch. A homage, not a
+//  from the artwork, not ported from a source sketch. A homage, not a
 //  reproduction, and not affiliated with or endorsed by the artist.
 
 import Foundation
@@ -17,7 +17,7 @@ import Ollin
 ///   3. each row's zigzag **slides** so the columns of peaks bow into curves
 ///      rather than standing straight.
 ///
-/// Riley's print is still, but the eye reads it as moving — so here the field is
+/// Riley's print is still, but the eye reads it as moving, so here the field is
 /// pinned to a fixed frame (the four corners stay put) and the *interior* sways
 /// on both axes:
 ///   - **X sway**: pinned at the left and right edges, the columns bow side to
@@ -27,8 +27,8 @@ import Ollin
 ///
 /// Each sway tapers to zero at the edges it's pinned to, so the zigzag is
 /// anchored to the frame and stretches between the edges instead of sliding off
-/// behind them. Each black stripe is a chevron strip between two zigzag polylines
-/// — one filled `polygon` (a quad) per segment, so the diagonal edges are true
+/// behind them. Each black stripe is a chevron strip between two zigzag polylines:
+/// one filled `polygon` (a quad) per segment, so the diagonal edges are true
 /// (MSAA-smoothed) edges, and the bend *vertices* move so the peaks stay sharp.
 /// Tune the motion live with the `@Param` sliders.
 @main
@@ -129,7 +129,7 @@ final class Fragment3: Sketch {
         }
 
         // Each black band is the chevron strip between two boundary polylines.
-        // The two bow by different amounts, so the band leans — curved columns.
+        // The two bow by different amounts, so the band leans: curved columns.
         fill(.black)
         var k = 0
         while k + 1 < boundaries.count {

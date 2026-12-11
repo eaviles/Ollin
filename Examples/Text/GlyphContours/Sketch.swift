@@ -40,14 +40,14 @@ final class GlyphContours: Sketch {
         // Each contour resampled at an even spacing that breathes coarse↔fine,
         // centered on the origin so the rows just translate into place. Drawn
         // per-contour (each closed on itself), so a letter's bowl and counter are
-        // separate clean loops — no threads between them and no internal edges.
+        // separate clean loops: no threads between them and no internal edges.
         let spacing = map(sin(time * 0.6), -1, 1, 22, 10) * scale
         let contours = textToShapes(word, 0, 0)
             .flatMap(\.contours)
             .map { $0.resampled(spacing: spacing).points }
             .filter { $0.count >= 2 }
 
-        // 1) Each contour as a smooth closed curve — rounded letterforms.
+        // 1) Each contour as a smooth closed curve: rounded letterforms.
         withState {
             translate(width / 2, height * 0.24)
             noFill()
@@ -56,7 +56,7 @@ final class GlyphContours: Sketch {
             for contour in contours { drawCurve(contour, closed: true) }
         }
 
-        // 2) The same points as straight segments — faceted letterforms.
+        // 2) The same points as straight segments: faceted letterforms.
         withState {
             translate(width / 2, height * 0.5)
             noFill()

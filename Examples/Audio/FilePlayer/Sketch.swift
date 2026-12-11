@@ -2,9 +2,9 @@ import Foundation
 import Ollin
 import OllinAudio
 
-/// Reacts to a playing audio file. By default it loops a bundled clip — a
+/// Reacts to a playing audio file. By default it loops a bundled clip: a
 /// recording of *El Fandanguito*, a traditional Mexican *son huasteco* for solo
-/// violin (performed by Cynthia Molina, CC BY-SA) — so it runs out of the box.
+/// violin (performed by Cynthia Molina, CC BY-SA), so it runs out of the box.
 /// Pass a path on launch to play your own track instead:
 ///
 /// ```

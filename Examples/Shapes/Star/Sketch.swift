@@ -1,6 +1,6 @@
 import Ollin
 
-/// A concave star with a hole punched through it — the headline for `drawShape`
+/// A concave star with a hole punched through it, the headline for `drawShape`
 /// and the vector `Shape` type. A five-point star is concave, so a convex
 /// `drawPolygon` fan can't fill it correctly; `Shape` triangulates it properly,
 /// and a smaller star nested inside is cut out as a hole by even-odd winding.

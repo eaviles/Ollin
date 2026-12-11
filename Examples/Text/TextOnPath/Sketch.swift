@@ -3,7 +3,7 @@ import Ollin
 
 /// Text on a path. `drawText(_:along:)` lays each glyph along a curve, rotating it
 /// to the path's tangent so the baseline follows the line. The path is an
-/// undulating wave that breathes over time, and the message scrolls along it —
+/// undulating wave that breathes over time, and the message scrolls along it:
 /// animate `offset` and glyphs flow on and off the ends. Uses the bold system
 /// font; the path is an ordinary `Path`, so any curve works.
 @main
@@ -21,7 +21,7 @@ final class TextOnPath: Sketch {
 
         // A gentle undulating path. It runs off both edges (the overhang) so
         // glyphs enter and leave past the screen instead of popping in at the
-        // border — the on-screen motion stays smooth. Kept broad on purpose:
+        // border: the on-screen motion stays smooth. Kept broad on purpose:
         // where a path curves tighter than the text is tall, glyphs crowd on the
         // concave side (inherent to text-on-path), so the radius stays
         // comfortably larger than the cap height.

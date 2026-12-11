@@ -3,19 +3,19 @@ import Ollin
 import OllinSamplePhotos
 import OllinVision
 
-/// Every pixel named and painted — a `ModelTracker` running a semantic-
+/// Every pixel named and painted: a `ModelTracker` running a semantic-
 /// segmentation model (DeepLabV3) over the live feed. Where `Lift`
 /// lifts *the people* and `ObjectDetection` draws *boxes*, this paints the
 /// pixels themselves, one steady color per class: you in one color, the chair
 /// in another, the sofa, the dog, the bottle each in theirs. A legend counts
 /// what's in frame and the cursor reads the class under it. An honest caveat:
-/// it's a dated research model at 513×513 — edges are coarse and it knows only
-/// 21 everyday classes. The weights aren't in the repo — run
+/// it's a dated research model at 513×513; edges are coarse and it knows only
+/// 21 everyday classes. The weights aren't in the repo: run
 /// `Scripts/fetch-models.sh` once and relaunch (the sketch says so on the
 /// canvas until then).
 ///
-/// Model: DeepLabV3 (MobileNetV2 backbone) — Apple's Core ML conversion of the
-/// TensorFlow research model (Apache-2.0) — downloaded by the fetch script,
+/// Model: DeepLabV3 (MobileNetV2 backbone), Apple's Core ML conversion of the
+/// TensorFlow research model (Apache-2.0), downloaded by the fetch script,
 /// never bundled. Provenance in THIRD-PARTY-NOTICES.md.
 /// The fetched weights live in `Models/` at the repo root. This sketch runs both
 /// from there (the gallery compiles it where it sits) and from `Examples/` (a
@@ -41,7 +41,7 @@ final class PaintByClass: Sketch {
     override func draw() {
         background(Color(white: 0.04))
 
-        // The weights are fetched, not committed — point at the script instead
+        // The weights are fetched, not committed: point at the script instead
         // of failing silently when they aren't there yet.
         guard FileManager.default.fileExists(atPath: Self.modelPath) else {
             return drawStatus("The segmentation model isn't downloaded yet.\n" +
@@ -66,7 +66,7 @@ final class PaintByClass: Sketch {
         guard let classes = segmenter.classMask else { return }
 
         // The paint: each class's pixels under its own translucent color.
-        // Class 0 is the model's background — leave it as the picture.
+        // Class 0 is the model's background: leave it as the picture.
         let present = classes.presentClassIndices.filter {
             $0 != 0 && classes.coverage(ofClass: $0) >= coverageFloor
         }
@@ -102,7 +102,7 @@ final class PaintByClass: Sketch {
             ?? "PaintByClass, every pixel named: sit in frame with the everyday things it knows")
     }
 
-    /// One steady, vivid color per class index, frame after frame — equal
+    /// One steady, vivid color per class index, frame after frame: equal
     /// lightness and chroma in OKLCH, hues spread by the golden ratio so
     /// neighboring class indices land far apart on the wheel.
     private func paint(for index: Int, alpha: Double) -> Color {

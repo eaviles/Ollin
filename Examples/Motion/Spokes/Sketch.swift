@@ -1,6 +1,6 @@
 import Ollin
 
-/// A sunburst of fat, round-capped lines — the showcase for the capsule SDF
+/// A sunburst of fat, round-capped lines, the showcase for the capsule SDF
 /// behind `drawLine`. Spokes radiate from the center over a gap, so both ends
 /// are visible; each spoke's length and weight pulse with `time` and its angle,
 /// and the round caps round off both tips for free. Every spoke is a single

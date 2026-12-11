@@ -4,13 +4,13 @@ import OllinSyphon
 /// A full Syphon round-trip, on screen. The sketch runs *both* ends: it publishes
 /// its own rendered frames as a Syphon source, and a `SyphonClient` subscribes to
 /// that same source and draws what it receives back as an inset. The inset is the
-/// frame making the trip out to Syphon and back — and because the inset is itself
+/// frame making the trip out to Syphon and back, and because the inset is itself
 /// part of the next published frame, you get an infinite-mirror video-feedback
 /// tunnel, which is the round-trip made visible.
 ///
 /// It's self-contained on purpose (like the `OSCLoopback` example): no second app
 /// needed. To prove the *cross-app* path, run it and open Syphon's Simple Client
-/// (or an `ofxSyphon` sketch, Resolume, MadMapper, …) — "Ollin Loopback" appears
+/// (or an `ofxSyphon` sketch, Resolume, MadMapper, …): "Ollin Loopback" appears
 /// as a source. To go the other way, run `SyphonViewer` and point it here.
 @main
 final class SyphonLoopback: Sketch {
@@ -46,7 +46,7 @@ final class SyphonLoopback: Sketch {
         // on the first published frame, so the client connects a frame or two in).
         if !feed.isConnected { feed.connect(named: sourceName) }
 
-        // Draw the received frame as a slightly inset, slightly rotated panel — the
+        // Draw the received frame as a slightly inset, slightly rotated panel: the
         // recursion makes a feedback tunnel that proves the loop is live.
         if let frame = feed.frame {
             withState {

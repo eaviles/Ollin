@@ -376,18 +376,18 @@ let package = Package(
         // motion, or plumage whose twist follows the joint rotations.
         example("3D/Phone/PhoneCostume", [.phone]),
         // The Ollin capture app's live face mesh + blendshapes, orbited as a point
-        // cloud with expression bars — the front-camera sibling of PhoneBodyPose.
+        // cloud with expression bars, the front-camera sibling of PhoneBodyPose.
         example("3D/Phone/PhoneFace", [.phone]),
         // The eyes and the gaze from that same Face mode: eyeballs at the streamed
         // eye poses, beams converging on the look-at point, a bead where they meet.
         example("3D/Phone/PhoneGaze", [.phone]),
-        // The Ollin capture app's live rear-LiDAR RGBD cloud — the depth sibling of
+        // The Ollin capture app's live rear-LiDAR RGBD cloud, the depth sibling of
         // PhoneBodyPose and PhoneFace.
         example("3D/Phone/PhoneDepthCloud", [.phone]),
         // Sweep the phone around a room and fuse every depth frame, by its camera
-        // pose, into one accumulated world cloud — the fusion sibling of PhoneDepthCloud.
+        // pose, into one accumulated world cloud: the fusion sibling of PhoneDepthCloud.
         example("3D/Phone/PhoneWorldScan", [.phone]),
-        // The phone's on-device person segmentation lifted onto a live backdrop —
+        // The phone's on-device person segmentation lifted onto a live backdrop,
         // the rear-camera Segment-mode sibling of the depth/pose/face examples.
         example("3D/Phone/PhoneSegmentation", [.phone]),
         // The room the phone reconstructs as a solid surface, block by block, painted
@@ -720,11 +720,11 @@ let package = Package(
         example("Audio/Tuner", [.audio], resources: [.copy("fandanguito.m4a")]),
         // Six strings and a needle; a pretend guitar until the microphone is allowed.
         example("Audio/GuitarTuner", [.audio]),
-        // Integration tier — OSC, and (later) MIDI/Syphon. Self-contained: the
+        // Integration tier: OSC, and (later) MIDI/Syphon. Self-contained: the
         // sketch sends OSC to itself on loopback and visualizes what it receives,
         // so it needs no external app to run.
         example("Integration/OSCLoopback", [.osc]),
-        // Listens for OSC and prints/draws every message — point a phone or any
+        // Listens for OSC and prints/draws every message. Point a phone or any
         // OSC source at this Mac to discover what its controls send.
         example("Integration/OSCMonitor", [.osc]),
         // The sketch's parameters published as an OSCQuery namespace, so a
@@ -744,7 +744,7 @@ let package = Package(
         // Self-contained: a virtual-source output sends animated MIDI to itself and
         // the input draws it back, so it runs with no hardware (like OSCLoopback).
         example("Integration/MIDILoopback", [.midi]),
-        // Listens to every MIDI source and prints/draws what arrives — connect a
+        // Listens to every MIDI source and prints/draws what arrives. Connect a
         // controller and discover what each knob/pad sends just by touching it.
         example("Integration/MIDIMonitor", [.midi]),
         // Visuals locked to a beat from either source, switched by a parameter:
@@ -810,7 +810,7 @@ let package = Package(
         // sketch hears becomes a dial, and it publishes a wave of its own so
         // the round trip shows with no sensor in the house. Needs a broker.
         example("Integration/MQTTRoom", [.mqtt]),
-        // Physics — a Verlet world stepped each frame. Packing is a field of
+        // Physics: a Verlet world stepped each frame. Packing is a field of
         // colliding discs; Blobs are soft bodies made from outlines that squish.
         example("Physics/Packing", [.physics]),
         example("Physics/Blobs", [.physics]),
@@ -825,7 +825,7 @@ let package = Package(
         // and a pinned spring lattice reading its own strain.
         example("Physics/Forces", [.physics]),
         example("Physics/Chain", [.physics]),
-        // Video — plays a bundled clip (or a path passed on launch) as a live
+        // Video: plays a bundled clip (or a path passed on launch) as a live
         // image. The clip is the example's own asset (CC BY-SA, provenance in
         // THIRD-PARTY-NOTICES.md), per the per-example asset convention.
         example("Video/VideoPlayback", [.video], resources: [.copy("voladores.mp4")]),
@@ -835,12 +835,12 @@ let package = Package(
         // footage with the fandanguito violin recording as the soundtrack
         // (both CC BY-SA; provenance in THIRD-PARTY-NOTICES.md).
         example("Video/SoundReactive", [.video, .audio], resources: [.copy("voladores-fandanguito.mp4")]),
-        // Vision — the Mac's camera plus Apple Vision perception. WebcamFeed draws
+        // Vision: the Mac's camera plus Apple Vision perception. WebcamFeed draws
         // the live feed; FaceTracking overlays detected faces and landmarks. Both
         // need a camera and grant camera permission on first run.
         example("Vision/WebcamFeed", [.vision, .samplePhotos]),
         example("Vision/FaceTracking", [.vision, .samplePhotos]),
-        // The camera transformed so the face stays locked level and centered —
+        // The camera transformed so the face stays locked level and centered:
         // the room moves, not the head.
         example("Vision/FaceAlign", [.vision, .samplePhotos]),
         // Traces the feed's edges into vector contours (Shapes): the camera by
@@ -852,7 +852,7 @@ let package = Package(
         // A person's 2D pose drawn as a stick figure over the live feed.
         example("Vision/BodyPose", [.vision, .samplePhotos]),
         // The 3D pose: the skeleton in meters, overlaid on the feed and re-drawn
-        // from the side — a view no camera is at.
+        // from the side, a view no camera is at.
         example("Vision/BodyPose3D", [.vision, .samplePhotos]),
         // Lifted off the background, two ways (a parameter switches): people over a
         // drawn gradient with the matte as drop shadow, or the salient subject
@@ -868,20 +868,20 @@ let package = Package(
         example("Vision/RectangleScan", [.vision, .samplePhotos]),
         // Barcodes / QR codes outlined and their payload printed.
         example("Vision/BarcodeReader", [.vision]),
-        // OCR — text read from the feed, each line boxed and printed.
+        // OCR: text read from the feed, each line boxed and printed.
         example("Vision/TextScan", [.vision, .samplePhotos]),
-        // Object tracking — click to lock onto a patch and follow it across frames.
+        // Object tracking: click to lock onto a patch and follow it across frames.
         example("Vision/ObjectTracking", [.vision, .video, .samplePhotos]),
-        // Optical flow — the camera's motion as a field of arrows, with dust
+        // Optical flow: the camera's motion as a field of arrows, with dust
         // particles carried by it.
         example("Vision/OpticalFlow", [.vision, .video, .samplePhotos]),
-        // Image classification — what the camera sees, named live as animated
+        // Image classification: what the camera sees, named live as animated
         // label bars.
         example("Vision/SceneLabels", [.vision, .samplePhotos]),
-        // Saliency — where the eye goes, as a warm heat-map glow over the feed
+        // Saliency: where the eye goes, as a warm heat-map glow over the feed
         // with the salient regions boxed and a marker gliding to the hottest spot.
         example("Vision/EyeCatcher", [.vision, .samplePhotos]),
-        // A custom Core ML model (monocular depth) over the live feed — the
+        // A custom Core ML model (monocular depth) over the live feed, the
         // depth map sampled into a relief of disks. The model weights download
         // via Scripts/fetch-models.sh (never committed).
         example("Vision/DepthRelief", [.vision, .samplePhotos]),
@@ -891,26 +891,26 @@ let package = Package(
         // from Scripts/fetch-models.sh (never committed).
         example("Vision/DepthContours", [.vision, .samplePhotos]),
         example("Vision/FootageDepth", [.vision, .video], resources: [.copy("voladores.mp4")]),
-        // Object detection (YOLOv3-tiny) — labeled boxes over the live feed.
+        // Object detection (YOLOv3-tiny): labeled boxes over the live feed.
         // The model weights download via Scripts/fetch-models.sh (never
         // committed).
         example("Vision/ObjectDetection", [.vision, .samplePhotos]),
-        // Semantic segmentation (DeepLabV3) — every pixel painted by class.
+        // Semantic segmentation (DeepLabV3): every pixel painted by class.
         // The model weights download via Scripts/fetch-models.sh (never
         // committed).
         example("Vision/PaintByClass", [.vision, .samplePhotos]),
-        // A model reading the sketch's own pixels — draw a digit with the
+        // A model reading the sketch's own pixels: draw a digit with the
         // mouse, MNIST classifies it; no camera at all. The model weights
         // download via Scripts/fetch-models.sh (never committed).
         example("Vision/DigitReader", [.vision]),
         // The camera through a Create ML style-transfer model you train
-        // yourself (no download — the model is the user's own work).
+        // yourself (no download: the model is the user's own work).
         example("Vision/StyleMirror", [.vision, .samplePhotos]),
         // Typed phrases as live parameters (ConceptTracker): two phrases pull on
         // one rope by how well each matches the frame. The model weights
         // download via Scripts/fetch-models.sh (never committed).
         example("Vision/TugOfWords", [.vision, .samplePhotos]),
-        // Trajectory detection — ballistic arcs found in a synthetic feed (a
+        // Trajectory detection: ballistic arcs found in a synthetic feed (a
         // custom FrameSource the example conforms itself).
         example("Vision/TrajectoryTracking", [.vision]),
         // Web: sketches made for a web page.

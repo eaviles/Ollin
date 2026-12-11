@@ -10,13 +10,13 @@ import os
 /// fitted curve telling you where it's headed.
 ///
 /// There's no ball to throw at a webcam here, so the example brings its own
-/// scene: `BallFeed` below is a tiny frame source of our own — a simulation
+/// scene: `BallFeed` below is a tiny frame source of our own, a simulation
 /// that launches balls and renders each frame on its own thread, conforming to
 /// `FrameSource` the same way `Camera` and `VideoPlayer` do. The tracker
 /// attaches to it identically, which is the point: a tracker runs over *any*
 /// source of frames, including one you write yourself. The overlay draws each
 /// detected arc (dots), its fitted path (solid), and the parabola extended
-/// ahead of the ball (faint) — detection is classical, so it runs on any Mac.
+/// ahead of the ball (faint). Detection is classical, so it runs on any Mac.
 ///
 /// A window lets the launcher run on its own thread. An export draws on a
 /// clock of its own, so there the sketch steps the launcher to `time` before
@@ -115,7 +115,7 @@ final class TrajectoryTracking: Sketch {
 
 /// A frame source of our own: a little launcher that lobs balls across a
 /// 640×480 scene and renders each simulation step to a `CGImage` on its own
-/// thread — the same contracts `Camera` and `VideoPlayer` fulfill: `FrameSource`
+/// thread. The same contracts `Camera` and `VideoPlayer` fulfill: `FrameSource`
 /// so the tracker can tap it, `VideoFeed` so `drawFrame` can draw it. The
 /// tracker taps it without knowing (or caring) that the "camera" is made up.
 /// Under an export the thread never starts, and the sketch steps it with
@@ -125,7 +125,7 @@ final class BallFeed: FrameSource, VideoFeed {
 
     nonisolated static let size = Vector2(640, 480)
 
-    /// The fixed scene size (`VideoFeed` — what `drawFrame` letterboxes by).
+    /// The fixed scene size (`VideoFeed`: what `drawFrame` letterboxes by).
     var frameSize: Vector2? { BallFeed.size }
 
     /// The analysis tap (`FrameSource`). The simulation thread reads it per
@@ -230,7 +230,7 @@ private final class BallEngine: @unchecked Sendable {
         tapStore.withLock { $0 }?(image)
     }
 
-    /// Draw the scene — a dark court, a floor line, the balls — in top-left
+    /// Draw the scene (a dark court, a floor line, the balls) in top-left
     /// pixel coordinates (the context is lower-left, so y flips).
     private func render() -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),

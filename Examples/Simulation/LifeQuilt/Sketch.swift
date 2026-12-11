@@ -6,7 +6,7 @@ import Ollin
 ///
 /// Four independent life grids share the canvas. Each live cell is filled with a
 /// right-isosceles wedge whose apex sits at the cell center, rotated a quarter
-/// turn per layer — so the four layers tile every cell into quadrants. A wedge
+/// turn per layer, so the four layers tile every cell into quadrants. A wedge
 /// is colored by its angle from the canvas center through a cosine palette, and
 /// fades in and out with the cell's life. The grids step every 20 frames (a cell
 /// is born on 3 live neighbors, survives on 2 or 3); a cell that lives past 60
@@ -19,7 +19,7 @@ final class LifeQuilt: Sketch {
     static let layerCount = 4
 
     struct Cell { var alive = false; var alpha = 0.0; var gen = 0 }
-    /// `cells[layer][i][j]` — four overlaid life grids.
+    /// `cells[layer][i][j]`: four overlaid life grids.
     var cells: [[[Cell]]] = []
 
     override func setup() {

@@ -8,7 +8,7 @@ import OllinVision
 /// legs at a desk) simply don't appear, so the figure is whatever Vision can see.
 ///
 /// Whole-body pose is the input behind reach-and-lean interactions, mirror
-/// pieces, and silhouette work — all of it a few joint positions away.
+/// pieces, and silhouette work, all of it a few joint positions away.
 @main
 final class BodyPose: Sketch {
     // A camera where this Mac has one, and a bundled photograph where it does

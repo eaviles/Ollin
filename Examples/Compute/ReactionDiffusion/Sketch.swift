@@ -1,20 +1,20 @@
 import Ollin
 
-/// A reaction-diffusion field evolving on the GPU — the texture half of Ollin's
+/// A reaction-diffusion field evolving on the GPU: the texture half of Ollin's
 /// compute path, the way `CurlField` is the buffer half. Two chemicals diffuse and
-/// react in every cell of a 512² field; where they balance, Turing patterns emerge —
+/// react in every cell of a 512² field; where they balance, Turing patterns emerge:
 /// coral, fingerprints, mitosis, stripes. The feed and kill rates vary across the
 /// field, so a *range* of patterns coexists in one frame; drag the mouse to inject
 /// chemical and watch the reaction chase your cursor.
 ///
 /// The pipeline is three GPU passes per frame, no pixel ever touching the CPU:
 /// a `Simulation` runs the reaction-diffusion (many small steps per frame for
-/// stability), a small `compute` pass colourises the chemical field into a display
+/// stability), a small `compute` pass colorizes the chemical field into a display
 /// texture, and `drawImage` composites that texture like any other image.
 ///
 /// **Two ways to write the Metal** are shown here, so you can pick per kernel:
-/// - The seed and colourise passes live in their own **`Kernels.metal`** file — real
-///   Metal syntax highlighting and editor checking — loaded with
+/// - The seed and colorize passes live in their own **`Kernels.metal`** file (real
+///   Metal syntax highlighting and editor checking), loaded with
 ///   `ComputeKernel(entry:resource:in:)`.
 /// - The reaction step is an inline **`step:` snippet**: just the per-cell math, with
 ///   `value`/`result`/`tap(dx,dy)`/`size` in scope (Ollin generates the kernel
@@ -29,7 +29,7 @@ final class ReactionDiffusion_Example: Sketch {
     lazy var field = Simulation(width: Self.gridSize, height: Self.gridSize,
                                 substeps: 12, step: rdStep)
 
-    /// A second texture the colourise pass writes for display, kept off the
+    /// A second texture the colorize pass writes for display, kept off the
     /// simulation state so the chemistry stays pure float concentration.
     lazy var display = ComputeTexture(width: Self.gridSize, height: Self.gridSize)
 
@@ -53,7 +53,7 @@ final class ReactionDiffusion_Example: Sketch {
         // One frame of reaction-diffusion (custom.x flags a mouse-held inject).
         stepSimulation(field, custom: SIMD4(mouseIsPressed ? 1 : 0, 0, 0, 0))
 
-        // Colourise the chemical field into the display texture, then draw it.
+        // Colorize the chemical field into the display texture, then draw it.
         compute(colorizeKernel, reading: field.current, writing: display)
         drawImage(display.image, in: Rectangle(x: 0, y: 0, width: Double(width), height: Double(height)))
 
@@ -65,8 +65,8 @@ final class ReactionDiffusion_Example: Sketch {
 /// In scope: `value`/`result` (this cell, read/write), `tap(dx,dy)` (the source field
 /// at an integer offset, toroidal), `gid`/`size`, `u`, `custom`, and the prelude.
 let rdStep = """
-    // Feed and kill rates vary across the field, so different Turing regimes — spots,
-    // stripes, coral — emerge in different regions of one image.
+    // Feed and kill rates vary across the field, so different Turing regimes (spots,
+    // stripes, coral) emerge in different regions of one image.
     float feed = 0.030 + 0.020 * (float(gid.x) / float(size.x));
     float kill = 0.057 + 0.011 * (float(gid.y) / float(size.y));
 

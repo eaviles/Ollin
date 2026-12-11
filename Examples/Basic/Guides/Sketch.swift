@@ -5,7 +5,7 @@ import Ollin
 /// frame, without `draw()` knowing about it.
 ///
 /// `Guides` is a `SketchExtension`. Its `afterDraw` runs right after `draw()`,
-/// before the frame renders, so it composites on top — here, an inset border and
+/// before the frame renders, so it composites on top: here, an inset border and
 /// a center crosshair, the registration marks you'd want while composing. The
 /// sketch registers it once in `setup()` and otherwise stays focused on its own
 /// drawing. Swap in your own extension the same way; observers that read timing
@@ -18,7 +18,7 @@ final class Guides: Sketch {
 
     override func draw() {
         background(.white)
-        // A dot orbiting the center — just something for the guides to sit over.
+        // A dot orbiting the center, just something for the guides to sit over.
         noStroke()
         fill(Color(red: 0.1, green: 0.5, blue: 0.9))
         let r = shortSide * 0.28

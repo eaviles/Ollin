@@ -8,7 +8,7 @@ import Ollin
 /// `(x, y)` (point-up, circumradius `radius`), so rotating it spins it about
 /// that center. `drawTriangle(x, y, base, height)` is an isosceles triangle
 /// whose *apex* (tip) is at `(x, y)`, so rotating it sweeps the triangle about
-/// the tip — the dot stays put. Both are analytic SDF shapes, so the edges stay
+/// the tip: the dot stays put. Both are analytic SDF shapes, so the edges stay
 /// crisp at any angle. The black dot marks each pivot.
 @main
 final class Triangles: Sketch {
@@ -19,7 +19,7 @@ final class Triangles: Sketch {
         let cy = height / 2
         let r = 150 * scale
 
-        // Left — equilateral, pivoting on its center.
+        // Left: equilateral, pivoting on its center.
         fill(Color(red: 0.10, green: 0.45, blue: 0.85))
         withState {
             translate(width * 0.32, cy)
@@ -27,7 +27,7 @@ final class Triangles: Sketch {
             drawTriangle(0, 0, r)
         }
 
-        // Right — isosceles wedge, pivoting on its apex.
+        // Right: isosceles wedge, pivoting on its apex.
         fill(Color(red: 0.95, green: 0.35, blue: 0.20))
         withState {
             translate(width * 0.68, cy)

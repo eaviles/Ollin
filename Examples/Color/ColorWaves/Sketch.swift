@@ -1,5 +1,5 @@
 //  Ported from the p5.js sketch week-2/sin-3 (MIT) in
-//  https://github.com/eaviles/rtp-sfpc-f21-p5 — itself a p5 port of Zach
+//  https://github.com/eaviles/rtp-sfpc-f21-p5, itself a p5 port of Zach
 //  Lieberman's openFrameworks sample for the RTP class at SFPC, Fall 2021
 //  (https://github.com/ofZach/RTP_SFPC_F21). Reworked for Ollin's API.
 
@@ -7,7 +7,7 @@ import Foundation
 import Ollin
 
 /// One circle per row, with color, horizontal position, and size all driven by
-/// `sin` — of the row index (a static vertical color gradient) and of
+/// `sin`: of the row index (a static vertical color gradient) and of
 /// `time + index` (the flowing left↔right motion and pulsing size).
 ///
 /// Each color channel is `unipolar(sin(...))`, following a `sin` wave across the

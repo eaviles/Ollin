@@ -1,14 +1,14 @@
 import Ollin
 
-/// Parametric and profile 3D shapes — the generative side of the primitive catalog.
+/// Parametric and profile 3D shapes: the generative side of the primitive catalog.
 ///
 /// These shapes are *factories*, not fixed forms: the **supershape** (Gielis
 /// superformula) and **superellipsoid** sweep through whole families of shapes from
 /// a few numbers (here driven by `time`, so they morph), while **extrude** pushes a
 /// flat 2D `Profile` into depth and **lathe** revolves a side profile into a vase.
 /// Möbius and Klein round out the set with their famous one-sided surfaces, and
-/// **tube** sweeps a solid down any 3D curve. (The closed solids — box, sphere,
-/// polyhedra, … — are in `3D/Solids`.)
+/// **tube** sweeps a solid down any 3D curve. The closed solids (box, sphere,
+/// polyhedra, …) are in `3D/Solids`.
 ///
 /// The morphing shapes are rebuilt each frame (cheap at one shape apiece); the rest
 /// are built once. Each takes a `fill` color shaded by the auto-lit default; labels

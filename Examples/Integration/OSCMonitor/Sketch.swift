@@ -70,7 +70,7 @@ final class OSCMonitor: Sketch {
         }
     }
 
-    /// "/1/fader1   0.734" — the address followed by its arguments.
+    /// "/1/fader1   0.734": the address followed by its arguments.
     func describe(_ message: OSCMessage) -> String {
         let parts = message.arguments.map { argument -> String in
             switch argument {

@@ -8,7 +8,7 @@ import OllinVision
 /// says. Point a phone showing a QR code at the camera.
 ///
 /// It's a classical detector, so it runs on any Mac. A QR code is a simple way to
-/// hand a running sketch some input from the world — a URL, a name, a number.
+/// hand a running sketch some input from the world: a URL, a name, a number.
 /// With no camera, or under `--photo`, it reads a code it made for itself.
 @main
 final class BarcodeReader: Sketch {

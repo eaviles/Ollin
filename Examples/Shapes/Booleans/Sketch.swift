@@ -1,7 +1,7 @@
 import Ollin
 
-/// Boolean set operations on `Shape`: the same two moving shapes — a slowly
-/// turning star and an orbiting disc — combined four ways. The thin gray
+/// Boolean set operations on `Shape`: the same two moving shapes (a slowly
+/// turning star and an orbiting disc) combined four ways. The thin gray
 /// outlines are the two sources; the filled region is what the operation
 /// returns. Each result is real geometry (an ordinary `Shape`), so it strokes,
 /// hatches, offsets, and exports like anything drawn by hand:
@@ -49,7 +49,7 @@ final class Booleans_Example: Sketch {
             noFill(); stroke(Color(white: 0.1)); strokeWeight(2.2 * scale)
             drawShape(result)
 
-            // Anchored to the cell's bottom edge, not a radius multiple — the
+            // Anchored to the cell's bottom edge, not a radius multiple: the
             // bottom row's captions must land inside the canvas.
             caption(op.name, at: Vector2(cell.x, (Double(i / 2) + 1) * height / 2 - 30 * scale))
         }

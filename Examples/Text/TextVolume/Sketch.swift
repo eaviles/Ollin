@@ -3,13 +3,13 @@ import Ollin
 
 /// A wall of body text drawn through the SDF glyph atlas (`textMode(.atlas)`):
 /// thousands of glyphs redrawn every frame, where each glyph costs a few vertex
-/// writes — one quad sampling the atlas — instead of a flatten + triangulation.
+/// writes (one quad sampling the atlas) instead of a flatten + triangulation.
 /// A brightness wave rolls down the rows and the block drifts upward, so every
 /// glyph moves each frame: the volume case the atlas path exists for. The same
 /// sketch with `textMode(.outline)` re-tessellates every glyph per frame and
 /// bogs down; toggle the FPS overlay to compare.
 ///
-/// Self-contained — the system monospaced face, and the text is generated from a
+/// Self-contained: the system monospaced face, and the text is generated from a
 /// small word pool, so there's no bundled asset.
 @main
 final class TextVolume: Sketch {

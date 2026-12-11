@@ -4,12 +4,12 @@ import OllinOSC
 /// A full OSC round-trip, on screen. The sketch runs *both* ends: every frame an
 /// `OSCSender` sends an animated position and level to `127.0.0.1`, and an
 /// `OSCReceiver` listening on the same port reads them back. The glowing dot is
-/// drawn from the *received* values — so what you see is the message making the
+/// drawn from the *received* values, so what you see is the message making the
 /// trip out over UDP and back, not the local variables.
 ///
 /// It's self-contained on purpose (like the audio `Spectrum` example): no second
 /// app, no hardware. To drive it from a real controller instead, point a phone
-/// running TouchOSC — or any OSC source — at this Mac's IP on `port`, sending
+/// running TouchOSC (or any OSC source) at this Mac's IP on `port`, sending
 /// `/ollin/x`, `/ollin/y` (0…1) and `/ollin/level`. To watch what it emits, aim a
 /// monitor like Protokol at the same port.
 @main

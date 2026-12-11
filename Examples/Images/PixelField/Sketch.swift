@@ -3,12 +3,12 @@ import Ollin
 /// Authoring an image pixel by pixel, then recoloring it at draw time. `setup()`
 /// makes a blank `Image` and writes every pixel with `image[x, y] = …`, painting
 /// a flowing colormap field with no asset on disk. `draw()` then draws that field
-/// large under an animated `tint(_:)` — a warm↔cool wash that also pulses its
+/// large under an animated `tint(_:)`, a warm↔cool wash that also pulses its
 /// opacity, letting the background show through at the thin end.
 ///
 /// The strip of swatches along the bottom reads the field back with `image[x, y]`
 /// (a get): they show the *authored* colors, unaffected by the tint, because
-/// `tint` only multiplies as the image is drawn — it never edits the stored pixels.
+/// `tint` only multiplies as the image is drawn; it never edits the stored pixels.
 @main
 final class PixelField: Sketch {
     var field: Image?
@@ -51,7 +51,7 @@ final class PixelField: Sketch {
         }
 
         // Read the field's middle row back (a get) and lay the true colors out as
-        // swatches — untouched by the tint above.
+        // swatches, untouched by the tint above.
         let count = 16
         let gap = side / Double(count)
         let sy = y + side + height * 0.05

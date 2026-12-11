@@ -1,9 +1,9 @@
 import Foundation
 import Ollin
 
-/// Single-line (stroke) text — the kind a pen plotter draws. A `StrokeFont`'s
+/// Single-line (stroke) text, the kind a pen plotter draws. A `StrokeFont`'s
 /// glyphs are open pen paths with no fill, so `drawText` strokes them with the
-/// current `stroke` (weight, join, cap) and ignores `fill` — the inverse of
+/// current `stroke` (weight, join, cap) and ignores `fill`, the inverse of
 /// outline text.
 ///
 /// The bundled default is **Hershey Sans** (public-domain Hershey vector fonts).

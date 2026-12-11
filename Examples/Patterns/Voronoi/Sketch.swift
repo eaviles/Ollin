@@ -1,6 +1,6 @@
 import Ollin
 
-/// Voronoi tessellation — the "stochastic crystallization" look. A field of
+/// Voronoi tessellation: the "stochastic crystallization" look. A field of
 /// sites is partitioned into cells, each the region of the canvas closest to its
 /// site. The sites drift on a slow noise flow so the crystal field breathes, and
 /// the cursor is a live site too, so the cells crystallize around it as you move

@@ -20,7 +20,7 @@ final class RaymarchedRadial: Sketch {
         material(.glossy)
 
         // Value-type: one spoke (a capsule laid radial) folded into a 14-spoke sunburst around
-        // the Y axis and melted onto a central hub — one built wedge, fourteen copies, one
+        // the Y axis and melted onto a central hub. One built wedge, fourteen copies, one
         // surface. `.rotatedZ` lays the upright capsule flat, `.at` pushes it out to its radius.
         let spoke = SDF3D.capsule(radius: 0.12, height: 1.25).rotatedZ(.pi / 2)
             .at(0.95, 0, 0)
@@ -30,7 +30,7 @@ final class RaymarchedRadial: Sketch {
             .at(0, -0.7, 0))
 
         // Block form: a leaning cone petal folded into a ring of 6 and melted with a central
-        // bud, the whole flower slowly turning — the same fold written as a scoped block.
+        // bud, the whole flower slowly turning. The same fold written as a scoped block.
         withState {
             translate(0, 1.4, 0)
             rotateY(t * 0.5)

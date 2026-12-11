@@ -3,7 +3,7 @@ import Ollin
 import OllinPhysics
 
 /// Hanging chains of rigid links, each a `revolute` joint (a free hinge) between
-/// capsule segments, ending in a heavy ball — pendulums that swing, tangle, and
+/// capsule segments, ending in a heavy ball: pendulums that swing, tangle, and
 /// settle under gravity. **Click a link or ball to grab it** (a cursor-drag mouse
 /// joint) and fling the chain around; **click again to let go**. Space resets.
 ///

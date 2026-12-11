@@ -1,11 +1,11 @@
 import Ollin
 
-/// The three ways a circular `drawArc` closes — open, chord, pie — side by side,
+/// The three ways a circular `drawArc` closes (open, chord, pie) side by side,
 /// each with a fill and a stroke so the difference reads: `.open` strokes only
 /// the curve (the chord stays open), `.chord` adds the straight chord, `.pie`
 /// strokes the two radii through the center. The shared sweep animates, growing
 /// and shrinking, so you can watch each mode enclose the same arc differently.
-/// Circular arcs take the SDF path — analytic fill, stroke, and anti-aliasing.
+/// Circular arcs take the SDF path: analytic fill, stroke, and anti-aliasing.
 @main
 final class ArcModes: Sketch {
     override func setup() {

@@ -5,15 +5,15 @@ import OllinVision
 
 /// Depth from a plain webcam, painted as relief: a `ModelTracker` runs a
 /// monocular depth model over the live feed, and a grid of disks reads the map
-/// through `value(at:in:)` — nearer is bigger and warmer, farther smaller and
+/// through `value(at:in:)`. Nearer is bigger and warmer, farther smaller and
 /// cooler. The Mac has no depth sensor; a neural model estimates one from an
 /// ordinary picture. The weights aren't in the repo: run `Scripts/fetch-models.sh`
 /// once and relaunch (the sketch says so on the canvas until then).
 ///
-/// Model: Depth Anything V2 (small) — Apple's official Core ML conversion,
+/// Model: Depth Anything V2 (small), Apple's official Core ML conversion,
 /// Apache-2.0. Lihe Yang et al., "Depth Anything V2" (2024),
-/// https://huggingface.co/apple/coreml-depth-anything-v2-small — downloaded by
-/// the fetch script, never bundled.
+/// https://huggingface.co/apple/coreml-depth-anything-v2-small (downloaded by
+/// the fetch script, never bundled).
 /// The fetched weights live in `Models/` at the repo root. This sketch runs both
 /// from there (the gallery compiles it where it sits) and from `Examples/` (a
 /// direct `swift run`), so the folder is found by walking up from this file
@@ -35,7 +35,7 @@ final class DepthRelief: Sketch {
     override func draw() {
         background(Color(white: 0.04))
 
-        // The weights are fetched, not committed — point at the script instead
+        // The weights are fetched, not committed: point at the script instead
         // of failing silently when they aren't there yet.
         guard FileManager.default.fileExists(atPath: Self.modelPath) else {
             return drawStatus("The depth model isn't downloaded yet.\n" +
@@ -43,7 +43,7 @@ final class DepthRelief: Sketch {
                               style: .warning)
         }
 
-        // The room, dimmed — the relief carries the picture.
+        // The room, dimmed: the relief carries the picture.
         tint(Color(white: 0.35))
         guard let rect = drawFrame(feed) else { return noTint() }
         noTint()

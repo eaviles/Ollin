@@ -1,6 +1,6 @@
 import Ollin
 
-/// SpotShadow — a spot light throwing a cone of light, and the shadows inside it.
+/// SpotShadow: a spot light throwing a cone of light, and the shadows inside it.
 ///
 /// `castShadows()` casts from every light that will, and the primary caster is the
 /// first directional light or, with no directional, the first spot, as here. A spot

@@ -1,14 +1,14 @@
 import Foundation
 import Ollin
 
-/// The 1€ filter cleans up a noisy live signal — staying responsive when it moves
+/// The 1€ filter cleans up a noisy live signal, staying responsive when it moves
 /// fast and steady when it crawls, which a fixed low-pass can't manage at both
 /// ends. `@Smoothed` is the sugar: assign the raw value every frame, read a clean
 /// one. It's the denoising counterpart to `@Eased` (which glides toward a target
 /// you already know).
 ///
 /// Here a target sweeps a slow figure-eight with a burst of jitter shaken on top
-/// each frame — a stand-in for a shaky sensor or mouse. The faint gray dots are
+/// each frame, a stand-in for a shaky sensor or mouse. The faint gray dots are
 /// the raw signal; the blue trail and black head are the smoothed `Vector2`,
 /// gliding through the noise.
 @main

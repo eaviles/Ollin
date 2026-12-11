@@ -1,5 +1,5 @@
 //  Ported from the p5.js sketch week-3/type-1 (MIT) in
-//  https://github.com/eaviles/rtp-sfpc-f21-p5 — itself a p5 port of Zach
+//  https://github.com/eaviles/rtp-sfpc-f21-p5, itself a p5 port of Zach
 //  Lieberman's openFrameworks sample for the RTP class at SFPC, Fall 2021
 //  (https://github.com/ofZach/RTP_SFPC_F21). Reworked for Ollin's API.
 
@@ -7,11 +7,11 @@ import Foundation
 import Ollin
 
 /// Text metrics, drawn. `textWidth`, `textAscent`, `textDescent`, and `textBounds`
-/// turn a word into measurable geometry — and here those numbers are made visible
+/// turn a word into measurable geometry, and here those numbers are made visible
 /// around a measured word: the **baseline** and its **origin** (red), the
 /// **ascent** bar up and **descent** bar down (yellow / blue), and the bounding
 /// box `textBounds` returns (green). Above it, "hello" is stamped many times along
-/// a tight diagonal, each copy a step brighter — an extruded ramp showing `fill`
+/// a tight diagonal, each copy a step brighter: an extruded ramp showing `fill`
 /// change with nothing else moving. The extrusion length breathes. Uses the bold
 /// system font.
 @main
@@ -27,7 +27,7 @@ final class TextMetrics: Sketch {
         background(Color(white: 0.24))   // the source's background(60), in 0…1
 
         // Extruded ramp: "hello" stamped along a tight 45° diagonal, each copy a
-        // step brighter (dark behind, white in front) — `fill` changing while no
+        // step brighter (dark behind, white in front), `fill` changing while no
         // other state does. Kept still: the copies sit ~1px apart, so animating the
         // depth makes them crawl/shimmer (sub-pixel temporal aliasing).
         textFont(font)
@@ -47,7 +47,7 @@ final class TextMetrics: Sketch {
         // original) is a deliberate metrics test word, not a typo: the j gives a
         // descender so textDescent has something to show, while h/l are ascenders.
         // Its size breathes and every metric below is measured live at that size,
-        // so the baseline, bars, and box animate with it — smoothly, since it's one
+        // so the baseline, bars, and box animate with it, smoothly, since it's one
         // filled word, not the stacked ramp above (which would crawl if animated).
         let word = "heljo"
         let baseline = Vector2(width * 0.13, height * 0.64)

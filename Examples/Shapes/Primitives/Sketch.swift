@@ -63,8 +63,8 @@ final class Primitives: Sketch {
     }
 
     /// One primitive per index, sized off `s` and centered on the origin (the cell
-    /// was already translated there). State set here — point size, the stroke the
-    /// line/path cells need — is scoped by the caller's `withState`, so it reverts.
+    /// was already translated there). State set here (point size, the stroke the
+    /// line/path cells need) is scoped by the caller's `withState`, so it reverts.
     private func drawCell(_ index: Int, s: Double, color: Color) {
         // 0…1 corner rounding for the roundable shapes, offset per cell so
         // the sheet ripples rather than breathing in lockstep.
@@ -144,7 +144,7 @@ final class Primitives: Sketch {
                          Vector2(s * 0.58, s), Vector2(-s * 0.58, s),
                          Vector2(-s * 0.95, -s * 0.1)])
         default:
-            // A square with a circular hole — the concave/holed path (libtess2).
+            // A square with a circular hole: the concave/holed path (libtess2).
             let half = s * 0.95
             let outer = [Vector2(-half, -half), Vector2(half, -half),
                          Vector2(half, half), Vector2(-half, half)]

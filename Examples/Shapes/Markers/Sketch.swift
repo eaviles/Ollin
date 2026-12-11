@@ -1,10 +1,10 @@
 import Ollin
 
-/// The five `drawPoint` markers — circle, square, diamond, cross, x — one per
+/// The five `drawPoint` markers (circle, square, diamond, cross, x), one per
 /// row. Each row sweeps its marker across a range of sizes, gently pulsing with
 /// time, so you can see they share a footprint and stay crisp at any size. The
 /// glyph is set once per row with `pointMarker(_:)`, then a run of `drawPoint`s
-/// stamps it — the way a scatter plot picks a marker once and reuses it.
+/// stamps it, the way a scatter plot picks a marker once and reuses it.
 @main
 final class Markers: Sketch {
     let markers = PointMarker.allCases   // circle, square, diamond, cross, x

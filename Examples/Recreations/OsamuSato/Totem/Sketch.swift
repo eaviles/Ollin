@@ -1,25 +1,25 @@
-//  Recreation after Osamu Sato — "The Art of Computer Designing: A Black and
+//  Recreation after Osamu Sato - "The Art of Computer Designing: A Black and
 //  White Approach" (1993, Graphic-Sha), a book of designs built entirely from
 //  basic vector shapes. This is a homage to the totemic figures of its Chapter 4
 //  ("Circles"), where a deity is assembled from circles, crescents, and eyes in
 //  bold black with a single red accent. An original Ollin interpretation built
-//  from the book's vocabulary — not ported from its disk. A homage, not a
+//  from the book's vocabulary, not ported from its disk. A homage, not a
 //  reproduction, and not affiliated with or endorsed by the artist.
 
 import Foundation
 import Ollin
 
-/// A symmetric "computer totem" after Osamu Sato — the whole figure is assembled
+/// A symmetric "computer totem" after Osamu Sato. The whole figure is assembled
 /// from Ollin's analytic SDF primitives, leaning on the newer novelty shapes as
 /// totem parts: a `horseshoe` crown and ears, a `parabola` finial cap, a
 /// `tunnel` torso, a `blobbyCross` heart, a `roundedX` brow, `coolS` arm
-/// ornaments, tapered `unevenCapsule` legs, and a `stairs` pedestal — around the
+/// ornaments, tapered `unevenCapsule` legs, and a `stairs` pedestal, around the
 /// core `circle`/`ring`/`moon`/`triangle` set.
 ///
 /// Sato's prints are still; Ollin's default is motion, so the totem comes alive:
 /// it *breathes* (a slow scale pulse), its eyes pulse, and its bead-chain arms
-/// lift and *wave*. Everything is mirrored about the vertical axis — the left and
-/// right halves are drawn once and reflected — so it waves with both arms at once
+/// lift and *wave*. Everything is mirrored about the vertical axis (the left and
+/// right halves are drawn once and reflected), so it waves with both arms at once
 /// and stays symmetric. Tune the motion with the `breath` / `gaze` / `wave` parameters.
 @main
 final class Totem: Sketch {
@@ -27,7 +27,7 @@ final class Totem: Sketch {
     @Param(0...1) var gaze = 0.5       // how much the eyes pulse
     @Param(0...1) var wave = 0.7       // how big the arms' wave is
 
-    /// Sato's accent — a warm scarlet against black and white.
+    /// Sato's accent: a warm scarlet against black and white.
     let sato = Color(red: 0.85, green: 0.09, blue: 0.16)
     let ink = Color.black
 
@@ -94,7 +94,7 @@ final class Totem: Sketch {
         drawParabola(u(0), u(-446), u(46), u(30))
     }
 
-    /// The face: a three-eyed mask — two black eyes flanking a red rounded-X
+    /// The face: a three-eyed mask, two black eyes flanking a red rounded-X
     /// "third eye".
     private func head(_ u: (Double) -> Double) {
         let p = 1 + 0.12 * gaze * sin(time * 2.0)   // eye pulse
@@ -122,7 +122,7 @@ final class Totem: Sketch {
         }
     }
 
-    /// Arms: each one a bead chain raised from the shoulder that *waves* — the
+    /// Arms: each one a bead chain raised from the shoulder that *waves*. The
     /// forearm sweeps from the elbow on a loop, ending in a ring "hand". Both arms
     /// move in mirror, so the figure stays symmetric.
     private func arms(_ u: (Double) -> Double) {

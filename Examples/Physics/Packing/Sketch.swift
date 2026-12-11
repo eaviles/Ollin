@@ -1,6 +1,6 @@
 //  Scene composition after @eaviles's sketch 2025.037 (a packed field of
-//  spinning crosshair tokens). The physics here is Ollin's own — an
-//  `OllinPhysics` Verlet world with disk collisions — not a port of that
+//  spinning crosshair tokens). The physics here is Ollin's own (an
+//  `OllinPhysics` Verlet world with disk collisions), not a port of that
 //  sketch's collision math.
 
 import Foundation
@@ -33,7 +33,7 @@ final class Packing: Sketch {
 
     override func setup() {
         world.gravity = .zero              // weightless drift
-        world.drag = 0                     // no damping — the field drifts forever
+        world.drag = 0                     // no damping: the field drifts forever
         world.restitution = 1.0                 // walls lose no speed
         world.particlesCollide = true
         world.iterations = 3               // a packing needs few passes to settle

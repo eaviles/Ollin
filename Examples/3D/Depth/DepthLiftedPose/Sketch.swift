@@ -3,12 +3,12 @@ import Ollin
 import OllinVision
 import OllinRecord3D
 
-/// A body skeleton lifted into true 3D space from a tethered iPhone — the depth
+/// A body skeleton lifted into true 3D space from a tethered iPhone: the depth
 /// feed and 2D pose composed into a figure that stands at its real distance.
 ///
 /// A `BodyTracker` finds the 2D pose in the phone's color frames; each joint is
 /// then back-projected through the same frame's metric depth and intrinsics
-/// (`body.lifted(through:)`), landing in the camera's 3D space — the *same* space
+/// (`body.lifted(through:)`), landing in the camera's 3D space, the *same* space
 /// the depth cloud lives in. So the bright skeleton sits inside the person's own
 /// point cloud, at their true distance, and the whole scene orbits as one.
 ///
@@ -20,7 +20,7 @@ import OllinRecord3D
 /// Stand far enough back that your body is in frame. The connection retries on its
 /// own, so starting the stream after this sketch is running just begins the feed.
 ///
-/// Record3D is by Marek Šimoník (record3d.app) — the capture app and the source of
+/// Record3D is by Marek Šimoník (record3d.app): the capture app and the source of
 /// the stream format, read clean-room from its public structure (the `record3d`
 /// library is LGPL-2.1 and never copied). Body pose is Apple's Vision model and
 /// needs an Apple-silicon Mac.
@@ -51,13 +51,13 @@ final class DepthLiftedPose: Sketch {
             return drawStatus(reason, style: .warning)   // body pose needs Apple silicon
         }
 
-        // The person, as a depth cloud — tuned for whichever camera is streaming.
+        // The person, as a depth cloud, tuned for whichever camera is streaming.
         let tuning = Tuning.forCamera(frame.camera)
         let cloud = frame.pointCloud(minConfidence: tuning.confidence,
                                      depthRange: tuning.range, pointSize: tuning.pointSize)
         guard !cloud.isEmpty else { return }
 
-        // Every 2D pose lifted into the cloud's own metric space — BodyTracker finds
+        // Every 2D pose lifted into the cloud's own metric space. BodyTracker finds
         // everyone in view, so several people lift into the same depth frame at their
         // true relative positions. The bodies are from the most recent analyzed color
         // frame; lifting through *this* frame's depth is the best distance available.

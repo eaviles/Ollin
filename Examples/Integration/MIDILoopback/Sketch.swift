@@ -1,7 +1,7 @@
 import Ollin
 import OllinMIDI
 
-/// A self-contained MIDI round trip — no hardware needed. The sketch opens a
+/// A self-contained MIDI round trip, no hardware needed. The sketch opens a
 /// *virtual source* and sends control-change messages to itself; a `MIDIInput`
 /// connected to that source reads them back, and the picture is what it receives.
 ///
@@ -51,7 +51,7 @@ final class MIDILoopback: Sketch {
         let targetRadius = map(Double(received), 0, 127, 40, 400) * scale
 
         // The thin ring is the raw target; the filled circle is the smoothed param
-        // gliding toward it — the gap between them is the softening in flight.
+        // gliding toward it. The gap between them is the softening in flight.
         let center = center
         stroke(Color(white: 0.35))
         strokeWeight(2 * scale)

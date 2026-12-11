@@ -1,16 +1,16 @@
 import Ollin
 
-/// Matcaps — a whole look in one sphere texture.
+/// Matcaps: a whole look in one sphere texture.
 ///
 /// A *matcap* (material capture) bakes a surface and its lighting into a single image,
 /// sampled by the view-space normal. `matcap(_:)` shades a mesh straight from it, with
-/// no scene lights and at almost no cost — reach for chrome, clay, wax, or a cel look
+/// no scene lights and at almost no cost. Reach for chrome, clay, wax, or a cel look
 /// by name. Here the same sphere shows a built-in in each cell of a grid the camera
 /// orbits; because a matcap is keyed to the *view*, the shading slides as it turns.
 ///
 /// The built-ins are real baked studio captures (CC0, from the Blender community). The
-/// last cell is a `Matcap.shaded(…)` generated on the CPU — the "roll your own" path,
-/// no asset — and you can just as well pass any matcap PNG via `loadImage`.
+/// last cell is a `Matcap.shaded(…)` generated on the CPU (the "roll your own" path,
+/// no asset), and you can just as well pass any matcap PNG via `loadImage`.
 @main
 final class MatcapGallery: Sketch {
 

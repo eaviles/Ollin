@@ -2,14 +2,14 @@ import Ollin
 import OllinCamera
 
 /// Publishes the sketch to the **Ollin Camera virtual camera**, so every app
-/// that takes a webcam — Photo Booth, QuickTime, Zoom, Meet, OBS, and browser
-/// tools like Hydra through `getUserMedia` — reads it as a live camera. One
+/// that takes a webcam (Photo Booth, QuickTime, Zoom, Meet, OBS, and browser
+/// tools like Hydra through `getUserMedia`) reads it as a live camera. One
 /// call in `setup()` does it; the canvas doubles as a broadcast-style "on air"
 /// scene so the feed is obviously live on the other side.
 ///
 /// Needs the Ollin Camera extension installed once (see `Apps/OllinCameraApp`);
 /// without it the sketch still runs and explains what to do. While no sketch is
-/// publishing, the camera shows its built-in "no signal" test card — run this,
+/// publishing, the camera shows its built-in "no signal" test card. Run this,
 /// and the picture switches to the sketch; quit, and the test card returns.
 ///
 /// To see it: run this sketch, open Photo Booth (or QuickTime ▸ New Movie
@@ -31,7 +31,7 @@ final class VirtualCamera: Sketch {
     override func draw() {
         background(Color(white: 0.08))
 
-        // A wavy field of colored ribbons — enough motion to read as video.
+        // A wavy field of colored ribbons, enough motion to read as video.
         let bands = 7
         for band in 0..<bands {
             let phase = Double(band) / Double(bands)

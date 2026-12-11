@@ -10,16 +10,16 @@ import Ollin
 ///
 /// The grid runs:
 ///
-/// - **dielectric finishes** — `matte`, `clay`, `rubber`, `plastic` (top row),
+/// - **dielectric finishes**: `matte`, `clay`, `rubber`, `plastic` (top row),
 ///   `ceramic`, `glossy`, `polished`, then the stylized models begin.
-/// - **iridescent family** — `iridescent`, `soapBubble`, `oilSlick`, `beetle`.
-/// - **sparkle family** — `glitter` (fine flake dust) and `sequin` (chunky facets),
+/// - **iridescent family**: `iridescent`, `soapBubble`, `oilSlick`, `beetle`.
+/// - **sparkle family**: `glitter` (fine flake dust) and `sequin` (chunky facets),
 ///   flashing as the orbit sweeps.
-/// - **rim / subsurface** — `velvet`, `jade`, `wax`.
-/// - **non-photorealistic** — `toon` (cel) and `gooch` (warm→cool).
+/// - **rim / subsurface**: `velvet`, `jade`, `wax`.
+/// - **non-photorealistic**: `toon` (cel) and `gooch` (warm→cool).
 ///
 /// Each is a plain value, so you'd build your own the same way (or copy and tweak a
-/// built-in — `var m = Material.glossy; m.iridescence = 0.4`).
+/// built-in: `var m = Material.glossy; m.iridescence = 0.4`).
 @main
 final class Materials3D: Sketch {
 
@@ -86,7 +86,7 @@ final class Materials3D: Sketch {
         return Vector3(x, y, 0)
     }
 
-    // Place a name under each sphere by projecting its world position to the canvas —
+    // Place a name under each sphere by projecting its world position to the canvas,
     // so the labels follow the spheres around the orbit.
     private func drawLabel(_ name: String, under worldPos: Vector3) {
         guard let p = project(worldPos + Vector3(0, -1.15, 0)) else { return }

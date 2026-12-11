@@ -18,7 +18,7 @@ final class RaymarchedStretch: Sketch {
         material(.glossy)
 
         // Stretch: a vertical and a horizontal capsule (spheres elongated along y and x) smooth-
-        // union into a clean cross — the exact SDF keeps the blend fillet even.
+        // union into a clean cross. The exact SDF keeps the blend fillet even.
         let cross = SDF3D.sphere(radius: 0.55).stretched(y: 1.0).colored(Color(hex: 0x67c1ff))
             .smoothUnion(SDF3D.sphere(radius: 0.55).stretched(x: 1.0).colored(Color(hex: 0xff7ab0)), k: 0.5)
         withState { translate(-2.4, 0, 0); rotateY(t * 0.25); drawSDF3D(cross) }

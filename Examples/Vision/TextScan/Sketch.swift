@@ -2,8 +2,8 @@ import Ollin
 import OllinSamplePhotos
 import OllinVision
 
-/// Text, read out of the live feed. A `TextRecognizer` runs Apple's OCR — the
-/// same engine behind Live Text — and returns each line with its position and
+/// Text, read out of the live feed. A `TextRecognizer` runs Apple's OCR (the
+/// same engine behind Live Text) and returns each line with its position and
 /// what it says. The sketch boxes each line and prints the recognized text above
 /// it. Point the camera at a sign, a label, a book, or a screen.
 ///

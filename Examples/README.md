@@ -107,7 +107,7 @@ An example often *ports* a sketch from somewhere else. When one does, credit the
 - Add a header at the top of `Sketch.swift` that names the source:
 
   ```swift
-  //  Ported from "<sketch>" by <author> — <url>
+  //  Ported from "<sketch>" by <author>, <url>
   //  Original license: <license>. Reworked for Ollin's API (Swift; Vector2/polyline).
   ```
 

@@ -3,7 +3,7 @@ import Ollin
 /// A kinetic mandala of nested hollow shapes. Each ring is a single `hollow`
 /// shape: the `fill` paints a constant-width band and the `stroke` frames both
 /// of its edges, so every ring is a filled, two-color band drawn in one call.
-/// That framed band is the new trick — before `hollow`, a filled outline of a
+/// That framed band is the new trick: before `hollow`, a filled outline of a
 /// *non-circular* shape meant tessellated thick strokes (no clean edges) or
 /// stacking two shapes to fake the hole, and neither composites cleanly when
 /// layered like this. The rings counter-rotate at speeds set by their depth, so

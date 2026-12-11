@@ -14,7 +14,7 @@ final class CombinatorsStretch: Sketch {
         let a = 70 + unipolar(sin(t)) * 80
 
         // Stretch (exact): a vertical and a horizontal stadium (circles elongated) smooth-union
-        // into a clean plus — the exact SDF keeps the blend fillet even.
+        // into a clean plus. The exact SDF keeps the blend fillet even.
         let cross = SDF.circle(radius: 52).stretched(y: a).colored(Color(hex: 0x4cc9f0))
             .smoothUnion(SDF.circle(radius: 52).stretched(x: a).colored(Color(hex: 0xff5d8f)), k: 46)
         withState { translate(width * 0.3, height * 0.5); drawSDF(cross) }

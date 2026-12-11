@@ -3,7 +3,7 @@ import OllinSamplePhotos
 import OllinVision
 
 /// Where the eye goes, made visible: a `SaliencyTracker` maps each frame's
-/// visual salience — the heat map drawn as a warm glow over the dimmed feed,
+/// visual salience, the heat map drawn as a warm glow over the dimmed feed,
 /// the salient regions boxed, and a marker gliding toward the hottest spot
 /// (found by sampling `salience(at:in:)` on a grid). Click to switch flavors:
 /// **attention** predicts where a person would look, **objectness** where the
@@ -31,7 +31,7 @@ final class EyeCatcher: Sketch {
     override func draw() {
         background(Color(white: 0.04))
 
-        // The room, dimmed — the heat is the bright thing here.
+        // The room, dimmed: the heat is the bright thing here.
         tint(Color(white: 0.4))
         guard let rect = drawFrame(feed) else { return noTint() }
         noTint()

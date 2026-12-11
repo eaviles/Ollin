@@ -1,10 +1,10 @@
 import Ollin
 
 /// `strokeAlign(_:)` sets where a shape's stroke sits on its outline: `.inside`
-/// (entirely within, so the footprint stays fixed), `.center` (the default —
+/// (entirely within, so the footprint stays fixed), `.center` (the default:
 /// half in, half out), or `.outside` (entirely beyond the edge, so the footprint
-/// grows by the weight). The three columns — inside, center, outside, left to
-/// right — draw the same shapes under each. The pale fill marks the true
+/// grows by the weight). The three columns (inside, center, outside, left to
+/// right) draw the same shapes under each. The pale fill marks the true
 /// outline; the thick stroke pulses its weight with `time`, so you can watch the
 /// inside column hold its footprint while the outside column balloons. On these
 /// analytic SDF shapes the inset/outset is a geometrically exact offset.

@@ -2,7 +2,7 @@ import Ollin
 
 /// 2000 dots a frame, each placed with `randomGaussian()`: the horizontal offset
 /// from center is normally distributed, so they pile up in the middle and thin
-/// out toward the edges — the bell curve made visible. It's unseeded, so the
+/// out toward the edges, the bell curve made visible. It's unseeded, so the
 /// cloud shimmers as it re-rolls every frame. Compare `RandomBand`, which spreads
 /// its dots evenly across the width.
 @main

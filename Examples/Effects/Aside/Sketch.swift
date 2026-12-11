@@ -2,13 +2,13 @@ import Ollin
 
 /// `aside { }` is the multi-input half of `compose { }`. Most layers composite on
 /// their own; an *aside* is a helper layer drawn only to **feed** another layer's
-/// effect — a mask, a displacement map, the other half of a cross-dissolve. The
+/// effect: a mask, a displacement map, the other half of a cross-dissolve. The
 /// compositor draws it into its own off-screen surface and manages the texture, so
 /// you never thread an intermediate layer by hand.
 ///
 /// Two asides here. The vivid color field is **displaced** by a blurred, drifting
 /// red/green map (an aside read as a vector field, so the colors ripple as if seen
-/// through water — mid-gray means no shift, red/green push the sample around). A
+/// through water; mid-gray means no shift, red/green push the sample around). A
 /// fine grid of bright dots is then **masked** by a soft moving spotlight (an aside
 /// read as a reveal) and added as light, so the grid only shows where the light
 /// falls. Each aside carries its own `.post(.gaussianBlur(...))` to soften it.
@@ -29,7 +29,7 @@ final class Aside_Example: Sketch {
             // A field of overlapping hue discs, displaced by a slow ripple so it
             // flows like ink in water. The aside is a blurred map of drifting
             // red/green blobs over mid-gray, read as a displacement vector field
-            // (half resolution — a displacement map is smooth, so detail is wasted).
+            // (half resolution: a displacement map is smooth, so detail is wasted).
             layer {
                 noStroke()
                 for i in 0 ..< 7 {
@@ -56,7 +56,7 @@ final class Aside_Example: Sketch {
             amount: 0.05)
 
             // A fine grid of bright dots, revealed only under a soft spotlight and
-            // added as light. The spotlight is an aside — a white disc blurred soft,
+            // added as light. The spotlight is an aside: a white disc blurred soft,
             // read as the mask (white shows the grid through, black hides it).
             layer {
                 noStroke(); fill(.white)

@@ -13,7 +13,7 @@ final class TextBox: Sketch {
     let body = """
     Ollin draws text as vector geometry, so a paragraph wraps to any box and \
     stays crisp at any size. As the box width changes, the lines reflow every \
-    frame — wrapping, measuring, and aligning all happen live.
+    frame: wrapping, measuring, and aligning all happen live.
     """
 
     override func setup() { textFont(font) }

@@ -2,8 +2,8 @@ import Foundation
 import Ollin
 
 /// "Hello, text." A specimen for the bitmap-font `drawText`: a title that breathes
-/// and shifts color, a centered multilingual caption, and the character set —
-/// Latin, Spanish accents, and Japanese kana — marqueeing along the bottom. Every
+/// and shifts color, a centered multilingual caption, and the character set
+/// (Latin, Spanish accents, and Japanese kana) marqueeing along the bottom. Every
 /// glyph is stamped as pixel squares on the SDF path, so text follows the transform
 /// stack and stays crisp at any size. One `textFont` call selects the bundled
 /// Cozette pixel font (MIT); everything after it is plain `drawText`.
@@ -33,8 +33,8 @@ final class HelloText: Sketch {
         textSize(34 * scale)
         drawText("BITMAP TEXT\n¡hola!  こんにちは", width / 2, height * 0.56)
 
-        // Specimen marquee: the character set — including the Japanese "Hello
-        // World" (ハローワールド) — scrolling right-to-left, wrapped with textWidth.
+        // Specimen marquee: the character set, including the Japanese "Hello
+        // World" (ハローワールド), scrolling right-to-left, wrapped with textWidth.
         textAlign(.left, .baseline)
         textSize(30 * scale)
         fill(palette.color(at: 0.75))

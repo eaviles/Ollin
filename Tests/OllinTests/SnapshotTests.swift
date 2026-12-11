@@ -313,10 +313,10 @@ private let snapshotMetalCases: [SnapshotCase] = [
                  note: "Both point-cloud surfacing paths under a fixed camera (no time, no random): a golden-spiral sphere sample reconstructed closed by reconstructSurface beside the same sample with its top third removed, whose rim stays an honest open hole, and a particleSurface skin over a small helix of points. Pins the tangent-plane fit, the spanning-tree orientation, the validity cutoff that keeps data gaps open, the near-surface band, and the blended-ball field, all through the shared marching-cubes pass.",
                  make: { SurfaceFromPointsScene() }),
     SnapshotCase("effects-simfield", frame: 60,
-                 note: "A reaction-diffusion SimField seeded with a fixed dot grid, evolved to frame 60 and recoloured. Pins the stateful sim substrate end to end: the persistent ping-pong, the seed-inject pass, the multi-substep Gray-Scott stepping, and the headless render-every-frame warmup the built-up state depends on.",
+                 note: "A reaction-diffusion SimField seeded with a fixed dot grid, evolved to frame 60 and recolored. Pins the stateful sim substrate end to end: the persistent ping-pong, the seed-inject pass, the multi-substep Gray-Scott stepping, and the headless render-every-frame warmup the built-up state depends on.",
                  make: { EffectsSimField() }),
     SnapshotCase("effects-simfield-modulated", frame: 150,
-                 note: "The modulated sibling of effects-simfield: the same fixed dot-grid seed under a half-black, half-white modulation layer, spot regime on the left sliding to maze/coral on the right, evolved to frame 150 and recoloured. Pins the modulated step variant: the map layer resolved before the sim passes, the per-texel feed/kill lerp from the params row's z/w, and one continuous field wearing two regimes with the pattern crossing the boundary instead of seaming at it.",
+                 note: "The modulated sibling of effects-simfield: the same fixed dot-grid seed under a half-black, half-white modulation layer, spot regime on the left sliding to maze/coral on the right, evolved to frame 150 and recolored. Pins the modulated step variant: the map layer resolved before the sim passes, the per-texel feed/kill lerp from the params row's z/w, and one continuous field wearing two regimes with the pattern crossing the boundary instead of seaming at it.",
                  make: { EffectsSimFieldModulated() }),
     SnapshotCase("effects-simfield-shader", frame: 40,
                  note: "A Sim.shader field: a heat kernel of the sketch's own (a four-neighbor blend that cools, three substeps a frame) under a clamped edge, fed by an inject kernel that adds a hot disc where the marks land, with a per-frame input layer that shades one side of the plate colder, evolved to frame 40 and recolored. Pins the user-kernel wrapper end to end: the cell readers through the field's edge sampler (the clamped rim keeps the heat in, a wrapping one would leak it across), the mark reader of the inject variant, the input layer bound at its slot, the sim rows the wrapper appends after the user's parameters, and the raw tail that stores the state as returned.",
@@ -334,7 +334,7 @@ private let snapshotMetalCases: [SnapshotCase] = [
                  note: "A ripples SimField rained on by seeded drops (seed set once in setup), run to frame 90 and shaded by .relight. Pins the wave-equation step (height/velocity coupling, damping, the absorbing rim), the add-to-height inject that keeps the velocity channel clean, the sub-CFL coupling gain and 6-substep pacing that keep the grid-scale mode from rattling, and the render-every-frame headless warmup the evolving surface depends on.",
                  make: { RipplesScene() }),
     SnapshotCase("lenia", frame: 60,
-                 note: "A Lenia SimField seeded with a fixed grid of graded-alpha dots, evolved to frame 60 and recoloured. Pins the continuous-CA step end to end: the ring-kernel convolution with in-loop normalization, the bell-curve growth mapping, the dt integration and clip, and the params rows riding after the texel size.",
+                 note: "A Lenia SimField seeded with a fixed grid of graded-alpha dots, evolved to frame 60 and recolored. Pins the continuous-CA step end to end: the ring-kernel convolution with in-loop normalization, the bell-curve growth mapping, the dt integration and clip, and the params rows riding after the texel size.",
                  make: { LeniaScene() }),
     SnapshotCase("smooth-life", frame: 60,
                  note: "A SmoothLife SimField seeded with a fixed row of notched discs (the paper's glider seed) at radius 12, evolved to frame 60 and recolored. Pins the continuous-Life step end to end: the disc and ring fillings with the one-texel rim ramps, the sigmoid transition under the birth and survival intervals, the discrete time-stepping, and the two params rows. SmoothLifeTests pins the rule itself against a CPU reference and the glider's travel, which a whole-frame mean diff cannot.",
@@ -352,7 +352,7 @@ private let snapshotMetalCases: [SnapshotCase] = [
                  note: "A falling-sand SimField run by a fixed script: two wall shelves laid on frame 1, a pool of water in the right basin, sand poured in a steady stream onto the upper shelf for 60 frames and dripped into the pool for 40, caught at frame 120 with the heap slumped off its shelf and the pool's sand settled through the water, recolored one tone per material. Pins the block-neighborhood step end to end: the pass alternating its block tiling, the fall-then-roll-then-spread order, sand sinking through water, the closed box, the coin against friction 0.3 seeded by the slot's age (so a run replays exactly), and the inject that snaps a drawn mark's gray to a material in sRGB terms. FallingSandTests pins the rule itself cell-for-cell against a CPU reference, which a whole-frame mean diff cannot.",
                  make: { FallingSandScene() }),
     SnapshotCase("cyclic-automaton", frame: 300,
-                 note: "A cyclic cellular automaton (the classic 14-state, threshold-1, von Neumann rule) from its seeded random start, run to frame 300 and recoloured by a closed hue wheel. Pins the state-automata family end to end: the seeded random state fill a fresh field starts from (a uniform field is a fixed point), the s/(levels-1) state encoding and rint decode, the eat-the-next-color advance, and the toroidal neighbor taps. StateAutomataTests pins the rule itself cell-for-cell against a sequential CPU reference, which a whole-frame mean diff cannot.",
+                 note: "A cyclic cellular automaton (the classic 14-state, threshold-1, von Neumann rule) from its seeded random start, run to frame 300 and recolored by a closed hue wheel. Pins the state-automata family end to end: the seeded random state fill a fresh field starts from (a uniform field is a fixed point), the s/(levels-1) state encoding and rint decode, the eat-the-next-color advance, and the toroidal neighbor taps. StateAutomataTests pins the rule itself cell-for-cell against a sequential CPU reference, which a whole-frame mean diff cannot.",
                  make: { CyclicScene() }),
     SnapshotCase("excitable-medium", frame: 90,
                  note: "A Greenberg-Hastings excitable medium sparked by a fixed script (a line and four dots on frame 1, half the plane wiped at frame 30 so the broken front curls into a spiral pair), read at frame 90 through an inferno ramp. Pins the draw-to-spark inject (bright excites, dark calms, the alpha gate that keeps an anti-aliased fringe from sparking) and the fire/recover/rest advance whose one-way recovery makes the rings and spirals.",
@@ -361,16 +361,16 @@ private let snapshotMetalCases: [SnapshotCase] = [
                  note: "Brian's Brain lit by a seeded sprinkle of single cells on frame 1 (a solid blob dies at once, so the soup is the protocol), run to frame 60 under the classic black/afterglow/white ramp. Pins the three-state advance (fire on exactly two, one step of rest, no re-lighting) and the snapping inject that keeps a mark's anti-aliased rim from reading as resting cells that block every birth.",
                  make: { BriansBrainScene() }),
     SnapshotCase("hodgepodge", frame: 300,
-                 note: "A hodgepodge machine (the oscillating-chemical-reaction automaton; 100 states, k1 2, k2 3, g 25, the eight-cell block) from its seeded random start, run to frame 300 and recoloured with turbo. Pins the three-branch rule: the healthy cell's floored catch from infected and ill neighbors, the infected cell's averaged-sum climb plus g with the self-counting denominator, the instant recovery at the top, and the cap.",
+                 note: "A hodgepodge machine (the oscillating-chemical-reaction automaton; 100 states, k1 2, k2 3, g 25, the eight-cell block) from its seeded random start, run to frame 300 and recolored with turbo. Pins the three-branch rule: the healthy cell's floored catch from infected and ill neighbors, the infected cell's averaged-sum climb plus g with the self-counting denominator, the instant recovery at the top, and the cap.",
                  make: { HodgepodgeScene() }),
     SnapshotCase("wireworld", frame: 90,
                  note: "A Wireworld circuit typed as text and stamped on frame 1 (a ring clock tapped through a diode into a wire that forks to two lamps), caught at frame 90 with electrons in flight, under the classic colors (yellow wire, blue heads, red tails). Pins the four-state rule (head to tail, tail to wire, wire to head on exactly one or two heads), the corner-cutting eight-cell count that gives the ring its period, the diode's three-head block, and the sRGB-snapping four-level inject.",
                  make: { WireworldScene() }),
     SnapshotCase("schelling", frame: 3,
-                 note: "Schelling's board from its seeded random start (a quarter empty, the rest an even mix, seed 4) at a preference of 0.3 and full mobility, one pass a frame, caught at frame 3 with the sort half done and recoloured with a color per kind. Pins the seeded three-level fill with its vacancy share, the eight-by-eight block walk, the raster pairing of unhappy agents with empty cells (content ones first), and the bounded board's edges.",
+                 note: "Schelling's board from its seeded random start (a quarter empty, the rest an even mix, seed 4) at a preference of 0.3 and full mobility, one pass a frame, caught at frame 3 with the sort half done and recolored with a color per kind. Pins the seeded three-level fill with its vacancy share, the eight-by-eight block walk, the raster pairing of unhappy agents with empty cells (content ones first), and the bounded board's edges.",
                  make: { SchellingScene() }),
     SnapshotCase("ising", frame: 60,
-                 note: "The Ising model at its critical temperature from its seeded random start (seed 4), one sweep a frame, caught at frame 60 with clusters at every size and recoloured with a tone per spin. Pins the two-level seeded fill, the checkerboard Metropolis step (the parity alternating with the pass, the four wrapped neighbors, the hashed coin against exp(-change / temperature)), and the two-level inject's rest.",
+                 note: "The Ising model at its critical temperature from its seeded random start (seed 4), one sweep a frame, caught at frame 60 with clusters at every size and recolored with a tone per spin. Pins the two-level seeded fill, the checkerboard Metropolis step (the parity alternating with the pass, the four wrapped neighbors, the hashed coin against exp(-change / temperature)), and the two-level inject's rest.",
                  make: { IsingScene() }),
     SnapshotCase("watercolor-sim", frame: 140,
                  note: "A watercolor SimField painted by a fixed script: an ultramarine wash laid on frame 1 (its edge darkening as it sits), rose charged into it wet-in-wet on frame 30, the sheet dried on frame 60, and a hansa-yellow band glazed across everything on frame 62, caught at frame 140. Pins the whole three-layer wash pipeline: the staggered-grid shallow-water step with the paper's slope, the divergence relaxation, the blurred-mask edge darkening, upwind pigment advection, the density/staining/granulation exchange with the deposit layer, the capillary re-wet of damp paper, the dry() bake into the glaze stack, and the Kubelka-Munk rendering (wet wash over dried glazes over paper) whose optical mixing the crossing shows. WatercolorSimTests pins the behaviors a mean diff averages away.",
@@ -10878,7 +10878,7 @@ private final class FallingSandScene: Sketch {
     }
 }
 
-/// The classic cyclic cellular automaton from its seeded random start, recoloured
+/// The classic cyclic cellular automaton from its seeded random start, recolored
 /// by a closed hue wheel. Deterministic: the start is the seeded state fill, the
 /// rule a pure gather.
 private final class CyclicScene: Sketch {
@@ -10956,7 +10956,7 @@ private final class BriansBrainScene: Sketch {
 }
 
 /// A hodgepodge machine on the classic constants from its seeded random start,
-/// recoloured with turbo. Deterministic: the start is the seeded state fill.
+/// recolored with turbo. Deterministic: the start is the seeded state fill.
 private final class HodgepodgeScene: Sketch {
     override var canvasSize: CanvasSize { .square(256) }
     var field: SimField!
@@ -11059,7 +11059,7 @@ private final class IsingScene: Sketch {
 }
 
 /// A Lenia `SimField` seeded with a fixed grid of graded-alpha dots (no random/time),
-/// run to frame 60 and recoloured. Pins the continuous-CA fragment: the normalized
+/// run to frame 60 and recolored. Pins the continuous-CA fragment: the normalized
 /// ring-kernel convolution, the bell growth, and the dt integration and clip.
 private final class LeniaScene: Sketch {
     override var canvasSize: CanvasSize { .square(256) }

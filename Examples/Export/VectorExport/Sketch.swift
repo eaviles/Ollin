@@ -12,8 +12,8 @@ import Ollin
 /// swift run Example-Export-VectorExport --export-pdf /tmp/shapes.pdf
 /// ```
 ///
-/// This sampler draws the shape catalog as **stroke-only outlines** — the plotter
-/// idiom, since a pen has no fill — purely as a style choice; filled shapes export
+/// This sampler draws the shape catalog as **stroke-only outlines** (the plotter
+/// idiom, since a pen has no fill) purely as a style choice; filled shapes export
 /// just as faithfully (circles and rects become native `<circle>`/`<rect>`,
 /// polygons `<polygon>`, and the curved analytic shapes are traced to `<path>`).
 @main
@@ -83,7 +83,7 @@ final class VectorExport: Sketch {
                               Vector2(-r * 0.9, r * 0.6)])
         default:
             // An outline font draws each glyph as a `Shape`, so the text can be
-            // stroked (and filled) — unlike the bitmap font, whose pixels are fill-only.
+            // stroked (and filled), unlike the bitmap font, whose pixels are fill-only.
             textFont(labelFont)
             textSize(r * 0.7)
             textAlign(.center, .middle)

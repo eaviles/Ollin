@@ -1,5 +1,5 @@
 //  Ported from the p5.js sketch week-4/pattern-2 (MIT) in
-//  https://github.com/eaviles/rtp-sfpc-f21-p5 — itself a p5 port of Zach
+//  https://github.com/eaviles/rtp-sfpc-f21-p5, itself a p5 port of Zach
 //  Lieberman's openFrameworks sample for the RTP class at SFPC, Fall 2021
 //  (https://github.com/ofZach/RTP_SFPC_F21). Reworked for Ollin's API.
 
@@ -9,7 +9,7 @@ import Ollin
 /// A 30×30 checkerboard of rectangles whose columns warp toward one edge. Each
 /// column's left/right edge is a 0...1 fraction raised to a `mouseX`-driven
 /// power (`pow`), so moving the cursor squeezes the columns to one side and
-/// stretches the rest — the checkerboard breathes horizontally under the mouse.
+/// stretches the rest: the checkerboard breathes horizontally under the mouse.
 ///
 /// Demonstrates `drawRect`: every cell is one `drawRect(x, y, width, height)`, filled
 /// black or white by an `(i + j)` parity rule. Until the mouse first moves the

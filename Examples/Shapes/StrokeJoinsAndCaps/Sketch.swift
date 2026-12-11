@@ -1,9 +1,9 @@
 import Ollin
 
 /// `strokeJoin(_:)` styles a stroked path's corners; `strokeCap(_:)` styles its
-/// open ends. The top three rows turn the same sharp zigzag with each join —
+/// open ends. The top three rows turn the same sharp zigzag with each join:
 /// `.miter` (a crisp point), `.bevel` (cut flat), `.round` (arced). The bottom
-/// three end a straight segment with each cap — `.butt` (flat at the endpoint),
+/// three end a straight segment with each cap: `.butt` (flat at the endpoint),
 /// `.round` (a half-disk tip), `.square` (a flat extension half the weight past
 /// the end). A thin white centerline and dots mark the true path under each thick
 /// stroke, so you can watch the round and square caps reach past their endpoints
@@ -25,7 +25,7 @@ final class StrokeJoinsAndCaps: Sketch {
         let rowGap = height / Double(rows + 1)
         let margin = width * 0.16
 
-        // Joins — a sharp zigzag, so the corner style shapes each peak.
+        // Joins: a sharp zigzag, so the corner style shapes each peak.
         for (i, join) in joins.enumerated() {
             let cy = rowGap * Double(i + 1)
             let amp = rowGap * 0.34
@@ -42,7 +42,7 @@ final class StrokeJoinsAndCaps: Sketch {
             rowLabel(joinNames[i], cy, margin: margin)
         }
 
-        // Caps — a straight segment, so the end style is what changes.
+        // Caps: a straight segment, so the end style is what changes.
         for (j, cap) in caps.enumerated() {
             let i = joins.count + j
             let cy = rowGap * Double(i + 1)

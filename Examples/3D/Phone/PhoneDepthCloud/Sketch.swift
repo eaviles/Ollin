@@ -4,7 +4,7 @@ import Ollin
 import OllinPhone
 
 /// A **live** world-facing point cloud streamed from a tethered iPhone's rear LiDAR
-/// through the Ollin Capture app — the depth sibling of `PhoneBodyPose`/`PhoneFace`.
+/// through the Ollin Capture app, the depth sibling of `PhoneBodyPose`/`PhoneFace`.
 /// Point the phone at the room and the cloud is the room.
 ///
 /// Setup: install **Ollin Capture** on a LiDAR iPhone (a Pro model), launch it, tap
@@ -31,8 +31,8 @@ final class PhoneDepthCloud: Sketch {
     override func draw() {
         background(Color(white: 0.04))
 
-        // The rear LiDAR depth map is a fixed 256×192 (~49k samples) — ARKit's ceiling
-        // for scene depth — so density comes from keeping samples, not adding them: a
+        // The rear LiDAR depth map is a fixed 256×192 (~49k samples), ARKit's ceiling
+        // for scene depth, so density comes from keeping samples, not adding them: a
         // `.low` confidence floor keeps the dimmer/farther points `.medium` would drop,
         // and a slightly larger splat reads as a solid surface rather than dots.
         guard let pose = device.latestPose,
@@ -47,7 +47,7 @@ final class PhoneDepthCloud: Sketch {
         // The LiDAR depth arrives in the camera's native (landscape) frame, so a
         // portrait-held phone yields a cloud rolled 90°. Re-orient each point with the
         // camera pose's rotation (the w = 0 multiply drops the translation, so the
-        // cloud stays centered near the origin) — ARKit's world is gravity-aligned, so
+        // cloud stays centered near the origin): ARKit's world is gravity-aligned, so
         // this stands the scene upright however the phone is held.
         var cloud = PointCloud()
         cloud.points.reserveCapacity(cameraCloud.count)

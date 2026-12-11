@@ -34,7 +34,7 @@ final class FaceTracking: Sketch {
             strokeWeight(2 * scale)
             drawRect(face.bounds(in: rect))
 
-            // Landmark outlines. Some regions are loops (eyes, lips) — close them;
+            // Landmark outlines. Some regions are loops (eyes, lips): close them;
             // the rest read as open strokes along the feature.
             stroke(.white)
             strokeWeight(1.5 * scale)

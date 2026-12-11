@@ -1,5 +1,5 @@
 //  Ported from the p5.js sketch week-1/noise (MIT) in
-//  https://github.com/eaviles/rtp-sfpc-f21-p5 — itself a p5 port of Zach
+//  https://github.com/eaviles/rtp-sfpc-f21-p5, itself a p5 port of Zach
 //  Lieberman's openFrameworks sample for the RTP class at SFPC, Fall 2021
 //  (https://github.com/ofZach/RTP_SFPC_F21). Reworked for Ollin's API.
 

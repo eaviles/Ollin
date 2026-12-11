@@ -1,12 +1,12 @@
 import Ollin
 
-/// The 3D transform stack — the spatial sibling of the 2D one.
+/// The 3D transform stack: the spatial sibling of the 2D one.
 ///
 /// In a 3D frame (one with a `camera`), `translate`, `rotateX/Y/Z`, and `scale`
 /// build a 4×4 model matrix that moves geometry *inside* the camera, and
 /// `withState { }` saves and restores it. That's all you need for the classic
 /// orbit-within-an-orbit: a sun spins at the origin, planets orbit the sun, and a
-/// moon orbits each planet — every body is the *same* unit point-cloud blob, placed
+/// moon orbits each planet. Every body is the *same* unit point-cloud blob, placed
 /// by a different stack of transforms. Nesting `withState` is what lets a moon
 /// inherit its planet's orbit and add its own on top.
 ///
@@ -80,7 +80,7 @@ final class Transforms3D: Sketch {
     /// A fuzzy unit sphere of points (radius ≈ 1, centered at the origin), so a
     /// `scale` sizes it and a `translate` places it. Points sit on the sphere's
     /// shell with a little jitter, shaded a touch by height for roundness.
-    /// `dotSize` is the splat diameter at unit scale — a body drawn at a small
+    /// `dotSize` is the splat diameter at unit scale: a body drawn at a small
     /// scale needs a larger `dotSize`, since the transform shrinks its dots too.
     private func makeBlob(count: Int, dotSize: Double, color: Color) -> PointCloud {
         var cloud = PointCloud()

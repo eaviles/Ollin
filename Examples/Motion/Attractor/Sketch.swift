@@ -9,7 +9,7 @@ import Ollin
 /// spokes adds another turn, so the orbit smears into a soft radial flower.
 ///
 /// This is the headline for `drawPoint`: ~98k dots a frame (512 × 191), each a
-/// single SDF instance — per-point CPU work is one struct write. The dots are
+/// single SDF instance; per-point CPU work is one struct write. The dots are
 /// small on purpose; the more of them, the denser and softer the bloom, and at
 /// these sizes the disk fades by area so the field stays smooth rather than
 /// aliasing into hard speckle.

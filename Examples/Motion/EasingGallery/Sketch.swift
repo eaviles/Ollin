@@ -4,7 +4,7 @@ import Ollin
 /// The full easing catalog at a glance: all thirty named `Easing` curves plotted
 /// in a grid, each with a dot moving along its shape as a shared phase sweeps `0→1→0`,
 /// back and forth. The back, elastic, and bounce rows visibly overshoot their
-/// cells — that's the point of them.
+/// cells. That's the point of them.
 ///
 /// Each curve is sampled into a polyline (`x = u`, `y = curve(u)`), so the plot
 /// is the curve itself; the dot sits on it at the current phase.

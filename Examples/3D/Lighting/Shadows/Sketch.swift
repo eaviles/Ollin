@@ -1,11 +1,11 @@
 import Ollin
 
-/// Shadows — solids grounded by cast shadows from a directional key light.
+/// Shadows: solids grounded by cast shadows from a directional key light.
 ///
 /// `castShadows()` turns on shadow mapping for the frame: the renderer renders a
 /// depth pass from the scene's primary directional light, then dims that light on
 /// every surface it can't reach. It's opt-in and needs a camera plus a directional
-/// light — here a warm key from the upper-left that swings a little, so the shadows
+/// light, here a warm key from the upper-left that swings a little, so the shadows
 /// sweep. The solids drop shadows onto the floor and across one another, and the
 /// camera orbits so you see them from every side.
 ///
@@ -43,8 +43,8 @@ final class Shadows3D: Sketch {
             drawPlane(width: 22, depth: 22)
         }
 
-        // A few solids above the floor — two resting on it, one floating and bobbing
-        // — all turning, so the cast shadows shift and overlap.
+        // A few solids above the floor (two resting on it, one floating and bobbing),
+        // all turning, so the cast shadows shift and overlap.
         specular(0.3)
         specularSharpness(40)
 

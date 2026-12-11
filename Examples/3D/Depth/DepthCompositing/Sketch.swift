@@ -3,12 +3,12 @@ import Ollin
 /// Depth-aware compositing: 2D drawing placed *inside* a 3D scene, occluding and
 /// occluded by it.
 ///
-/// By default a 2D draw in a 3D frame lays over everything — fine for a HUD, wrong
+/// By default a 2D draw in a 3D frame lays over everything: fine for a HUD, wrong
 /// for something that lives in the scene. `depth(at:)` puts subsequent 2D drawing
 /// at the depth of a world point, so it z-tests against the 3D geometry: hidden
 /// where the scene is nearer, drawn over where it's in front. `project(_:)` maps a
-/// world point to its place on the canvas, and `withBillboard(at:)` does both —
-/// move the origin to a world point and set its depth — so you draw a 2D mark in
+/// world point to its place on the canvas, and `withBillboard(at:)` does both:
+/// move the origin to a world point and set its depth, so you draw a 2D mark in
 /// local coordinates and it lands in space with correct occlusion.
 ///
 /// Here a translucent card stands at the world origin while a ring of glowing orbs
@@ -21,7 +21,7 @@ final class DepthCompositing: Sketch {
     let ringRadius = 1.7
 
     /// A fixed cloud of small offsets, generated once, that turns each orb center
-    /// into a glowing ball of splats — shared by every orb so the balls hold still
+    /// into a glowing ball of splats, shared by every orb so the balls hold still
     /// (only their centers move with time). Built from a deterministic hash so the
     /// render is reproducible (the snapshot test depends on it).
     let blob: [Vector3] = {
@@ -101,7 +101,7 @@ final class DepthCompositing: Sketch {
             }
         }
 
-        // A plain top-left HUD, drawn with no depth — it stays over everything, the
+        // A plain top-left HUD, drawn with no depth: it stays over everything, the
         // default for 2D in a 3D frame.
         fill(Color(white: 0.7))
         textAlign(.left, .top)

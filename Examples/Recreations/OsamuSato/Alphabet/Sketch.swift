@@ -1,7 +1,7 @@
-//  Recreation after Osamu Sato — "The Art of Computer Designing: A Black and
-//  White Approach" (1993, Graphic-Sha). A homage to its shape-built typefaces —
+//  Recreation after Osamu Sato - "The Art of Computer Designing: A Black and
+//  White Approach" (1993, Graphic-Sha). A homage to its shape-built typefaces,
 //  the modular square alphabets of Chapter 3 ("Squares", e.g. the "OS KAKU BOLD"
-//  specimen) — where every letter is assembled from identical squares, set in
+//  specimen), where every letter is assembled from identical squares, set in
 //  bold black with a red accent. An original Ollin interpretation: the letterforms
 //  are our own, drawn from `drawRect` square modules, not ported from the book's
 //  disk. A homage, not a reproduction, and not affiliated with or endorsed by the
@@ -10,7 +10,7 @@
 import Foundation
 import Ollin
 
-/// A type-specimen sheet — A–Z and 0–9 — in a square-module font, after Osamu
+/// A type-specimen sheet (A–Z and 0–9) in a square-module font, after Osamu
 /// Sato's shape-built alphabets. Each glyph is a 5×7 grid of square modules drawn
 /// with `drawRect`. Sato's pages are still; here the sheet is alive: every square
 /// shimmers (its size eased by a wave traveling diagonally across the whole

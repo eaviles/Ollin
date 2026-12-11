@@ -35,7 +35,7 @@ final class CombinatorsGradient: Sketch {
 
         // 2) Radial fill on a mandala: one petal on the +x axis (the canonical wedge for
         //    `repeatedRadially`) repeated around the origin, filled by a radial ramp
-        //    centered on the field — the color rings out evenly through every copy,
+        //    centered on the field. The color rings out evenly through every copy,
         //    because the gradient is sampled in field space, not per shape.
         withState {
             translate(width * 0.71, height * 0.34)

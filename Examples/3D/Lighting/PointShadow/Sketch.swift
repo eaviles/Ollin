@@ -1,6 +1,6 @@
 import Ollin
 
-/// PointShadow — a point light at the center, casting shadows in every direction.
+/// PointShadow: a point light at the center, casting shadows in every direction.
 ///
 /// `castShadows()` casts from the scene's primary caster. With no directional or spot
 /// light present, that's the first point light, and a point caster is omnidirectional:

@@ -3,15 +3,15 @@ import Ollin
 import OllinPhone
 
 /// A live face mesh and its expression, streamed from a tethered iPhone running the
-/// **Ollin** capture app in **Face** mode — the front-camera sibling of
+/// **Ollin** capture app in **Face** mode, the front-camera sibling of
 /// `PhoneBodyPose`. The phone runs ARKit face tracking on its Neural Engine and
 /// streams the deforming mesh (with its triangle topology) plus the 52 expression
 /// blendshapes; the Mac orbits the mesh as a wireframe net (the recognizable AR face
 /// mesh) and reads the expression off the blendshapes.
 ///
 /// Setup: run Ollin Capture (Apps/OllinPhoneApp) on the iPhone, connect the cable,
-/// tap **Face**, and look at the phone's front camera. Smile, blink, open your mouth
-/// — the cloud deforms and the bars move. The connection retries on its own.
+/// tap **Face**, and look at the phone's front camera. Smile, blink, open your mouth:
+/// the cloud deforms and the bars move. The connection retries on its own.
 @main
 final class PhoneFace3D: Sketch {
 
@@ -61,7 +61,7 @@ final class PhoneFace3D: Sketch {
     /// several people sit apart in space, orbited as one and warmed as each jaw opens.
     private func drawMeshes(_ faces: [PhoneFace]) {
         // A base hue per face so people read apart; each warms toward orange as its
-        // jaw opens — a visible read of one blendshape driving the look.
+        // jaw opens, a visible read of one blendshape driving the look.
         let baseColors = [Color(hex: 0x9FB4D8), Color(hex: 0xFFB060), Color(hex: 0x8AE0A0)]
         let warm = Color(hex: 0xFFB060)
 
@@ -74,7 +74,7 @@ final class PhoneFace3D: Sketch {
         cameraShowcase(.turntable(period: .tau / 0.4), target: center, radius: radius,
                     elevation: 0.04, fieldOfView: .pi / 3)
 
-        // Each face as its triangle net — the recognizable AR face mesh — placed at its
+        // Each face as its triangle net, the recognizable AR face mesh, placed at its
         // head's world position.
         wireframe()
         strokeWeight(1.2)

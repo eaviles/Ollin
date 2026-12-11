@@ -19,7 +19,7 @@ final class Capture: Sketch {
 
     override func draw() {
         background(Color(white: 0.07))
-        // A slow rosette of orbiting dots — just something worth capturing.
+        // A slow rosette of orbiting dots, just something worth capturing.
         let c = center
         noStroke()
         let count = 12

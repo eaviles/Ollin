@@ -3,7 +3,7 @@ import Ollin
 import OllinPhone
 
 /// A 3D stick figure driven live by a tethered iPhone running the **Ollin** capture
-/// app — the first slice of Ollin's own iPhone-as-a-sensor-array app. Where the
+/// app, the first slice of Ollin's own iPhone-as-a-sensor-array app. Where the
 /// Record3D examples borrow another app's RGBD feed, here the phone runs ARKit body
 /// tracking on its Neural Engine and streams the skeleton; the Mac just draws it.
 ///
@@ -28,7 +28,7 @@ final class PhoneBodyPose: Sketch {
         background(Color(white: 0.05))
 
         guard let body = device.latestBody, !body.positions.isEmpty else {
-            // No skeleton yet — show the connection state, plus the motion readout if
+            // No skeleton yet: show the connection state, plus the motion readout if
             // the wire is already alive (the transport smoke-test).
             var text = device.waitingMessage + "\n\n" +
                 "Run the Ollin capture app on the iPhone, connect the cable,\n" +

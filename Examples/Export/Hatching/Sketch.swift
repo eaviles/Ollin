@@ -2,7 +2,7 @@ import Ollin
 
 /// Hatching: a filled shape rendered as pen line work. A pen plotter has no fill,
 /// so a solid region has to be shaded with parallel (or cross-hatch) lines clipped
-/// to its outline — the spacing carrying its tone. This sketch shows the transform
+/// to its outline, the spacing carrying its tone. This sketch shows the transform
 /// both ways at once: the **left** column is solid fills (what you draw); the
 /// **right** is the same shapes shaded with `Hatching.lines(filling:)` (what a
 /// plotter draws). Darker fills hatch denser.

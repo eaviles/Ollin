@@ -1,6 +1,6 @@
 import Ollin
 
-/// The built-in qualitative palettes as labeled swatch rows — the curated
+/// The built-in qualitative palettes as labeled swatch rows: the curated
 /// sets `Palette` ships (the ColorBrewer qualitative families). A roaming
 /// highlight steps through each row by wrapping index, the way
 /// `palette[frameCount]` cycles.

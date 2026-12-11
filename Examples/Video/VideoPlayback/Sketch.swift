@@ -2,11 +2,11 @@ import Foundation
 import Ollin
 import OllinVideo
 
-/// Plays a video file as a live image. By default it loops a bundled clip —
+/// Plays a video file as a live image. By default it loops a bundled clip:
 /// *Voladores de Papantla México* by José Millán (Jmillan325), 2018, via
 /// Wikimedia Commons, CC BY-SA 4.0; trimmed and re-encoded for bundling
-/// (https://commons.wikimedia.org/wiki/File:Voladores_de_Papantla_México.webm)
-/// — so it runs out of the box. Pass a path on launch to play your own video:
+/// (https://commons.wikimedia.org/wiki/File:Voladores_de_Papantla_México.webm),
+/// so it runs out of the box. Pass a path on launch to play your own video:
 ///
 /// ```
 /// swift run Example-Video-VideoPlayback /path/to/your/clip.mp4

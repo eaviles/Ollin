@@ -1,11 +1,11 @@
 import Ollin
 
-/// A 3D point cloud, orbited — Ollin's first 3D sketch.
+/// A 3D point cloud, orbited: Ollin's first 3D sketch.
 ///
 /// Setting a `camera` is what puts a frame into 3D: the renderer adds a depth
 /// buffer and projects every point through the camera as a camera-facing disc,
 /// sized in world units so perspective shrinks the far ones and the near ripples
-/// occlude the far ones (that's the depth test at work). Nothing is tessellated —
+/// occlude the far ones (that's the depth test at work). Nothing is tessellated:
 /// each point is one instanced splat, so tens of thousands are cheap.
 ///
 /// The cloud here is a rippling heightfield, rebuilt every frame and colored by

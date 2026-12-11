@@ -1,16 +1,16 @@
 import Ollin
 
-/// Solid 3D primitives — the built-in closed shapes, drawn through a `Camera3D`.
+/// Solid 3D primitives: the built-in closed shapes, drawn through a `Camera3D`.
 ///
 /// Each is a `Mesh`, built once in `setup()` and drawn every frame with `drawMesh`
-/// (the recommended pattern — generating a sphere or swept knot each frame is
+/// (the recommended pattern: generating a sphere or swept knot each frame is
 /// wasted work when the geometry never changes; `drawBox`/`drawSphere`/… are the
 /// build-it-each-frame convenience). They sit on a facing grid, each spinning while
 /// the camera sways. The parametric and profile generators (supershape, Möbius,
 /// extrude, lathe, …) have their own example in `3D/ShapeFactory`.
 ///
-/// Each solid takes a `fill` color and is shaded by the auto-lit default — a solid
-/// looks 3D out of the box, no lights to set up — with a soft specular highlight.
+/// Each solid takes a `fill` color and is shaded by the auto-lit default (a solid
+/// looks 3D out of the box, no lights to set up) with a soft specular highlight.
 /// A 2D label sits above each shape via `withBillboard`.
 @main
 final class Solids3D: Sketch {

@@ -1,4 +1,4 @@
-//  Ported from "face-align" by Edgardo Avilés-López —
+//  Ported from "face-align" by Edgardo Avilés-López,
 //  https://github.com/eaviles/rtp-sfpc-f21-p5 (week-6), his p5.js take on the
 //  faceAlign example from Zach Lieberman's Recreating the Past class at SFPC
 //  (Fall 2021). Original license: MIT. Reworked for Ollin's API (FaceTracker,
@@ -44,7 +44,7 @@ final class FaceAlign: Sketch {
     override func draw() {
         background(Color(white: 0.06))
 
-        // The rectangle the feed would land in un-aligned — eyes and picture
+        // The rectangle the feed would land in un-aligned: eyes and picture
         // are both placed in this one space, so the math stays consistent.
         guard let rect = feed.fittedRectangle(in: bounds) else {
             drawFrame(feed)

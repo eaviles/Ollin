@@ -1,6 +1,6 @@
 import Ollin
 
-/// A real-time **fluid** evolving on the GPU through the effects substrate — the
+/// A real-time **fluid** evolving on the GPU through the effects substrate, the
 /// multi-field sibling of reaction-diffusion and Game of Life. A `.fluid` `SimField`
 /// keeps a velocity field and a dye (color) field across frames; each frame it carries
 /// the flow along itself (advection), confines its vorticity for fine swirling detail,
@@ -50,7 +50,7 @@ final class Fluid_Example: Sketch {
         }
 
         // The dye covers the canvas, bloomed for glow. (`drawImage` already fills the
-        // frame, so no `background` is needed — and a main-canvas `background` here would
+        // frame, so no `background` is needed, and a main-canvas `background` here would
         // wipe the seed drawn above, since it runs before the field is composited.)
         drawImage(fluid.filtered(.bloom(threshold: 0.15, amount: 0.9, radius: 32)).image, 0, 0)
         drawCaption("Fluid · a SimField evolving on the GPU · drag to stir")

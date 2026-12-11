@@ -3,23 +3,23 @@ import Ollin
 import OllinSamplePhotos
 import OllinVision
 
-/// A live 3D point cloud from one plain webcam — the Mac-side preview of the
+/// A live 3D point cloud from one plain webcam, the Mac-side preview of the
 /// iPhone-LiDAR cloud to come.
 ///
 /// The Mac has no depth sensor, so a `ModelTracker` estimates depth from the
-/// camera with a neural model. Each cell of a sampling grid becomes a 3D point —
-/// placed in z by its depth, colored by the camera image — and the whole cloud
+/// camera with a neural model. Each cell of a sampling grid becomes a 3D point,
+/// placed in z by its depth, colored by the camera image, and the whole cloud
 /// orbits so the estimated depth reads as real space. Setting a `camera` is what
 /// makes the frame 3D; drag left/right to spin the cloud yourself. With no camera,
 /// or under `--photo`, it reads the bundled alley, a picture with distance in it.
 ///
-/// The model weights aren't in the repo — run `Scripts/fetch-models.sh` once and
+/// The model weights aren't in the repo: run `Scripts/fetch-models.sh` once and
 /// relaunch (the sketch says so on the canvas until then).
 ///
-/// Model: Depth Anything V2 (small) — Apple's official Core ML conversion,
+/// Model: Depth Anything V2 (small), Apple's official Core ML conversion,
 /// Apache-2.0. Lihe Yang et al., "Depth Anything V2" (2024),
-/// https://huggingface.co/apple/coreml-depth-anything-v2-small — downloaded by
-/// the fetch script, never bundled.
+/// https://huggingface.co/apple/coreml-depth-anything-v2-small (downloaded by
+/// the fetch script, never bundled).
 /// The fetched weights live in `Models/` at the repo root. This sketch runs both
 /// from there (the gallery compiles it where it sits) and from `Examples/` (a
 /// direct `swift run`), so the folder is found by walking up from this file
