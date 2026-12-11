@@ -81,6 +81,8 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **A place on a wall takes three numbers.** The reference placed a slab on a wall with `translate(0.5, 0.2)`, which is the 2D call and leaves the slab at the wall's middle. Its listings now read `translate(0.5, 0.2, 0)`. [Drawing on a real surface](Docs/3D/Surfaces.md#withPlane)
 - **A take of a canvas that fills the window keeps its frames.** A `.resizable` sketch's recording ended on its first frame with nothing in it. The movie now takes the size of its first frame. [Recording](Docs/Output/Recording.md)
 - **Recording never makes the window wait.** A take's movie now opens off the main thread, so a run's first take no longer freezes after its first frame. A writer that falls behind keeps at most 128 MB of frames waiting and drops the rest, and the stop line counts every frame a take went without. [Recording](Docs/Output/Recording.md)
+- **A second take keeps its name on stage.** In OllinLiveCoding, a recording saved within three seconds of another had its file name taken down early, by the first one's timer. Each name now stays its three seconds.
+- **A display that joins a wall under a held timeline gets its picture.** With the timeline's clock held, a display that arrived late stayed black until the clock ran again. It now gets one frame, drawn at the held time. [Several displays, one machine](Docs/Output/Installation.md#several-displays-one-machine)
 
 ## [0.19.0] - 2026-11-29
 

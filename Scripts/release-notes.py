@@ -14,10 +14,14 @@ of the file are left alone. Prints how many links it rewrote on stderr, so a
 count of zero on an entry that plainly has links reads as the failure it is.
 
 When the tag is already in this clone, every rewritten link is read against
-the tree at that tag, and a path that is not there stops the run by name. A
-section rewritten after its release can name a page that has moved since (a
-chapter renumbered, a page split), and the release page would link nowhere.
+the tree at that tag, and a path that is not there stops the run by name. So
+does an anchor the page at that tag does not carry, as a heading or as an
+`<a name>` / `<a id>` tag: the link would open the page at its top, with
+nothing to say the section is elsewhere. A section rewritten after its
+release can name a page that has moved since (a chapter renumbered, a page
+split, a heading reworded), and the release page would link nowhere.
 """
+import collections
 import re
 import subprocess
 import sys
@@ -37,6 +41,38 @@ count = 0
 tagged = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{version}"],
                         capture_output=True).returncode == 0
 missing = []
+EXPLICIT_ANCHOR = re.compile(r"<a\s+(?:name|id)=\"([^\"]+)\"")
+page_anchors = {}
+
+
+def slug(heading):
+    """The anchor GitHub derives from a heading (the rule Scripts/check-links.sh reads by)."""
+    s = re.sub(r"<[^>]+>", "", heading).lower()
+    s = re.sub(r"[^\w\s-]", "", s)
+    return re.sub(r"\s", "-", s.strip())
+
+
+def anchors_at_tag(path):
+    """Every anchor the page carries in the tree at the tag, or None for a page that is not text."""
+    if path not in page_anchors:
+        shown = subprocess.run(["git", "show", f"{version}:{path}"], capture_output=True)
+        have = None
+        if shown.returncode == 0:
+            have, seen, fenced = set(), collections.Counter(), False
+            for line in shown.stdout.decode("utf-8", "replace").split("\n"):
+                if line.lstrip().startswith("```"):
+                    fenced = not fenced
+                    continue
+                if fenced:
+                    continue
+                have.update(EXPLICIT_ANCHOR.findall(line))
+                heading = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
+                if heading:
+                    s = slug(heading.group(1))
+                    have.add(s if not seen[s] else f"{s}-{seen[s]}")
+                    seen[s] += 1
+        page_anchors[path] = have
+    return page_anchors[path]
 
 
 def absolute(link):
@@ -49,6 +85,10 @@ def absolute(link):
     if tagged and subprocess.run(["git", "cat-file", "-e", f"{version}:{path.rstrip('/')}"],
                                  capture_output=True).returncode != 0:
         missing.append(target)
+    elif tagged and anchor and path.endswith(".md"):
+        have = anchors_at_tag(path)
+        if have is not None and anchor not in have:
+            missing.append(f"{target} (the page is there, the anchor is not)")
     url = f"https://github.com/eaviles/Ollin/blob/{version}/{path}"
     return f"[{label}]({url}#{anchor})" if anchor else f"[{label}]({url})"
 

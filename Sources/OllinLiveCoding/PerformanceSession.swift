@@ -56,6 +56,8 @@ final class PerformanceSession {
     private(set) var isRecording = false
     /// The just-finished recording's file name, briefly shown as a toast.
     private(set) var recordingSaved: String?
+    /// The wait that takes the name down again.
+    @ObservationIgnored private var recordingSavedClearing: Task<Void, Never>?
 
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private var didStart = false
@@ -279,8 +281,12 @@ final class PerformanceSession {
             sketch.stopRecording { [weak self] kept in
                 guard let self, case .file(let path)? = kept else { return }
                 self.recordingSaved = (path as NSString).lastPathComponent
-                Task { @MainActor in
+                // One wait at a time: a take saved while a name is still up
+                // would otherwise have its own name cleared by the first wait.
+                self.recordingSavedClearing?.cancel()
+                self.recordingSavedClearing = Task { @MainActor in
                     try? await Task.sleep(for: .seconds(3))
+                    guard !Task.isCancelled else { return }
                     self.recordingSaved = nil
                 }
             }

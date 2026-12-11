@@ -503,11 +503,22 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
     /// frame has nothing to put up and would stay black for the rest of the run.
     /// A display gaining a size, or the morning arriving, asks for one here.
     func redrawOnce() {
-        guard let view, didSetup else { return }
-        DispatchQueue.main.async { [weak view] in
-            guard let view, !view.isHidden else { return }
-            view.draw()
-        }
+        guard view != nil, didSetup else { return }
+        DispatchQueue.main.async { [weak self] in self?.drawAskedFrame() }
+    }
+
+    /// Draw the frame `redrawOnce()` asked for.
+    ///
+    /// The frame is owed as well as drawn. Owed, it goes through the timeline's
+    /// hold at the held time, where a bare draw is refused and the display that
+    /// asked would stay black; and a refresh that cannot draw it (the frame
+    /// ring full, the Mac asleep) leaves it to the first one that can.
+    func drawAskedFrame() {
+        guard let view, !view.isHidden else { return }
+        beginLoopChanges()
+        defer { endLoopChanges() }
+        drawsOneFrame = true
+        view.draw()
     }
 
     /// Write the run's state now. Quiet after the first one: a line a minute for

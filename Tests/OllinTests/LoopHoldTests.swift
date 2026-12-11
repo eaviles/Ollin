@@ -350,6 +350,36 @@ struct LoopHoldTests {
         #expect(rig.view.isPaused, "and the loop is as held as it was")
     }
 
+    /// A display of a wall that arrives late asks for one frame, and so does
+    /// the morning. Under the timeline's hold that frame is drawn at the held
+    /// time, and the hold stands afterwards.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aFrameADisplayAsksForIsDrawnUnderTheTimelinesHold() throws {
+        let rig = try makeRig()
+        defer { close(rig) }
+        turn(rig, limit: 3)
+        hold(.clock, rig)
+        waitForRoom(rig)
+        let draws = rig.tally.draws, time = rig.sketch.time
+        rig.runner.drawAskedFrame()
+        #expect(rig.tally.draws == draws + 1, "the display that asked got no frame")
+        #expect(rig.sketch.time == time, "the frame moved a clock the timeline holds")
+        expectHeld(rig, "one asked frame under the timeline's hold")
+    }
+
+    /// The same ask with the canvas put away draws nothing and owes nothing:
+    /// the morning asks again.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aFrameADisplayAsksForWaitsOutANightOff() throws {
+        let rig = try makeRig(still: true)
+        defer { close(rig) }
+        hold(.hidden, rig)
+        let draws = rig.tally.draws
+        rig.runner.drawAskedFrame()
+        #expect(rig.tally.draws == draws, "a frame was drawn with the canvas put away")
+        #expect(!rig.runner.owedPasses.contains(.oneFrame), "the night was left owing a frame")
+    }
+
     // MARK: The rule, over every set
 
     private static let everyReason: [LoopHold] = [.still, .clock, .replay, .hidden, .asleep, .stopped, .closed]
