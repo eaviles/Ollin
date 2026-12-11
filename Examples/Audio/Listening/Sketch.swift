@@ -91,7 +91,7 @@ final class Listening: Sketch {
         fill(ink)
         textAlign(.center)
         textSize(34 * scale)
-        let box = Rectangle(x: width * 0.1, y: height * 0.42, width: width * 0.8, height: height * 0.2)
+        let box = Rectangle(x: width * 0.1, y: height * 0.42 - 32 * scale, width: width * 0.8, height: height * 0.2)
         drawText(speech.caption, in: box)
 
         // What the classifier thinks it is hearing right now, under the words.

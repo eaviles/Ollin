@@ -47,7 +47,7 @@ final class SetSteps: Sketch {
         let w = 152.0
         let x = 30 + Double(index) * (w + 15)
         let panel = Rectangle(x: x, y: 150, width: w, height: w)
-        drawImage(generate(chain, width: Int(w), height: Int(w)).image, in: panel)
+        drawImage(generate(visual: chain, width: Int(w), height: Int(w)).image, in: panel)
         noFill()
         stroke(faint)
         strokeWeight(1.5)

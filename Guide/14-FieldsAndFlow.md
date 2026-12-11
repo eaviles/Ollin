@@ -261,14 +261,14 @@ In Ollin it is one step on a composed layer, and the layers themselves are [Chap
 compose {
     layer { background(Color(white: 0.55)) }
         .post(.grain(amount: 1))
-        .streaked(along: aside { drawImage(generate(.noise(scale: 3)).image, 0, 0) },
+        .streaked(along: aside { drawImage(generate(map: .noise(scale: 3)).image, 0, 0) },
                   length: 0.08, field: .angle(turns: 2))
 }
 ```
 
 <img src="Images/14-FieldsAndFlow/Streaks.jpg" alt="Two panels: a smooth gray field of soft blurred blobs on the left, and on the right the same field shown as fine dark fiber combed along its directions, the strands turning where the grays turn" width="640">
 
-`field:` says how the aside's colors encode a direction. `.angle(turns:)` reads gray as a heading, black to white sweeping that many full turns, which is the natural reading for a noise layer. `.contour` follows the aside's contour lines, so streaks circle every bright blob. `.vector` reads red and green as a direction. That is what a normal map holds, a picture that stores a surface direction in each pixel's color. `length` is the streak from end to end, as a fraction of the canvas. Raise it and the picture melts into strokes.
+`field:` says how the aside's colors encode a direction. `.angle(turns:)` reads gray as a heading, black to white sweeping that many full turns, which is the natural reading for a noise layer. `generate(map:)` fills the aside with the noise's own value as a gray, so its middle is mid-gray and the headings spread evenly over the turns. The plain `generate(_:)` draws the same noise as a picture, lighter in the middle, and its headings would crowd toward the far end. `.contour` follows the aside's contour lines, so streaks circle every bright blob. `.vector` reads red and green as a direction. That is what a normal map holds, a picture that stores a surface direction in each pixel's color. `length` is the streak from end to end, as a fraction of the canvas. Raise it and the picture melts into strokes.
 
 The walk stops at the layer's edge and at any pixel where the field is zero. A hard edge in the field traps the walk on one side of it, so keep the steering layer smooth, or read it as `.contour`. The base does not have to be grain. Feed a photo in and the picture is brushed along the field. The `Effects/FlowStreaks` example brushes a grained sheet along a field with the three readings on a parameter.
 

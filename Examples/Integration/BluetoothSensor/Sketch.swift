@@ -115,7 +115,7 @@ final class BluetoothSensor: Sketch {
             drawText("Nothing to read", 36, 56)
             fill(Color(white: 0.6))
             textSize(17)
-            drawText(reason, in: Rectangle(x: 36, y: 80, width: width - 72, height: 160))
+            drawText(reason, in: Rectangle(x: 36, y: 64, width: width - 72, height: 160))
             return
         }
         if device.isConnected {

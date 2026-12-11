@@ -1031,7 +1031,7 @@ extension MetalRenderer {
 
         // Every single-pass filter was encoded from its `singlePass` description
         // above; the list stays exhaustive so a new kind must choose a side.
-        case .colorGrade, .invert, .posterize, .threshold, .sepia, .colorVision, .duotone,
+        case .colorGrade, .invert, .posterize, .threshold, .sepia, .valueMap, .colorVision, .duotone,
              .gradientMap, .antialias, .edges, .sharpen, .vignette, .chromaticAberration,
              .halftone, .dither, .ditherDuo, .grain, .filmGrain, .pixelate, .lineScreen, .solarize,
              .temperature, .vibrance, .exposure, .develop, .levels, .colorama, .lumaKey, .motionBlur,

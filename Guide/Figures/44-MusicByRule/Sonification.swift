@@ -181,7 +181,8 @@ final class SonificationFigure: Sketch {
 
     private func caption(_ text: String, at point: Vector2, width: Double = 700) {
         noStroke(); fill(soft); textSize(12); textAlign(.left)
-        drawText(text, in: Rectangle(x: point.x, y: point.y - 10,
+        // `point` is where the first line's baseline goes, ten points up.
+        drawText(text, in: Rectangle(x: point.x, y: point.y - 10 - textAscent(),
                                      width: width, height: 60))
     }
 }

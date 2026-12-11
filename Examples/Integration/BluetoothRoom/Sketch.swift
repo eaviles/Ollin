@@ -145,6 +145,6 @@ final class BluetoothRoom: Sketch {
         drawText("Nothing to hear yet", 36, 60)
         fill(Color(white: 0.6))
         textSize(17)
-        drawText(reason, in: Rectangle(x: 36, y: 90, width: width - 72, height: height - 130))
+        drawText(reason, in: Rectangle(x: 36, y: 74, width: width - 72, height: height - 114))
     }
 }

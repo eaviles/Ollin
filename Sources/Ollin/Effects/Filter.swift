@@ -183,6 +183,10 @@ public struct Filter: Sendable {
         case threshold(value: Double, softness: Double)
         /// Blend toward a warm sepia tone by `amount`.
         case sepia(amount: Double)
+        /// Rewrite each channel so the number a map reads from it is the value
+        /// the layer stored: a stored 0.5 becomes the gray written as 0.5. What
+        /// `generate(map:)` runs over a generator's layer.
+        case valueMap
         /// Show the layer as somebody with the given color vision sees it.
         case colorVision(ColorVision)
         /// A four-by-five matrix over straight linear RGBA: four rows of input
@@ -2134,8 +2138,10 @@ public struct Filter: Sendable {
     ///
     /// `from` picks the value the threshold cuts: `.alpha`, the coverage a shape was
     /// drawn with, is the usual one; brightness or a single channel suit a layer with no
-    /// transparency in it. The edge is found *between* pixels rather than at their
-    /// centers, so an antialiased shape measures to a fraction of a pixel.
+    /// transparency in it. Brightness and a channel are read as written, so a
+    /// threshold of 0.5 falls on `Color(white: 0.5)`, the gray `threshold(0.5)` cuts
+    /// at. The edge is found *between* pixels rather than at their centers, so an
+    /// antialiased shape measures to a fraction of a pixel.
     ///
     /// `maxDistance` stops the measurement early. It is both an answer ("I only care
     /// about the first 64 pixels") and the speed parameter, since the flood costs one pass per

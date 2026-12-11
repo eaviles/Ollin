@@ -132,6 +132,8 @@ extension Filter {
             return pass("ollin_fx_threshold", [f(value, softness, 0, 0)])
         case .sepia(let amount):
             return pass("ollin_fx_sepia", [f(amount, 0, 0, 0)])
+        case .valueMap:
+            return pass("ollin_fx_value_map", [f(0, 0, 0, 0)])
         case .colorVision(let vision):
             let (first, second, separator) = vision.transforms
             let rows = { (m: simd_double3x3) in

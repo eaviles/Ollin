@@ -2474,8 +2474,10 @@ open class Sketch: Sendable
   func generate(_: Generator, width: Int, height: Int, scale: Double = default) -> RenderTarget
   func generate(_: Shader, scale: Double = default) -> RenderTarget
   func generate(_: Shader, width: Int, height: Int, scale: Double = default) -> RenderTarget
-  func generate(_: Visual, scale: Double = default) -> RenderTarget
-  func generate(_: Visual, width: Int, height: Int, scale: Double = default) -> RenderTarget
+  func generate(map: Generator, scale: Double = default) -> RenderTarget
+  func generate(map: Generator, width: Int, height: Int, scale: Double = default) -> RenderTarget
+  func generate(visual: Visual, scale: Double = default) -> RenderTarget
+  func generate(visual: Visual, width: Int, height: Int, scale: Double = default) -> RenderTarget
   func girihPattern(in: [Vector2], angle: Double = default) -> [Contour]
   func girihPattern(over: [[Vector2]], angle: Double = default) -> [Contour]
   func globalIllumination(_: Bool = default, intensity: Double = default)

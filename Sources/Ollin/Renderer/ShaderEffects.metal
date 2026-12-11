@@ -584,6 +584,19 @@ fragment float4 ollin_fx_invert(PresentOut in [[stage_in]],
     return ollin_premul(ollin_as_stored(mix(c, 1.0 - c, params[0].x)), s.a);
 }
 
+// value map: the value each channel stores, kept as the number a map reads. A
+// generator mixes its two colors in light, so the middle of a white-on-black
+// pattern stores 0.5 and reads as the gray written 0.735; through this pass it
+// stores the gray written 0.5, and a map that reads a gray as written gets the
+// pattern's own value back.
+fragment float4 ollin_fx_value_map(PresentOut in [[stage_in]],
+                                   texture2d<float> src [[texture(0)]],
+                                   sampler samp [[sampler(0)]],
+                                   constant float4 *params [[buffer(0)]]) {
+    float4 s = src.sample(samp, in.uv);
+    return ollin_premul(ollin_as_stored(ollin_unpremul(s)), s.a);
+}
+
 // posterize: quantize each channel to N flat steps, evenly spaced as written.
 fragment float4 ollin_fx_posterize(PresentOut in [[stage_in]],
                                    texture2d<float> src [[texture(0)]],
@@ -1109,7 +1122,12 @@ fragment float4 ollin_fx_chromatic(PresentOut in [[stage_in]],
 
     float4 center = src.sample(samp, in.uv);
     if (driven) {
-        amount *= clamp(ollin_luma(ollin_unpremul(drive.sample(samp, in.uv))), 0.0, 1.0);
+        // The aux as the share of the amount it asks for: its gray as written,
+        // under its coverage (the reading `mask` takes of a luminance matte). So
+        // `Color(white: 0.5)` asks for half, a texel nothing was drawn into asks
+        // for none, and a soft white mark on a clear layer ends in a ramp.
+        float4 d = drive.sample(samp, in.uv);
+        amount *= saturate(ollin_as_written(float3(ollin_luma(ollin_unpremul(d)))).x) * d.a;
     }
     if (amount == 0.0) return center;
 
@@ -3483,13 +3501,17 @@ static inline float4 ollin_field_tap(texture2d<float> t, int2 p) {
 }
 
 // The value the threshold cuts. Modes match `Filter.FieldSource.rawIndex`.
+// Alpha is the coverage as it is stored. Brightness and a single channel are
+// read as written, so a threshold of 0.5 cuts where the layer holds
+// `Color(white: 0.5)`, the gray `threshold(0.5)` cuts at.
 static inline float ollin_field_value(float4 c, float mode) {
     if (mode < 0.5) { return c.a; }
     float3 u = ollin_unpremul(c);
-    if (mode < 1.5) { return ollin_luma(u); }
-    if (mode < 2.5) { return u.r; }
-    if (mode < 3.5) { return u.g; }
-    return u.b;
+    if (mode < 1.5) { return ollin_as_written(float3(ollin_luma(u))).x; }
+    float3 w = ollin_as_written(u);
+    if (mode < 2.5) { return w.r; }
+    if (mode < 3.5) { return w.g; }
+    return w.b;
 }
 
 // Seed: find where the layer crosses `threshold` and store the crossing point itself,

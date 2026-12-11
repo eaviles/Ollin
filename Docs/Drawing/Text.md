@@ -367,7 +367,7 @@ Where a path bends tighter than the text is tall, the glyphs crowd on the concav
 drawText(_ string: String, in rect: Rectangle)
 ```
 
-Wrap `string` into a [`Rectangle`](../Drawing/Geometry.md#rectangle). Words break to the next line at the box width, and `textAlign` positions the wrapped block within the box. The horizontal `.left`/`.center`/`.right` align against the box edges, as do the vertical `.top`/`.middle`/`.bottom`. An explicit `\n` starts a new paragraph. This works for every font kind.
+Wrap `string` into a [`Rectangle`](../Drawing/Geometry.md#rectangle). Words break to the next line at the box width, and `textAlign` positions the wrapped block within the box. The horizontal `.left`/`.center`/`.right` align against the box edges, as do the vertical `.top`/`.middle`/`.bottom`. A box has no line for a first baseline to sit on, so the default `.baseline` reads as `.top` here: with `textAlign` untouched the block starts at the box's top edge. An explicit `\n` starts a new paragraph. This works for every font kind.
 
 ```swift
 textSize(42); textAlign(.left, .top)

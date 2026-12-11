@@ -109,7 +109,7 @@ final class VisualCatalog_Example: Sketch {
         }
 
         let sheet: [(String, RenderTarget)] = chains.map {
-            ($0.0, generate($0.1, width: cell.width, height: cell.height))
+            ($0.0, generate(visual: $0.1, width: cell.width, height: cell.height))
         }
         textFont(labelFont)
         drawSheet(sheet, columns: cell.columns) { tile, rect in

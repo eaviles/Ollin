@@ -662,7 +662,7 @@ A `Combine` is a value descriptor like `Filter`. A value descriptor cannot hold 
 
 - **`.mask(channel:inverted:)`** keep the base where the aux reads **bright** (`channel: .luminance`, the default, so draw the mask in white over transparent) or **opaque** (`channel: .alpha`). Everywhere else the base fades to transparent, and `inverted` flips that. A gray keeps the share it is written as, so `Color(white: 0.5)` keeps half, and a soft white mark keeps its own alpha. Use it for a spotlight reveal, a vignette, or a clip to a shape.
 - **`.displace(amount:)`** offset the base's pixels by the aux read as a **vector field**. Red is horizontal, green is vertical, mid-gray is no shift, and the largest shift is `amount` of the layer's height, the same distance across as down. The map is read as its colors were written: `Color(white: 0.5)` moves nothing, and `Color(red: 1, green: 0.5, blue: 0)` is the full shift to the right. The map's alpha weights the shift, so a map can be a few marks on a clear layer, and a soft edge on a mark fades its push out. Draw it over mid-gray, or run a height picture through `.normalMap`, for ripples, smearing, heat haze, and refraction. A `.noise` layer on its own is not centered: its middle is the even mix of its two colors, a lighter gray than `Color(white: 0.5)`, so it pushes one way on average. Its `.normalMap` is centered.
-- **`.disperse(amount:mode:spectral:quality:)`** chromatic aberration over the base, its amount scaled per pixel by the aux's brightness. A white aux splits by the full `amount`, and a black one leaves the base alone. So the aux decides *where* the color comes apart rather than how much. `mode`, `spectral`, and `quality` mean what they mean on [`.chromaticAberration`](#filter).
+- **`.disperse(amount:mode:spectral:quality:)`** chromatic aberration over the base, its amount scaled per pixel by the aux's brightness. A white aux splits by the full `amount`, and a black one leaves the base alone. So the aux decides *where* the color comes apart rather than how much. The gray is read as written and under its coverage: `Color(white: 0.5)` asks for half the amount, a part of the aux nothing was drawn into asks for none, and a soft-edged mark on a clear layer fades the split out with its alpha. `mode`, `spectral`, and `quality` mean what they mean on [`.chromaticAberration`](#filter).
 - **`.mix(amount:)`** cross-dissolve the base toward the aux by `amount` (0 = base, 1 = aux). It is the everyday transition.
 - **`.wipe(_:progress:feather:)`** wipe from the base to the aux in a [`WipeOrder`](#wipes-and-copies): as `progress` climbs from 0 to 1, each pixel turns from the base to the aux when the progress passes its place in the order, across a front `feather` of the order's run wide. At 0 the result is the base and at 1 the aux, each exactly, and at 0.5 a straight wipe holds one layer on each half with the front centered on the middle. Only the mix changes, one pointwise pass, so the two layers can be two scenes, a picture and its filtered self, or anything else.
 - **`.anaglyph(separation:focus:amount:)`** the base as a red-and-cyan stereo print whose parallax follows the aux, read as a **depth map** (luminance, 0 near and 1 far, the reading `.defocus` makes, so a 3D layer's own [`depth`](#depth) is the natural aux). At each pixel the red channel is read from a copy of the base shifted one way and the green and blue from a copy shifted the other, by `separation` canvas pixels times how far the depth there sits from `focus`: a pixel at the focus depth stays put, one nearer than the focus shifts one way, one farther shifts the other, and the shift grows with the distance, which through the glasses is what places it in front of or behind the page. A dark mark comes out as a cyan copy and a red copy that meet in a fused dark, and a transparent pixel counts as white paper. `amount` mixes the print over the base. [`Filter.anaglyph`](#filter) is the one-parallax form for a layer with no depth.
@@ -1062,6 +1062,18 @@ slow orbit, plus all four traps, two of them turning.
 A pattern composes for the layer it fills. The default `generate(_:)` makes a
 full-canvas layer, and `generate(_:width:height:)` fills one of an explicit size, so a
 tile or panel gets its own undistorted pattern instead of a squashed full-canvas one.
+
+<a id="generate-map"></a>
+**A generator as a map: `generate(map:)`.** A generator mixes its two colors in light, so the middle of a white-on-black pattern is drawn lighter than `Color(white: 0.5)`. Used as a map, that layer leans one way: a displacement pushes on average, and an angle field crowds toward the far end of its turn. `generate(map:)` fills the layer with the pattern's own value as a gray instead. Where the value is 0.5 the layer holds `Color(white: 0.5)`, and every map reads it as half.
+
+```swift
+let picture = makeRenderTarget()
+withTarget(picture) { drawCircle(width / 2, height / 2, 200) }
+let field = generate(map: .noise(scale: 3))
+drawImage(picture.combined(with: field, .displace(amount: 0.05)).image, 0, 0)
+```
+
+Leave the generator's colors at white on black. As a picture the layer looks darker than `generate(_:)` draws it, so draw that one and feed this one. A `.shader` generator returns its colors as written already, so its map is the layer `generate(_:)` fills. `generate(map:width:height:)` fills a layer of an explicit size.
 
 <a id="postprocess"></a>
 ### postProcess(_:)

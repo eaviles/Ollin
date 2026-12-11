@@ -49,7 +49,7 @@ Every chain starts at a source, and each source is a static factory:
 .layer(target)                        // read a RenderTarget (see below)
 ```
 
-`.noise` is signed (-1…1), so a displacement driven by it wobbles about zero. To *view* the noise as a mid-gray cloud, chain `.brightness(0.5)`.
+`.noise` is signed (-1…1), so a displacement driven by it wobbles about zero. To *view* the noise as a mid-gray cloud, chain `.brightness(0.5)`. It is a different noise from the pattern generator's: `generate(.noise(scale: 3))` fills a layer with [that still cloud](../Drawing/Effects.md#generate), and a chain is realized under its own label, `generate(visual: .noise(scale: 3))`.
 
 ### Coordinate transforms
 
@@ -121,7 +121,7 @@ withTarget(scene) { /* draw anything */ }
 drawVisual(.layer(scene).kaleidoscope(segments: 8).hueShifted(time * 0.1))
 ```
 
-A chain may read up to **two distinct layers**, so any layer past the second samples as transparent black. To mix more than two, flatten a sub-chain with `generate(_:)` and read the result.
+A chain may read up to **two distinct layers**, so any layer past the second samples as transparent black. To mix more than two, flatten a sub-chain with `generate(visual:)` and read the result.
 
 `.layer(_ feedback:)` reads the **previous frame** of a [`Feedback`](../Drawing/Effects.md#makefeedbackscale-and-withfeedback__) layer, which is how you build a video-feedback loop:
 
@@ -145,10 +145,10 @@ override func draw() {
 
 ```swift
 drawVisual(chain)                     // fill the canvas (honors transform, tint, blend mode)
-let layer = generate(chain)           // realize as a RenderTarget instead
+let layer = generate(visual: chain)   // realize as a RenderTarget instead
 ```
 
-`generate(_:)` returns the chain as a layer, so you can use it anywhere else in the effect graph. You can filter that layer (`generate(chain).filtered(.bloom())`), feed it to a combine, or read it from another chain.
+`generate(visual:)` returns the chain as a layer, so you can use it anywhere else in the effect graph. You can filter that layer (`generate(visual: chain).filtered(.bloom())`), feed it to a combine, or read it from another chain.
 
 ### How it renders
 

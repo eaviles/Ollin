@@ -517,9 +517,11 @@ extension Drawer {
     }
 
     /// Draw `string` wrapped into `rect`: words break to the next line at the box
-    /// width, and `textAlign` positions the wrapped block within the box —
+    /// width, and `textAlign` positions the wrapped block within the box:
     /// horizontal `.left`/`.center`/`.right` against the box edges, vertical
-    /// `.top`/`.middle`/`.bottom`. Explicit `\n`s start new paragraphs. The text
+    /// `.top`/`.middle`/`.bottom`. A box has no line for a first baseline to sit
+    /// on, so `.baseline`, the default, reads as `.top` here and the block's top
+    /// edge is the box's. Explicit `\n`s start new paragraphs. The text
     /// overflows below the box if it's too tall (no vertical clip yet).
     func drawText(_ string: String, in rect: Rectangle) {
         guard textPixelSize > 0, !string.isEmpty else { return }
@@ -538,7 +540,12 @@ extension Drawer {
         // Hanging lives for this call only, for the same reason: the box is the edge
         // a stop hangs past.
         textHangsInBox = textHangsPunctuation
-        defer { textJustification = nil; textHangsInBox = false }
+        // The block is laid out from the box's top edge under the default
+        // alignment too: handed on as `.baseline`, the first line would stand
+        // on that edge, one ascent above the box.
+        let standingAlignV = textAlignV
+        if standingAlignV == .baseline { textAlignV = .top }
+        defer { textJustification = nil; textHangsInBox = false; textAlignV = standingAlignV }
 
         // Each alignment names a box edge, and the plain `drawText` already reads
         // those two axes the way the current writing direction needs, so the anchors
@@ -553,7 +560,7 @@ extension Drawer {
         }
         let anchorY: Double
         switch textAlignV {
-        case .top, .baseline: anchorY = rect.y   // a box anchors the block's top edge
+        case .top, .baseline: anchorY = rect.y
         case .middle:         anchorY = rect.center.y
         case .bottom:         anchorY = rect.y + rect.height
         }

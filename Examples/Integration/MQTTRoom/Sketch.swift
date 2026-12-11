@@ -198,7 +198,7 @@ final class MQTTRoom: Sketch {
         let advice = bus.isConnected
             ? "Publish something and it appears here:\n\n    mosquitto_pub -t ollin/room/light -m 42\n\nWiden the filter parameter to # to watch the whole bus."
             : "Start one and this fills in:\n\n    brew install mosquitto\n    mosquitto -v\n\n\(bus.lastError ?? "")"
-        drawText(advice, in: Rectangle(x: 60, y: height / 2, width: width - 120, height: 260))
+        drawText(advice, in: Rectangle(x: 60, y: height / 2 - 16, width: width - 120, height: 260))
     }
 
     private func drawCaption() {

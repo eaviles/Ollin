@@ -4427,6 +4427,44 @@ open class Sketch {
         drawer.generate(generator, width: width, height: height, scale: scale)
     }
 
+    /// Fill a full-canvas layer with a pattern generator's own value, written
+    /// as a gray, for use as a map. A generator mixes its two colors in light,
+    /// so the middle of a white-on-black pattern is drawn lighter than
+    /// `Color(white: 0.5)` and a map made from it leans one way: a displacement
+    /// pushes on average, and an angle field crowds toward the far end of its
+    /// turn. This form keeps the number instead. Where the pattern's value is
+    /// 0.5 the layer holds `Color(white: 0.5)`, which every map reads as half
+    /// (`.displace`, `.mask`, `.disperse`, the fields of
+    /// `.lineIntegralConvolution`).
+    ///
+    /// ```swift
+    /// let field = generate(map: .noise(scale: 3))
+    /// let moved = picture.combined(with: field, .displace(amount: 0.05))
+    /// ```
+    ///
+    /// Leave the generator's colors at white on black; with other colors each
+    /// channel keeps its own value the same way. As a picture the layer looks
+    /// darker than `generate(_:)` draws it, so draw that one and feed this one.
+    /// A `.shader` generator returns its colors as written already, so its
+    /// layer is the one `generate(_:)` fills.
+    public func generate(map generator: Generator, scale: Double = 1) -> RenderTarget {
+        asMap(generate(generator, scale: scale), of: generator)
+    }
+
+    /// A pattern generator's own value as a map, on a layer of an explicit
+    /// size (see `generate(map:scale:)`).
+    public func generate(map generator: Generator, width: Int, height: Int,
+                         scale: Double = 1) -> RenderTarget {
+        asMap(generate(generator, width: width, height: height, scale: scale), of: generator)
+    }
+
+    /// The generator's layer with its stored values kept as the numbers a map
+    /// reads; a shader's layer holds those numbers as it stands.
+    private func asMap(_ layer: RenderTarget, of generator: Generator) -> RenderTarget {
+        if case .shader = generator.kind { return layer }
+        return layer.filtered(Filter(kind: .valueMap))
+    }
+
     /// Run a user-supplied `Shader` as a source layer, returning the `RenderTarget`
     /// it filled. Sugar for `generate(.shader(shader))`; draw it with `.image`,
     /// filter it, or feed it into another effect. `scale` keeps the layer at
@@ -4717,8 +4755,10 @@ open class Sketch {
         drawer.textBounds(string, position.x, position.y)
     }
     /// Draw `string` wrapped into `rect`: words break at the box width and
-    /// `textAlign` positions the block within the box. Explicit `\n`s start new
-    /// paragraphs. Works for bitmap and outline fonts.
+    /// `textAlign` positions the block within the box. The default vertical
+    /// alignment, `.baseline`, reads as `.top` in a box, so the block starts at
+    /// the box's top edge. Explicit `\n`s start new paragraphs. Works for every
+    /// font kind.
     public func drawText(_ string: String, in rect: Rectangle) {
         drawer.drawText(string, in: rect)
     }

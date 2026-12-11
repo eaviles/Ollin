@@ -542,7 +542,11 @@ public extension Sketch {
     ///
     /// A sourceless chain fills a full-canvas layer (at `scale` of the canvas
     /// resolution); a chain that reads layers runs at its first layer's size.
-    func generate(_ visual: Visual, scale: Double = 1) -> RenderTarget {
+    ///
+    /// The label keeps the two source vocabularies apart: `generate(.noise())`
+    /// is the pattern generator's still cloud, and `generate(visual: .noise())`
+    /// is the chain's signed, moving one.
+    func generate(visual: Visual, scale: Double = 1) -> RenderTarget {
         let program = visual.compile()
         warnOnce(about: program)
         let shader = Shader(program.source, params: program.params)
@@ -557,7 +561,7 @@ public extension Sketch {
     /// canvas size): the chain aspect-corrects for that size, so a tile or panel
     /// isn't a squashed full-canvas render. A chain that reads layers still runs
     /// at its first layer's size.
-    func generate(_ visual: Visual, width: Int, height: Int, scale: Double = 1) -> RenderTarget {
+    func generate(visual: Visual, width: Int, height: Int, scale: Double = 1) -> RenderTarget {
         let program = visual.compile()
         warnOnce(about: program)
         let shader = Shader(program.source, params: program.params)
@@ -569,10 +573,10 @@ public extension Sketch {
     }
 
     /// Draw a `Visual` chain over the whole canvas: the one-line way to put a
-    /// chain on screen. Sugar for `generate(_:)` + `drawImage`; it honors the
+    /// chain on screen. Sugar for `generate(visual:)` + `drawImage`; it honors the
     /// current transform, `tint`, and blend mode like any image draw.
     func drawVisual(_ visual: Visual) {
-        drawImage(generate(visual).image, in: bounds)
+        drawImage(generate(visual: visual).image, in: bounds)
     }
 
     /// Surface a chain's compile-time compromises once per sketch run (the

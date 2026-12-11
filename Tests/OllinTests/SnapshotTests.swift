@@ -9648,7 +9648,7 @@ private final class LineIntegralConvolutionScene: Sketch {
         }
 
         // angle: a noise layer read as two turns of direction, the flow-field look.
-        let flow = generate(.noise(scale: 3))
+        let flow = generate(visual: .noise(scale: 3))
         drawImage(scene().combined(with: flow,
                                    .lineIntegralConvolution(length: 0.12, field: .angle(turns: 2))).image,
                   in: tile(0, 0))

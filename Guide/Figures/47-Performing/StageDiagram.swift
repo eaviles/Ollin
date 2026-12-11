@@ -34,7 +34,7 @@ final class StageDiagram: Sketch {
             .kaleidoscope(segments: 5)
             .displaced(by: .noise(scale: 3, speed: 0.25), amount: 0.09)
             .posterized(levels: 6, gamma: 0.75)
-        drawImage(generate(piece, width: 300, height: 300).image, in: stage)
+        drawImage(generate(visual: piece, width: 300, height: 300).image, in: stage)
 
         // The code, over the visuals on translucent strips.
         let lines = [

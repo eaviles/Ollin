@@ -64,7 +64,7 @@ final class FlowStreaks: Sketch {
                     translate(width * 0.5, height * 0.5)
                     rotate(time * 0.05)
                     scale(1.4)
-                    drawImage(generate(.noise(scale: 3)).image, -width * 0.5, -height * 0.5)
+                    drawImage(generate(map: .noise(scale: 3)).image, -width * 0.5, -height * 0.5)
                 }
             }
         case .contours, .bump:

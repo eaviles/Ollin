@@ -51,7 +51,7 @@ final class ChainGraph: Sketch {
     func thumb(_ chain: Visual, _ x: Double, _ y: Double,
                _ w: Double, _ h: Double, _ caption: String) {
         let panel = Rectangle(x: x, y: y, width: w, height: h)
-        drawImage(generate(chain, width: Int(w), height: Int(h)).image, in: panel)
+        drawImage(generate(visual: chain, width: Int(w), height: Int(h)).image, in: panel)
         noFill()
         stroke(faint)
         strokeWeight(1.5)

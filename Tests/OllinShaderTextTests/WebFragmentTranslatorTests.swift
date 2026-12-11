@@ -28,7 +28,7 @@ struct WebFragmentTranslatorTests {
     static let doorFragments = [
         // Filters
         "ollin_fx_color_grade", "ollin_fx_invert", "ollin_fx_posterize", "ollin_fx_threshold",
-        "ollin_fx_sepia", "ollin_fx_color_vision", "ollin_fx_duotone", "ollin_fx_gradient_map",
+        "ollin_fx_sepia", "ollin_fx_value_map", "ollin_fx_color_vision", "ollin_fx_duotone", "ollin_fx_gradient_map",
         "ollin_fx_antialias", "ollin_fx_edges", "ollin_fx_sharpen", "ollin_fx_vignette",
         "ollin_fx_chromatic", "ollin_fx_halftone", "ollin_fx_dither", "ollin_fx_dither_duo",
         "ollin_fx_grain", "ollin_fx_film_grain", "ollin_fx_pixelate", "ollin_fx_linescreen", "ollin_fx_solarize",

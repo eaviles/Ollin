@@ -70,10 +70,10 @@ cfacfcd36d59  Docs/3D/Phone.md:1114  cannot find 'device' in scope
 c1dfed3638ac  Docs/3D/Phone.md:1126  cannot find 'device' in scope
 3f5172e9e50d  Docs/3D/Phone.md:1180  cannot find 'device' in scope
 89e4d2ea37de  Docs/3D/Phone.md:121  cannot find 'device' in scope
-b6794226e9fd  Docs/3D/Phone.md:1243  cannot find 'device' in scope
-499b37412097  Docs/3D/Phone.md:1266  cannot find 'device' in scope
+b6794226e9fd  Docs/3D/Phone.md:1245  cannot find 'device' in scope
+499b37412097  Docs/3D/Phone.md:1268  cannot find 'device' in scope
 df2b7a61c936  Docs/3D/Phone.md:135  cannot find 'body' in scope
-23b68c473881  Docs/3D/Phone.md:1472  'module' is inaccessible due to 'internal' protection level
+23b68c473881  Docs/3D/Phone.md:1474  'module' is inaccessible due to 'internal' protection level
 5992515a7f38  Docs/3D/Phone.md:150  cannot find 'body' in scope
 2df9a5624ab5  Docs/3D/Phone.md:161  cannot find 'body' in scope
 4811875e3ea9  Docs/3D/Phone.md:186  cannot find 'device' in scope
@@ -252,7 +252,7 @@ b785ec4fb130  Docs/Drawing/DepthOfField.md:134  cannot find 'samples' in scope
 671a77e4a4db  Docs/Drawing/DistanceFields.md:107  cannot find 'field' in scope
 f217cb6898e7  Docs/Drawing/DistanceFields.md:143  cannot find 'field' in scope
 20760d26b2ab  Docs/Drawing/DistanceFields.md:157  cannot find 'marks' in scope
-b2388a221e5e  Docs/Drawing/DistanceFields.md:179  cannot find 'marks' in scope
+b2388a221e5e  Docs/Drawing/DistanceFields.md:181  cannot find 'marks' in scope
 674cbdf10ab3  Docs/Drawing/DistanceFields.md:93  cannot find 'marks' in scope
 0375abf145ad  Docs/Drawing/Drawing.md:1003  expected ',' separator
 6d78937929ce  Docs/Drawing/Drawing.md:1023  expected ',' separator
@@ -323,7 +323,7 @@ b774992b6378  Docs/Drawing/Drawing.md:962  expected ',' separator
 1545ca2f9764  Docs/Drawing/Drawing.md:982  expected ',' separator
 a8f0d552b0f0  Docs/Drawing/Effects.md:1017  cannot find 'marks' in scope
 09c8e57cb7b7  Docs/Drawing/Effects.md:131  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'image'
-b75c82ed9f5c  Docs/Drawing/Effects.md:1427  cannot find 'photo' in scope
+b75c82ed9f5c  Docs/Drawing/Effects.md:1439  cannot find 'photo' in scope
 f9dd3d125f11  Docs/Drawing/Effects.md:165  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
 8528c8e05574  Docs/Drawing/Effects.md:191  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
 de01af674fc3  Docs/Drawing/Effects.md:202  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
@@ -1130,7 +1130,7 @@ fb6fa9118c0f  Docs/Shaders/Shaders.md:122  cannot find 'metalSource' in scope
 a938ccb90b53  Docs/Shaders/Shaders.md:203  cannot find 'metalSource' in scope
 ce9030c22f3b  Docs/Shaders/Shaders.md:213  'module' is inaccessible due to 'internal' protection level
 67f26bb524cc  Docs/Shaders/Visuals.md:104  cannot find 'driver' in scope
-a25c12e1a098  Docs/Shaders/Visuals.md:146  cannot find 'chain' in scope
+064044ad0e46  Docs/Shaders/Visuals.md:146  cannot find 'chain' in scope
 d6df8fe7b65e  Docs/Shaders/Visuals.md:42  cannot find 'target' in scope
 d63ce2fae9b8  Docs/Shaders/Visuals.md:58  cannot infer contextual base in reference to member 'rotated'
 95db289f31d7  Docs/Shaders/Visuals.md:73  cannot infer contextual base in reference to member 'brightness'
@@ -1241,8 +1241,8 @@ ac82ff8cc8b3  Docs/Simulation/Watercolor.md:71  cannot find 'paint' in scope
 db053ea5fd33  Docs/Tools/Extensions.md:127  attribute 'public' can only be used in a non-local scope
 43678beac50b  Docs/Tools/Extensions.md:136  cannot find 'GuidesOverlay' in scope
 c0b9297f465c  Docs/Tools/Extensions.md:82  cannot find 'cornerShadeSource' in scope
-031788c48bd5  Docs/Tools/OnThePhone.md:121  '@main' attribute cannot be applied to this declaration
-209408dc5cf8  Docs/Tools/OnThePhone.md:137  '@main' attribute cannot be applied to this declaration
+031788c48bd5  Docs/Tools/OnThePhone.md:123  '@main' attribute cannot be applied to this declaration
+209408dc5cf8  Docs/Tools/OnThePhone.md:139  '@main' attribute cannot be applied to this declaration
 d6acdc662c79  Docs/Tools/ProjectGenerator.md:179  'module' is inaccessible due to 'internal' protection level
 9416ce8ce603  Docs/Tools/SceneImport.md:35  cannot find 'drawPart' in scope
 ca46f27c17f3  Docs/Tools/SceneImport.md:54  attribute 'private' can only be used in a non-local scope

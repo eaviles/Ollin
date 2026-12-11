@@ -161,7 +161,9 @@ marks.filtered(.distanceField(from: .luminance, threshold: 0.4)) // for a layer 
 
 `.alpha` is the coverage a shape was drawn with, so use it when the layer holds marks on an
 empty background. Use `.luminance`, `.red`, `.green` or `.blue` for a layer that is opaque
-everywhere, such as a photograph or a frame of video.
+everywhere, such as a photograph or a frame of video. Those four are read as written: a
+threshold of 0.5 falls where the layer holds `Color(white: 0.5)`, which is where
+`.threshold(0.5)` cuts the same layer.
 
 The crossing is found between pixels rather than at their centers. Where two neighboring
 pixels fall on either side of the threshold, the edge sits at the point across that gap where

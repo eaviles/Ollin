@@ -191,7 +191,7 @@ public struct Combine: Sendable {
     /// ```swift
     /// let paper = makeRenderTarget()
     /// withTarget(paper) { background(.gray) }
-    /// let flow = generate(.noise(scale: 3))
+    /// let flow = generate(map: .noise(scale: 3))
     /// drawImage(paper.filtered(.grain(amount: 1))
     ///                .combined(with: flow, .lineIntegralConvolution(length: 0.06,
     ///                                                                field: .angle(turns: 2)))
@@ -205,8 +205,11 @@ public struct Combine: Sendable {
     /// Disperse: chromatic aberration over the base layer, its `amount` scaled per
     /// pixel by the aux layer's luminance. A white aux splits by the full `amount`, a
     /// black one leaves the base alone, so the aux decides *where* the color comes
-    /// apart rather than how much. The natural sibling of `displace`, and the way to
-    /// put a fringe on one thing in a scene instead of on the whole frame.
+    /// apart rather than how much. The gray is read as written and under its
+    /// coverage: `Color(white: 0.5)` asks for half the amount, a part of the aux
+    /// nothing was drawn into asks for none, and a soft-edged mark on a clear layer
+    /// fades the split out with its alpha. The natural sibling of `displace`, and
+    /// the way to put a fringe on one thing in a scene instead of on the whole frame.
     ///
     /// ```swift
     /// let heat = makeRenderTarget()

@@ -258,11 +258,19 @@ struct TextInvariantTests {
                 s.drawText("EHE EHE EHE EHE EHE", in: Rectangle(x: 40, y: 100, width: 120, height: 120))
             }).y0
         }
-        #expect(try top(aligned: true) >= 99)
-        try pinned("measured 2026-12-02: under the default alignment the first baseline is put on the box's top edge, so the first line stands above the box: its ink starts at 83 where the box starts at 100, at size 24, in every font kind") {
-            let unaligned = try top(aligned: false)
-            #expect(unaligned >= 99, "the ink starts at \(unaligned)")
+        let aligned = try top(aligned: true)
+        let unaligned = try top(aligned: false)
+        #expect(aligned >= 99)
+        #expect(unaligned >= 99, "the ink starts at \(unaligned)")
+        #expect(unaligned == aligned, "the default alignment reads as the top in a box")
+        // The reading lasts for the call: text drawn at a point afterwards
+        // still stands on its baseline.
+        let standing = try ask { s -> VerticalTextAlign in
+            s.textFont(font); s.textSize(24)
+            s.drawText("EHE", in: Rectangle(x: 40, y: 100, width: 120, height: 120))
+            return s.drawer.textAlignV
         }
+        #expect(standing == .baseline)
     }
 
     /// Text drawn larger by the transform is the text drawn larger by its size:
