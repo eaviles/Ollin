@@ -1765,7 +1765,7 @@ extension MetalRenderer {
             return out
         case let .defocus(focus, range, canvasBlur, quality, blades, irisAngle, catsEye):
             // The canvas depth of field's own gather over a layer (`applyDepthOfField`
-            // runs the same five passes), fed by the layer prepass, which reads the aux
+            // runs the same passes), fed by the layer prepass, which reads the aux
             // depth map and resolves its anti-aliased rims to their nearer side, and
             // the ramp law: zero blur inside `focus +- range`, growing with the
             // distance from the band to reach `maxBlur` (canvas pixels, turned here
@@ -1785,15 +1785,12 @@ extension MetalRenderer {
             let irisBlades = Double(max(0, blades ?? depth?.apertureBlades ?? 0))
             let irisReach = irisBlades >= 3 ? (Double.pi / (irisBlades * sin(.pi / irisBlades) * cos(.pi / irisBlades))).squareRoot() : 1
             let k = max(8, Int((Double(maxBlur + 1) * irisReach).rounded(.up)) + 1)
-            let tilesW = (width + k - 1) / k, tilesH = (height + k - 1) / k
             let lens = SIMD4<Float>(0, 1, 0, 0)
             let band = SIMD4<Float>(Float(focus), Float(range), Float(maxBlur), Float(k))
             let shape = SIMD4<Float>(1 / Float(width), 1 / Float(height), taps, Float(irisBlades))
             let law = SIMD4<Float>(0, 1, Float(irisAngle), Float(catsEye))
             guard let coc = acquireFilterTexture(width: width, height: height, pooled: pooled),
                   let slopes = acquireFilterTexture(width: width, height: height, pooled: pooled),
-                  let tileMax = acquireFilterTexture(width: tilesW, height: tilesH, pooled: pooled),
-                  let reach = acquireFilterTexture(width: tilesW, height: tilesH, pooled: pooled),
                   let gathered = acquireFilterTexture(width: width, height: height, pooled: pooled),
                   let out = acquireFilterTexture(width: width, height: height, pooled: pooled)
             else { return nil }
@@ -1802,15 +1799,28 @@ extension MetalRenderer {
             // The blur's slope across each surface, for the gather's Jacobian.
             encodeEffectFragment("ollin_fx_lens_dof_slope", inputs: [coc], output: slopes,
                                  params: [lens], into: cb)
-            encodeEffectFragment("ollin_fx_lens_dof_tilemax", inputs: [coc, base], output: tileMax,
-                                 params: [lens, band], into: cb)
-            encodeEffectFragment("ollin_fx_lens_dof_neighbormax", inputs: [tileMax], output: reach,
-                                 params: [band], into: cb)
+            // Small bright sources come out of the gather's input and are drawn after
+            // it as discs of their own, as on the canvas, under this op's ramp law
+            // and through its iris. The gather reads the flattened layer.
+            let sprites = lensSpritesEnabled
+                ? encodeLensSpriteCollect(resolved: base, coc: coc, width: width, height: height,
+                                          params: [lens, band, shape],
+                                          iris: SIMD4(1, Float(irisAngle), Float(catsEye), 0),
+                                          into: cb, pooled: pooled)
+                : nil
+            let gatherBase = sprites?.flattened ?? base
+            guard let reach = encodeLensTiles(coc: coc, base: gatherBase, width: width, height: height, k: k,
+                                              lens: lens, band: band, into: cb, pooled: pooled)
+            else { return nil }
             encodeEffectFragment(Self.lensGatherFragment(blades: Int(irisBlades)),
-                                 inputs: [base, coc, reach, base, coc, slopes, slopes], output: gathered,
+                                 inputs: [gatherBase, coc, reach, gatherBase, coc, slopes, slopes], output: gathered,
                                  params: [lens, band, shape, law], into: cb)
             encodeEffectFragment("ollin_fx_lens_dof_median", inputs: [gathered, coc], output: out,
                                  params: [lens, band, shape], into: cb)
+            if let sprites {
+                encodeLensSprites(sprites, coc: coc, reach: reach, output: out,
+                                  params: [lens, band, shape], into: cb)
+            }
             return out
         case let .ambientOcclusion(radius, intensity, bias, quality):
             // Two passes: a hemisphere-kernel occlusion estimate (rebuilding view-space

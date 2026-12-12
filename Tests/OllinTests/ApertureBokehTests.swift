@@ -56,6 +56,21 @@ struct ApertureBokehTests {
         #expect(abs(six - sixInFront) <= 2, "six blades read \(six) behind the focus and \(sixInFront) in front")
     }
 
+    /// The blur plans its reach by tiles as wide as its widest blur, and skips a
+    /// neighborhood of tiles that holds one color, since any blur of one color is that
+    /// color. An edge that falls exactly on the tiles' grid has one flat color in every
+    /// tile on each side of it, and it blurs like an edge anywhere else: the
+    /// neighborhood holds two colors, whichever tiles they are in.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func anEdgeOnTheTileGridBlursLikeAnyOther() throws {
+        // A cap of 60 px makes tiles 62 px wide, so 310 is a tile's edge and 300 is not.
+        // The step is drawn with no soft rim, so the tiles beside it are flat to the bit.
+        let offTheGrid = try rampWidth(EdgeProbe.make(blades: 0, hardEdged: true))
+        let onTheGrid = try rampWidth(EdgeProbe.make(blades: 0, edgeAt: 310, hardEdged: true))
+        #expect(abs(onTheGrid - offTheGrid) <= 3,
+                "an edge on the tile grid blurs \(onTheGrid) px, one off it \(offTheGrid)")
+    }
+
     /// Away from the middle of the frame the barrel clips the opening along the line to
     /// the middle, and hardly at all across it. So a highlight out near the right edge
     /// reaches much less far sideways than it does up and down: the lemon lying the long
@@ -175,6 +190,7 @@ struct ApertureBokehTests {
     /// What changes an edge probe's picture: every setting it takes.
     private struct EdgeKey: Hashable {
         var blades: Int?, irisAngle: Double, catsEye: Double, edgeAt: Double, horizontal: Bool, inFront: Bool
+        var hardEdged: Bool
     }
 
     /// The edge frames already rendered this run, so an opening several probes measure
@@ -183,7 +199,8 @@ struct ApertureBokehTests {
 
     private func edgeFrame(_ probe: EdgeProbe) throws -> Pixels {
         let key = EdgeKey(blades: probe.blades, irisAngle: probe.irisAngle, catsEye: probe.catsEye,
-                          edgeAt: probe.edgeAt, horizontal: probe.horizontal, inFront: probe.inFront)
+                          edgeAt: probe.edgeAt, horizontal: probe.horizontal, inFront: probe.inFront,
+                          hardEdged: probe.hardEdged)
         if let known = Self.edges[key] { return known }
         let px = Pixels(try OllinApp.image(of: probe, frame: 1))
         Self.edges[key] = px
@@ -206,12 +223,17 @@ private final class EdgeProbe: Sketch {
     var edgeAt = 300.0
     var horizontal = false
     var inFront = false
+    /// The bright side as a polygon on whole pixels, which has no soft rim: the
+    /// rectangle's own rim puts a gray pixel just outside its edge.
+    var hardEdged = false
 
     static func make(blades: Int? = nil, irisAngle: Double = 0, catsEye: Double = 0,
-                     edgeAt: Double = 300, horizontal: Bool = false, inFront: Bool = false) -> EdgeProbe {
+                     edgeAt: Double = 300, horizontal: Bool = false, inFront: Bool = false,
+                     hardEdged: Bool = false) -> EdgeProbe {
         let probe = EdgeProbe()
         probe.blades = blades; probe.irisAngle = irisAngle; probe.catsEye = catsEye
         probe.edgeAt = edgeAt; probe.horizontal = horizontal; probe.inFront = inFront
+        probe.hardEdged = hardEdged
         return probe
     }
 
@@ -222,7 +244,9 @@ private final class EdgeProbe: Sketch {
             layer {
                 background(.black)
                 noStroke(); fill(.white)
-                if horizontal {
+                if hardEdged {
+                    drawPolygon([Vector2(edgeAt, 0), Vector2(600, 0), Vector2(600, 600), Vector2(edgeAt, 600)])
+                } else if horizontal {
                     drawRect(0, edgeAt, 600, 600 - edgeAt)
                 } else {
                     drawRect(edgeAt, 0, 600 - edgeAt, 600)

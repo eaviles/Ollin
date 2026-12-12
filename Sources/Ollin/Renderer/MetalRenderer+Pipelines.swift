@@ -237,7 +237,9 @@ extension MetalRenderer {
             color.alphaBlendOperation = .add
             color.sourceRGBBlendFactor = .one
             color.destinationRGBBlendFactor = .one
-            color.sourceAlphaBlendFactor = .one
+            // A coverage is joined to the target's, never added past 1; a source
+            // with no alpha leaves the target's as it is either way.
+            color.sourceAlphaBlendFactor = key.joinsCoverage ? .oneMinusDestinationAlpha : .one
             color.destinationAlphaBlendFactor = .one
             return try device.makeRenderPipelineState(descriptor: d)
         }

@@ -634,54 +634,112 @@ fragment float4 ollin_fx_lens_dof_prepass(PresentOut in [[stage_in]],
     return float4(own, d, d < s ? own : 0.0, 1.0);
 }
 
-// For each k x k tile: the widest blur, how far its colors spread (the largest
-// difference in any channel), and the widest blur in front of the focus.
-// params[1].w = k.
-fragment float4 ollin_fx_lens_dof_tilemax(PresentOut in [[stage_in]],
-                                          texture2d<float> cocMap [[texture(0)]],
-                                          texture2d<float> base [[texture(1)]],
-                                          constant float4 *params [[buffer(0)]]) {
-    uint k = uint(params[1].w);
+// For each k x k tile: the widest blur, how far its colors spread, the widest blur in
+// front of the focus, and whether anything in it stands in front of the focus at all
+// (blurred or not, which the third cannot say: a surface in front of the focus and
+// inside the band is sharp). Two passes, a tile's rows and then the tile, so no
+// fragment walks more than one side of a tile: walked whole in one fragment, a tile
+// as wide as the picture (a blur cap at the picture's side) is the whole picture
+// read by a single pixel, which a GPU takes for a pass that never ends. (On an M2
+// at 600 by 600 one fragment walking a tile of 200 by 200 took 10 ms and the whole
+// picture, by the same rate, 80; the two passes take under 1 ms at any tile size,
+// measured 2026-12-12.)
+//
+// The spread is measured against the tile's first texel: the farthest any texel of
+// the tile stands from it in any channel, doubled, which is never less than the
+// largest difference between two of them and is zero exactly when the tile is one
+// color. (The largest difference itself needs each channel's low and high, eight
+// numbers where a pass writes four.)
+//
+// The rows: one texel for each tile column and each row of the picture, holding the
+// row's stretch of the tile as (widest blur, farthest color, widest blur in front,
+// nearest distance). params[1].w = k.
+fragment float4 ollin_fx_lens_dof_tilerows(PresentOut in [[stage_in]],
+                                           texture2d<float> cocMap [[texture(0)]],
+                                           texture2d<float> base [[texture(1)]],
+                                           constant float4 *params [[buffer(0)]]) {
+    uint k = max(1u, uint(params[1].w));
     uint2 limit = uint2(cocMap.get_width(), cocMap.get_height());
-    // The walk's length is the image's and never the parameter's alone: a tile size
-    // past the image walks the image once. `span` is one number for the whole pass,
-    // and a texel past the map's edge is skipped. (Ending each tile's walk at its
-    // own edge reads the same texels, and with bounds that differ by fragment the
-    // pass cost 0.5 to 1.3 ms more at 1080 by 1080, measured 2026-12-11.)
-    uint span = min(k, max(limit.x, limit.y));
-    uint2 origin = uint2(in.position.xy) * k;
-    float widest = 0.0, widestNear = 0.0;
-    float4 low = float4(INFINITY), high = float4(-INFINITY);
-    for (uint y = 0; y < span; y++) {
-        for (uint x = 0; x < span; x++) {
-            uint2 at = origin + uint2(x, y);
-            if (at.x < limit.x && at.y < limit.y) {
-                float4 coc = cocMap.read(at);
-                widest = max(widest, coc.x);
-                widestNear = max(widestNear, coc.z);
-                float4 c = base.read(at);
-                low = min(low, c);
-                high = max(high, c);
-            }
+    // The walk's length is the picture's and never the parameter's alone: a tile
+    // past the picture walks the picture's width once. `span` is one number for the
+    // whole pass, and a texel past the map's edge is skipped.
+    uint span = min(k, limit.x);
+    uint2 here = uint2(in.position.xy);
+    uint row = min(here.y, limit.y - 1);
+    uint originX = here.x * k;
+    float4 first = base.read(uint2(min(originX, limit.x - 1), min((row / k) * k, limit.y - 1)));
+    float widest = 0.0, widestNear = 0.0, nearest = INFINITY, farthest = 0.0;
+    for (uint x = 0; x < span; x++) {
+        uint2 at = uint2(originX + x, row);
+        if (at.x < limit.x) {
+            float4 coc = cocMap.read(at);
+            widest = max(widest, coc.x);
+            widestNear = max(widestNear, coc.z);
+            nearest = min(nearest, coc.y);
+            float4 away = abs(base.read(at) - first);
+            farthest = max(farthest, max(max(away.r, away.g), max(away.b, away.a)));
         }
     }
-    float4 spread = max(high - low, 0.0);
-    return float4(widest, max(max(spread.r, spread.g), max(spread.b, spread.a)), widestNear, 1.0);
+    return float4(widest, farthest, widestNear, nearest);
+}
+
+// The tiles, from their rows: the widest of each down the tile's k rows.
+// params[1].x = the focus, params[1].w = k.
+fragment float4 ollin_fx_lens_dof_tilemax(PresentOut in [[stage_in]],
+                                          texture2d<float> rows [[texture(0)]],
+                                          constant float4 *params [[buffer(0)]]) {
+    uint k = max(1u, uint(params[1].w));
+    float focus = params[1].x;
+    uint2 limit = uint2(rows.get_width(), rows.get_height());
+    uint span = min(k, limit.y);
+    uint2 here = uint2(in.position.xy);
+    uint column = min(here.x, limit.x - 1);
+    uint originY = here.y * k;
+    float widest = 0.0, widestNear = 0.0, nearest = INFINITY, farthest = 0.0;
+    for (uint y = 0; y < span; y++) {
+        uint at = originY + y;
+        if (at < limit.y) {
+            float4 r = rows.read(uint2(column, at));
+            widest = max(widest, r.x);
+            farthest = max(farthest, r.y);
+            widestNear = max(widestNear, r.z);
+            nearest = min(nearest, r.w);
+        }
+    }
+    return float4(widest, 2.0 * farthest, widestNear, nearest < focus ? 1.0 : 0.0);
 }
 
 // The widest of each over a tile and its eight neighbors: a blur no wider than one
 // tile reaches no further than the next one.
+//
+// The colors' spread is the neighborhood's, not only each tile's own. A tile's spread
+// says how far its colors differ inside it, so nine flat tiles of two colors (an edge
+// that falls on the tiles' grid) would read as flat, and the gather would skip the
+// edge. A tile with no spread is one color, so its first texel is all of it: the
+// spread across the neighborhood is the largest inside any tile, or the largest
+// between the tiles' first texels, whichever is more. params[0].w = k.
 fragment float4 ollin_fx_lens_dof_neighbormax(PresentOut in [[stage_in]],
-                                              texture2d<float> tiles [[texture(0)]]) {
+                                              texture2d<float> tiles [[texture(0)]],
+                                              texture2d<float> base [[texture(1)]],
+                                              constant float4 *params [[buffer(0)]]) {
+    int k = int(params[0].w);
     int2 here = int2(in.position.xy);
     int2 limit = int2(tiles.get_width(), tiles.get_height()) - 1;
-    float3 widest = float3(0.0);
+    int2 last = int2(base.get_width(), base.get_height()) - 1;
+    float4 widest = float4(0.0);
+    float4 low = float4(INFINITY), high = float4(-INFINITY);
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
-            widest = max(widest, tiles.read(uint2(clamp(here + int2(x, y), int2(0), limit))).xyz);
+            int2 tile = clamp(here + int2(x, y), int2(0), limit);
+            widest = max(widest, tiles.read(uint2(tile)));
+            float4 first = base.read(uint2(min(tile * k, last)));
+            low = min(low, first);
+            high = max(high, first);
         }
     }
-    return float4(widest, 1.0);
+    float4 across = max(high - low, 0.0);
+    widest.y = max(widest.y, max(max(across.r, across.g), max(across.b, across.a)));
+    return widest;
 }
 
 // The blur's slope across the frame, per axis, which the gather's Jacobian reads:
@@ -1184,7 +1242,8 @@ fragment float4 ollin_fx_lens_dof_median(PresentOut in [[stage_in]],
 // nearer but behind the focus is less blurred than this pixel is. A pixel nothing
 // reaches keeps itself, and so does one whose neighborhood holds a single color (a
 // plain backdrop, most often): every tap would read that color, and any weighting of
-// it is itself.
+// it is itself. With a hidden layer the taps read that as well, wherever something
+// stands in front of the focus, so such a neighborhood is gathered whatever it shows.
 // Textures 3 and 4 are the hidden layer and its blur map (the prepass run over its
 // depth), or the frame and its own map again when no second pass ran, which
 // params[3].x says; the gather then reads every hidden tap as unknown. Textures 5
@@ -1215,10 +1274,14 @@ static inline float4 ollin_lens_depth_of_field(PresentOut in,
     float budget = params[2].z;
     uint2 tile = min(uint2(in.position.xy) / k,
                      uint2(reachMap.get_width() - 1, reachMap.get_height() - 1));
-    float3 tiles = reachMap.read(tile).xyz;
+    float4 tiles = reachMap.read(tile);
     constexpr sampler whole(filter::nearest, address::clamp_to_edge);
     float reach = min(tiles.x, max(cocMap.sample(whole, in.uv).x, tiles.z));
-    if (reach < 0.5 || tiles.y < 1e-4) return base.sample(samp, in.uv);
+    // One color all around is that color however it is blurred, unless the frame drew
+    // a hidden layer and something here stands in front of the focus: what that hides
+    // lands on this pixel too, and it is not in the colors the tiles saw.
+    bool oneColor = tiles.y < 1e-4 && !(params[3].x > 0.5 && tiles.w > 0.5);
+    if (reach < 0.5 || oneColor) return base.sample(samp, in.uv);
     DofLaw law;
     law.ramp = params[3].y > 0.5;
     law.focus = params[1].x;
@@ -1269,13 +1332,16 @@ fragment float4 ollin_fx_lens_depth_of_field_turning(PresentOut in [[stage_in]],
 // of a ring four pixels out around it with at most two of the ring's eight samples
 // bright and never two opposite ones (a line through the pixel lights the opposite
 // pair, a dot of five pixels lights at most two side by side from its rim, a dot of
-// seven lights more), hands the light above the ring's mean to
-// the block's sprite and keeps the mean. The sprite sits at the light-weighted center
-// of what it took, with its light-weighted blur and distance; a block that took
-// nothing leaves an empty slot the draw culls. One slot per block in block order, never
-// an append cursor: an additive draw rounds by its order, and the same frame has to
-// come out the same from run to run. The light is in balance: the gather spreads the
-// mean, the sprite spreads the rest.
+// seven lights more), hands the light above the ring's mean to the block's sprite
+// and keeps the mean. Its coverage above the ring's goes with the light: a lamp over
+// a see-through picture is the only thing covering its pixel, and a disc of light
+// with no coverage is dropped by whatever keeps the alpha. In an opaque picture the
+// ring is as covered as the pixel, and no coverage moves. The sprite sits at the
+// light-weighted center of what it took, with its light-weighted blur and distance; a
+// block that took nothing leaves an empty slot the draw culls. One slot per block in
+// block order, never an append cursor: an additive draw rounds by its order, and the
+// same frame has to come out the same from run to run. The light is in balance: the
+// gather spreads the mean, the sprite spreads the rest.
 // params[0..2] as the gather's; params[3] = (least blur, ratio, floor, block);
 // params[4] = (ramp law, the iris's turn, its cat's eye, 0), read by the draw.
 constant int2 kLensRing[8] = { int2(4, 0), int2(-4, 0), int2(0, 4), int2(0, -4),
@@ -1297,7 +1363,7 @@ kernel void ollin_lens_sprites_collect(texture2d<float, access::read> base [[tex
     float leastBlur = params[3].x, ratio = params[3].y, floorLuma = params[3].z;
     float focus = params[1].x;
     int2 limit = int2(size) - 1;
-    float3 energy = float3(0.0);
+    float4 energy = float4(0.0);
     float2 moment = float2(0.0);
     float blurSum = 0.0, depthSum = 0.0, weight = 0.0, spreadSum = 0.0;
     for (uint by = 0; by < n; by++) {
@@ -1313,23 +1379,23 @@ kernel void ollin_lens_sprites_collect(texture2d<float, access::read> base [[tex
                 // itself (its own far side, from a rim pixel), and counting it would
                 // leave a share of the source's light to the gather, which spreads a
                 // few pixels' worth as grainily as it spreads the whole.
-                float3 ring = float3(0.0);
+                float4 ring = float4(0.0);
                 int bright = 0;
                 uint brightMask = 0;
                 for (int i = 0; i < 8; i++) {
-                    float3 s = base.read(uint2(clamp(int2(p) + kLensRing[i], int2(0), limit))).rgb;
-                    if (ollin_luma(s) > L / ratio) { bright++; brightMask |= 1u << i; } else { ring += s; }
+                    float4 s = base.read(uint2(clamp(int2(p) + kLensRing[i], int2(0), limit)));
+                    if (ollin_luma(s.rgb) > L / ratio) { bright++; brightMask |= 1u << i; } else { ring += s; }
                 }
-                float3 mean = ring / float(8 - bright);
+                float4 mean = ring / float(8 - bright);
                 // Two bright samples are a source's own far side from one of its rim
                 // pixels when they lie side by side, and a line through the pixel
                 // when they lie opposite (the pairs 0-1, 2-3, 4-7, 5-6 of the ring).
                 bool opposite = (brightMask & 3u) == 3u || (brightMask & 12u) == 12u
                     || (brightMask & 144u) == 144u || (brightMask & 96u) == 96u;
-                if (bright <= 2 && !opposite && L > ratio * ollin_luma(mean) + floorLuma) {
-                    float3 excess = max(c.rgb - mean, 0.0);
-                    out.rgb = c.rgb - excess;
-                    float e = ollin_luma(excess);
+                if (bright <= 2 && !opposite && L > ratio * ollin_luma(mean.rgb) + floorLuma) {
+                    float4 excess = max(c - mean, 0.0);
+                    out = c - excess;
+                    float e = ollin_luma(excess.rgb);
                     float2 at = float2(p) + 0.5;
                     energy += excess;
                     moment += e * at;
@@ -1351,10 +1417,12 @@ kernel void ollin_lens_sprites_collect(texture2d<float, access::read> base [[tex
         // width blurs into a disc with an edge that wide.
         float spread = sqrt(max(0.0, spreadSum / weight - dot(center, center)));
         s.place = float4(center, blurSum / weight, depth);
-        s.energy = float4(energy, spread);
+        s.energy = energy;
+        s.edge = float4(spread, 0.0, 0.0, 0.0);
     } else {
         s.place = float4(0.0);
         s.energy = float4(0.0);
+        s.edge = float4(0.0);
     }
     sprites[block.y * blocks.x + block.x] = s;
 }
@@ -1362,7 +1430,7 @@ kernel void ollin_lens_sprites_collect(texture2d<float, access::read> base [[tex
 struct LensSpriteOut {
     float4 position [[position]];
     float2 local;                 // offset from the sprite's center, in pixels
-    float3 energy [[flat]];
+    float4 energy [[flat]];       // rgb = the light, a = the coverage that goes with it
     float blur [[flat]];
     float depth [[flat]];
     float spread [[flat]];        // the half-width of the disc's edge, in pixels
@@ -1383,7 +1451,7 @@ vertex LensSpriteOut ollin_lens_sprites_vertex(uint vid [[vertex_id]], uint iid 
     if (!any(s.energy.xyz > 0.0) || s.place.z < 0.5) {
         out.position = float4(0.0, 0.0, 2.0, 1.0);   // clipped: no fragments
         out.local = float2(0.0);
-        out.energy = float3(0.0); out.blur = 0.0; out.depth = 0.0; out.spread = 0.5;
+        out.energy = float4(0.0); out.blur = 0.0; out.depth = 0.0; out.spread = 0.5;
         out.fieldDir = float2(1.0, 0.0); out.pinch = 0.0; out.openingArea = M_PI_F;
         return out;
     }
@@ -1394,13 +1462,13 @@ vertex LensSpriteOut ollin_lens_sprites_vertex(uint vid [[vertex_id]], uint iid 
         : 1.0;
     // The disc's edge: half a pixel of its own, plus the width of the source it
     // came from (a uniform source of radius a has a radius of gyration a / sqrt 2).
-    float spread = 0.5 + 1.4142 * s.energy.w;
+    float spread = 0.5 + 1.4142 * s.edge.x;
     float extent = s.place.z * reach + spread + 1.0;
     float2 corner = float2((vid & 1u) ? 1.0 : -1.0, (vid & 2u) ? 1.0 : -1.0);
     float2 px = s.place.xy + corner * extent;
     out.position = float4(px.x * texel.x * 2.0 - 1.0, 1.0 - px.y * texel.y * 2.0, 0.0, 1.0);
     out.local = corner * extent;
-    out.energy = s.energy.xyz;
+    out.energy = s.energy;
     out.blur = s.place.z;
     out.depth = s.place.w;
     out.spread = spread;
@@ -1423,7 +1491,9 @@ vertex LensSpriteOut ollin_lens_sprites_vertex(uint vid [[vertex_id]], uint iid 
 // blur is under a pixel and which cuts the disc at its silhouette); when it is not,
 // the share of a ring at the widest blur in front nearby whose samples are nearer and
 // blurred enough to reach this pixel, which is a near veil spilling past its edge.
-// Added to the frame.
+// The light is added to the picture, and the coverage that came with it is joined to
+// the picture's own (the pipeline's alpha blend): nothing over an opaque picture,
+// and the disc's own coverage over a see-through one.
 fragment float4 ollin_lens_sprites_fragment(LensSpriteOut in [[stage_in]],
                                             texture2d<float> cocMap [[texture(0)]],
                                             texture2d<float> reachMap [[texture(1)]],
@@ -1465,7 +1535,7 @@ fragment float4 ollin_lens_sprites_fragment(LensSpriteOut in [[stage_in]],
         veil = float(nearer) / 9.0;
     }
     float density = cover * (1.0 - veil) / (in.openingArea * in.blur * in.blur);
-    return float4(in.energy * density, 0.0);
+    return in.energy * density;
 }
 
 // depth normalize: turn a 3D render target's resolved clip-space depth into the gray

@@ -118,6 +118,10 @@ final class MetalRenderer {
         /// caustics splat, but multisampled. A ghost's mesh folds over itself where
         /// a caustic is, and the fold is a silhouette no soft-edge test reaches.
         var isFlareTrace = false
+        /// The lens sprites: the splat's added color, with its alpha blended as a
+        /// coverage joined to what the target holds (`a + (1 - a) * source`), so a
+        /// disc covers a see-through picture and an opaque one stays at 1.
+        var joinsCoverage = false
         /// The subsurface-scatter mask pass: one float attachment written with blending
         /// off (the mask's alpha channel carries a profile index, which alpha blending
         /// would corrupt), single-sample, depth-tested into its own depth.
@@ -488,12 +492,12 @@ final class MetalRenderer {
                                                fragment: "ollin_caustics_splat_fragment",
                                                effectFormat: .rgba32Float,
                                                isCausticSplat: true)
-        /// The canvas depth of field's small bright sources, drawn as discs of their
-        /// own and added to the finished blur: the splat's additive pipeline, into
-        /// the pass's own format.
+        /// The depth of field's small bright sources, drawn as discs of their own
+        /// and added to the finished blur: the splat's additive pipeline, into the
+        /// pass's own format, the alpha joined as a coverage.
         static func lensSprites(format: MTLPixelFormat?) -> PipelineKey {
             PipelineKey(vertex: "ollin_lens_sprites_vertex", fragment: "ollin_lens_sprites_fragment",
-                        effectFormat: format, isCausticSplat: true)
+                        effectFormat: format, isCausticSplat: true, joinsCoverage: true)
         }
         // lens flare ghosts followed ray by ray: a bent grid per ghost, added into the
         // single-sample float layer the ghosts are gathered on. The same additive,
@@ -1719,14 +1723,17 @@ final class MetalRenderer {
         Array(repeating: [], count: MetalRenderer.maxFramesInFlight)
     var targetTexNext = 0
     var filterTexNext = 0
-    /// The canvas depth of field's sprite slots (`OllinLensSprite`, one per block of
-    /// the frame), one buffer per ring slot like the filter textures, so a frame in
-    /// flight never reads a list the next frame is writing.
+    /// The depth of field's sprite slots (`OllinLensSprite`, one per block of the
+    /// picture a lens pass blurs), one buffer per ring slot like the filter
+    /// textures, so a frame in flight never reads a list the next frame is writing.
+    /// Two lens passes in one frame share it: each pass's collect and its draw are
+    /// encoded before the next pass's collect, and the GPU runs them in that order.
     var lensSpritePool: [(buffer: MTLBuffer, slots: Int)?] = Array(repeating: nil, count: MetalRenderer.maxFramesInFlight)
-    /// Whether the canvas depth of field draws its small bright sources as discs of
-    /// their own; off, every source gathers. A test's A/B switch, on everywhere else.
+    /// Whether a lens pass (the canvas depth of field, the `.defocus` layer op)
+    /// draws its small bright sources as discs of their own; off, every source
+    /// gathers. A test's A/B switch, on everywhere else.
     var lensSpritesEnabled = true
-    /// The last frame's sprite list and its block grid, for a test to read back
+    /// The last lens pass's sprite list and its block grid, for a test to read back
     /// (a headless list is shared storage for that; a live one is private).
     var lastLensSprites: (list: MTLBuffer, slots: Int, blocksW: Int)?
     /// The format a filter or combine op's passes acquire their textures in while

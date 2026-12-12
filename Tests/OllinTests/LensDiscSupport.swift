@@ -25,11 +25,13 @@ func lensDiscCover(subject a: Double, kernel b: Double, at d: Double) -> Double 
 }
 
 /// A frame rendered headless and read back before the present pass quantizes it: one
-/// luminance per pixel in linear light, row 0 at the top.
+/// luminance per pixel in linear light, and its coverage, row 0 at the top.
 struct LinearLuminanceFrame {
     let width: Int
     let height: Int
     let lum: [Double]
+    /// Each pixel's coverage: 1 everywhere over an opaque canvas.
+    let alpha: [Double]
 
     @MainActor
     init(of sketch: Sketch) throws {
@@ -42,10 +44,12 @@ struct LinearLuminanceFrame {
         let n = linear.width * linear.height
         let halfs = linear.color.contents().bindMemory(to: Float16.self, capacity: n * 4)
         var lum = [Double](repeating: 0, count: n)
+        var alpha = [Double](repeating: 0, count: n)
         for i in 0 ..< n {
             lum[i] = 0.2126 * Double(halfs[i * 4]) + 0.7152 * Double(halfs[i * 4 + 1]) + 0.0722 * Double(halfs[i * 4 + 2])
+            alpha[i] = Double(halfs[i * 4 + 3])
         }
-        width = linear.width; height = linear.height; self.lum = lum
+        width = linear.width; height = linear.height; self.lum = lum; self.alpha = alpha
     }
 
     func at(_ x: Int, _ y: Int) -> Double { lum[y * width + x] }

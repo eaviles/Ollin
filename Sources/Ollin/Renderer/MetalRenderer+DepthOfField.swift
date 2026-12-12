@@ -291,7 +291,6 @@ extension MetalRenderer {
         let blades = Double(max(0, camera.apertureBlades))
         let irisReach = blades >= 3 ? (Double.pi / (blades * sin(.pi / blades) * cos(.pi / blades))).squareRoot() : 1
         let k = max(8, Int((Double(maxBlur + 1) * irisReach).rounded(.up)) + 1)
-        let tilesW = (width + k - 1) / k, tilesH = (height + k - 1) / k
         let taps = Float(resolveDofTaps(setting.quality))
         let lens = SIMD4<Float>(Float(camera.near), Float(camera.far), Float(focalPixels), Float(camera.aperture))
         let band = SIMD4<Float>(Float(focus), Float(setting.focusRange), maxBlur, Float(k))
@@ -299,8 +298,6 @@ extension MetalRenderer {
         let layers = SIMD4<Float>(hidden != nil ? 1 : 0, 0, 0, 0)
         guard let coc = acquireFilterTexture(width: width, height: height, pooled: pooled),
               let slopes = acquireFilterTexture(width: width, height: height, pooled: pooled),
-              let tileMax = acquireFilterTexture(width: tilesW, height: tilesH, pooled: pooled),
-              let reach = acquireFilterTexture(width: tilesW, height: tilesH, pooled: pooled),
               let gathered = acquireFilterTexture(width: width, height: height, pooled: pooled),
               let output = acquireFilterTexture(width: width, height: height, pooled: pooled)
         else { return resolved }
@@ -331,10 +328,9 @@ extension MetalRenderer {
                                       params: [lens, band, shape], iris: .zero, into: cb, pooled: pooled)
             : nil
         let gatherBase = sprites?.flattened ?? resolved
-        encodeEffectFragment("ollin_fx_lens_dof_tilemax", inputs: [coc, gatherBase], output: tileMax,
-                             params: [lens, band], into: cb)
-        encodeEffectFragment("ollin_fx_lens_dof_neighbormax", inputs: [tileMax], output: reach,
-                             params: [band], into: cb)
+        guard let reach = encodeLensTiles(coc: coc, base: gatherBase, width: width, height: height, k: k,
+                                          lens: lens, band: band, into: cb, pooled: pooled)
+        else { return resolved }
         encodeEffectFragment(Self.lensGatherFragment(blades: camera.apertureBlades),
                              inputs: [gatherBase, coc, reach, hiddenColor, hiddenCoc, slopes, hiddenSlopes],
                              output: gathered, params: [lens, band, shape, layers], into: cb)
@@ -345,6 +341,31 @@ extension MetalRenderer {
                               params: [lens, band, shape], into: cb)
         }
         return output
+    }
+
+    /// The gather's tile map: for each `k` x `k` tile of the picture and its eight
+    /// neighbors, the widest blur, how far the colors spread, the widest blur in
+    /// front of the focus, and whether anything stands in front of it. Three
+    /// passes: each tile's rows, the tiles from their rows, and the neighborhoods
+    /// (`ollin_fx_lens_dof_tilerows`, `_tilemax`, `_neighbormax`). The first two
+    /// are separate so that no fragment walks more than one side of a tile: a tile
+    /// can be as wide as the picture, and the picture walked whole by one fragment
+    /// is a pass the GPU gives up on. nil when a texture could not be had.
+    func encodeLensTiles(coc: MTLTexture, base: MTLTexture, width: Int, height: Int, k: Int,
+                         lens: SIMD4<Float>, band: SIMD4<Float>,
+                         into cb: MTLCommandBuffer, pooled: Bool) -> MTLTexture? {
+        let tilesW = (width + k - 1) / k, tilesH = (height + k - 1) / k
+        guard let rows = acquireFilterTexture(width: tilesW, height: height, pooled: pooled),
+              let tileMax = acquireFilterTexture(width: tilesW, height: tilesH, pooled: pooled),
+              let reach = acquireFilterTexture(width: tilesW, height: tilesH, pooled: pooled)
+        else { return nil }
+        encodeEffectFragment("ollin_fx_lens_dof_tilerows", inputs: [coc, base], output: rows,
+                             params: [lens, band], into: cb)
+        encodeEffectFragment("ollin_fx_lens_dof_tilemax", inputs: [rows], output: tileMax,
+                             params: [lens, band], into: cb)
+        encodeEffectFragment("ollin_fx_lens_dof_neighbormax", inputs: [tileMax, base], output: reach,
+                             params: [band], into: cb)
+        return reach
     }
 
     /// The sprite collect: the frame's small bright sources taken out of a copy of

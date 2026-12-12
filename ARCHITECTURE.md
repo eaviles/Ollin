@@ -2100,10 +2100,12 @@ texture's own pixels. The layer prepass reads the aux depth map perceptually
 (`linearToSrgb(luma)`, matching the depth-feed read, so the gray a sketch draws is
 the depth) and sizes it by the ramp: zero inside `focus +- range`, growing with
 the distance from the band to `maxBlur` at the map's ends (the earlier ramp reached
-`maxBlur` one `range` past the band, so a narrow band made a masked blur). Five passes follow in either case: the prepass
-writes `(blur, depth, blur in front of the focus)`; a `k x k` tile pass takes the
-widest blur, the widest blur in front of the focus, and the tile's color spread;
-a 3x3 neighbor max turns that into how far anything can reach each tile; the
+`maxBlur` one `range` past the band, so a narrow band made a masked blur). Six passes follow in either case: the prepass
+writes `(blur, depth, blur in front of the focus)`; the `k x k` tiles take two, a
+tile's rows and then the tile, for the widest blur, the widest blur in front of
+the focus, whether anything stands in front of it, and how far the tile's colors
+stand from its first texel; a 3x3 neighbor max turns that into how far anything
+can reach each tile and whether the nine tiles hold one color between them; the
 gather; and a 3x3 median where the pixel itself is blurred. A pixel nothing
 reaches, or whose neighborhood holds one flat color, keeps itself. The two laws
 share the gather through `DofLaw`: a signed blur, negative in front of the focus,
@@ -2111,6 +2113,10 @@ affine in the inverse of the distance for the lens and in the depth on the ramp,
 and a sameness of depth that is a hundredth of the distance for the canvas and a
 hundredth of the whole range for a normalized map, where a ratio means nothing
 near zero.
+
+**No fragment of the tile passes walks more than one side of a tile.** A tile is as wide as the blur cap, since the gather has to know what can reach a pixel from that far, and the cap is the caller's number. Written as one pass, each tile's fragment read all `k x k` of its texels, so the pass read the picture once at any cap but in fewer and longer fragments as the cap grew: timed alone at 600 by 600 on an M2, 1.9 ms at a tile of 32, 2.3 at 64, 5.1 at 128, 10.2 at 200. A cap as wide as the layer is one tile, and one fragment reading 360,000 texels: 80 ms by that rate, which is the range where the GPU's hang check on a tile of a pass gives up, and on 2026-12-12 one frame of a test with such a cap came back as a GPU hang naming that pass (the frame was drawn again; the tests after it in the process were refused). The cap tests had been drawing that frame since they were written, so the pass was near the limit before anything reported it. In two passes, `ollin_fx_lens_dof_tilerows` reduces each row of a tile to one texel and `ollin_fx_lens_dof_tilemax` reduces the rows, so a fragment reads at most the tile's side: 0.22 ms at a tile of 32, 0.35 at 200, 0.87 at a tile as wide as the layer, and 0.93 ms for one tile over a whole 1080 by 1080 frame. The lens with the split reads 3 ms a frame faster at 1080 by 1080 on the canvas and on a layer alike, the highlight pass left out of both. The loop's count stays one number for the whole pass, `min(k, the map's side)`, with the texels past the edge skipped inside it, and `encodeLensTiles` is the one place both paths encode the three tile passes. The numbers and the probe that took them are in `Design/Reviews/2026-12-11-codex-depth-of-field/`, and the general lesson is the one the field march taught: time a pass alone at sizes known to be safe and read the rate, never run the size in doubt to see what happens.
+
+**One color is the neighborhood's.** The gather returns a pixel untouched when everything that can reach it is one color, which is exact and is most of what a flat backdrop costs. A tile cannot say that from its own texels: nine tiles each flat, in two colors, are an edge lying on the tile grid, and tile by tile the edge read as flat and stayed sharp at any blur. So a tile records how far its texels stand from its first one (twice the farthest is never less than the true spread, and zero only for one color), and the neighbor pass adds the spread of the nine first texels. Where the frame drew a hidden layer the shortcut also stands down for a neighborhood with something in front of the focus: what that surface hides shows through its blurred edge, and it can be any color even where the frame itself is flat.
 
 **The gather is a scatter written as a gather.** Each tap is a disc of light of
 its own blur radius `c`, landing on the pixel with the density `1 / (pi c^2)`
@@ -2276,11 +2282,13 @@ share of a ring at the occluder's own blur whose samples are nearer: all of it
 deep inside the occluder, half at its edge, and all of it for a sharp occluder,
 which cuts the disc at its silhouette (a sharp bar in front of a far highlight
 leaves the disc on one side and nothing over the bar). The `.defocus` layer
-filter runs the same collect and draw under its ramp law and iris. Measured on
-400 lamps at 1080 by 1080 on an M2, the pass costs nothing the clock can see: the
-frame read 0.3 to 1 ms faster with it at both tiers, within the run-to-run
-spread, since a flattened frame lets more of the gather pass over a flat
-neighborhood than the collect and the draw cost. A
+filter runs the same collect and draw under its ramp law and iris; gathered
+alone, a light one pixel across on a layer kept none of its light at
+`.performance` and `.default` and half a percent at `.detail`.
+
+The coverage goes with the light. The collect takes the part of a pixel's alpha above the ring's along with its color, the sprite carries it (`OllinLensSprite.energy.a`), and the draw adds the color while joining the coverage to the picture's, `a + (1 - a) * source` (`PipelineKey.joinsCoverage`). Over an opaque picture the ring is as covered as the pixel, nothing is taken, and the frame is what it was. Over a clear canvas or on a see-through layer the highlight is the only coverage there is, and a disc drawn with none is light the rest of the chain cannot keep: the present divides color by coverage and writes nothing where there is none, and a layer's composite drops a texel with no alpha. Measured before the change, a one-pixel highlight over a clear canvas opened into a disc with 291 lit pixels of no coverage, and a one-pixel light on a clear layer came through with 4% of its light.
+
+What the pass costs follows the frame. On 400 small lamps at 1080 by 1080 on an M2 the canvas read 0.3 to 1 ms faster with it at both tiers, and a layer of 400 lamps 3.4 to 5 ms faster, since a flattened frame lets more of the gather pass over a flat neighborhood than the collect and the draw cost. A frame with no small lamp in it pays for the collect and an empty draw and gets nothing back: 3.4 to 4 ms on 24 lit balls. A
 regular polygon's corners stick out by `1 - cos(pi/n)` of the rim, 13.4% for a
 hexagon, so at `.default` a hexagon's corners sit at the sampling limit, which is
 why the Guide figure uses five blades at `.detail`. `quality` is a `RenderQuality`

@@ -47,6 +47,9 @@ struct DepthOfFieldTests {
             /// A bar in front of the focus, 40 px across at the middle of the frame,
             /// over a flat wall that fills the frame at the given distance.
             case nearBarOverWall(Double)
+            /// A white bar in front of the focus over a wall of the same white, with a
+            /// red bar half as wide between them, hidden whole behind the white one.
+            case redBarHiddenBehindWhite
         }
         enum Floor { case box, planeFromBehind, marched }
         var content = Content.bars([3, 6.1, 11])
@@ -60,6 +63,8 @@ struct DepthOfFieldTests {
         var temporal = false
         var blades = 0
         var focus = DepthOfFieldTests.s
+        /// A clear canvas in place of the black one, so the frame holds coverage.
+        var clearBackground = false
         /// Drawn after the content, under the same camera and lens.
         var also: (Lens) -> Void = { _ in }
         override var canvasSize: CanvasSize { .square(DepthOfFieldTests.size) }
@@ -71,7 +76,7 @@ struct DepthOfFieldTests {
 
         override func draw() {
             defer { also(self) }
-            background(.black)
+            background(clearBackground ? .clear : .black)
             if orthographic {
                 ortho(eye: Vector3(0, 0, 6), target: .zero, height: 8, near: 1, far: 20)
             } else {
@@ -103,6 +108,23 @@ struct DepthOfFieldTests {
                 withState { translate(wall.x, wall.y, wall.z); drawMesh(Mesh.box(width: side, height: side, depth: 0.01).glowing(1)) }
                 let b = at(0, 0, 3)
                 fill(Color(red: 0.2, green: 0.45, blue: 1.0))
+                withState {
+                    translate(b.x, b.y, b.z)
+                    drawMesh(Mesh.box(width: 40 * 3 / DepthOfFieldTests.F,
+                                      height: 400 * 3 / DepthOfFieldTests.F, depth: 0.05).glowing(1))
+                }
+            case .redBarHiddenBehindWhite:
+                let wall = at(0, 0, 11), side = 700 * 11 / DepthOfFieldTests.F
+                withState { translate(wall.x, wall.y, wall.z); drawMesh(Mesh.box(width: side, height: side, depth: 0.01).glowing(1)) }
+                let red = at(0, 0, 8)
+                fill(Color(red: 1, green: 0, blue: 0))
+                withState {
+                    translate(red.x, red.y, red.z)
+                    drawMesh(Mesh.box(width: 20 * 8 / DepthOfFieldTests.F,
+                                      height: 300 * 8 / DepthOfFieldTests.F, depth: 0.05).glowing(1))
+                }
+                let b = at(0, 0, 3)
+                fill(.white)
                 withState {
                     translate(b.x, b.y, b.z)
                     drawMesh(Mesh.box(width: 40 * 3 / DepthOfFieldTests.F,
@@ -195,6 +217,8 @@ struct DepthOfFieldTests {
     struct Frame {
         let size: Int
         let rgb: [SIMD3<Float>]
+        /// Each pixel's coverage: 1 everywhere over an opaque canvas.
+        let alpha: [Float]
         func lum(_ x: Int, _ y: Int) -> Double {
             let c = rgb[y * size + x]
             return Double(0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z)
@@ -221,16 +245,20 @@ struct DepthOfFieldTests {
         let n = linear.width * linear.height
         let halfs = linear.color.contents().bindMemory(to: Float16.self, capacity: n * 4)
         var rgb = [SIMD3<Float>](repeating: .zero, count: n)
-        for i in 0 ..< n { rgb[i] = SIMD3(Float(halfs[i * 4]), Float(halfs[i * 4 + 1]), Float(halfs[i * 4 + 2])) }
-        return (Frame(size: linear.width, rgb: rgb), renderer)
+        var alpha = [Float](repeating: 0, count: n)
+        for i in 0 ..< n {
+            rgb[i] = SIMD3(Float(halfs[i * 4]), Float(halfs[i * 4 + 1]), Float(halfs[i * 4 + 2]))
+            alpha[i] = Float(halfs[i * 4 + 3])
+        }
+        return (Frame(size: linear.width, rgb: rgb, alpha: alpha), renderer)
     }
 
     /// How many small highlights the renderer's last frame drew as discs of their
-    /// own: the lit slots of its list (a slot is eight floats, the third its blur).
+    /// own: the lit slots of its list (a slot is twelve floats, the third its blur).
     private func litSprites(_ renderer: MetalRenderer) -> Int {
         guard let sprites = renderer.lastLensSprites, sprites.list.storageMode == .shared else { return 0 }
-        let floats = sprites.list.contents().bindMemory(to: Float.self, capacity: sprites.slots * 8)
-        return (0 ..< sprites.slots).reduce(0) { $0 + (floats[$1 * 8 + 2] > 0 ? 1 : 0) }
+        let floats = sprites.list.contents().bindMemory(to: Float.self, capacity: sprites.slots * 12)
+        return (0 ..< sprites.slots).reduce(0) { $0 + (floats[$1 * 12 + 2] > 0 ? 1 : 0) }
     }
 
     private func lens(_ configure: (Lens) -> Void = { _ in }) -> Lens {
@@ -333,6 +361,30 @@ struct DepthOfFieldTests {
         let insideMean = inside.reduce(0, +) / Double(inside.count)
         let spread = inside.map { abs($0 - insideMean) }.max() ?? 0
         #expect(spread / insideMean < 0.25, "the disc's interior strays \(spread / insideMean) of its mean")
+    }
+
+    /// Over a clear canvas a small highlight's disc carries the highlight's coverage
+    /// with its light, so the file is see-through around the disc and holds the disc
+    /// itself: the coverage in the blurred frame adds up to what the sharp frame
+    /// held, and no pixel of the disc is lit with nothing covering it (a present
+    /// pass that keeps the alpha drops light that has none). A highlight a pixel
+    /// across, which the gather alone all but misses.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSmallHighlightKeepsItsCoverageOverAClearCanvas() throws {
+        let d = 9.0
+        func small(_ blurs: Bool) -> Lens {
+            lens { $0.content = .highlight(d); $0.highlightRadius = 0.6; $0.blurs = blurs; $0.clearBackground = true }
+        }
+        let sharp = try render(small(false)), blurred = try render(small(true))
+        let held = sharp.alpha.reduce(0) { $0 + Double($1) }
+        let kept = blurred.alpha.reduce(0) { $0 + Double($1) }
+        #expect(held > 0.5, "the sharp highlight covers \(held) of a pixel, too little to read")
+        #expect(kept / held > 0.95 && kept / held < 1.05, "the disc kept \(kept / held) of the highlight's coverage")
+        var bare = 0
+        for y in 0 ..< Self.size {
+            for x in 0 ..< Self.size where blurred.lum(x, y) > 1e-5 && blurred.alpha[y * Self.size + x] <= 0 { bare += 1 }
+        }
+        #expect(bare == 0, "\(bare) pixels are lit with no coverage")
     }
 
     /// A sharp bar in focus in front of a far highlight cuts its disc at the bar's
@@ -506,6 +558,27 @@ struct DepthOfFieldTests {
             }
         }
         return sum / n
+    }
+
+    /// What a blurred foreground hides shows through it whatever colors stand around
+    /// it. Here the foreground bar and the wall behind it are one white, so every
+    /// pixel the eye sees is that white, and a red bar stands hidden behind the white
+    /// one. Sharp, the frame has no red in it. Through the lens the white bar is a
+    /// veil (narrower than its own blur, it covers three quarters of its middle), and
+    /// the red shows through it. A frame of one visible color is not a frame with
+    /// nothing to blur.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func whatAForegroundHidesShowsThroughItEvenInAFrameOfOneColor() throws {
+        func red(_ f: Frame) -> Double {
+            var sum = 0.0
+            for y in 236 ..< 276 { for x in 246 ..< 266 { let c = f.rgb[y * f.size + x]; sum += Double(c.x - c.y) } }
+            return sum / 800
+        }
+        let sharp = try render(lens { $0.content = .redBarHiddenBehindWhite; $0.blurs = false })
+        let (veiled, renderer) = try renderKeepingRenderer(lens { $0.content = .redBarHiddenBehindWhite })
+        #expect(renderer.hiddenLayerDrawnLastFrame)
+        #expect(red(sharp) < 0.001, "sharp, the frame shows \(red(sharp)) of red")
+        #expect(red(veiled) > 0.03, "through the lens the hidden bar shows \(red(veiled)) of red")
     }
 
     @Test(.enabled(if: Snapshot.hasMetal))
@@ -761,6 +834,22 @@ struct DepthOfFieldTests {
         #expect(MetalRenderer.heldBlurCap(Double.infinity, width: 600, height: 300) == 600)
         #expect(MetalRenderer.heldBlurCap(Double.nan, width: 600, height: 300) == 0)
         #expect(MetalRenderer.heldBlurCap(Float.nan, width: 600, height: 300) == 0)
+    }
+
+    /// No fragment of the tile passes walks more than one side of a tile. A tile is
+    /// as wide as the blur cap, and the cap can be the picture's side, so a tile
+    /// walked whole by one fragment is the whole picture read by a single pixel,
+    /// which the GPU takes for a pass that never ends (one frame of the cap tests
+    /// below came back as a GPU hang that way). Read from the shader source, so
+    /// nothing is drawn.
+    @Test
+    func noTileFragmentWalksMoreThanOneSideOfATile() throws {
+        let fragments = try BlendReadyFragmentTests.fragments(in: "ShaderCombine")
+        for name in ["ollin_fx_lens_dof_tilerows", "ollin_fx_lens_dof_tilemax"] {
+            let body = try #require(fragments.first { $0.name == name }?.body, "\(name) is not in the segment")
+            let loops = body.components(separatedBy: "for (").count - 1
+            #expect(loops == 1, "\(name) holds \(loops) loops where one walks a side of the tile")
+        }
     }
 
     @Test(.enabled(if: Snapshot.hasMetal))

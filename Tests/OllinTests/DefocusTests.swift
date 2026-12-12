@@ -113,6 +113,56 @@ struct DefocusTests {
         }
     }
 
+    /// A light a pixel across keeps its light and opens into an even disc at every
+    /// tier. The gather's taps are spaced wider than such a light at any tier, so
+    /// one pixel finds it and its neighbor misses it; it is taken out of the
+    /// gather's input and drawn as a disc of its own.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aLightOnePixelAcrossOpensIntoAnEvenDisc() throws {
+        let blur = 30.0
+        let sharp = try LinearLuminanceFrame(of: SmallLightProbe.make(maxBlur: 0, quality: .default))
+        #expect(sharp.total > 0.9, "the probe drew no light to blur: \(sharp.total)")
+        for quality in RenderQuality.allCases {
+            let frame = try LinearLuminanceFrame(of: SmallLightProbe.make(maxBlur: blur, quality: quality))
+            var total = 0.0, moment = 0.0, peak = 0.0
+            var inside = [Double]()
+            for y in 0 ..< frame.height {
+                for x in 0 ..< frame.width {
+                    let v = max(frame.at(x, y), 0)
+                    let dx = Double(x) + 0.5 - 300.5, dy = Double(y) + 0.5 - 300.5
+                    let r2 = dx * dx + dy * dy
+                    total += v
+                    moment += v * r2
+                    peak = max(peak, v)
+                    if r2 < (blur - 2) * (blur - 2) { inside.append(v) }
+                }
+            }
+            let kept = total / sharp.total
+            #expect(kept > 0.95 && kept < 1.05, "\(quality): kept \(kept) of its light")
+            // A disc of radius r has a mean squared radius of r²/2.
+            let r = total > 0 ? sqrt(2 * moment / total) : 0
+            #expect(abs(r - blur) < 1, "\(quality): radius \(r) against a blur of \(blur)")
+            let mean = inside.reduce(0, +) / Double(inside.count)
+            let strays = inside.map { abs($0 - mean) }.max() ?? 0
+            #expect(mean > 0 && strays / mean < 0.25,
+                    "\(quality): the disc's interior strays \(mean > 0 ? strays / mean : .infinity) of its mean")
+        }
+    }
+
+    /// A small light on a see-through layer carries its coverage into its disc with
+    /// its light: over a clear canvas the frame holds one pixel's worth of each,
+    /// and no pixel of the disc is lit with nothing covering it (a present pass
+    /// that keeps the alpha drops light that has none).
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSmallLightOnAClearLayerKeepsItsCoverage() throws {
+        let frame = try LinearLuminanceFrame(of: SmallLightProbe.make(maxBlur: 14, quality: .default, overClear: true))
+        let light = frame.total, coverage = frame.alpha.reduce(0, +)
+        #expect(light > 0.95 && light < 1.05, "the disc holds \(light) of the pixel's light")
+        #expect(coverage > 0.95 && coverage < 1.05, "the disc holds \(coverage) of the pixel's coverage")
+        let bare = zip(frame.lum, frame.alpha).filter { $0 > 1e-5 && $1 <= 0 }.count
+        #expect(bare == 0, "\(bare) pixels are lit with no coverage")
+    }
+
     /// `maxBlur` 0 is a pass-through, so the op is free to leave in a sketch.
     @Test(.enabled(if: Snapshot.hasMetal))
     func zeroBlurPassesThrough() throws {
@@ -269,6 +319,38 @@ private final class DiscProbe: Sketch {
                 noStroke(); fill(Color(white: depth))
                 drawCircle(300, 300, radius)
             }, focus: focus, range: range, maxBlur: maxBlur)
+        }
+    }
+}
+
+/// One white pixel on black, the whole layer at the map's far end, so the pixel
+/// blurs by the whole of `maxBlur`. The pixel is a polygon on whole pixels, so it
+/// carries no soft rim and all of its light is in the one pixel.
+private final class SmallLightProbe: Sketch {
+    var maxBlur = 30.0
+    var quality = RenderQuality.default
+    /// The pixel on a see-through layer over a clear canvas, in place of the layer
+    /// filled with black.
+    var overClear = false
+
+    static func make(maxBlur: Double, quality: RenderQuality, overClear: Bool = false) -> SmallLightProbe {
+        let probe = SmallLightProbe()
+        probe.maxBlur = maxBlur; probe.quality = quality; probe.overClear = overClear
+        return probe
+    }
+
+    override var canvasSize: CanvasSize { .square(600) }
+    override func draw() {
+        noLoop()
+        if overClear { background(.clear) }
+        compose {
+            layer {
+                if !overClear { background(.black) }
+                noStroke(); fill(.white)
+                drawPolygon([Vector2(300, 300), Vector2(301, 300), Vector2(301, 301), Vector2(300, 301)])
+            }
+            .defocused(by: aside { background(.white) }, focus: 0, range: 0.05,
+                       maxBlur: maxBlur, quality: quality)
         }
     }
 }
