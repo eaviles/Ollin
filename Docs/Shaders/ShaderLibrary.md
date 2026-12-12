@@ -85,6 +85,10 @@ To mix in OKLab or OKLCH, interpolate there and then convert back. That gives yo
 | `float3 hash33(float3 p3)` | three channels from a `float3`. |
 | `float2 discSample(float2 seed)` | a point in the unit disc, uniform over its *area*. The radius comes from a square root, so samples do not bunch at the center, which is the scatter energy-conserving bokeh needs. |
 | `float3 ballSample(float3 seed)` | a point in the unit ball, uniform over its *volume*. The radius comes from a cube root and the direction is uniform over the sphere, which is the three-dimensional scatter a depth-of-field lens applies to a sample in camera space. |
+| `float3 ballPoint(float3 u)` | the same point from three numbers you drew yourself, each uniform in `[0, 1)`. `ballSample(seed)` is `ballPoint(hash33(seed))`. |
+| `float2 irisPoint(float3 u, uint blades, float turn)` | a point in the iris a lens with straight blades leaves: a regular polygon of `blades` sides with the unit disc's area, uniform over it, from three such numbers. Unturned, the middle of an edge points along `-x`; `turn` is radians counterclockwise. |
+| `float ollin_uniform24(uint3 key)` | one uniform draw in `[0, 1)` on steps of 2⁻²⁴, from three whole numbers. The one to compare a probability against. |
+| `float3 ollin_uniform24x3(uint3 key)` | three such draws from one key. The ones to place a sample with: about half of what `hash13` returns sits on a grid of 1,024 steps, and samples placed on a grid leave a ripple that more samples never average away. |
 
 ## Noise
 

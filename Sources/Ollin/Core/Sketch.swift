@@ -952,7 +952,7 @@ open class Sketch {
             return
         }
         spray.record(into: drawer, camera: camera, width: width, height: height,
-                     seed: { Float(self.random(100)) })
+                     seed: { self.random(100).bitPattern })
     }
 
     // MARK: Compute (spatial hash & artificial life)

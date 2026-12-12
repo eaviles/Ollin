@@ -1669,11 +1669,13 @@ typedef struct {
 // with the linear radiance at each end. `start.w` carries 1 / (points on this line
 // per pass), so every point deposits its share and a line's light per pass is its
 // color whatever its point count; `end.w` carries that count itself, which is
-// where a per-line slot past it learns to stop. Stride 64 (four float4 rows).
+// where a per-line slot past it learns to stop, and `startColor.w` the first of
+// the line's points in a pass under length sampling, which is how a point
+// learns its place among the line's own. Stride 64 (four float4 rows).
 typedef struct {
     simd_float4 start;       // xyz world space; w = 1 / points per pass on this line
     simd_float4 end;         // xyz world space; w = points per pass on this line
-    simd_float4 startColor;  // linear radiance at `start` (w unused)
+    simd_float4 startColor;  // linear radiance at `start`; w = the line's first point in a pass (length sampling)
     simd_float4 endColor;    // linear radiance at `end` (w unused)
 } OllinSprayLine;
 
@@ -1681,14 +1683,16 @@ typedef struct {
 // corner, sampled over its area rather than along a length. `corner.w` carries
 // 1 / (points on this quad per pass), so every point deposits its share and a
 // quad's light per pass is its color whatever its point count, the same rule the
-// lines keep, and `edge1.w` carries the count itself. `texture` is the patch of the spray's picture the quad reads, as
+// lines keep, and `edge1.w` carries the count itself. `edge2.w` is how many
+// rows a pass lays the quad's points out in, and `light.w` the first of its
+// points in a pass under length sampling. `texture` is the patch of the spray's picture the quad reads, as
 // origin xy and size zw in 0...1; a size of zero reads no picture and the light
 // stands alone. Stride 80 (five float4 rows), one row wider than the line's.
 typedef struct {
     simd_float4 corner;      // xyz world space; w = 1 / points per pass on this quad
     simd_float4 edge1;       // xyz world space, from the corner; w = points per pass on this quad
-    simd_float4 edge2;       // xyz world space, from the corner; w unused
-    simd_float4 light;       // linear radiance over the whole quad (w unused)
+    simd_float4 edge2;       // xyz world space, from the corner; w = rows its points are laid out in
+    simd_float4 light;       // linear radiance over the whole quad; w = the quad's first point in a pass (length sampling)
     simd_float4 texture;     // xy origin, zw size, in 0...1; zw zero reads no picture
 } OllinSprayQuad;
 

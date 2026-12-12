@@ -96,7 +96,8 @@ Every kernel gets the [shader library](./ShaderLibrary.md) spliced in for free. 
 - `hash11`/`hash12`/`hash13` → `float`, `hash22` → `float2`, and `hash33` → `float3` are fast hashes for randomness (`hashNM` gives `N` output channels from an `M`-component seed).
 - `valueNoise(float2)` / `valueNoise(float3)` → `float` and `fbm(float2)` give smooth value noise.
 - `curlNoise(float2)` → `float2` is a divergence-free flow field, so particles carried by it swirl without clumping.
-- `discSample(float2 seed)` → `float2` is a point in the unit disc, uniform over its *area*, which is the right scatter for energy-conserving bokeh. `ballSample(float3 seed)` → `float3` is its three-dimensional counterpart, uniform over the unit ball's *volume*. That is the scatter a lens applies to a sample in camera space.
+- `discSample(float2 seed)` → `float2` is a point in the unit disc, uniform over its *area*, which is the right scatter for energy-conserving bokeh. `ballSample(float3 seed)` → `float3` is its three-dimensional counterpart, uniform over the unit ball's *volume*. That is the scatter a lens applies to a sample in camera space. `ballPoint(float3 u)` is the same point from three numbers you drew yourself, and `irisPoint(float3 u, uint blades, float turn)` → `float2` is a point in a bladed iris with the unit disc's area.
+- `ollin_uniform24(uint3 key)` → `float` and `ollin_uniform24x3(uint3 key)` → `float3` are uniform draws on steps of 2⁻²⁴ from three whole numbers, such as the thread, the frame, and which draw it is. Use them to place a sample or to roll against a probability: the float hashes are coarse, and samples placed with them sit on a grid.
 - `ollin_project(camera, world, u.resolution)` projects a world point through a `Camera3D` the sketch packed into the params. See [Projecting through the camera](#camera).
 - `srgbToLinear(float3)` converts when you need linear color.
 

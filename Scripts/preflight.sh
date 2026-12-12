@@ -240,7 +240,7 @@ reader_prose=$(grep -E '^(Guide|Docs)/.*\.md$' <<<"$changed" | grep -vE '^Guide/
 guide_prose=$(grep -E '^Guide/.*\.md$' <<<"$changed" | grep -vE '^Guide/(PLAN|AUTHORING)\.md$')
 hosts=$(grep -E '^(Sources/(OllinLive|OllinLiveCoding|OllinRuntime|OllinRun|OllinProjectGenerator|OllinExamples)/|Scripts/host-gates\.sh$)' <<<"$changed")
 gallery=$(grep -E '^Sources/OllinExamples/' <<<"$changed")
-hero=$(grep -E '^(Examples/Web/BreathingRing/|Sources/Ollin/Export/Web|Sources/OllinShaderText/|Sources/Ollin/Renderer/Shader|Scripts/site-hero\.sh$)' <<<"$changed")
+hero=$(grep -E '^(Examples/Web/BreathingRing/|Sources/Ollin/Export/Web|Sources/OllinShaderText/|Sources/Ollin/Renderer/Shader|Sources/Ollin/Renderer/OllinShader|Scripts/site-hero\.sh$)' <<<"$changed")
 expander=$(grep -E '^(Sources/OllinExpander/|Scripts/web-expander/|External/CLibtess2/|Scripts/build-web-expander\.sh$)' <<<"$changed")
 
 # Which build gates a framework change can reach. A gate reads what some

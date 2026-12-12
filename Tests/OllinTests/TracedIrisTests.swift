@@ -60,8 +60,9 @@ struct TracedIrisTests {
     }
 }
 
-/// Where a blurred light is at least half as bright as its own middle.
-private struct IrisShape {
+/// Where a blurred light is at least half as bright as its own middle. Not private:
+/// the spray's own bladed light is read through it too (`LineSprayLensTests`).
+struct IrisShape {
     let width: Int
     let lit: [Bool]
     /// How far the light reaches along the row through the middle of the picture.
@@ -80,7 +81,7 @@ private struct IrisShape {
         try self.init(OllinApp.image(of: sketch, frame: 1))
     }
 
-    private init(_ image: CGImage) {
+    init(_ image: CGImage) {
         let w = image.width, h = image.height
         let bytes = pixels(of: image)
         // Linear light, then a mean over 7 by 7: a traced pixel holds the handful of
@@ -124,7 +125,7 @@ private struct IrisShape {
 /// eye is 6 from the plane of focus and the opening's radius is 1.2, so at 12 from the
 /// eye and at 4 the round blur would be 31 pixels in radius (the focal length is 309
 /// pixels, and the spread is `1.2 * |1 - 6 / d| * 309 / 6`).
-private final class IrisProbe: Sketch {
+final class IrisProbe: Sketch {
     var lightDistance = 12.0
     /// How far the camera is turned about its own view axis, in radians.
     var roll = 0.0

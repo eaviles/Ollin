@@ -141,18 +141,32 @@ static inline float hash12(float2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
-// A uniform draw in [0, 1) on steps of 2^-24, from three integers: the PCG3D
-// hash taken to the top 24 bits of its first word, which a float holds exactly.
+// Three whole numbers hashed to three (the PCG3D hash): what a draw is keyed
+// by when its key is counters, such as a thread, a frame, and a stream.
+static inline uint3 ollin_pcg3d(uint3 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return v;
+}
+
+// A uniform draw in [0, 1) on steps of 2^-24, from three integers: the hash
+// above taken to the top 24 bits of its first word, which a float holds exactly.
 // The one to compare a probability against. `hash12` rounds the tail of its
 // last product away, so it lands on exactly 0 about once in 1,800 draws, and a
 // chance below that (a forest fire's lightning, a cold magnet's flip) would
 // fire at the floor instead of at its own rate.
 static inline float ollin_uniform24(uint3 v) {
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    v ^= v >> 16u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    return float(v.x >> 8u) * (1.0 / 16777216.0);
+    return float(ollin_pcg3d(v).x >> 8u) * (1.0 / 16777216.0);
+}
+
+// Three such draws from one key, one from each word of the hash. The ones to
+// place a sample with: the float hashes are coarse (about half of what `hash13`
+// returns sits on a grid of 1,024 steps), and a sample placed on a grid leaves
+// a ripple that no number of samples averages away.
+static inline float3 ollin_uniform24x3(uint3 v) {
+    return float3(ollin_pcg3d(v) >> 8u) * (1.0 / 16777216.0);
 }
 
 // 1 channel from a float3 seed, in [0, 1).
@@ -187,47 +201,44 @@ static inline float2 discSample(float2 seed) {
 }
 
 // A point in the unit ball, uniform over its *volume* (radius via the cube root,
-// direction uniform over the sphere), the three-dimensional counterpart of
-// discSample: the scatter a depth-of-field lens applies to a sample in camera
-// space, where a point out of focus lands anywhere in a ball rather than a disc.
-// `seed` is any per-sample value to decorrelate the draws.
-static inline float3 ballSample(float3 seed) {
-    float3 h = hash33(seed);
-    float r = pow(h.x, 1.0 / 3.0);
-    float cosTheta = h.y * 2.0 - 1.0;
+// direction uniform over the sphere), from three numbers each uniform in
+// [0, 1): the scatter a depth-of-field lens applies to a sample in camera
+// space, where a point out of focus lands anywhere in a ball rather than a
+// disc. The caller draws the numbers, so it chooses how good they are.
+static inline float3 ballPoint(float3 u) {
+    float r = pow(u.x, 1.0 / 3.0);
+    float cosTheta = u.y * 2.0 - 1.0;
     float sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
-    float phi = h.z * 6.28318530718;
+    float phi = u.z * 6.28318530718;
     return float3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta) * r;
 }
-// A point in a regular polygon of `sides` blades inscribed in the unit circle,
-// turned by `rotation`: the iris a lens scatters light through when its blades
-// are straight. Uniform over the polygon's area and exact, with no rejection
-// and nothing thrown away, because every wedge of a regular polygon has the
-// same area: one draw picks the wedge, two more place the sample in that
-// wedge's triangle (the square root is what makes a triangle's own sampling
-// uniform rather than bunched at its apex). Returned in the aperture plane
-// with no depth, since an aperture is a hole in a plane rather than a volume.
-static inline float3 bladeSample(float3 seed, uint sides, float rotation) {
-    float3 h = hash33(seed);
-    float step = 6.28318530718 / float(sides);
-    float wedge = floor(h.x * float(sides));
-    float a0 = rotation + wedge * step;
-    float a1 = a0 + step;
-    float edge = sqrt(h.y);
-    float along = h.z;
+
+// ballPoint with its three numbers hashed from `seed`, any per-sample value to
+// decorrelate the draws: the three-dimensional counterpart of discSample.
+static inline float3 ballSample(float3 seed) {
+    return ballPoint(hash33(seed));
+}
+// A point in the iris a lens with straight blades leaves, from three numbers
+// each uniform in [0, 1): a regular polygon of `blades` sides with the area of
+// the unit disc, so a count of blades changes a highlight's shape and not the
+// area it covers or the light it holds. With no turn the middle of an edge
+// points along -x (an odd count points a corner along +x, an even one a flat
+// side); `turn` is radians counterclockwise from there. Uniform over the
+// polygon's area and exact, with no rejection and nothing thrown away, because
+// every wedge of a regular polygon has the same area: one number picks the
+// wedge, two more place the point in that wedge's triangle (the square root is
+// what makes a triangle's own sampling uniform rather than bunched at its
+// apex). A point in the aperture plane, which has no depth.
+static inline float2 irisPoint(float3 u, uint blades, float turn) {
+    float n = float(max(blades, 3u));
+    float span = 6.28318530718 / n;
+    float reach = sqrt(6.28318530718 / (n * sin(span)));
+    float wedge = min(floor(u.x * n), n - 1.0);
+    float a0 = turn + 3.14159265359 + 0.5 * span + wedge * span;
+    float a1 = a0 + span;
     float2 corner0 = float2(cos(a0), sin(a0));
     float2 corner1 = float2(cos(a1), sin(a1));
-    float2 point = edge * ((1.0 - along) * corner0 + along * corner1);
-    return float3(point, 0.0);
-}
-
-// A point in the unit square, for an aperture whose shape is a picture rather
-// than a count of blades: the mask is read at the same spot the sample takes,
-// so what the picture is dark at, the lens does not pass.
-static inline float3 maskSample(float3 seed, thread float2 &uv) {
-    float3 h = hash33(seed);
-    uv = float2(h.x, h.y);
-    return float3(h.x * 2.0 - 1.0, h.y * 2.0 - 1.0, 0.0);
+    return reach * sqrt(u.y) * ((1.0 - u.z) * corner0 + u.z * corner1);
 }
 // OLLIN_LIB_END hash
 

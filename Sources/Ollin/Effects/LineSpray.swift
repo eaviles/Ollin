@@ -180,13 +180,29 @@ public enum Aperture: @unchecked Sendable, Equatable {
     /// The round default: a uniform spot in a ball, the scatter every picture
     /// made before there was a choice.
     case round
-    /// An iris of `count` straight blades, turned by `rotation` radians. Three
-    /// or more; below that there is no shape to scatter in and it reads round.
+    /// An iris of `count` straight blades, turned by `rotation` radians
+    /// counterclockwise on the canvas. Three or more; below that there is no
+    /// shape to scatter in and it reads round.
+    ///
+    /// The polygon has the area of the circle a round opening of the same
+    /// `strength` reaches, so a count of blades changes a highlight's shape
+    /// and not its light or the area it covers.
+    /// Unturned, a light past the plane of focus has the middle of an edge on
+    /// its left, so an odd count points a corner to the right: the way round
+    /// the canvas camera's blur and a traced export draw the same iris. A
+    /// light nearer than the plane of focus is turned half around, as a lens
+    /// turns it.
     case blades(count: Int, rotation: Double)
     /// A shape drawn or loaded: the image is read across the aperture, and a
     /// sample's light is multiplied by what it finds, so white passes and black
-    /// stops. Only the red channel is read, since a mask has one number. A
-    /// layer the sketch draws is read as drawn this frame.
+    /// stops. Only the red channel is read, since a mask has one number, and
+    /// it is read as light: a file's gray of 128 passes 0.22 of the light, the
+    /// gray it is when the picture is drawn.
+    ///
+    /// A light past the plane of focus takes the picture's shape the way the
+    /// picture is drawn, its top at the top, and a light nearer than the plane
+    /// of focus takes it turned half around, as a lens turns it. A layer the
+    /// sketch draws is read as drawn this frame.
     case picture(Image)
 
     /// An iris of `count` straight blades, unturned: `.blades(6)` is the
@@ -288,11 +304,12 @@ public struct Bokeh: Sendable, Equatable {
 /// Lines of light rendered as depth of field: the sandpainting lens.
 ///
 /// Give it an array of `SprayLine`s once. Each frame, `drawLineSpray` scatters a
-/// pass of points along them on the GPU (a fresh spot on each line, then a fresh
-/// spot in the bokeh ball around it, projected through the sketch's camera), adds
-/// them as light into an `Accumulator`, and the running mean converges into a
-/// photograph with a real lens: lines on the focal plane sharp, the rest
-/// dissolved into bokeh, no blur filter anywhere. Print it with `developed`.
+/// pass of points along them on the GPU (each point a fresh spot in its own
+/// equal piece of its line, then a fresh spot in the bokeh ball around it,
+/// projected through the sketch's camera), adds them as light into an
+/// `Accumulator`, and the running mean converges into a photograph with a real
+/// lens: lines on the focal plane sharp, the rest dissolved into bokeh, no blur
+/// filter anywhere. Print it with `developed`.
 ///
 /// ```swift
 /// var spray: LineSpray!
@@ -360,8 +377,16 @@ public final class LineSpray {
     /// multiplied by what it finds there, so a photograph or a sheet of glyphs
     /// becomes an object made of light for the lens to throw out of focus.
     ///
-    /// The texels are read as **linear** light, the same units a quad's own
-    /// `light` is in. Changing the picture restarts the average, and so does
+    /// The texels are read as light, the same units a quad's own `light` is
+    /// in and what the picture shows when it is drawn: a file's colors are
+    /// decoded on the way, so its gray of 128 is 0.22 of white, and a layer or
+    /// a kernel's output is read as it stands. A patch reads its own texels
+    /// and none of its neighbor's on a sheet: the read is held half a texel
+    /// inside the patch's edges, as a part of a picture drawn with
+    /// `drawImage(_:in:source:)` is, so a patch thinner than a texel reads its
+    /// middle. A picture whose rows run from the bottom is read the way it is
+    /// drawn. Changing the picture
+    /// restarts the average, and so does
     /// writing its pixels; a layer the sketch draws is read as drawn this
     /// frame, and naming the same layer again each frame changes nothing. A
     /// layer whose drawing changes is the sketch's to `reset()`, since the
@@ -373,7 +398,7 @@ public final class LineSpray {
             case let (now?, before?) where now.isSamePicture(as: before): return
             default: break
             }
-            pictureSource = picture.map { ImageComputeTexture($0) }
+            pictureSource = picture.map { ImageComputeTexture($0, readsLight: true) }
             sceneEdits &+= 1
             reset()
         }
@@ -536,6 +561,12 @@ public final class LineSpray {
     /// over when the sketch is driven again). A spray is drawn once a frame: a
     /// second draw would share the first one's records and points.
     private var lastDrawn: Recording?
+    /// How many frames this spray has scattered, which goes into each frame's
+    /// word: a sketch that hands over the same random number every frame (one
+    /// that reseeds its generator at the top of `draw()`) still gets new points
+    /// each time. It counts from the spray's making and `reset()` leaves it, so
+    /// a run repeats and a restarted mean does not draw its first points again.
+    private var draws: UInt32 = 0
     private struct Recording: Equatable {
         var drawer: UInt64
         var frame: Int
@@ -550,7 +581,9 @@ public final class LineSpray {
     /// What a pass depends on; a change to any of it restarts the average. Of
     /// the camera it is the two matrices the kernels project through, since
     /// nothing else of it reaches a sample (its own iris is the canvas
-    /// blur's), and of a picture it is how many times its pixels were written.
+    /// blur's), and of a picture it is how many times its pixels were written
+    /// and which way up its rows run: one texture named again the other way
+    /// up is the same picture to every other comparison here.
     private struct Signature: Equatable {
         var view: simd_float4x4
         var projection: simd_float4x4
@@ -562,6 +595,8 @@ public final class LineSpray {
         var sceneEdits: Int
         var pictureEdits: Int
         var apertureEdits: Int
+        var pictureFlips: Bool
+        var apertureFlips: Bool
     }
 
     init(lines: [SprayLine], sampling: Sampling, passesPerFrame: Int, bokeh: Bokeh,
@@ -681,6 +716,10 @@ public final class LineSpray {
         var records: [OllinSprayLine] = []
         records.reserveCapacity(lines.count)
         let packs = sampling.packsLitPrimitives
+        // Where each line's points start in a pass under length sampling, the
+        // order the point table names them in. A `Float` holds it exactly: a
+        // frame scatters no more points than a `Float` counts.
+        var first = 0
         for (i, line) in lines.enumerated() {
             let n = counts[i]
             if packs && n == 0 { continue }
@@ -689,8 +728,9 @@ public final class LineSpray {
                 start: SIMD4<Float>(Float(line.start.x), Float(line.start.y), Float(line.start.z),
                                     n > 0 ? 1 / Float(n) : 0),
                 end: SIMD4<Float>(Float(line.end.x), Float(line.end.y), Float(line.end.z), Float(n)),
-                startColor: SIMD4<Float>(Float(a.x), Float(a.y), Float(a.z), 0),
+                startColor: SIMD4<Float>(Float(a.x), Float(a.y), Float(a.z), Float(first)),
                 endColor: SIMD4<Float>(Float(b.x), Float(b.y), Float(b.z), 0)))
+            first += n
         }
         while records.count < lines.count { records.append(OllinSprayLine()) }
         return records
@@ -775,64 +815,182 @@ public final class LineSpray {
         }
     }
 
+    /// The rows a quad's `points` are laid out in for one pass, so that its
+    /// cells come out near square: the count's square root on a square quad,
+    /// more on one that is long along its second edge and fewer on one long
+    /// along its first, one at least and never more than there are points.
+    static func quadRows(points: Int, edge1: Double, edge2: Double) -> Int {
+        guard points > 1, edge1.isFinite, edge2.isFinite, edge2 > 0 else { return 1 }
+        guard edge1 > 0 else { return points }
+        let rows = (Double(points) * edge2 / edge1).squareRoot().rounded()
+        return min(points, max(1, rows.int() ?? points))
+    }
+
+    /// The word one frame's points are keyed by: the random number the sketch
+    /// gave the draw, so another seed is another set of points, mixed with the
+    /// spray's own count of draws, so a sketch that hands over the same number
+    /// every frame still gets new points. The mixing is the finishing step of
+    /// the SplitMix64 generator.
+    static func frameSeed(random: UInt64, draw: UInt32) -> UInt32 {
+        var z = random &+ (UInt64(draw) &+ 1) &* 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return UInt32(truncatingIfNeeded: z ^ (z >> 31))
+    }
+
     /// The GPU records: each quad's corner and edges, its light, the patch of
     /// the picture it reads, its share of a pass (`corner.w`, one over its
-    /// point count), which is what keeps the light the whole quad's, and the
-    /// count itself (`edge1.w`). Packed under per-line sampling exactly as
-    /// the lines' records are.
+    /// point count), which is what keeps the light the whole quad's, the
+    /// count itself (`edge1.w`), the rows that count is laid out in
+    /// (`edge2.w`), and the first of its points in a pass under length
+    /// sampling (`light.w`). Packed under per-line sampling exactly as the
+    /// lines' records are.
     static func quadRecords(for quads: [SprayQuad], counts: [Int], sampling: Sampling) -> [OllinSprayQuad] {
         var records: [OllinSprayQuad] = []
         records.reserveCapacity(quads.count)
         let packs = sampling.packsLitPrimitives
+        var first = 0
         for (i, quad) in quads.enumerated() {
             let n = counts[i]
             if packs && n == 0 { continue }
             let bounds = quad.pictureBounds
+            let rows = quadRows(points: n, edge1: quad.edge1.length, edge2: quad.edge2.length)
             records.append(OllinSprayQuad(
                 corner: SIMD4<Float>(Float(quad.corner.x), Float(quad.corner.y), Float(quad.corner.z),
                                      n > 0 ? 1 / Float(n) : 0),
                 edge1: SIMD4<Float>(Float(quad.edge1.x), Float(quad.edge1.y), Float(quad.edge1.z), Float(n)),
-                edge2: SIMD4<Float>(Float(quad.edge2.x), Float(quad.edge2.y), Float(quad.edge2.z), 0),
-                light: SIMD4<Float>(Float(quad.light.x), Float(quad.light.y), Float(quad.light.z), 0),
+                edge2: SIMD4<Float>(Float(quad.edge2.x), Float(quad.edge2.y), Float(quad.edge2.z), Float(rows)),
+                light: SIMD4<Float>(Float(quad.light.x), Float(quad.light.y), Float(quad.light.z),
+                                    Float(first)),
                 texture: SIMD4<Float>(Float(bounds?.x ?? 0), Float(bounds?.y ?? 0),
                                       Float(bounds?.width ?? 0), Float(bounds?.height ?? 0))))
+            first += n
         }
         while records.count < quads.count { records.append(OllinSprayQuad()) }
         return records
     }
 
-    /// What both kernels read at buffer 11, declared once so the two cannot
-    /// drift apart. The counts are whole numbers and travel as such, so none
-    /// of them is rounded on the way: a `float` holds a count exactly only as
-    /// far as the most points a frame scatters.
-    static let paramsDeclaration = """
+    /// What both kernels share, declared once so the two cannot drift apart:
+    /// the block they read at buffer 11, and the lens every sample goes
+    /// through. The counts are whole numbers and travel as such, so none of
+    /// them is rounded on the way: a `float` holds a count exactly only as far
+    /// as the most points a frame scatters.
+    static let sharedDeclarations = """
         struct OllinSprayParams {
             OllinCameraMatrices camera;
             float4 lens;   // x focal distance, y strength, z minimum size, w power
-            float4 misc;   // x attenuation, y point size, z unused, w seed
-            float4 hole;   // x blades (0 none), y rotation, z 1 when a mask is bound
+            float4 misc;   // x attenuation, y point size, z 1 when the quads' picture
+                           // has its rows from the bottom
+            float4 hole;   // x blades (0 none), y rotation, z 1 when a mask is bound,
+                           // w 1 when the mask has its rows from the bottom
             uint4 counts;  // x points per pass, y slots per primitive under per-line
-                           // sampling (0 reads the table), z the first particle written
+                           // sampling (0 reads the table), z the first particle
+                           // written, w the word this frame's points are keyed by
         };
+
+        // The numbers a point draws come from a key of three whole numbers: the
+        // point's thread, the frame's word, and which draw it is. Each kind of
+        // primitive has its own pair, so the same thread of a line and of a
+        // quad are scattered apart, and where a sample sits never decides where
+        // the lens sends it.
+        constant uint kSprayLinePlace = 0x4C31u;
+        constant uint kSprayLineLens = 0x4C32u;
+        constant uint kSprayQuadPlace = 0x5131u;
+        constant uint kSprayQuadLens = 0x5132u;
+
+        // A particle that draws nothing: a slot no sample fills, or a sample
+        // the camera does not see.
+        static inline OllinParticle ollin_spray_nothing() {
+            OllinParticle o;
+            o.position = float2(-16.0);
+            o.velocity = float2(0.0);
+            o.color = float4(0.0);
+            o.size = 0.0;
+            o.life = 1.0;
+            o.seedA = 0.0;
+            o.seedB = 0.0;
+            return o;
+        }
+
+        // One sample through the lens: a spot in the bokeh ball around it in
+        // camera space, faded by attenuation and projected through the camera,
+        // as the particle the light path draws. `drawn` is the three numbers
+        // that place it in the opening, each uniform in [0, 1).
+        static inline OllinParticle ollin_spray_sample(float3 world, float3 light, float3 drawn,
+                                                      texture2d<float> mask,
+                                                      constant OllinComputeUniforms &u,
+                                                      constant OllinSprayParams &p) {
+            // Into camera space; the defocus is measured along the view axis.
+            float3 eye = (p.camera.view * float4(world, 1.0)).xyz;
+            // A sample outside the camera's depth range is not drawn, as nothing
+            // else there is. The range is asked of the sample and never of where
+            // the lens scatters it, so a blur that crosses the near or the far
+            // plane loses nothing to them. A place that is not a number fails
+            // every comparison here and is dropped with the rest.
+            float4 seen = p.camera.projection * float4(eye, 1.0);
+            if (!(seen.w > 0.0 && seen.z >= 0.0 && seen.z <= seen.w)) { return ollin_spray_nothing(); }
+            // Past the plane of focus a light takes the opening's own shape,
+            // and nearer than it the shape turned half around, as a lens
+            // turns it: `side` is which of the two this sample is.
+            float past = -eye.z - p.lens.x;
+            float side = past < 0.0 ? -1.0 : 1.0;
+            float defocus = abs(past);
+            float radius = max(pow(defocus, p.lens.w) * p.lens.y, p.lens.z);
+            // The aperture: the shape the sample is scattered through, which is
+            // what a point too far from focus turns into. Round is the ball,
+            // untouched; blades place the sample in the iris exactly; a mask
+            // takes the square and lets the picture say what passes.
+            uint blades = uint(p.hole.x);
+            if (blades >= 3u) {
+                eye += float3(irisPoint(drawn, blades, p.hole.y) * (side * radius), 0.0);
+            } else if (p.hole.z > 0.5) {
+                // The picture is read where the sample went through it, its
+                // top row at the top of the opening: the picture's rows run
+                // down, and camera space's y runs up.
+                float2 uv = drawn.xy;
+                float2 across = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+                eye += float3(across * (side * radius), 0.0);
+                if (p.hole.w > 0.5) { uv.y = 1.0 - uv.y; }
+                constexpr sampler maskSampler(filter::linear, address::clamp_to_edge);
+                light *= mask.sample(maskSampler, uv, level(0)).r;
+            } else {
+                eye += ballPoint(drawn) * radius;
+            }
+            light *= exp(-defocus * p.misc.x);
+
+            float4 screen = ollin_project_eye(p.camera, eye, u.resolution);
+            // Scattered behind the camera, or to no place at all: draw nothing.
+            if (!(screen.w > 0.0) || !all(isfinite(screen.xy))) { return ollin_spray_nothing(); }
+            // A point's whole light lands in its disc: alpha spreads it over the
+            // disc's area in canvas points, so the exposure is the same at any size.
+            float size = max(p.misc.y, 1e-3);
+            OllinParticle o = ollin_spray_nothing();
+            o.position = screen.xy;
+            o.size = size;
+            o.color = float4(light, 1.27323954474 / (size * size));
+            return o;
+        }
         """
 
     /// The bytes of an `OllinSprayParams` for one dispatch: `perPass` points a
     /// pass over the dispatch's own primitives, `slots` of them to each under
     /// per-line sampling (0 to read the table), written from particle `first`.
     static func lensParams(camera: Camera3D, aspect: Double, bokeh: Bokeh, pointSize: Double,
-                           seed: Float, hasMask: Bool,
-                           perPass: Int, slots: Int, first: Int) -> ComputeParams {
+                           seed: UInt32, hasMask: Bool,
+                           perPass: Int, slots: Int, first: Int,
+                           pictureFlips: Bool = false) -> ComputeParams {
         var params = ComputeParams()
         params.append(camera: camera, aspect: aspect)
         params.append(SIMD4<Float>(Float(bokeh.focalDistance), Float(bokeh.strength),
                                    Float(bokeh.minSize), Float(bokeh.power)))
-        params.append(SIMD4<Float>(Float(bokeh.attenuation), Float(pointSize), 0, seed))
+        params.append(SIMD4<Float>(Float(bokeh.attenuation), Float(pointSize), pictureFlips ? 1 : 0, 0))
         params.append(SIMD4<Float>(Float(bokeh.aperture.bladeCount), Float(bokeh.aperture.rotation),
-                                   hasMask ? 1 : 0, 0))
+                                   hasMask ? 1 : 0,
+                                   bokeh.aperture.picture?.flipsVertically == true ? 1 : 0))
         params.append(UInt32(clamping: perPass))
         params.append(UInt32(clamping: slots))
         params.append(UInt32(clamping: first))
-        params.append(UInt32(0))
+        params.append(seed)
         return params
     }
 
@@ -841,13 +999,19 @@ public final class LineSpray {
     /// space, fades by attenuation, projects through the camera, and writes the
     /// particle the light path draws.
     ///
+    /// A pass spreads a line's points evenly: with `n` of them the line is `n`
+    /// equal pieces, each point owns one, and it lands anywhere inside its own.
+    /// A stretch of the line then gets the same number of points every pass,
+    /// to within one at each of its ends, where points thrown at random leave
+    /// the number to chance.
+    ///
     /// Under per-line sampling a thread finds its line by dividing its place in
     /// the pass by the slots each line owns, and a slot past the line's own
     /// count (a weight below 1 asked for fewer) marks its particle empty and
     /// stops there, before any of the lens. Under length sampling the table
     /// names the line.
     static let kernel = ComputeKernel(entry: "ollin_line_spray", """
-        \(paramsDeclaration)
+        \(sharedDeclarations)
 
         kernel void ollin_line_spray(device const OllinSprayLine *lines [[buffer(0)]],
                                      device const uint *lineOf [[buffer(1)]],
@@ -864,71 +1028,38 @@ public final class LineSpray {
             OllinSprayLine line = lines[index];
             uint slot = p.counts.z + id;
             if (slots > 0u && point - index * slots >= uint(line.end.w)) {
-                out[slot].size = 0.0;   // a slot this line's weight leaves unused
+                out[slot] = ollin_spray_nothing();   // a slot this line's weight leaves unused
                 return;
             }
 
-            // Fresh randomness per point per frame, from small seed parts.
-            float3 seed = float3(float(id & 4095u), float(id >> 12u), p.misc.w);
-            float t = hash13(seed);
+            // The point's place among its line's own, and its piece of the line.
+            uint count = max(uint(line.end.w), 1u);
+            uint rank = min(slots > 0u ? point - index * slots : point - uint(line.startColor.w),
+                            count - 1u);
+            float3 place = ollin_uniform24x3(uint3(id, p.counts.w, kSprayLinePlace));
+            float t = (float(rank) + place.x) / float(count);
             float3 world = mix(line.start.xyz, line.end.xyz, t);
             float3 light = mix(line.startColor.xyz, line.endColor.xyz, t) * line.start.w;
-
-            // Into camera space; the defocus is measured along the view axis.
-            float3 eye = (p.camera.view * float4(world, 1.0)).xyz;
-            float defocus = abs(-eye.z - p.lens.x);
-            float radius = max(pow(defocus, p.lens.w) * p.lens.y, p.lens.z);
-            // The aperture: the shape the sample is scattered through, which is
-            // what a point too far from focus turns into. Round is the ball,
-            // untouched; blades place the sample in the polygon exactly; a
-            // mask takes the square and lets the picture say what passes.
-            float3 spot = seed + float3(7.3, 1.9, 4.1);
-            uint blades = uint(p.hole.x);
-            if (blades >= 3u) {
-                eye += bladeSample(spot, blades, p.hole.y) * radius;
-            } else if (p.hole.z > 0.5) {
-                float2 uv;
-                float3 offset = maskSample(spot, uv);
-                constexpr sampler maskSampler(filter::linear, address::clamp_to_edge);
-                eye += offset * radius;
-                light *= mask.sample(maskSampler, uv, level(0)).r;
-            } else {
-                eye += ballSample(spot) * radius;
-            }
-            light *= exp(-defocus * p.misc.x);
-
-            float4 screen = ollin_project_eye(p.camera, eye, u.resolution);
-            OllinParticle o;
-            o.velocity = float2(0.0);
-            o.life = 1.0;
-            o.seedA = 0.0;
-            o.seedB = 0.0;
-            if (screen.w <= 0.0) {          // behind the camera: draw nothing
-                o.position = float2(-16.0);
-                o.size = 0.0;
-                o.color = float4(0.0);
-                out[slot] = o;
-                return;
-            }
-            // A point's whole light lands in its disc: alpha spreads it over the
-            // disc's area in canvas points, so the exposure is the same at any size.
-            float size = max(p.misc.y, 1e-3);
-            o.position = screen.xy;
-            o.size = size;
-            o.color = float4(light, 1.27323954474 / (size * size));
-            out[slot] = o;
+            float3 drawn = ollin_uniform24x3(uint3(id, p.counts.w, kSprayLineLens));
+            out[slot] = ollin_spray_sample(world, light, drawn, mask, u, p);
         }
         """)
 
     /// The quad scatter kernel: one thread per point per pass over the surfaces.
     ///
     /// The same lens, the same layout, and the same deposit as the lines'. What
-    /// differs is the sample: two numbers place it anywhere on the
-    /// parallelogram, and the same two read the picture at the matching spot,
-    /// so a texel travels with the place it belongs to rather than with the
-    /// thread.
+    /// differs is the sample: two numbers place it on the parallelogram, and
+    /// the same two read the picture at the matching spot, so a texel travels
+    /// with the place it belongs to rather than with the thread.
+    ///
+    /// A pass spreads a quad's points evenly too. The quad is cut into as many
+    /// cells of one area as it has points: rows along its second edge, as many
+    /// as keep the cells near square, each row as tall as its share of the
+    /// points and cut into that many cells along the first edge. Any count
+    /// works, a prime one included, since rows need not hold the same number:
+    /// the first few hold one more than the rest.
     static let quadKernel = ComputeKernel(entry: "ollin_quad_spray", """
-        \(paramsDeclaration)
+        \(sharedDeclarations)
 
         kernel void ollin_quad_spray(device const OllinSprayQuad *quads [[buffer(0)]],
                                      device const uint *quadOf [[buffer(1)]],
@@ -946,14 +1077,27 @@ public final class LineSpray {
             OllinSprayQuad quad = quads[index];
             uint slot = p.counts.z + id;
             if (slots > 0u && point - index * slots >= uint(quad.edge1.w)) {
-                out[slot].size = 0.0;   // a slot this quad's weight leaves unused
+                out[slot] = ollin_spray_nothing();   // a slot this quad's weight leaves unused
                 return;
             }
 
-            // Fresh randomness per point per frame, from small seed parts.
-            float3 seed = float3(float(id & 4095u), float(id >> 12u), p.misc.w);
-            float su = hash13(seed);
-            float sv = hash13(seed + float3(3.7, 8.1, 2.3));
+            // The point's place among its quad's own, and its cell of the quad.
+            uint count = max(uint(quad.edge1.w), 1u);
+            uint rank = min(slots > 0u ? point - index * slots : point - uint(quad.light.w),
+                            count - 1u);
+            // Every row holds `each` cells, and the first `longRows` one more,
+            // which is every point accounted for; `start` is the first point
+            // of this point's row.
+            uint rows = clamp(uint(quad.edge2.w), 1u, count);
+            uint each = count / rows;
+            uint longRows = count - each * rows;
+            uint longEnd = longRows * (each + 1u);
+            uint cells = rank < longEnd ? each + 1u : each;
+            uint start = rank < longEnd ? rank / cells * cells
+                                        : longEnd + (rank - longEnd) / cells * cells;
+            float3 place = ollin_uniform24x3(uint3(id, p.counts.w, kSprayQuadPlace));
+            float su = (float(rank - start) + place.x) / float(cells);
+            float sv = (float(start) + place.y * float(cells)) / float(count);
             float3 world = quad.corner.xyz + su * quad.edge1.xyz + sv * quad.edge2.xyz;
             float3 light = quad.light.xyz * quad.corner.w;
 
@@ -961,51 +1105,22 @@ public final class LineSpray {
             // means the quad carries no picture and its light stands alone.
             if (quad.texture.z > 0.0 && quad.texture.w > 0.0) {
                 constexpr sampler pictureSampler(filter::linear, address::clamp_to_edge);
-                float2 uv = quad.texture.xy + float2(su, sv) * quad.texture.zw;
+                // The read is held half a texel inside the patch's own edges,
+                // the rule a part of a picture drawn through `drawImage` with
+                // a source rectangle keeps, so the filter never reaches the
+                // texels of the tile beside it on a sheet. A patch thinner
+                // than a texel reads its middle, which keeps a picture cut
+                // into quads finer than its texels a smooth ramp.
+                float2 texel = 0.5 / float2(float(picture.get_width()), float(picture.get_height()));
+                float2 middle = quad.texture.xy + 0.5 * quad.texture.zw;
+                float2 low = min(quad.texture.xy + texel, middle);
+                float2 high = max(quad.texture.xy + quad.texture.zw - texel, middle);
+                float2 uv = clamp(quad.texture.xy + float2(su, sv) * quad.texture.zw, low, high);
+                if (p.misc.z > 0.5) { uv.y = 1.0 - uv.y; }
                 light *= picture.sample(pictureSampler, uv, level(0)).rgb;
             }
-
-            // Into camera space; the defocus is measured along the view axis.
-            float3 eye = (p.camera.view * float4(world, 1.0)).xyz;
-            float defocus = abs(-eye.z - p.lens.x);
-            float radius = max(pow(defocus, p.lens.w) * p.lens.y, p.lens.z);
-            // The aperture: the shape the sample is scattered through, which is
-            // what a point too far from focus turns into. Round is the ball,
-            // untouched; blades place the sample in the polygon exactly; a
-            // mask takes the square and lets the picture say what passes.
-            float3 spot = seed + float3(7.3, 1.9, 4.1);
-            uint blades = uint(p.hole.x);
-            if (blades >= 3u) {
-                eye += bladeSample(spot, blades, p.hole.y) * radius;
-            } else if (p.hole.z > 0.5) {
-                float2 uv;
-                float3 offset = maskSample(spot, uv);
-                constexpr sampler maskSampler(filter::linear, address::clamp_to_edge);
-                eye += offset * radius;
-                light *= mask.sample(maskSampler, uv, level(0)).r;
-            } else {
-                eye += ballSample(spot) * radius;
-            }
-            light *= exp(-defocus * p.misc.x);
-
-            float4 screen = ollin_project_eye(p.camera, eye, u.resolution);
-            OllinParticle o;
-            o.velocity = float2(0.0);
-            o.life = 1.0;
-            o.seedA = 0.0;
-            o.seedB = 0.0;
-            if (screen.w <= 0.0) {          // behind the camera: draw nothing
-                o.position = float2(-16.0);
-                o.size = 0.0;
-                o.color = float4(0.0);
-                out[slot] = o;
-                return;
-            }
-            float size = max(p.misc.y, 1e-3);
-            o.position = screen.xy;
-            o.size = size;
-            o.color = float4(light, 1.27323954474 / (size * size));
-            out[slot] = o;
+            float3 drawn = ollin_uniform24x3(uint3(id, p.counts.w, kSprayQuadLens));
+            out[slot] = ollin_spray_sample(world, light, drawn, mask, u, p);
         }
         """)
 
@@ -1014,8 +1129,10 @@ public final class LineSpray {
     ///
     /// `seed` is asked for once the frame is certain to scatter, so a draw that
     /// is refused spends nothing of the sketch's, its random numbers included.
+    /// It is the bits of a random number of the sketch's, which the spray mixes
+    /// with its own count of draws into the word the frame's points are keyed by.
     func record(into drawer: Drawer, camera: Camera3D, width: Double, height: Double,
-                seed: () -> Float) {
+                seed: () -> UInt64) {
         // A recording holds only replayable geometry, and the accumulator's
         // block would be refused inside one: nothing of the spray is spent.
         guard !drawer.isRecordingBatch else {
@@ -1040,10 +1157,11 @@ public final class LineSpray {
             return
         }
         lastDrawn = recording
-        let seed = seed()
+        let seed = LineSpray.frameSeed(random: seed(), draw: draws)
+        draws &+= 1
         if bokeh.aperture != apertureShape {
             apertureShape = bokeh.aperture
-            apertureSource = bokeh.aperture.picture.map { ImageComputeTexture($0) }
+            apertureSource = bokeh.aperture.picture.map { ImageComputeTexture($0, readsLight: true) }
         }
 
         let aspect = height > 0 ? width / height : 1
@@ -1054,7 +1172,9 @@ public final class LineSpray {
                                   lines: lines.count, quads: quads.count,
                                   sceneEdits: sceneEdits,
                                   pictureEdits: picture?.pixelGeneration ?? 0,
-                                  apertureEdits: bokeh.aperture.picture?.pixelGeneration ?? 0)
+                                  apertureEdits: bokeh.aperture.picture?.pixelGeneration ?? 0,
+                                  pictureFlips: picture?.flipsVertically == true,
+                                  apertureFlips: bokeh.aperture.picture?.flipsVertically == true)
         if signature != lastSignature {
             lastSignature = signature
             accumulator.reset()
@@ -1088,7 +1208,8 @@ public final class LineSpray {
             func params(perPass: Int, first: Int) -> [UInt8] {
                 LineSpray.lensParams(camera: camera, aspect: aspect, bokeh: bokeh, pointSize: pointSize,
                                      seed: seed, hasMask: apertureSource != nil,
-                                     perPass: perPass, slots: slots, first: first).bytes
+                                     perPass: perPass, slots: slots, first: first,
+                                     pictureFlips: picture?.flipsVertically == true).bytes
             }
 
             let write = points.write
