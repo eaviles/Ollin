@@ -2250,7 +2250,9 @@ carries the camera geometry stamped on a 3D target's depth layer for the ambient
 occlusion and reflection combines, so it carries `apertureBlades` too, and
 `.defocus` falls back to it. That is what makes one line, `camera.apertureBlades =
 6`, shape the live blur, every lens-flare ghost, and the path-traced export's own
-highlights together. A hand-drawn depth ramp carries no camera and stays round
+highlights together.
+The traced lens draws its lens points from the polygon the blur weighs (`ollin_dof_aperture`). Its corners sit `sqrt(pi / (n sin(pi/n) cos(pi/n)))` of the aperture out, which gives it the round opening's area, and it is laid on the picture's own right, read from the inverse view-projection, with a corner half a blade and half a turn from that axis. A lens point lands on the picture as it stands behind the focus and turned half around in front of it, so an odd count points a corner at the picture's right behind the focus, as the blur does. The tracer's tangent basis follows the view axis alone: with it a rolled camera's highlights kept the world's right, and at the aperture's own radius a triangle had 41% of the blur's area.
+A hand-drawn depth ramp carries no camera and stays round
 unless the call names a count itself.
 
 **The envelope is the tap budget, and the smallest sources leave it.** The spiral

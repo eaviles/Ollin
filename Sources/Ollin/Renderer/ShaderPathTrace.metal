@@ -1317,14 +1317,35 @@ kernel void ollin_pt_trace(uint2 lane [[thread_position_in_grid]],
                 // highlight takes its shape. Pick a wedge, then a point in it,
                 // which covers the polygon evenly. The same blade count shapes
                 // every lens-flare ghost, so the two agree about the lens.
+                //
+                // It is the polygon the canvas blur draws (`ollin_dof_aperture`),
+                // so one camera gives one highlight either way: as much area as
+                // the round opening (n c^2 sin(2 pi / n) / 2 = pi R^2 for the
+                // corners' distance c), and turned by the picture rather than by
+                // the view axis alone. The first axis is the picture's own right,
+                // and a corner sits half a blade and half a turn from it, which
+                // points a corner of an odd count at the right for a light behind
+                // the focus and at the left for one in front. The second axis may
+                // run up or down the picture: the polygon is its own mirror there.
                 float blades = pt.lens.z;
+                float halfBlade = 3.14159265359 / blades;
+                float corner = pt.lens.x
+                    * sqrt(3.14159265359 / (blades * sin(halfBlade) * cos(halfBlade)));
+                float4 midH  = pt.inverseViewProjection * float4(0.0, 0.0, 0.0, 1.0);
+                float4 sideH = pt.inverseViewProjection * float4(1.0, 0.0, 0.0, 1.0);
+                float3 across = sideH.xyz / sideH.w - midH.xyz / midH.w;
+                across -= forward * dot(across, forward);
+                if (dot(across, across) > 1e-20) {
+                    lt = normalize(across);
+                    lb = cross(forward, lt);
+                }
                 float walk = u0.z * blades;
                 float wedge = floor(walk);
                 float along = sqrt(walk - wedge);
-                float a0 = 6.28318530718 * wedge / blades;
-                float a1 = 6.28318530718 * (wedge + 1.0) / blades;
-                float2 v0 = float2(cos(a0), sin(a0)) * pt.lens.x;
-                float2 v1 = float2(cos(a1), sin(a1)) * pt.lens.x;
+                float a0 = 6.28318530718 * wedge / blades + halfBlade + 3.14159265359;
+                float a1 = 6.28318530718 * (wedge + 1.0) / blades + halfBlade + 3.14159265359;
+                float2 v0 = float2(cos(a0), sin(a0)) * corner;
+                float2 v1 = float2(cos(a1), sin(a1)) * corner;
                 lp = v0 * (along * (1.0 - u0.w)) + v1 * (along * u0.w);
             } else {
                 float lr = sqrt(u0.z) * pt.lens.x;

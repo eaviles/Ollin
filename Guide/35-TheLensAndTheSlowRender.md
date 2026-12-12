@@ -120,7 +120,7 @@ lens.aperture = 0.05
 lens.focusDistance = 3.7      // from the eye, along the view
 ```
 
-The traced room then has true depth of field, focused on the glass ball. Its out-of-focus highlights are hexagons, for the same six blades that shaped its flare.
+The traced room then has true depth of field, focused on the glass ball. Its out-of-focus highlights are hexagons, for the same six blades that shaped its flare. They are the size `depthOfField()` drew them in the window, and they point the same way.
 
 `depthOfField()` does nothing in a traced export, since that frame came through the lens already. So you can leave the call in a sketch. It shows you the lens in the window while you frame, and the export replaces it with the traced one. Without the call the window stays pinhole sharp, and only the traced export has the blur.
 
