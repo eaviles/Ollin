@@ -261,10 +261,13 @@ extension MetalRenderer {
         pt.viewProjection = u3.projection * u3.view
         let eye = SIMD3<Float>(Float(camera.eye.x), Float(camera.eye.y), Float(camera.eye.z))
         pt.cameraPosition = SIMD4<Float>(eye, max(lighting.rtReflectionBias, 1e-4))
-        let focus = camera.focusDistance ?? camera.eye.distance(to: camera.target)
+        // The lens the canvas blur renders too (`Camera3D.lensFocus`). An opening
+        // or a focus that is not a number is no lens at all, and traces as a pinhole.
+        let focus = camera.lensFocus
+        let opening = focus != nil && Float(camera.aperture).isFinite ? max(0, camera.aperture) : 0
         var orthographic: Float = 0
         if case .orthographic = camera.projection { orthographic = 1 }
-        pt.lens = SIMD4<Float>(Float(camera.aperture), Float(max(focus, 1e-3)),
+        pt.lens = SIMD4<Float>(Float(opening), Float(focus ?? 1),
                                Float(max(0, camera.apertureBlades)), orthographic)
         pt.miss = SIMD4<Float>(lighting.ambient.x, lighting.ambient.y, lighting.ambient.z,
                                envTableLOD)

@@ -642,12 +642,18 @@ fragment float4 ollin_fx_lens_dof_tilemax(PresentOut in [[stage_in]],
                                           texture2d<float> base [[texture(1)]],
                                           constant float4 *params [[buffer(0)]]) {
     uint k = uint(params[1].w);
-    uint2 origin = uint2(in.position.xy) * k;
     uint2 limit = uint2(cocMap.get_width(), cocMap.get_height());
+    // The walk's length is the image's and never the parameter's alone: a tile size
+    // past the image walks the image once. `span` is one number for the whole pass,
+    // and a texel past the map's edge is skipped. (Ending each tile's walk at its
+    // own edge reads the same texels, and with bounds that differ by fragment the
+    // pass cost 0.5 to 1.3 ms more at 1080 by 1080, measured 2026-12-11.)
+    uint span = min(k, max(limit.x, limit.y));
+    uint2 origin = uint2(in.position.xy) * k;
     float widest = 0.0, widestNear = 0.0;
     float4 low = float4(INFINITY), high = float4(-INFINITY);
-    for (uint y = 0; y < k; y++) {
-        for (uint x = 0; x < k; x++) {
+    for (uint y = 0; y < span; y++) {
+        for (uint x = 0; x < span; x++) {
             uint2 at = origin + uint2(x, y);
             if (at.x < limit.x && at.y < limit.y) {
                 float4 coc = cocMap.read(at);
@@ -806,7 +812,7 @@ static inline float4 ollin_lens_gather(float2 uv, texture2d<float> base, texture
                                        bool hasHidden, float far, DofLaw law,
                                        sampler samp, float reach,
                                        float2 texel, float budget, float bladesParam,
-                                       float rotation, float catsEye) {
+                                       float rotation, float catsEye, bool turns) {
     const float goldenAngle = 2.399963229728653;
     float focus = law.focus;
     float blades = floor(max(0.0, bladesParam) + 0.5);
@@ -825,6 +831,13 @@ static inline float4 ollin_lens_gather(float2 uv, texture2d<float> base, texture
     float2 fieldDir = fieldLength > 1e-4 ? fromCenter / fieldLength : float2(1.0, 0.0);
     float pinch = saturate(catsEye) * saturate(fieldLength / max(length(halfLayer), 1e-4)) * 0.9;
     bool shaped = blades >= 3.0 || pinch > 0.0;
+    // An opening with an odd blade count is not its own mirror image, and it shows:
+    // the light from behind the focus has crossed before it lands and the light from
+    // in front of it has not, so the two highlights point opposite ways. `turns` is a
+    // constant where the gather is called, true only in the fragment an odd blade
+    // count is drawn through, so every other opening is built without the second
+    // reading and pays nothing for it.
+    bool oddBlades = turns && blades >= 3.0 && fmod(blades, 2.0) > 0.5;
     // The area of a disc of unit blur through this opening, pi for a whole one:
     // what every density below divides by, so a tap's light is the same light
     // whatever shape the barrel leaves its disc.
@@ -985,15 +998,32 @@ static inline float4 ollin_lens_gather(float2 uv, texture2d<float> base, texture
             inFront = inFront && another;
             nearerSurface = nearer && another;
         }
+        // The step from this pixel to the tap, measured through the opening. `offset`
+        // runs from the pixel to the light, which is the way the opening reads behind
+        // the focus (`behindDistance`); in front of it an odd-bladed one is turned half
+        // around (`frontDistance`). Each disc is measured on its own surface's side:
+        // the tap's (`distance`), this pixel's own (`ownDistance`), and further down
+        // the hidden layer's. With a round or an even-bladed opening all are one number.
         float distance = length(offset);
+        float behindDistance = distance, frontDistance = distance;
         if (shaped) {
             float2 along = offset / distance;
-            distance /= max(ollin_dof_aperture(atan2(along.y, along.x), along, blades, rotation,
-                                               fieldDir, pinch), 1e-3);
+            float angle = atan2(along.y, along.x);
+            behindDistance = distance / max(ollin_dof_aperture(angle, along, blades,
+                                                               rotation, fieldDir, pinch), 1e-3);
+            frontDistance = behindDistance;
+            if (oddBlades) {
+                // Half a turn on: the barrel's clip is its own mirror image, so the
+                // direction it reads stays as it is.
+                frontDistance = distance / max(ollin_dof_aperture(angle + M_PI_F, along, blades,
+                                                                  rotation, fieldDir, pinch), 1e-3);
+            }
+            distance = depth < focus ? frontDistance : behindDistance;
         }
+        float ownDistance = hereInFront ? frontDistance : behindDistance;
         float cover = smoothstep(distance - 0.5, distance + 0.5, blur);
         float w = cover * tapArea * jacobian / (openingArea * blur * blur);
-        flat += smoothstep(distance - 0.5, distance + 0.5, ownBlur) * tapArea / (openingArea * ownBlur * ownBlur);
+        flat += smoothstep(ownDistance - 0.5, ownDistance + 0.5, ownBlur) * tapArea / (openingArea * ownBlur * ownBlur);
         // The hidden layer at this tap, when the frame drew one and it lies behind
         // the tap's own surface. The backdrop hides nothing and is known to.
         float4 hTap = hiddenCoc.sample(whole, tapUV);
@@ -1006,7 +1036,7 @@ static inline float4 ollin_lens_gather(float2 uv, texture2d<float> base, texture
             // blur reaches, it stands in at a fraction of the weight when nothing is
             // known of what is hidden, so the nearest of it decides what shows
             // through and the middle of a wide foreground still finds something.
-            float hole = smoothstep(distance - 0.5, distance + 0.5, ownBlur) * tapArea;
+            float hole = smoothstep(ownDistance - 0.5, ownDistance + 0.5, ownBlur) * tapArea;
             holeCover += hole;
             holeInverse += hole / max(depth, 1e-4); holeWeight += hole;
             float stand = kDofRevealWeight * hole / (openingArea * ownBlur * ownBlur);
@@ -1019,10 +1049,10 @@ static inline float4 ollin_lens_gather(float2 uv, texture2d<float> base, texture
             back += s * w; backWeight += w;
             // Behind the focus, what the surface behind shows within this pixel's
             // own blur is a hole in its surface's cover, the near side's own share.
-            if (!hereInFront) holeCover += smoothstep(distance - 0.5, distance + 0.5, ownBlur) * tapArea;
+            if (!hereInFront) holeCover += smoothstep(ownDistance - 0.5, ownDistance + 0.5, ownBlur) * tapArea;
         } else {
             own += s * w; ownWeight += w;
-            ownCover += smoothstep(distance - 0.5, distance + 0.5, ownBlur) * tapArea;
+            ownCover += smoothstep(ownDistance - 0.5, ownDistance + 0.5, ownBlur) * tapArea;
         }
         // The hidden tap lands for a pixel in front of the focus under a tap in
         // front of the pixel or under its own surface, where the cover share decides
@@ -1048,7 +1078,8 @@ static inline float4 ollin_lens_gather(float2 uv, texture2d<float> base, texture
             if (hFarther && !hereInFront) hBlur = min(hBlur, ownBlur);
             float hJacobian = hBlur < hSpread ? 1.0
                 : clamp(1.0 - dot(offset, hiddenSlopes.sample(whole, tapUV).xy) / hSpread, 0.0, 2.0);
-            float hCover = smoothstep(distance - 0.5, distance + 0.5, hBlur);
+            float hiddenDistance = hDepth < focus ? frontDistance : behindDistance;
+            float hCover = smoothstep(hiddenDistance - 0.5, hiddenDistance + 0.5, hBlur);
             float hw = hCover * tapArea * hJacobian / (openingArea * hBlur * hBlur);
             if (inFront && !hFarther) {
                 // Under a veil tap, the layer can be this pixel's own surface
@@ -1056,7 +1087,7 @@ static inline float4 ollin_lens_gather(float2 uv, texture2d<float> base, texture
                 if (hNearer && hDepth < focus) { front += hs * hw; frontWeight += hw; }
                 else {
                     own += hs * hw; ownWeight += hw;
-                    ownCover += smoothstep(distance - 0.5, distance + 0.5, ownBlur) * tapArea;
+                    ownCover += smoothstep(ownDistance - 0.5, ownDistance + 0.5, ownBlur) * tapArea;
                 }
             } else {
                 // Under this pixel's own surface, the layer is behind that surface
@@ -1160,16 +1191,25 @@ fragment float4 ollin_fx_lens_dof_median(PresentOut in [[stage_in]],
 // and 6 are the blur's slopes over each map (`ollin_fx_lens_dof_slope`). params[3].y
 // names the law (0 the thin lens of the canvas pass, 1 the ramp of `.defocus`), and
 // params[3].zw carry the iris's turn and its cat's eye, both 0 for the canvas.
-fragment float4 ollin_fx_lens_depth_of_field(PresentOut in [[stage_in]],
-                                             texture2d<float> base [[texture(0)]],
-                                             texture2d<float> cocMap [[texture(1)]],
-                                             texture2d<float> reachMap [[texture(2)]],
-                                             texture2d<float> hidden [[texture(3)]],
-                                             texture2d<float> hiddenCoc [[texture(4)]],
-                                             texture2d<float> slopes [[texture(5)]],
-                                             texture2d<float> hiddenSlopes [[texture(6)]],
-                                             sampler samp [[sampler(0)]],
-                                             constant float4 *params [[buffer(0)]]) {
+//
+// The pass is built twice. An opening with an odd blade count is turned half around
+// in front of the focus, a second reading of the opening at every tap, and on this
+// GPU a fragment costs what it carries whether a pixel takes it or not: carried by
+// the one fragment, the turn cost a round opening 0.7 ms and an even-bladed one
+// 1.9 ms of a 20 to 28 ms pass at 1080 by 1080, for a turn neither makes. So `turns`
+// is a constant here, and the encoder draws an odd blade count through the second
+// fragment (`MetalRenderer.lensGatherFragment`), where the turn costs 2.5 ms; the
+// first carries no turn and costs what a pass without one does.
+static inline float4 ollin_lens_depth_of_field(PresentOut in,
+                                               texture2d<float> base,
+                                               texture2d<float> cocMap,
+                                               texture2d<float> reachMap,
+                                               texture2d<float> hidden,
+                                               texture2d<float> hiddenCoc,
+                                               texture2d<float> slopes,
+                                               texture2d<float> hiddenSlopes,
+                                               sampler samp,
+                                               constant float4 *params, bool turns) {
     uint k = uint(params[1].w);
     float2 texel = params[2].xy;
     float budget = params[2].z;
@@ -1188,7 +1228,35 @@ fragment float4 ollin_fx_lens_depth_of_field(PresentOut in [[stage_in]],
     return ollin_lens_gather(in.uv, base, cocMap, hidden, hiddenCoc, slopes, hiddenSlopes,
                              params[3].x > 0.5, params[0].y,
                              law, samp, reach + 1.0, texel, budget, params[2].w,
-                             params[3].z, params[3].w);
+                             params[3].z, params[3].w, turns);
+}
+
+fragment float4 ollin_fx_lens_depth_of_field(PresentOut in [[stage_in]],
+                                             texture2d<float> base [[texture(0)]],
+                                             texture2d<float> cocMap [[texture(1)]],
+                                             texture2d<float> reachMap [[texture(2)]],
+                                             texture2d<float> hidden [[texture(3)]],
+                                             texture2d<float> hiddenCoc [[texture(4)]],
+                                             texture2d<float> slopes [[texture(5)]],
+                                             texture2d<float> hiddenSlopes [[texture(6)]],
+                                             sampler samp [[sampler(0)]],
+                                             constant float4 *params [[buffer(0)]]) {
+    return ollin_lens_depth_of_field(in, base, cocMap, reachMap, hidden, hiddenCoc, slopes, hiddenSlopes,
+                                     samp, params, false);
+}
+
+fragment float4 ollin_fx_lens_depth_of_field_turning(PresentOut in [[stage_in]],
+                                                     texture2d<float> base [[texture(0)]],
+                                                     texture2d<float> cocMap [[texture(1)]],
+                                                     texture2d<float> reachMap [[texture(2)]],
+                                                     texture2d<float> hidden [[texture(3)]],
+                                                     texture2d<float> hiddenCoc [[texture(4)]],
+                                                     texture2d<float> slopes [[texture(5)]],
+                                                     texture2d<float> hiddenSlopes [[texture(6)]],
+                                                     sampler samp [[sampler(0)]],
+                                                     constant float4 *params [[buffer(0)]]) {
+    return ollin_lens_depth_of_field(in, base, cocMap, reachMap, hidden, hiddenCoc, slopes, hiddenSlopes,
+                                     samp, params, true);
 }
 
 // MARK: Small bright sources as discs of their own
@@ -1366,6 +1434,12 @@ fragment float4 ollin_lens_sprites_fragment(LensSpriteOut in [[stage_in]],
     float rotation = params[4].y;
     if ((blades >= 3.0 || in.pinch > 0.0) && distance > 1e-3) {
         float2 along = in.local / distance;
+        // `local` runs from the highlight to this pixel and the gather's step runs
+        // from the pixel to the light, so an opening with an odd blade count, which
+        // is not its own mirror image, is turned to the gather's reading: around
+        // behind the focus, and as it stands in front of it.
+        bool oddBlades = blades >= 3.0 && fmod(blades, 2.0) > 0.5;
+        if (oddBlades && !(in.depth < params[1].x)) along = -along;
         distance /= max(ollin_dof_aperture(atan2(along.y, along.x), along, blades, rotation,
                                            in.fieldDir, in.pinch), 1e-3);
     }

@@ -66,6 +66,8 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **Depth of field takes any cap, and says why it is off.** `depthOfField(maxBlur: .infinity)` crashed the sketch. A cap past the frame is now the frame's longer side, in `.defocus` too. No camera, an aperture below 0, or a focus that is not a number or sits inside the near plane each gets a note. [Depth of field](Docs/3D/3D.md#depth-of-field)
+- **An odd-bladed iris points one way.** With three, five, or seven `apertureBlades`, a small highlight was drawn turned half around from a large one. Both now point the same way behind the focus and the other way in front of it, under `.defocus` too. Round and even-bladed irises are unchanged. [Depth of field](Docs/3D/3D.md#depth-of-field)
 - **A sketch's camera is never the Ollin Camera.** Where the Ollin Camera was the system's default, `Camera()` opened it and every camera sketch drew its test card. No `Camera.Device` opens it now: `.default` takes the built-in camera, and `.continuity` finds an iPhone listed as an external camera. [Camera](Docs/Vision/Vision.md#camera)
 - **`DepthOcclusion` draws with no camera.** With no camera, or under `--photo`, it showed only "Waiting for camera…". A bundled photograph now stands in, and the discs travel from the lens to the wall and back by themselves. [DepthOcclusion](Examples/3D/Depth/DepthOcclusion/)
 - **The framework builds for the iOS simulator again.** An import outside its file's own platform guard had broken the build, and the first frame stopped on a kind of texture a simulated GPU lacks. [In the simulator](Docs/Tools/OnThePhone.md#in-the-simulator)

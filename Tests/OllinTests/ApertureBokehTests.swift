@@ -35,6 +35,27 @@ struct ApertureBokehTests {
         #expect(abs(corner / round - 1.0996) <= 0.09)
     }
 
+    /// Three blades make an opening that is not its own mirror image: a flat side one
+    /// way and a corner the other. Behind the focus the blur reaches back over the edge
+    /// by the flat's distance. In front of the focus the opening is turned half around,
+    /// as a lens turns it (the light has not crossed yet when it lands), and the blur
+    /// reaches by the corner's, twice as far. An even count is its own mirror image and
+    /// reads the same on both sides of the focus.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func anOddBladedOpeningTurnsAroundInFrontOfTheFocus() throws {
+        let round = try rampWidth(EdgeProbe.make(blades: 0))
+        let roundInFront = try rampWidth(EdgeProbe.make(blades: 0, inFront: true))
+        let behind = try rampWidth(EdgeProbe.make(blades: 3))
+        let inFront = try rampWidth(EdgeProbe.make(blades: 3, inFront: true))
+        #expect(abs(roundInFront - round) <= 2, "a round opening reads \(round) behind the focus and \(roundInFront) in front")
+        // A triangle of the round opening's area: 0.778 across a flat side, 1.555 at a corner.
+        #expect(abs(behind / round - 0.778) <= 0.09, "behind the focus the blur reaches \(behind / round) of the round one")
+        #expect(abs(inFront / roundInFront - 1.555) <= 0.12, "in front of the focus the blur reaches \(inFront / roundInFront) of the round one")
+        let six = try rampWidth(EdgeProbe.make(blades: 6))
+        let sixInFront = try rampWidth(EdgeProbe.make(blades: 6, inFront: true))
+        #expect(abs(six - sixInFront) <= 2, "six blades read \(six) behind the focus and \(sixInFront) in front")
+    }
+
     /// Away from the middle of the frame the barrel clips the opening along the line to
     /// the middle, and hardly at all across it. So a highlight out near the right edge
     /// reaches much less far sideways than it does up and down: the lemon lying the long
@@ -153,7 +174,7 @@ struct ApertureBokehTests {
 
     /// What changes an edge probe's picture: every setting it takes.
     private struct EdgeKey: Hashable {
-        var blades: Int?, irisAngle: Double, catsEye: Double, edgeAt: Double, horizontal: Bool
+        var blades: Int?, irisAngle: Double, catsEye: Double, edgeAt: Double, horizontal: Bool, inFront: Bool
     }
 
     /// The edge frames already rendered this run, so an opening several probes measure
@@ -162,7 +183,7 @@ struct ApertureBokehTests {
 
     private func edgeFrame(_ probe: EdgeProbe) throws -> Pixels {
         let key = EdgeKey(blades: probe.blades, irisAngle: probe.irisAngle, catsEye: probe.catsEye,
-                          edgeAt: probe.edgeAt, horizontal: probe.horizontal)
+                          edgeAt: probe.edgeAt, horizontal: probe.horizontal, inFront: probe.inFront)
         if let known = Self.edges[key] { return known }
         let px = Pixels(try OllinApp.image(of: probe, frame: 1))
         Self.edges[key] = px
@@ -175,19 +196,22 @@ struct ApertureBokehTests {
 
 /// A hard black-to-white step edge over a depth map that is the same everywhere, so
 /// every pixel blurs by exactly `maxBlur` and the ramp across the edge measures how far
-/// the opening reaches in that direction and nothing else.
+/// the opening reaches in that direction and nothing else. The map is the far end
+/// with the focus at the near one, or with `inFront` the other way around, so the
+/// whole layer stands in front of the focus.
 private final class EdgeProbe: Sketch {
     var blades: Int? = nil
     var irisAngle = 0.0
     var catsEye = 0.0
     var edgeAt = 300.0
     var horizontal = false
+    var inFront = false
 
     static func make(blades: Int? = nil, irisAngle: Double = 0, catsEye: Double = 0,
-                     edgeAt: Double = 300, horizontal: Bool = false) -> EdgeProbe {
+                     edgeAt: Double = 300, horizontal: Bool = false, inFront: Bool = false) -> EdgeProbe {
         let probe = EdgeProbe()
         probe.blades = blades; probe.irisAngle = irisAngle; probe.catsEye = catsEye
-        probe.edgeAt = edgeAt; probe.horizontal = horizontal
+        probe.edgeAt = edgeAt; probe.horizontal = horizontal; probe.inFront = inFront
         return probe
     }
 
@@ -204,8 +228,8 @@ private final class EdgeProbe: Sketch {
                     drawRect(edgeAt, 0, 600 - edgeAt, 600)
                 }
             }
-            .defocused(by: aside { background(.white) },
-                       focus: 0, range: 0.05, maxBlur: 60,
+            .defocused(by: aside { background(inFront ? .black : .white) },
+                       focus: inFront ? 1 : 0, range: 0.05, maxBlur: 60,
                        blades: blades, irisAngle: irisAngle, catsEye: catsEye)
         }
     }

@@ -12,19 +12,52 @@ import COllinShaders
 extension MetalRenderer {
 
     /// Whether the canvas depth of field runs this frame: the sketch asked, a
-    /// perspective camera is active, and its lens has an opening. Notes once
-    /// for each of the last two when they are why nothing happens.
+    /// perspective camera is active, and its lens has an opening and a focus.
+    /// Notes once for whichever of those is why nothing happens.
     func depthOfFieldActive(_ drawer: Drawer) -> Bool {
-        guard drawer.depthOfFieldSetting != nil, let camera = drawer.camera3D else { return false }
+        guard drawer.depthOfFieldSetting != nil else { return false }
+        guard let camera = drawer.camera3D else {
+            drawer.noteOnce("depthOfField() blurs a 3D frame through its camera's lens, and this frame has no camera, so it stays sharp; make a Camera3D, set its aperture above 0, and pass it to camera(_:) in draw().")
+            return false
+        }
         if case .orthographic = camera.projection {
             drawer.noteOnce("depthOfField() needs a perspective camera: an orthographic one has no distance for a lens to focus on, so the frame stays sharp.")
+            return false
+        }
+        // Read as the shaders will hold it: a radius past what a `Float` holds is infinite there.
+        guard Float(camera.aperture).isFinite, camera.aperture >= 0 else {
+            drawer.noteOnce("depthOfField() renders the camera's lens, and this camera's aperture is below 0, infinite, or not a number, which is not a size a lens can have, so the frame stays sharp; set Camera3D.aperture to a radius in world units, such as 0.05.")
             return false
         }
         guard camera.aperture > 0 else {
             drawer.noteOnce("depthOfField() renders the camera's lens, and this camera's aperture is 0 (a pinhole, sharp everywhere); set Camera3D.aperture to a radius in world units, such as 0.05.")
             return false
         }
+        let asked = camera.focusDistance ?? camera.eye.distance(to: camera.target)
+        guard camera.lensFocus != nil else {
+            drawer.noteOnce("depthOfField() focuses the camera's lens at Camera3D.focusDistance (the distance to its target when that is nil), and this camera's is not a number, so the frame stays sharp.")
+            return false
+        }
+        if asked < camera.nearestFocus {
+            drawer.noteOnce("depthOfField(): this camera's focus (Camera3D.focusDistance, or the distance to its target) is at or inside its near plane, where nothing is drawn, so the lens focuses at the near plane.")
+        }
         return true
+    }
+
+    /// The fragment the gather is drawn through. An odd blade count makes an
+    /// opening that turns half around in front of the focus, a second reading of
+    /// the opening at every tap; the plain fragment is built without it, so a round
+    /// or an even-bladed opening does not carry what it never takes.
+    static func lensGatherFragment(blades: Int) -> String {
+        blades >= 3 && blades % 2 == 1 ? "ollin_fx_lens_depth_of_field_turning" : "ollin_fx_lens_depth_of_field"
+    }
+
+    /// A blur cap, in a pass's own pixels, held to the pass's longer side: no blur
+    /// is wider than the picture it blurs, so a cap past it (infinity is "no cap")
+    /// is that side, and one that is not a number is no blur. The tile size is
+    /// sized from this, so it is always a number the passes can hold and walk.
+    static func heldBlurCap<Value: BinaryFloatingPoint>(_ cap: Value, width: Int, height: Int) -> Value {
+        cap.isNaN ? 0 : min(cap, Value(max(width, height)))
     }
 
     /// The lens as the gather measures it in a texture `height` pixels tall: the
@@ -32,7 +65,9 @@ extension MetalRenderer {
     private func lensInPixels(_ camera: Camera3D, width: Int, height: Int) -> (focalPixels: Double, focus: Double) {
         let aspect = Double(width) / Double(height)
         let focalPixels = Double(camera.projectionMatrix(aspect: aspect).columns.1.y) * Double(height) / 2
-        let focus = camera.focusDistance ?? camera.eye.distance(to: camera.target)
+        // The traced lens's own focus, so the two blur by one lens. Not a number is
+        // refused before this (`depthOfFieldActive`).
+        let focus = camera.lensFocus ?? camera.eye.distance(to: camera.target)
         return (focalPixels, focus)
     }
 
@@ -83,8 +118,12 @@ extension MetalRenderer {
                 let c = Vector3(i & 1 == 0 ? box.min.x : box.max.x,
                                 i & 2 == 0 ? box.min.y : box.max.y,
                                 i & 4 == 0 ? box.min.z : box.max.z)
-                nearest = min(nearest, (c - eye).dot(forward))
+                let along = (c - eye).dot(forward)
                 let clip = viewProjection * SIMD4<Float>(Float(c.x), Float(c.y), Float(c.z), 1)
+                // A corner that is not a number says nothing about where its box
+                // stands, and the comparisons below would drop it without a word.
+                guard along.isFinite, clip.x.isFinite, clip.y.isFinite, clip.w.isFinite else { return whole }
+                nearest = min(nearest, along)
                 if clip.w <= 1e-6 { behindTheEye = true; continue }
                 cornersX.append(Double(clip.x / clip.w + 1) * 0.5 * Double(width))
                 cornersY.append(Double(1 - clip.y / clip.w) * 0.5 * Double(height))
@@ -96,9 +135,13 @@ extension MetalRenderer {
             minY = min(minY, cornersY.min() ?? 0); maxY = max(maxY, cornersY.max() ?? 0)
         }
         guard any else { return nil }
+        guard minX <= maxX, minY <= maxY else { return whole }
         // Two pixels either side, for the jitter and the edge's own anti-aliasing.
-        let x0 = max(0, Int(floor(minX)) - 2), y0 = max(0, Int(floor(minY)) - 2)
-        let x1 = min(width, Int(ceil(maxX)) + 2), y1 = min(height, Int(ceil(maxY)) + 2)
+        // Held to the pass before they become whole numbers: a corner a hair in
+        // front of the eye projects farther off screen than an `Int` holds.
+        let w = Double(width), h = Double(height)
+        let x0 = Int(min(max(floor(minX) - 2, 0), w)), y0 = Int(min(max(floor(minY) - 2, 0), h))
+        let x1 = Int(min(max(ceil(maxX) + 2, 0), w)), y1 = Int(min(max(ceil(maxY) + 2, 0), h))
         guard x1 > x0, y1 > y0 else { return nil }
         return MTLScissorRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
@@ -122,7 +165,8 @@ extension MetalRenderer {
     ///
     /// Returns nil, and the gather keeps its guess, when the depth of field is not
     /// running, when the frame has no first-layer depth, or when nothing reaches
-    /// into the near field.
+    /// into the near field. A path-traced frame draws none either: its blur is the
+    /// traced lens's own, and the gather that would read the layer never runs.
     func encodeHiddenLayerPass(_ drawer: Drawer, into cb: MTLCommandBuffer,
                                viewport: SIMD2<Float>,
                                buffers: GeometryBuffers,
@@ -149,7 +193,7 @@ extension MetalRenderer {
                                taaJitter: SIMD2<Float> = .zero)
         -> (color: MTLTexture, depth: MTLTexture)? {
         hiddenLayerDrawnLastFrame = false
-        guard depthOfFieldActive(drawer), let setting = drawer.depthOfFieldSetting,
+        guard pathTraced == nil, depthOfFieldActive(drawer), let setting = drawer.depthOfFieldSetting,
               let camera = drawer.camera3D, let firstDepth, width > 0, height > 0,
               Float(setting.maxBlur) >= 0.5 else { return nil }
         guard let extent = hiddenLayerExtent(drawer, camera: camera, setting: setting,
@@ -239,7 +283,7 @@ extension MetalRenderer {
         guard depthOfFieldActive(drawer), let setting = drawer.depthOfFieldSetting,
               let camera = drawer.camera3D, let depth, width > 0, height > 0 else { return resolved }
         let (focalPixels, focus) = lensInPixels(camera, width: width, height: height)
-        let maxBlur = Float(setting.maxBlur) * pointScale
+        let maxBlur = Self.heldBlurCap(Float(setting.maxBlur) * pointScale, width: width, height: height)
         guard maxBlur >= 0.5 else { return resolved }
         // A tile is as wide as the gather's widest reach (the widest blur and a
         // pixel, stretched to the corners of a bladed iris), so the 3x3
@@ -291,7 +335,7 @@ extension MetalRenderer {
                              params: [lens, band], into: cb)
         encodeEffectFragment("ollin_fx_lens_dof_neighbormax", inputs: [tileMax], output: reach,
                              params: [band], into: cb)
-        encodeEffectFragment("ollin_fx_lens_depth_of_field",
+        encodeEffectFragment(Self.lensGatherFragment(blades: camera.apertureBlades),
                              inputs: [gatherBase, coc, reach, hiddenColor, hiddenCoc, slopes, hiddenSlopes],
                              output: gathered, params: [lens, band, shape, layers], into: cb)
         encodeEffectFragment("ollin_fx_lens_dof_median", inputs: [gathered, coc], output: output,

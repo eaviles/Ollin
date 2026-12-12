@@ -44,6 +44,9 @@ struct DepthOfFieldTests {
             /// A small highlight behind the focus with a sharp dark bar in front of
             /// its right half, at the focus.
             case highlightBehindBar(Double)
+            /// A bar in front of the focus, 40 px across at the middle of the frame,
+            /// over a flat wall that fills the frame at the given distance.
+            case nearBarOverWall(Double)
         }
         enum Floor { case box, planeFromBehind, marched }
         var content = Content.bars([3, 6.1, 11])
@@ -55,6 +58,10 @@ struct DepthOfFieldTests {
         var quality = RenderQuality.default
         var highlightRadius = 2.5
         var temporal = false
+        var blades = 0
+        var focus = DepthOfFieldTests.s
+        /// Drawn after the content, under the same camera and lens.
+        var also: (Lens) -> Void = { _ in }
         override var canvasSize: CanvasSize { .square(DepthOfFieldTests.size) }
 
         /// A point `px`, `py` pixels off the center (y up) at distance `d`.
@@ -63,6 +70,7 @@ struct DepthOfFieldTests {
         }
 
         override func draw() {
+            defer { also(self) }
             background(.black)
             if orthographic {
                 ortho(eye: Vector3(0, 0, 6), target: .zero, height: 8, near: 1, far: 20)
@@ -70,7 +78,8 @@ struct DepthOfFieldTests {
                 var lens = Camera3D.perspective(eye: Vector3(0, 0, 6), target: .zero,
                                                 fieldOfView: DepthOfFieldTests.fov, near: 1, far: 20)
                 lens.aperture = aperture
-                lens.focusDistance = DepthOfFieldTests.s
+                lens.apertureBlades = blades
+                lens.focusDistance = focus
                 camera(lens)
             }
             if temporal { temporalAntialiasing(); motionBlur() }
@@ -88,6 +97,17 @@ struct DepthOfFieldTests {
             case .highlight(let d):
                 let p = at(0, 0, d)
                 withState { translate(p.x, p.y, p.z); drawMesh(Mesh.sphere(radius: highlightRadius * d / DepthOfFieldTests.F).glowing(40)) }
+            case .nearBarOverWall(let d):
+                let wall = at(0, 0, d), side = 700 * d / DepthOfFieldTests.F
+                fill(Color(red: 0.9, green: 0.35, blue: 0.2))
+                withState { translate(wall.x, wall.y, wall.z); drawMesh(Mesh.box(width: side, height: side, depth: 0.01).glowing(1)) }
+                let b = at(0, 0, 3)
+                fill(Color(red: 0.2, green: 0.45, blue: 1.0))
+                withState {
+                    translate(b.x, b.y, b.z)
+                    drawMesh(Mesh.box(width: 40 * 3 / DepthOfFieldTests.F,
+                                      height: 400 * 3 / DepthOfFieldTests.F, depth: 0.05).glowing(1))
+                }
             case .highlightBehindBar(let d):
                 let p = at(0, 0, d)
                 withState { translate(p.x, p.y, p.z); drawMesh(Mesh.sphere(radius: 2.5 * d / DepthOfFieldTests.F).glowing(40)) }
@@ -182,16 +202,20 @@ struct DepthOfFieldTests {
         func red(_ x: Int, _ y: Int) -> Double { Double(rgb[y * size + x].x) }
     }
 
-    private func render(_ sketch: Lens, frame: Int = 0) throws -> Frame {
-        try renderKeepingRenderer(sketch, frame: frame).frame
+    private func render(_ sketch: Sketch, frame: Int = 0, sprites: Bool = true) throws -> Frame {
+        try renderKeepingRenderer(sketch, frame: frame, sprites: sprites).frame
     }
 
     /// The frame, and the renderer that drew it (for what it reports of the pass).
-    private func renderKeepingRenderer(_ sketch: Lens, frame: Int = 0) throws -> (frame: Frame, renderer: MetalRenderer) {
-        let renderer = try OllinApp.headlessRenderer(for: sketch)
+    private func renderKeepingRenderer(_ sketch: Sketch, frame: Int = 0, sprites: Bool = true,
+                                       pathTracing: PathTracing? = nil,
+                                       on kept: MetalRenderer? = nil) throws -> (frame: Frame, renderer: MetalRenderer) {
+        let renderer = try kept ?? OllinApp.headlessRenderer(for: sketch)
         OllinApp.isRenderingHeadless = true
         defer { OllinApp.isRenderingHeadless = false }
         renderer.capturesLinearFrame = true
+        renderer.lensSpritesEnabled = sprites
+        renderer.pathTracing = pathTracing
         _ = try OllinApp.renderImage(of: sketch, frame: frame, fps: 60, renderer: renderer)
         let linear = try #require(renderer.lastLinearFrame)
         let n = linear.width * linear.height
@@ -199,6 +223,14 @@ struct DepthOfFieldTests {
         var rgb = [SIMD3<Float>](repeating: .zero, count: n)
         for i in 0 ..< n { rgb[i] = SIMD3(Float(halfs[i * 4]), Float(halfs[i * 4 + 1]), Float(halfs[i * 4 + 2])) }
         return (Frame(size: linear.width, rgb: rgb), renderer)
+    }
+
+    /// How many small highlights the renderer's last frame drew as discs of their
+    /// own: the lit slots of its list (a slot is eight floats, the third its blur).
+    private func litSprites(_ renderer: MetalRenderer) -> Int {
+        guard let sprites = renderer.lastLensSprites, sprites.list.storageMode == .shared else { return 0 }
+        let floats = sprites.list.contents().bindMemory(to: Float.self, capacity: sprites.slots * 8)
+        return (0 ..< sprites.slots).reduce(0) { $0 + (floats[$1 * 8 + 2] > 0 ? 1 : 0) }
     }
 
     private func lens(_ configure: (Lens) -> Void = { _ in }) -> Lens {
@@ -613,6 +645,275 @@ struct DepthOfFieldTests {
         let flatFrame = try render(flat)
         #expect(flatFrame.rgb == flatPlain.rgb)
         #expect(flat.drawer.drawerNotes.contains { $0.contains("orthographic") })
+    }
+
+    /// A sketch that asks for the blur and sets no camera is told why nothing blurs.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSketchWithNoCameraIsToldWhyNothingBlurs() throws {
+        final class Flat: Sketch {
+            override var canvasSize: CanvasSize { .square(64) }
+            override func draw() {
+                background(.black)
+                depthOfField()
+                fill(.white)
+                drawCircle(32, 32, 12)
+            }
+        }
+        let flat = Flat()
+        _ = try render(flat)
+        #expect(flat.drawer.drawerNotes.contains { $0.contains("no camera") },
+                "the notes were \(flat.drawer.drawerNotes)")
+    }
+
+    /// An opening or a focus that is not a size a lens can have leaves the frame
+    /// alone and says which it was, in words of its own: an aperture below 0 is
+    /// not a pinhole.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aLensThatCannotBeIsNamedAndLeavesTheFrameAlone() throws {
+        let plain = try render(lens { $0.blurs = false })
+        for aperture in [-1.0, .nan, .infinity] {
+            let sketch = lens { $0.aperture = aperture }
+            let frame = try render(sketch)
+            #expect(frame.rgb == plain.rgb, "an aperture of \(aperture) moved the frame")
+            #expect(sketch.drawer.drawerNotes.contains { $0.contains("aperture") && $0.contains("not a size") },
+                    "an aperture of \(aperture) got \(sketch.drawer.drawerNotes)")
+            #expect(!sketch.drawer.drawerNotes.contains { $0.contains("aperture is 0") },
+                    "an aperture of \(aperture) was called a pinhole")
+        }
+        let unfocused = lens { $0.focus = .nan }
+        let frame = try render(unfocused)
+        #expect(frame.rgb == plain.rgb, "a focus that is not a number moved the frame")
+        #expect(unfocused.drawer.drawerNotes.contains { $0.contains("focusDistance") },
+                "a focus that is not a number got \(unfocused.drawer.drawerNotes)")
+    }
+
+    /// A focus at infinity is a setting a lens has, and a picture: everything
+    /// blurs by its distance alone, as it does focused a very long way off.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aFocusAtInfinityIsAPicture() throws {
+        let plain = try render(lens { $0.blurs = false })
+        let far = try render(lens { $0.focus = 200_000 })   // ten thousand far planes
+        let sketch = lens { $0.focus = .infinity }
+        let frame = try render(sketch)
+        #expect(frame.rgb == far.rgb, "a focus at infinity is not the focus a very long way off")
+        #expect(frame.rgb != plain.rgb, "a focus at infinity left the frame sharp")
+        #expect(frame.rgb.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
+        #expect(sketch.drawer.drawerNotes.isEmpty, "a focus at infinity got \(sketch.drawer.drawerNotes)")
+    }
+
+    /// A focus nearer than the near plane is held at it, as the traced lens holds
+    /// it, so a focus of 0 is a picture and the same one, with a note that says so.
+    /// The opening is small enough that no bar reaches the cap, so each bar's blur
+    /// says where the focus stands.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aFocusInsideTheNearPlaneIsHeldAtIt() throws {
+        let opening = 0.05, nearest = 1.001   // the near plane is at 1
+        let sharp = try render(lens { $0.blurs = false })
+        let held = try render(lens { $0.aperture = opening; $0.focus = nearest })
+        for (i, d) in [3.0, 6.1, 11.0].enumerated() {
+            let r = radius(profile(held, barCenter(i)), sharp: profile(sharp, barCenter(i)))
+            let lensRadius = opening * Self.F * abs(1 / nearest - 1 / d)
+            #expect(abs(r - lensRadius) < 1.5, "bar at \(d): radius \(r) against the lens's \(lensRadius)")
+        }
+        for focus in [0.0, -3, 0.5, -.infinity] {
+            let sketch = lens { $0.aperture = opening; $0.focus = focus }
+            let frame = try render(sketch)
+            #expect(frame.rgb == held.rgb, "a focus of \(focus) is not the focus at the near plane")
+            #expect(sketch.drawer.drawerNotes.contains { $0.contains("near plane") },
+                    "a focus of \(focus) got \(sketch.drawer.drawerNotes)")
+        }
+    }
+
+    /// The focus both lenses read: the target's distance when none is set, a hair
+    /// past the near plane at the nearest, ten thousand far planes at the farthest,
+    /// and nothing at all when it is not a number.
+    @Test
+    func theLensFocusIsHeldToWhereALensCanFocus() {
+        var view = Camera3D.perspective(eye: Vector3(0, 0, 6), target: .zero, fieldOfView: Self.fov, near: 1, far: 20)
+        #expect(view.lensFocus == 6)
+        for inside in [0.5, 0, -3, -Double.infinity] {
+            view.focusDistance = inside
+            #expect(view.lensFocus == 1.001, "a focus of \(inside) read \(String(describing: view.lensFocus))")
+        }
+        view.focusDistance = 150_000
+        #expect(view.lensFocus == 150_000)
+        for beyond in [Double.infinity, 1e9, .greatestFiniteMagnitude] {
+            view.focusDistance = beyond
+            #expect(view.lensFocus == 200_000, "a focus of \(beyond) read \(String(describing: view.lensFocus))")
+        }
+        view.focusDistance = .nan
+        #expect(view.lensFocus == nil)
+        // An orthographic camera's near plane can stand behind the eye; a lens cannot focus there.
+        view.focusDistance = 0; view.near = -1
+        #expect(view.lensFocus == 0.001)
+    }
+
+    /// A cap past the frame is the frame: no blur is wider than the picture it
+    /// blurs. The numbers no pass could size its tiles by (infinity, a cap a long
+    /// way past any frame) are checked where the cap is held, without a GPU; the
+    /// frames below use caps a shader can walk whether the cap is held or not.
+    @Test
+    func aBlurCapIsHeldToItsPass() {
+        #expect(MetalRenderer.heldBlurCap(Float(48), width: 1080, height: 1920) == 48)
+        #expect(MetalRenderer.heldBlurCap(Float.infinity, width: 1080, height: 1920) == 1920)
+        #expect(MetalRenderer.heldBlurCap(Float(1e12), width: 1080, height: 1920) == 1920)
+        #expect(MetalRenderer.heldBlurCap(Float.greatestFiniteMagnitude, width: 512, height: 512) == 512)
+        #expect(MetalRenderer.heldBlurCap(Double.infinity, width: 600, height: 300) == 600)
+        #expect(MetalRenderer.heldBlurCap(Double.nan, width: 600, height: 300) == 0)
+        #expect(MetalRenderer.heldBlurCap(Float.nan, width: 600, height: 300) == 0)
+    }
+
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aCapPastTheFrameIsTheFrame() throws {
+        // Wide open, every bar's blur is thousands of pixels and the cap decides the
+        // picture: a cap of twice the frame's side draws what a cap of the side does.
+        let side = Double(Self.size)
+        let wideAtTheSide = try render(lens { $0.aperture = 30; $0.maxBlur = side })
+        let wideAtHalf = try render(lens { $0.aperture = 30; $0.maxBlur = side / 2 })
+        let widePast = try render(lens { $0.aperture = 30; $0.maxBlur = side * 2 })
+        #expect(wideAtHalf.rgb != wideAtTheSide.rgb, "the cap decided nothing in this scene, so it pins nothing")
+        #expect(widePast.rgb == wideAtTheSide.rgb, "a cap of twice the frame's side is not the cap at its side")
+        // No cap at all is the same hold, and it is a frame (unheld, the tile size
+        // was a number nothing could hold, and the sketch stopped there).
+        let whole = try render(lens { $0.maxBlur = side })
+        let none = try render(lens { $0.maxBlur = .infinity })
+        #expect(none.rgb == whole.rgb, "a cap of infinity is not the cap at the frame's side")
+        // The tiles the gather plans by are as wide as the cap, so a cap this far past
+        // every blur in the frame lays its samples out another way than the usual one
+        // does. The picture is the lens's all the same: each bar spreads by the thin
+        // lens and keeps its light.
+        let sharp = try render(lens { $0.blurs = false })
+        for (i, d) in [3.0, 6.1, 11.0].enumerated() {
+            let p = profile(whole, barCenter(i)), q = profile(sharp, barCenter(i))
+            let r = radius(p, sharp: q)
+            #expect(abs(r - Self.coc(d)) < 1.5, "bar at \(d): radius \(r) against the lens's \(Self.coc(d))")
+            let light = p.reduce(0, +) / q.reduce(0, +)
+            #expect(light > 0.9 && light < 1.05, "bar at \(d) kept \(light) of its light")
+        }
+    }
+
+    /// The hidden layer's extent comes from each near thing's box, and a box can
+    /// project anywhere: a slab a hair in front of the eye lands farther off screen
+    /// than a whole number holds, and a box placed by a number that is not one lands
+    /// nowhere. Either covers the whole pass, since the pass cannot know better.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aBoxThatProjectsNowhereCoversTheWholePass() throws {
+        let slab = lens {
+            $0.content = .bars([6.1, 11])
+            $0.also = { s in
+                s.withState { s.translate(0, 0, 6 - 0.01); s.drawMesh(Mesh.box(width: 1e17, height: 1, depth: 0.001)) }
+            }
+        }
+        let unplaced = lens {
+            $0.content = .bars([6.1, 11])
+            $0.also = { s in
+                s.withState { s.translate(.nan, 0, 3); s.drawMesh(Mesh.box(width: 1, height: 1, depth: 1)) }
+            }
+        }
+        for (name, sketch) in [("a slab at the eye", slab), ("a box placed nowhere", unplaced)] {
+            let (_, renderer) = try renderKeepingRenderer(sketch)
+            #expect(renderer.hiddenLayerDrawnLastFrame, "\(name) drew no hidden layer")
+            let extent = renderer.hiddenLayerExtentLastFrame
+            #expect(extent.x == 0 && extent.y == 0 && extent.width == Self.size && extent.height == Self.size,
+                    "\(name) covered \(extent.width) by \(extent.height) from \(extent.x), \(extent.y)")
+        }
+    }
+
+    /// A path-traced export blurs through its own lens, so the frame draws no
+    /// hidden layer for a gather that never runs. One renderer draws both frames,
+    /// so the traced one also has to take down what the raster one left standing.
+    @Test(.enabled(if: Snapshot.hasRaytracing))
+    func aTracedExportDrawsNoHiddenLayer() throws {
+        let (_, renderer) = try renderKeepingRenderer(lens { $0.content = .ball(3.5) })
+        #expect(renderer.hiddenLayerDrawnLastFrame)
+        _ = try renderKeepingRenderer(lens { $0.content = .ball(3.5) },
+                                      pathTracing: PathTracing(samplesPerPixel: 2, denoises: false), on: renderer)
+        #expect(renderer.lastPathTraceReport != nil, "the frame was not traced, so this says nothing")
+        #expect(!renderer.hiddenLayerDrawnLastFrame, "a traced frame drew the hidden layer")
+    }
+
+    // MARK: The iris
+
+    /// How far a three-bladed highlight at the center leans to the right: the light
+    /// in a strip toward its right corner less the light in the same strip on the
+    /// left, over their sum. A triangle pointing right reads near 1 and one pointing
+    /// left near -1 (the far side of a triangle is a flat edge half as far out as
+    /// its corner, so the strip there is empty).
+    private func lean(_ f: Frame, blur: Double) -> Double {
+        let corner = blur * (Double.pi / (3 * sin(.pi / 3) * cos(.pi / 3))).squareRoot()
+        var left = 0.0, right = 0.0
+        for y in Int(256 - 0.2 * corner) ... Int(256 + 0.2 * corner) {
+            for dx in Int(0.65 * corner) ... Int(0.95 * corner) {
+                right += max(f.lum(256 + dx, y), 0)
+                left += max(f.lum(255 - dx, y), 0)
+            }
+        }
+        return (right - left) / max(right + left, 1e-9)
+    }
+
+    /// A small highlight is drawn as a disc of its own and a larger one by the
+    /// gather, and an iris with an odd blade count points one way through both:
+    /// a corner to the right behind the focus.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func anOddBladedHighlightPointsOneWayHoweverItIsDrawn() throws {
+        let d = 9.0
+        let (own, drew) = try renderKeepingRenderer(lens { $0.content = .highlight(d); $0.blades = 3 })
+        let (gathered, gatherOnly) = try renderKeepingRenderer(lens { $0.content = .highlight(d); $0.blades = 3 },
+                                                              sprites: false)
+        #expect(litSprites(drew) > 0, "the highlight was not drawn as a disc of its own, so the first reading is the gather's")
+        #expect(litSprites(gatherOnly) == 0)
+        let a = lean(own, blur: Self.coc(d)), b = lean(gathered, blur: Self.coc(d))
+        #expect(a > 0.5, "drawn as its own disc the highlight leans \(a)")
+        #expect(b > 0.5, "gathered the highlight leans \(b)")
+    }
+
+    /// In front of the focus the light has not crossed yet, so a highlight there is
+    /// the one behind the focus turned half around: a real lens's near and far
+    /// highlights point opposite ways, and so does the traced one's.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aHighlightInFrontOfTheFocusIsTheFarOneTurnedAround() throws {
+        let d = 4.0
+        let (own, drew) = try renderKeepingRenderer(lens { $0.content = .highlight(d); $0.blades = 3 })
+        let (gathered, gatherOnly) = try renderKeepingRenderer(lens { $0.content = .highlight(d); $0.blades = 3 },
+                                                              sprites: false)
+        #expect(litSprites(drew) > 0, "the highlight was not drawn as a disc of its own, so the first reading is the gather's")
+        #expect(litSprites(gatherOnly) == 0)
+        let a = lean(own, blur: Self.coc(d)), b = lean(gathered, blur: Self.coc(d))
+        #expect(a < -0.5, "drawn as its own disc the near highlight leans \(a)")
+        #expect(b < -0.5, "gathered the near highlight leans \(b)")
+    }
+
+    /// A bar in front of the focus is a veil the shape of the opening, and with
+    /// three blades the veil is lopsided: every point of the bar opens into a
+    /// triangle whose corner points left, so the veil reaches a corner's length past
+    /// the bar's left edge and only a flat's length, half as far, past its right.
+    /// The share of a pixel the bar covers is the share of a triangle pointing right,
+    /// centered on that pixel, that lies inside the bar. That holds inside the bar's
+    /// silhouette and out of it, over a wall in focus and over one blurred behind
+    /// it: the bar's light and the wall's each take the opening on their own side
+    /// of the focus, wherever the pixel that gathers them stands. (Measured through
+    /// the bar's side alone, the blurred wall's share 15 px inside each edge was
+    /// off by 0.09 and 0.08; as it stands every reading is within 0.05.)
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func anOddBladedVeilIsTheOpeningsOwnOnBothSidesOfItsEdge() throws {
+        let corner = Self.coc(3) * (Double.pi / (3 * sin(.pi / 3) * cos(.pi / 3))).squareRoot()
+        /// The share of a triangle pointing right, centered at 0, that lies left of `a`.
+        func below(_ a: Double) -> Double {
+            let u = max(0, min(1, (a + corner / 2) / (1.5 * corner)))
+            return 1 - (1 - u) * (1 - u)
+        }
+        func expected(_ dx: Double) -> Double { below(20 - dx) - below(-20 - dx) }
+        for wallDistance in [6.0, 11] {
+            let sharp = try render(lens { $0.content = .nearBarOverWall(wallDistance); $0.blurs = false })
+            let veiled = try render(lens { $0.content = .nearBarOverWall(wallDistance); $0.blades = 3 })
+            func red(_ f: Frame, _ x: Int) -> Double { (250 ... 262).reduce(0.0) { $0 + f.red(x, $1) } / 13 }
+            let wall = red(sharp, 120), bar = red(sharp, 256)
+            for dx in [-44, -36, -28, -15, 0, 15, 28, 36, 44] {
+                let cover = (wall - red(veiled, 256 + dx)) / (wall - bar)
+                #expect(abs(cover - expected(Double(dx))) < 0.06,
+                        "wall at \(wallDistance), \(dx) px from the bar's middle: the bar covers \(cover), the lens \(expected(Double(dx)))")
+            }
+        }
     }
 
     @Test(.enabled(if: Snapshot.hasMetal))

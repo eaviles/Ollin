@@ -68,8 +68,29 @@ public struct Camera3D: Equatable, Sendable {
     /// The distance from the camera at which the lens focuses, along the view
     /// axis, for the path-traced export and `depthOfField()`. `nil` (the default)
     /// focuses on the `target`, so an orbiting camera keeps its subject sharp with
-    /// no extra bookkeeping.
+    /// no extra bookkeeping. A distance inside the near plane focuses at the near
+    /// plane, and `.infinity` focuses at infinity, where everything blurs by its
+    /// own distance alone.
     public var focusDistance: Double? = nil
+
+    /// The distance both lenses focus at (the canvas blur and the traced one):
+    /// `focusDistance`, or the distance to the `target`, held between a hair past
+    /// the near plane (`nearestFocus`) and ten thousand times the far plane's
+    /// distance. Nothing nearer than the near plane is drawn, and a lens focused
+    /// at the eye itself blurs everything without limit; that far past the far
+    /// plane, everything drawn blurs as it does focused at infinity, to a part in
+    /// ten thousand, and the number still fits the shaders' arithmetic. `nil` when
+    /// the distance is not a number, which no lens can focus at.
+    var lensFocus: Double? {
+        let focus = focusDistance ?? eye.distance(to: target)
+        guard !focus.isNaN else { return nil }
+        let farthest = max(nearestFocus, min(max(far, 1) * 1e4, 1e30))
+        return min(max(focus, nearestFocus), farthest)
+    }
+
+    /// The nearest distance a lens can focus at: a hair past the near plane, and
+    /// never at or behind the eye (an orthographic camera's near plane can be).
+    var nearestFocus: Double { max(near, 0) + 1e-3 }
 
     /// How far this camera has already stepped sideways off the center line of a
     /// stereo pair, in world units, and the distance at which the two eyes agree.

@@ -122,6 +122,22 @@ struct DefocusTests {
         #expect(run.values.filter { $0 > 20 && $0 < 235 }.count <= 2)
     }
 
+    /// A cap past the layer is the layer: no blur is wider than the picture it
+    /// blurs, so a cap of twice the layer's side, and no cap at all, render what a
+    /// cap of the side does. (The numbers no pass could size its tiles by are
+    /// checked without a GPU, in `aBlurCapIsHeldToItsPass`.)
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aCapPastTheLayerIsTheLayer() throws {
+        func rows(_ maxBlur: Double) throws -> [[Int]] {
+            let image = try OllinApp.image(of: MidgroundProbe.make(depth: 0.55, maxBlur: maxBlur), frame: 1)
+            return [150, 300, 450].map { redRun(of: image, y: $0, from: 0, to: 599).values }
+        }
+        let whole = try rows(600)
+        #expect(try rows(300) != whole, "the cap decided nothing in this scene, so it pins nothing")
+        #expect(try rows(1200) == whole, "a cap of twice the layer's side is not the cap at its side")
+        #expect(try rows(.infinity) == whole, "a cap of infinity is not the cap at the layer's side")
+    }
+
     // MARK: Readback helpers
 
     /// One channel along one scanline, plus its minimum.

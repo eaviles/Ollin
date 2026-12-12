@@ -1777,7 +1777,9 @@ extension MetalRenderer {
             // and its path-traced export do; a hand-drawn depth map carries no camera,
             // so it stays round until the call names a blade count itself. `maxBlur`
             // under half a pixel is a pass-through, so the op is free to leave in.
-            let maxBlur = measure.inTexels(canvasBlur)
+            // Held to the layer's longer side, as the canvas blur's cap is. The ramp
+            // reaches the cap at the map's ends, so a held cap is a gentler ramp too.
+            let maxBlur = Self.heldBlurCap(measure.inTexels(canvasBlur), width: width, height: height)
             guard maxBlur >= 0.5 else { return base }
             let taps = Float(resolveDofTaps(quality))
             let irisBlades = Double(max(0, blades ?? depth?.apertureBlades ?? 0))
@@ -1804,7 +1806,7 @@ extension MetalRenderer {
                                  params: [lens, band], into: cb)
             encodeEffectFragment("ollin_fx_lens_dof_neighbormax", inputs: [tileMax], output: reach,
                                  params: [band], into: cb)
-            encodeEffectFragment("ollin_fx_lens_depth_of_field",
+            encodeEffectFragment(Self.lensGatherFragment(blades: Int(irisBlades)),
                                  inputs: [base, coc, reach, base, coc, slopes, slopes], output: gathered,
                                  params: [lens, band, shape, law], into: cb)
             encodeEffectFragment("ollin_fx_lens_dof_median", inputs: [gathered, coc], output: out,

@@ -2015,7 +2015,9 @@ open class Sketch {
     /// subject showing through it. `focusRange` holds that many world units either
     /// side of the focus sharp, which no real lens does, for a whole subject in
     /// focus; the blur then grows from the band's edge. `maxBlur` caps the blur's
-    /// radius in canvas points, and `quality` sets how many samples smooth it.
+    /// radius in canvas points (no blur is wider than the frame, so a cap past its
+    /// longer side, `.infinity` included, is that side), and `quality` sets how
+    /// many samples smooth it.
     ///
     /// ```swift
     /// var lens = Camera3D.orbiting(target: .zero, radius: 2.3, azimuth: 0.4, elevation: 0.3)
@@ -2029,7 +2031,9 @@ open class Sketch {
     /// motion blur, so all three work together, and an export carries it
     /// deterministically. Per-frame state like the lights and camera, so call it
     /// in `draw()`; it applies to the main canvas and needs a perspective camera
-    /// with an aperture above 0 (a note says so otherwise). The backdrop (the
+    /// with an aperture above 0 and a focus that is a number (with no camera, or
+    /// with one a lens cannot be made from, the frame stays sharp and a note says
+    /// which it was). The backdrop (the
     /// clear color, the environment, and 2D drawing with no 3D behind it) stands
     /// at the far plane and blurs as the farthest thing in the scene, and 2D drawn
     /// over the scene takes the blur of the surface under it. Call
