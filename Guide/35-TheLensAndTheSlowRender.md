@@ -63,7 +63,7 @@ let focused = scene.combined(with: scene.depth,
 
 At full strength the barrel's round opening trims even the middle highlights, as the third panel shows. Leave `blades` out, and a scene defocused by its own depth takes the count from the camera that drew it. So one line on the camera shapes the canvas blur, the layer blur, the flare's ghosts, and the traced lens later in this chapter. Name `blades` at the call only for a blur no camera knows about, such as one over a depth ramp you drew by hand.
 
-The layer blur gathers a fixed number of samples, and a light smaller than the space between them would slip through. So it draws each small light as a disc of its own, as the canvas blur does. A light one pixel across opens into an even disc at any `quality`.
+The layer blur gathers a fixed number of samples, and a light smaller than the space between them would slip through. So it draws each small bright light as a disc of its own, as the canvas blur does. A light one pixel across on a dark ground opens into an even disc at any `quality`.
 
 ## Light followed path by path: the path-traced export
 

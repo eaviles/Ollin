@@ -161,6 +161,43 @@ struct DefocusTests {
         #expect(coverage > 0.95 && coverage < 1.05, "the disc holds \(coverage) of the pixel's coverage")
         let bare = zip(frame.lum, frame.alpha).filter { $0 > 1e-5 && $1 <= 0 }.count
         #expect(bare == 0, "\(bare) pixels are lit with no coverage")
+        // And the coverage is the disc's: spread as wide as the blur, where a light
+        // passed through sharp would hold all of it in one pixel.
+        var moment = 0.0
+        for y in 0 ..< frame.height {
+            for x in 0 ..< frame.width {
+                let dx = Double(x) + 0.5 - 300.5, dy = Double(y) + 0.5 - 300.5
+                moment += frame.alpha[y * frame.width + x] * (dx * dx + dy * dy)
+            }
+        }
+        let r = coverage > 0 ? sqrt(2 * moment / coverage) : 0
+        #expect(abs(r - 14) < 1.5, "the coverage is spread \(r) px wide against a blur of 14")
+    }
+
+    /// Coverage is whole at one, however much light lands. A lamp of four pixels
+    /// at the least blur a disc is drawn for, under a barrel that clips the opening
+    /// to a sliver near the layer's corner, puts its light on fewer pixels than it
+    /// came from: the light may pile up there, the coverage may not.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aPinchedHighlightIsNeverCoveredMoreThanWhole() throws {
+        let frame = try LinearLuminanceFrame(of: PinchedLightProbe())
+        #expect(frame.total > 1, "the probe drew no disc, so this says nothing: \(frame.total)")
+        let most = frame.alpha.max() ?? 0
+        #expect(most <= 1.001, "a pixel of the disc is covered \(most) times over")
+        #expect(most > 0.5, "the disc's coverage peaks at \(most), so the clip did not narrow it")
+    }
+
+    /// A disc's coverage joins what is under it the way a second coat joins a
+    /// first: over a layer nine tenths covered, a disc that brings a fifth covers
+    /// a fifth of the tenth still open, and the two never add up past whole.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aDiscsCoverageJoinsWhatIsUnderIt() throws {
+        let probe = PinchedLightProbe()
+        probe.ground = 0.9
+        let frame = try LinearLuminanceFrame(of: probe)
+        let most = frame.alpha.max() ?? 0
+        #expect(most > 0.91, "the disc added nothing to the layer's 0.9: \(most)")
+        #expect(most <= 1.001, "the disc's coverage was added to the layer's, to \(most)")
     }
 
     /// `maxBlur` 0 is a pass-through, so the op is free to leave in a sketch.
@@ -178,6 +215,10 @@ struct DefocusTests {
     /// checked without a GPU, in `aBlurCapIsHeldToItsPass`.)
     @Test(.enabled(if: Snapshot.hasMetal))
     func aCapPastTheLayerIsTheLayer() throws {
+        // These frames set the tiles as wide as the layer. Nothing is drawn through
+        // tile fragments that would walk such a tile whole.
+        let problem = try lensTileWalkProblem()
+        try #require(problem == nil, "not drawn: \(problem ?? "")")
         func rows(_ maxBlur: Double) throws -> [[Int]] {
             let image = try OllinApp.image(of: MidgroundProbe.make(depth: 0.55, maxBlur: maxBlur), frame: 1)
             return [150, 300, 450].map { redRun(of: image, y: $0, from: 0, to: 599).values }
@@ -351,6 +392,26 @@ private final class SmallLightProbe: Sketch {
             }
             .defocused(by: aside { background(.white) }, focus: 0, range: 0.05,
                        maxBlur: maxBlur, quality: quality)
+        }
+    }
+}
+
+/// A lamp of four white pixels in the corner of a see-through layer over a clear
+/// canvas, blurred by 3.5 pixels under the whole of the barrel's clip.
+private final class PinchedLightProbe: Sketch {
+    /// How covered the layer is around the lamp: nothing, or black at this alpha.
+    var ground = 0.0
+    override var canvasSize: CanvasSize { .square(200) }
+    override func draw() {
+        noLoop()
+        background(.clear)
+        compose {
+            layer {
+                if ground > 0 { background(Color(white: 0, alpha: ground)) }
+                noStroke(); fill(.white)
+                drawPolygon([Vector2(2, 2), Vector2(4, 2), Vector2(4, 4), Vector2(2, 4)])
+            }
+            .defocused(by: aside { background(.white) }, focus: 0, range: 0.05, maxBlur: 3.5, catsEye: 1)
         }
     }
 }

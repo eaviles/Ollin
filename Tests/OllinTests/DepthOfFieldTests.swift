@@ -380,6 +380,18 @@ struct DepthOfFieldTests {
         let kept = blurred.alpha.reduce(0) { $0 + Double($1) }
         #expect(held > 0.5, "the sharp highlight covers \(held) of a pixel, too little to read")
         #expect(kept / held > 0.95 && kept / held < 1.05, "the disc kept \(kept / held) of the highlight's coverage")
+        // And it is a disc: the light is all there, on about as many pixels as the
+        // lens spreads it over.
+        var light = 0.0, lit = 0.0, covered = 0
+        for y in 0 ..< Self.size {
+            for x in 0 ..< Self.size {
+                light += sharp.lum(x, y); lit += blurred.lum(x, y)
+                if blurred.alpha[y * Self.size + x] > 0 { covered += 1 }
+            }
+        }
+        #expect(lit / light > 0.9 && lit / light < 1.1, "the disc kept \(lit / light) of the highlight's light")
+        let area = Double.pi * Self.coc(d) * Self.coc(d)
+        #expect(Double(covered) > 0.7 * area, "\(covered) pixels are covered where the lens spreads the light over \(area)")
         var bare = 0
         for y in 0 ..< Self.size {
             for x in 0 ..< Self.size where blurred.lum(x, y) > 1e-5 && blurred.alpha[y * Self.size + x] <= 0 { bare += 1 }
@@ -577,6 +589,11 @@ struct DepthOfFieldTests {
         let sharp = try render(lens { $0.content = .redBarHiddenBehindWhite; $0.blurs = false })
         let (veiled, renderer) = try renderKeepingRenderer(lens { $0.content = .redBarHiddenBehindWhite })
         #expect(renderer.hiddenLayerDrawnLastFrame)
+        // The premise: what the eye sees is one color to the bit, so the color alone
+        // gives the blur nothing to do.
+        var low = SIMD3<Float>(repeating: .infinity), high = SIMD3<Float>(repeating: -.infinity)
+        for c in sharp.rgb { low = pointwiseMin(low, c); high = pointwiseMax(high, c) }
+        #expect((high - low).max() == 0, "sharp, the frame's colors differ by \((high - low).max())")
         #expect(red(sharp) < 0.001, "sharp, the frame shows \(red(sharp)) of red")
         #expect(red(veiled) > 0.03, "through the lens the hidden bar shows \(red(veiled)) of red")
     }
@@ -844,16 +861,16 @@ struct DepthOfFieldTests {
     /// nothing is drawn.
     @Test
     func noTileFragmentWalksMoreThanOneSideOfATile() throws {
-        let fragments = try BlendReadyFragmentTests.fragments(in: "ShaderCombine")
-        for name in ["ollin_fx_lens_dof_tilerows", "ollin_fx_lens_dof_tilemax"] {
-            let body = try #require(fragments.first { $0.name == name }?.body, "\(name) is not in the segment")
-            let loops = body.components(separatedBy: "for (").count - 1
-            #expect(loops == 1, "\(name) holds \(loops) loops where one walks a side of the tile")
-        }
+        let problem = try lensTileWalkProblem()
+        #expect(problem == nil, "\(problem ?? "")")
     }
 
     @Test(.enabled(if: Snapshot.hasMetal))
     func aCapPastTheFrameIsTheFrame() throws {
+        // These frames set the tiles as wide as the frame. Nothing is drawn through
+        // tile fragments that would walk such a tile whole.
+        let problem = try lensTileWalkProblem()
+        try #require(problem == nil, "not drawn: \(problem ?? "")")
         // Wide open, every bar's blur is thousands of pixels and the cap decides the
         // picture: a cap of twice the frame's side draws what a cap of the side does.
         let side = Double(Self.size)

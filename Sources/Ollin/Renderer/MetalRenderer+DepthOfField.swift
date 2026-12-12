@@ -380,6 +380,11 @@ extension MetalRenderer {
                                  params: [SIMD4<Float>], iris: SIMD4<Float>,
                                  into cb: MTLCommandBuffer, pooled: Bool)
         -> (flattened: MTLTexture, list: MTLBuffer, slots: Int, params: [SIMD4<Float>])? {
+        // The kernel counts its blocks from the frame it is handed and the list is
+        // sized from `width` and `height`, so the two have to be one size.
+        lastLensSprites = nil
+        guard resolved.width == width, resolved.height == height,
+              coc.width == width, coc.height == height else { return nil }
         let block = 2
         let blocksW = (width + block - 1) / block, blocksH = (height + block - 1) / block
         let slots = blocksW * blocksH

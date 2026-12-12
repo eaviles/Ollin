@@ -1535,7 +1535,12 @@ fragment float4 ollin_lens_sprites_fragment(LensSpriteOut in [[stage_in]],
         veil = float(nearer) / 9.0;
     }
     float density = cover * (1.0 - veil) / (in.openingArea * in.blur * in.blur);
-    return in.energy * density;
+    // Light piles up without a limit and coverage is whole at one: a source wider
+    // than its own disc (a few pixels at the least blur, through a clipped
+    // opening) lands on fewer pixels than it came from.
+    float4 landed = in.energy * density;
+    landed.a = min(landed.a, 1.0);
+    return landed;
 }
 
 // depth normalize: turn a 3D render target's resolved clip-space depth into the gray

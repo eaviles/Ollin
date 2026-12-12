@@ -69,6 +69,9 @@ struct ApertureBokehTests {
         let onTheGrid = try rampWidth(EdgeProbe.make(blades: 0, edgeAt: 310, hardEdged: true))
         #expect(abs(onTheGrid - offTheGrid) <= 3,
                 "an edge on the tile grid blurs \(onTheGrid) px, one off it \(offTheGrid)")
+        // Two edges left sharp agree as well, so the blur has to be there: most of
+        // the 60 px cap, and short of where the measure gives up.
+        #expect(onTheGrid >= 40 && onTheGrid < 100, "the edge on the grid blurs \(onTheGrid) px under a cap of 60")
     }
 
     /// Away from the middle of the frame the barrel clips the opening along the line to

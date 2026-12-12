@@ -24,6 +24,29 @@ func lensDiscCover(subject a: Double, kernel b: Double, at d: Double) -> Double 
     return area / (.pi * b2)
 }
 
+/// What is wrong with the lens's tile fragments as the shader source has them, or
+/// nil. Each of the two walks one side of a tile: one loop, counted by the lesser
+/// of the tile's side and the map's. A tile is as wide as the blur cap, so a
+/// fragment that walked a tile whole would read a whole picture from one pixel at
+/// a cap as wide as the picture, and the GPU takes that for a pass that never
+/// ends. The tests that draw such a cap ask this first and draw nothing on a
+/// source that fails it.
+func lensTileWalkProblem() throws -> String? {
+    let fragments = try BlendReadyFragmentTests.fragments(in: "ShaderCombine")
+    for name in ["ollin_fx_lens_dof_tilerows", "ollin_fx_lens_dof_tilemax"] {
+        guard let body = fragments.first(where: { $0.name == name })?.body else {
+            return "\(name) is not in the segment"
+        }
+        let loops = body.components(separatedBy: "for (").count - 1
+        if loops != 1 { return "\(name) holds \(loops) loops where one walks a side of the tile" }
+        if body.contains("while") { return "\(name) holds a loop with no count" }
+        if !body.contains("span = min(k, ") || !body.contains("< span;") {
+            return "\(name)'s loop is not counted by the lesser of the tile's side and the map's"
+        }
+    }
+    return nil
+}
+
 /// A frame rendered headless and read back before the present pass quantizes it: one
 /// luminance per pixel in linear light, and its coverage, row 0 at the top.
 struct LinearLuminanceFrame {
