@@ -1818,6 +1818,10 @@ final class MetalRenderer {
     /// Feedback layers drawn into this frame, so only those flip after the frame
     /// (a layer skipped this frame keeps its content as the next front).
     var feedbackUsedThisFrame: Set<ObjectIdentifier> = []
+    /// The frame's compute dispatches, by index, that ran among the layer
+    /// passes, ahead of a layer that draws their points: what `encodeCompute`
+    /// leaves out when it runs the rest after the layers (see `ComputePart`).
+    var computeRanAmongLayers: Set<Int> = []
 
     /// The filtered and combined layers one simulation field reads as inputs, as
     /// they resolved at the end of the frame before. Filters resolve after the

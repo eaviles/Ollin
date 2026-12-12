@@ -13,9 +13,9 @@ import simd
 /// *emerges* from the statistics of where the light fell. There is no blur filter
 /// anywhere.
 ///
-/// **It converges.** Every frame scatters a few passes of a million samples, and
-/// they are added into an `Accumulator`, which keeps the running *mean* of all the
-/// passes so far. The picture settles instead of brightening without end, and the
+/// **It converges.** Every frame scatters a few passes of a quarter of a million
+/// samples (a million a frame as it opens), and they are added into an
+/// `Accumulator`, which keeps the running *mean* of all the passes so far. The picture settles instead of brightening without end, and the
 /// longer you leave it the smoother the bokeh gets; move the focus or the camera
 /// and the average starts over. The pieces, each one a framework feature:
 ///   • a `ComputeBuffer` of the ribbons' own struct read beside the particle
@@ -148,7 +148,9 @@ final class DepthOfField_Example: Sketch {
 
     override func draw() {
         background(ground)
-        if turning { azimuth += 0.15 / max(frameRate, 1) }
+        // By the clock, so a settled export's held draws leave the camera where
+        // it is and the frame converges.
+        if turning { azimuth += 0.15 * deltaTime }
         let focal = mouseIsPressed ? map(mouseX, 0, width, 3, 10) : focalDistance
         let view = Camera3D.orbiting(target: .zero, radius: 7, azimuth: azimuth,
                                      elevation: 0.35, fieldOfView: .pi / 6)

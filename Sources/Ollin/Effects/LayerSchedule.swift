@@ -19,6 +19,22 @@ import Foundation
 /// (`early`), and shows that layer as it stood before this frame: a frame late
 /// for a layer the sketch keeps, empty for one made this frame. A loop is what
 /// `Feedback.previous` is for, and reading it waits on nothing.
+///
+/// A compute step that reads a layer runs after the layers. A layer that draws
+/// the points such a step writes (a spray's points into its accumulator, a
+/// particle system drawn into a layer) would then draw them as the step before
+/// left them, so it is filled after the layers the step reads and the step runs
+/// just ahead of it (`computeAhead`). The steps that run ahead are the ones the
+/// draw depends on and no others: the last step recorded before the draw that
+/// binds the points' buffer, and every waiting step before that one that binds
+/// something one of them binds. A step recorded after the draw still follows
+/// the layers, and so does a step that shares nothing with them, which keeps
+/// the place it always had. Where the steps have no order (one reads the very
+/// layer its points are drawn into, a trail the particles follow), or one
+/// reads a picture no layer of this frame fills (a feedback layer's last
+/// frame), they stay after the layers and the layer draws the points a step
+/// behind. A plain layer a step reads and no block opened is filled empty, as
+/// for any other reader.
 struct LayerSchedule {
     /// Every layer the renderer fills this frame, each after the layers it reads.
     var order: [RenderTarget] = []
@@ -32,6 +48,11 @@ struct LayerSchedule {
     /// combine's result, a generated pattern) and that this frame did not ask
     /// for: kept from an earlier frame. They are in no order and hold nothing.
     var unmade: [RenderTarget] = []
+    /// For a layer that draws points a layer-reading step writes: the frame's
+    /// dispatches, by index and in the order recorded, that run just before
+    /// the layer is filled. Every layer those dispatches read comes before it
+    /// in `order`.
+    var computeAhead: [ObjectIdentifier: [Int]] = [:]
 
     var isEmpty: Bool { order.isEmpty }
 
@@ -120,6 +141,7 @@ extension Drawer {
     /// only draws on the canvas, which then never walks its runs.
     var hasLayerWork: Bool {
         !renderTargets.isEmpty || !filterOps.isEmpty || readsLayerPictures || environmentLayer != nil
+            || firstLayerReadingDispatch < dispatches.endIndex
     }
 
     /// The order this frame's layers are filled in (see `LayerSchedule`).
@@ -148,6 +170,15 @@ extension Drawer {
         // like a picture: on a frame that drew nothing into it, it is filled
         // empty before the environment is baked from it, and lights nothing.
         if let fed = environmentLayer { readsAsRecorded.append(fed) }
+        // A layer a compute step reads is read like a picture too: a plain one
+        // no block opened this frame is filled empty before the step runs,
+        // where the step would otherwise read whatever its texture last held.
+        var stepReads: [RenderTarget] = []
+        for step in dispatches {
+            for texture in step.textures {
+                if let layer = texture?.layerTarget { stepReads.append(layer) }
+            }
+        }
         func fieldInputs(of node: RenderTarget) -> [RenderTarget] {
             guard case let .simField(owner) = node.origin, let field = owner.layer else { return [] }
             return (field.modulation.map { [$0] } ?? []) + field.inputs
@@ -167,6 +198,7 @@ extension Drawer {
         }
         for read in readsAsRecorded { noteUnopened(read) }
         for node in renderTargets + filterOps { for read in node.opInputs { noteUnopened(read) } }
+        for read in stepReads { noteUnopened(read) }
 
         // A result something reads that this frame did not ask for.
         var unmade: [RenderTarget] = []
@@ -208,6 +240,102 @@ extension Drawer {
             }
         }
 
+        // A layer that draws points a step wrote: the draw was recorded after
+        // the step, so the step runs ahead of the layer, with every waiting
+        // step before it that it depends on, and the layer waits on what those
+        // steps read. Only a step that waits for a layer needs this (the others
+        // run ahead of every layer already), and only a draw of particles or of
+        // a point cloud carries the stamp.
+        var stepsAhead: [Int: (steps: [Int], reads: [Int])] = [:]
+        let firstWaiting = firstLayerReadingDispatch
+        if firstWaiting < dispatches.endIndex {
+            // What a step binds that another step may have written: its
+            // buffers, and its textures that are not a layer's picture.
+            func bound(by step: RecordedDispatch) -> [ObjectIdentifier] {
+                var found: [ObjectIdentifier] = []
+                for buffer in step.buffers { if let buffer { found.append(ObjectIdentifier(buffer)) } }
+                for texture in step.textures {
+                    if let shared = texture?.sharedStorage { found.append(ObjectIdentifier(shared)) }
+                }
+                return found
+            }
+            // The steps a draw depends on, for the step that wrote its points:
+            // that step, and each waiting step before it that binds something
+            // a step already among them binds. One walk backward finds them
+            // all, since a step can only depend on the steps before it.
+            var dependencies: [Int: [Int]] = [:]
+            func steps(neededBy writer: Int) -> [Int] {
+                if let known = dependencies[writer] { return known }
+                var held = Set(bound(by: dispatches[writer]))
+                var needed = [writer]
+                var earlier = writer - 1
+                while earlier >= firstWaiting {
+                    let own = bound(by: dispatches[earlier])
+                    if own.contains(where: held.contains) {
+                        needed.append(earlier)
+                        held.formUnion(own)
+                    }
+                    earlier -= 1
+                }
+                needed.reverse()
+                dependencies[writer] = needed
+                return needed
+            }
+            // The waiting steps that bind each buffer, in the order recorded,
+            // so a draw finds the step that wrote its points without walking
+            // the steps again.
+            var binders: [ObjectIdentifier: [Int]] = [:]
+            for step in firstWaiting ..< dispatches.endIndex {
+                for buffer in dispatches[step].buffers {
+                    if let buffer { binders[ObjectIdentifier(buffer), default: []].append(step) }
+                }
+            }
+            var wanted: [Int: Set<Int>] = [:]
+            for batch in batches where batch.target !== wipedRuns {
+                guard let buffer = batch.particleBuffer, let recorded = batch.stepsBefore,
+                      let target = batch.target, let node = index[ObjectIdentifier(target)],
+                      recorded > firstWaiting,
+                      let writer = binders[ObjectIdentifier(buffer)]?.last(where: { $0 < recorded })
+                else { continue }
+                wanted[node, default: []].formUnion(steps(neededBy: writer))
+            }
+            // Whether filling `from` already waits, directly or through other
+            // layers, on `goal`. A walk over the waits, kept on a list.
+            func waits(_ from: Int, on goal: Int) -> Bool {
+                var pending = [from]
+                var seen = [Bool](repeating: false, count: nodes.count)
+                while let next = pending.popLast() {
+                    if next == goal { return true }
+                    guard !seen[next] else { continue }
+                    seen[next] = true
+                    pending.append(contentsOf: waitsOn[next])
+                }
+                return false
+            }
+            for node in wanted.keys.sorted() {
+                guard let steps = wanted[node]?.sorted() else { continue }
+                var reads: [Int] = []
+                // A picture no layer of this frame fills (a feedback layer's
+                // last frame, a result kept from an earlier one) has no place
+                // in the order to wait for, so its steps stay after the layers.
+                var everyReadIsFilled = true
+                for step in steps {
+                    for texture in dispatches[step].textures {
+                        guard let layer = texture?.layerTarget else { continue }
+                        guard let from = filler[ObjectIdentifier(layer)] else {
+                            everyReadIsFilled = false
+                            continue
+                        }
+                        if !reads.contains(from) { reads.append(from) }
+                    }
+                }
+                // No order puts a step between a layer and itself.
+                guard everyReadIsFilled, !reads.contains(where: { waits($0, on: node) }) else { continue }
+                for from in reads where !waitsOn[node].contains(from) { waitsOn[node].append(from) }
+                stepsAhead[node] = (steps, reads)
+            }
+        }
+
         // Lowest rank first among the layers with nothing left to wait on, the
         // recorded order within a rank; when every layer left waits on another,
         // the lowest of them goes early.
@@ -223,6 +351,16 @@ extension Drawer {
             if ready == nil { schedule.early.append(nodes[next]) }
             filled[next] = true
             schedule.order.append(nodes[next])
+        }
+        // A step runs ahead of its layer only where every layer it reads did
+        // come first; a layer filled early by a loop elsewhere keeps the step
+        // after the layers, where it reads this frame's pictures.
+        var place = [Int](repeating: 0, count: nodes.count)
+        for (position, layer) in schedule.order.enumerated() {
+            if let node = index[ObjectIdentifier(layer)] { place[node] = position }
+        }
+        for (node, ahead) in stepsAhead where ahead.reads.allSatisfy({ place[$0] < place[node] }) {
+            schedule.computeAhead[ObjectIdentifier(nodes[node])] = ahead.steps
         }
         return schedule
     }

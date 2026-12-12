@@ -755,8 +755,8 @@ struct LightAccumulationTests {
     /// A moving scene: `setLines` every frame with the same lines leaves the
     /// average alone (a settled export converges), moved lines restart it and
     /// reach the GPU (the light's centroid follows them), and while the point
-    /// counts hold the point table is kept and the records ride a ring of at
-    /// most `maxFramesInFlight` buffers rather than a fresh one per frame.
+    /// counts hold the point table is kept and the records ride a ring of one
+    /// more than `maxFramesInFlight` buffers rather than a fresh one per frame.
     @Test(.enabled(if: Snapshot.hasMetal))
     func setLinesEveryFrameKeepsOrRestartsTheAverageAsTheLinesAsk() throws {
         let still = MovingSpraySketch()
@@ -769,7 +769,10 @@ struct LightAccumulationTests {
         moving.shift = { frame in Double(frame) * 0.2 }
         let image = try OllinApp.image(of: moving, frame: 5)
         #expect(moving.spray.passes == moving.spray.passesPerFrame, "moved lines restart the average")
-        #expect(moving.spray.ringDepth <= MetalRenderer.maxFramesInFlight && moving.spray.ringDepth >= 2,
+        // One buffer more than the frames the GPU can hold: the records are
+        // written while a frame is recorded, which on a path that waits for a
+        // slot is before the oldest of those frames has finished reading its own.
+        #expect(moving.spray.ringDepth == MetalRenderer.maxFramesInFlight + 1,
                 "the records ride a ring: \(moving.spray.ringDepth) buffers")
         #expect(moving.spray.pointTable == nil, "per-line sampling keeps no point table at all")
         // The sixth frame's lines sit 1.0 unit to the right of the still scene's,
@@ -841,6 +844,652 @@ struct LightAccumulationTests {
         let written = (try? FileManager.default.contentsOfDirectory(atPath: directory))?
             .filter { $0.hasSuffix(".png") }.count
         #expect(written == 2)
+    }
+
+    // MARK: What a spray is handed
+
+    /// An opening or a picture the sketch draws this frame is read this frame:
+    /// the first draw already carries the light a loaded picture of the same
+    /// pixels gives, where a scatter that ran after its own points were drawn
+    /// showed nothing for two draws.
+    @Test(.enabled(if: Snapshot.hasMetal), arguments: [0, 1])
+    func aDrawnOpeningAndADrawnPictureAreReadTheFrameTheyAreDrawn(frame: Int) throws {
+        func light(_ input: DrawnInputSpraySketch.Input) throws -> Double {
+            let sketch = DrawnInputSpraySketch()
+            sketch.input = input
+            return printedLight(of: try OllinApp.image(of: sketch, frame: frame), exposure: 1.2)
+        }
+        let loaded = try light(.loadedOpening)
+        let drawn = try light(.drawnOpening)
+        #expect(loaded > 0.1, "the loaded opening passes light: \(loaded)")
+        #expect(abs(drawn / loaded - 1) < 0.05, "a drawn opening passed \(drawn / loaded) of a loaded one's light")
+
+        let plain = try light(.plainQuad)
+        let pictured = try light(.drawnPicture)
+        #expect(plain > 0.1, "the quad carries light: \(plain)")
+        #expect(abs(pictured / plain - 1) < 0.05, "a drawn white picture left \(pictured / plain) of the quad's light")
+    }
+
+    /// A layer's `image` is a new value every time it is read, and it is the
+    /// same picture every time: a sketch that names its drawn opening or its
+    /// drawn picture again each frame keeps its average.
+    @Test(.enabled(if: Snapshot.hasMetal),
+          arguments: [DrawnInputSpraySketch.Input.drawnOpening, .drawnPicture])
+    func aLayerAskedForAgainEachFrameIsTheSamePicture(input: DrawnInputSpraySketch.Input) throws {
+        let sketch = DrawnInputSpraySketch()
+        sketch.input = input
+        sketch.asksAgainEachFrame = true
+        _ = try OllinApp.image(of: sketch, frame: 5)
+        #expect(sketch.spray.passes == 6 * sketch.spray.passesPerFrame,
+                "six draws left \(sketch.spray.passes) passes")
+    }
+
+    /// The same rule as a value: two reads of one layer are one aperture, and
+    /// two layers are two.
+    @Test func twoReadsOfOneLayerAreOneAperture() {
+        let one = RenderTarget(width: 4, height: 4, scale: 1, drawer: nil)
+        let two = RenderTarget(width: 4, height: 4, scale: 1, drawer: nil)
+        #expect(Aperture.picture(one.image) == Aperture.picture(one.image))
+        #expect(Aperture.picture(one.image) != Aperture.picture(two.image))
+    }
+
+    /// A picture whose pixels are written after it was handed over is a new
+    /// picture: the average restarts on the draw that sees the edit.
+    @Test(.enabled(if: Snapshot.hasMetal),
+          arguments: [DrawnInputSpraySketch.Input.loadedOpening, .loadedPicture])
+    func aPictureEditedInPlaceRestartsTheAverage(input: DrawnInputSpraySketch.Input) throws {
+        let sketch = DrawnInputSpraySketch()
+        sketch.input = input
+        sketch.editsAtFrame = 5
+        _ = try OllinApp.image(of: sketch, frame: 5)
+        #expect(sketch.spray.passes == 2 * sketch.spray.passesPerFrame,
+                "an edit on the fifth of six draws left \(sketch.spray.passes) passes")
+    }
+
+    /// A scene handed over with nothing in it develops dark and counts its
+    /// passes, as a scene whose pieces all went dark does, rather than holding
+    /// the last picture it had.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSprayEmptiedOfItsSceneDevelopsDark() throws {
+        let sketch = SpraySketch()
+        sketch.emptyFrom = 4
+        let after = try OllinApp.image(of: sketch, frame: 6)
+        #expect(pixels(of: after).enumerated().allSatisfy { $0.offset % 4 == 3 || $0.element <= 1 },
+                "the emptied scene still shows light")
+        #expect(sketch.spray.passes == 4 * sketch.spray.passesPerFrame, "the empty frames still add their passes")
+    }
+
+    /// A quad that names a patch while the spray has no picture stands on its
+    /// own light, which is what a quad naming no patch does.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aQuadNamingAPatchOfNoPictureStandsOnItsLight() throws {
+        func light(_ input: DrawnInputSpraySketch.Input) throws -> Double {
+            let sketch = DrawnInputSpraySketch()
+            sketch.input = input
+            return printedLight(of: try OllinApp.image(of: sketch, frame: 3), exposure: 1.2)
+        }
+        let plain = try light(.plainQuad)
+        let patched = try light(.missingPicture)
+        #expect(plain > 0.1)
+        #expect(abs(patched / plain - 1) < 0.03, "a patch of no picture left \(patched / plain) of the quad's light")
+    }
+
+    /// A value set after the fact is held to the same range the initializer
+    /// holds it to, so nothing that is not a number, and nothing negative,
+    /// reaches a count or the GPU.
+    @Test func valuesSetAfterTheFactAreHeldLikeTheOnesGivenAtTheStart() {
+        var lens = Bokeh(focalDistance: 5)
+        lens.strength = -1
+        lens.minSize = .nan
+        lens.attenuation = .infinity
+        lens.power = -.infinity
+        lens.focalDistance = -3
+        #expect(lens == Bokeh(focalDistance: 0, strength: 0, minSize: 0, power: 0, attenuation: 0))
+        #expect(Bokeh(focalDistance: .infinity, strength: .nan).focalDistance == 0)
+
+        var line = SprayLine(from: .zero, to: Vector3(1, 0, 0))
+        line.weight = -5
+        #expect(line.weight == 0)
+        line.weight = .nan
+        #expect(line.weight == 0)
+        var quad = SprayQuad(corner: .zero, edge1: Vector3(1, 0, 0), edge2: Vector3(0, 1, 0))
+        quad.weight = -.infinity
+        #expect(quad.weight == 0)
+
+        // A pass of 100 points shared by length between a line of weight 1 and
+        // one whose weight was set below zero stays a pass of about 100.
+        var faint = SprayLine(from: .zero, to: Vector3(1, 0, 0))
+        faint.weight = -5
+        let counts = LineSpray.pointCounts(for: [SprayLine(from: .zero, to: Vector3(1, 0, 0)), faint],
+                                           sampling: .byLength(pointsPerPass: 100))
+        #expect(counts == [100, 1], "the counts were \(counts)")
+
+        let spray = LineSpray(lines: [], sampling: .perLine(10), passesPerFrame: 0, bokeh: lens,
+                              accumulator: Accumulator(width: 8, height: 8, scale: 1, drawer: nil))
+        #expect(spray.passesPerFrame == 1)
+        spray.passesPerFrame = -4
+        #expect(spray.passesPerFrame == 1)
+        for size in [0, -2, Double.nan, .infinity] {
+            spray.pointSize = size
+            #expect(spray.pointSize.isFinite && spray.pointSize > 0, "a point size of \(size) was kept as \(spray.pointSize)")
+        }
+        spray.pointSize = 2.5
+        #expect(spray.pointSize == 2.5)
+    }
+
+    /// A block that names no passes still counts as one: its light joins the
+    /// sum, so the mean has to divide by it.
+    @Test func aBlockOfNoPassesCountsAsOne() {
+        let drawer = Drawer()
+        drawer.beginFrame()
+        let light = Accumulator(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.withAccumulator(light, passes: 0) {}
+        #expect(light.passes == 1)
+        drawer.withAccumulator(light, passes: -3) {}
+        #expect(light.passes == 2)
+    }
+
+    /// The camera's own iris is the canvas blur's, and the spray never reads
+    /// it: changing it leaves the average alone.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func theCamerasOwnIrisDoesNotRestartTheSpray() throws {
+        let sketch = SpraySketch()
+        sketch.turnsTheCamerasOwnIris = true
+        _ = try OllinApp.image(of: sketch, frame: 5)
+        #expect(sketch.spray.passes == 6 * sketch.spray.passesPerFrame,
+                "six draws left \(sketch.spray.passes) passes")
+    }
+
+    /// A spray is drawn once a frame. A second call in the same frame draws
+    /// nothing, counts nothing, and says so once.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSprayDrawnTwiceInAFrameDrawsOnce() throws {
+        let sketch = SpraySketch()
+        sketch.drawsTwice = true
+        _ = try OllinApp.image(of: sketch, frame: 5)
+        #expect(sketch.spray.passes == 6 * sketch.spray.passesPerFrame,
+                "six frames left \(sketch.spray.passes) passes")
+        #expect(sketch.drawer.drawerNotes.contains { $0.contains("drawLineSpray") && $0.contains("passesPerFrame") })
+    }
+
+    /// A spray drawn with no camera draws nothing, and says so once rather
+    /// than leaving a black canvas with nothing to explain it.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSprayDrawnWithNoCameraSaysSo() throws {
+        let sketch = SpraySketch()
+        sketch.skipsCamera = true
+        _ = try OllinApp.image(of: sketch, frame: 1)
+        #expect(sketch.spray.passes == 0)
+        #expect(sketch.drawer.drawerNotes.contains { $0.contains("drawLineSpray") && $0.contains("camera") })
+    }
+
+    /// `drawParticles(_:count:)` draws no more particles than the buffer holds.
+    @Test func drawParticlesNeverDrawsPastItsBuffer() {
+        let sketch = Sketch()
+        sketch.drawer.beginFrame()
+        let one = OllinParticle(position: .zero, velocity: .zero, color: SIMD4(repeating: 1),
+                                size: 1, life: 1, seedA: 0, seedB: 0)
+        let buffer = ComputeBuffer([one, one, one])
+        sketch.drawParticles(buffer, count: 500)
+        sketch.drawParticles(buffer, count: 2)
+        sketch.drawParticles(buffer, count: -4)
+        #expect(sketch.drawer.batches.map(\.particleCount) == [3, 2])
+    }
+
+    /// The counts a kernel reads travel as whole numbers: a pass past sixteen
+    /// million points, and a first particle past that, arrive as they were
+    /// given, where a `float` holds neither.
+    @Test func aPassPastSixteenMillionPointsKeepsItsCount() {
+        let past = 16_777_217
+        let params = LineSpray.lensParams(
+            camera: .perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4), aspect: 1,
+            bokeh: Bokeh(focalDistance: 8), pointSize: 1, seed: 0, hasMask: false,
+            perPass: past, slots: 25, first: past + 2)
+        #expect(params.bytes.count == 128 + 4 * 16, "the camera, three rows of four floats, and the counts")
+        let tail = Array(params.bytes.suffix(16))
+        let counts = (0 ..< 4).map { i in
+            tail.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self) }
+        }
+        #expect(counts == [UInt32(past), 25, UInt32(past + 2), 0])
+    }
+
+    /// A frame that was drawn and never reached the GPU is not in the sum, so
+    /// it is not in the count the mean divides by either.
+    @Test func aFrameThatNeverReachedTheGPUIsNotCounted() {
+        let drawer = Drawer()
+        let light = Accumulator(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.beginFrame()
+        drawer.withAccumulator(light, passes: 3) {}
+        drawer.endFrame()
+        #expect(light.passes == 3, "a frame's passes read right in the draw that added them")
+        // Nothing encoded that frame. The next one starts from what the sum holds.
+        drawer.beginFrame()
+        drawer.withAccumulator(light, passes: 3) {}
+        drawer.endFrame()
+        #expect(light.passes == 3, "the frame that never drew was counted: \(light.passes)")
+        // This one is encoded, so the frame after it adds to it.
+        light.notePassesAdded()
+        drawer.beginFrame()
+        drawer.withAccumulator(light, passes: 3) {}
+        drawer.endFrame()
+        #expect(light.passes == 6)
+    }
+
+    /// A layer that draws the points a step writes is filled after the layers
+    /// that step reads, with the step run just ahead of it. A step that reads
+    /// the very layer its points are drawn into has no such order and stays
+    /// after the layers, and a step that reads no layer changes nothing.
+    @Test func aLayerDrawingAStepsPointsIsFilledAfterTheLayersTheStepReads() {
+        let points = ComputeBuffer<OllinParticle>(count: 4)
+        func step(reading layer: RenderTarget?) -> RecordedDispatch {
+            RecordedDispatch(kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+                             textures: [layer.map { ImageComputeTexture($0.image) }],
+                             buffers: [points], params: [])
+        }
+
+        // The step reads a filter's result, which is filled after every
+        // accumulator unless something waits on it.
+        let drawer = Drawer()
+        drawer.beginFrame()
+        let drawn = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+        let light = Accumulator(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.withTarget(drawn) {}
+        let printed = drawn.filtered(.develop(exposure: 1, ground: .black))
+        drawer.recordDispatch(step(reading: nil))
+        drawer.recordDispatch(step(reading: printed))
+        drawer.withAccumulator(light, passes: 1) { drawer.recordParticles(points, count: 4, style: .light) }
+        let schedule = drawer.layerSchedule()
+        let place = { (layer: RenderTarget) in schedule.order.firstIndex { $0 === layer } }
+        #expect(schedule.computeAhead[ObjectIdentifier(light.writeLayer)] == [1],
+                "the step that waits for the layer runs ahead of the one that draws its points")
+        if let read = place(printed), let writes = place(light.writeLayer) {
+            #expect(read < writes, "the layer the step reads is filled first")
+        } else {
+            Issue.record("the schedule left a layer out")
+        }
+        #expect(schedule.early.isEmpty)
+
+        // A trail the particles follow: the step reads the layer its points
+        // are drawn into.
+        let looping = Drawer()
+        looping.beginFrame()
+        let trail = RenderTarget(width: 8, height: 8, scale: 1, drawer: looping)
+        looping.recordDispatch(step(reading: trail))
+        looping.withTarget(trail) { looping.recordParticles(points, count: 4) }
+        #expect(looping.layerSchedule().computeAhead.isEmpty)
+        #expect(looping.layerSchedule().early.isEmpty)
+
+        // No step waits for a layer: nothing runs among the layer passes.
+        let plain = Drawer()
+        plain.beginFrame()
+        let layer = RenderTarget(width: 8, height: 8, scale: 1, drawer: plain)
+        plain.recordDispatch(step(reading: nil))
+        plain.withTarget(layer) { plain.recordParticles(points, count: 4) }
+        #expect(plain.layerSchedule().computeAhead.isEmpty)
+    }
+
+    /// A drawn opening and a drawn picture are read for what is in them: half
+    /// white passes half the light, drawn or loaded, so a scatter that skipped
+    /// the read would not pass for one that made it.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aHalfOpenInputPassesHalfTheLightDrawnOrLoaded() throws {
+        func light(_ input: DrawnInputSpraySketch.Input, halfOpen: Bool) throws -> Double {
+            let sketch = DrawnInputSpraySketch()
+            sketch.input = input
+            sketch.halfOpen = halfOpen
+            return printedLight(of: try OllinApp.image(of: sketch, frame: 1), exposure: 1.2)
+        }
+        let quad = try light(.plainQuad, halfOpen: false)
+        for input in [DrawnInputSpraySketch.Input.drawnPicture, .loadedPicture] {
+            let share = try light(input, halfOpen: true) / quad
+            #expect(share > 0.4 && share < 0.6, "a half-white picture (\(input)) left \(share) of the quad's light")
+        }
+        let open = try light(.loadedOpening, halfOpen: false)
+        for input in [DrawnInputSpraySketch.Input.drawnOpening, .loadedOpening] {
+            let share = try light(input, halfOpen: true) / open
+            #expect(share > 0.4 && share < 0.6, "a half-open opening (\(input)) passed \(share) of the light")
+        }
+    }
+
+    /// A layer is what this frame drew into it. An opening drawn on the first
+    /// draws and left alone after is empty from then on, as it is for anything
+    /// else that reads it, and an empty opening passes no light.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func anOpeningNoBlockDrewThisFrameIsEmpty() throws {
+        let sketch = DrawnInputSpraySketch()
+        sketch.input = .drawnOpening
+        sketch.drawsLayerThrough = 2
+        let lit = try OllinApp.image(of: sketch, frame: 1)
+        #expect(printedLight(of: lit, exposure: 1.2) > 0.1, "the drawn opening passes light")
+        let left = DrawnInputSpraySketch()
+        left.input = .drawnOpening
+        left.drawsLayerThrough = 2
+        left.resetsAtFrame = 3
+        let dark = try OllinApp.image(of: left, frame: 4)
+        #expect(printedLight(of: dark, exposure: 1.2) < 0.01, "an opening nothing drew this frame still passed light")
+    }
+
+    /// A step recorded after the draw of its points does not hold the draw
+    /// back: the layer is filled after the steps recorded ahead of the draw,
+    /// and the later step, which reads that very layer, follows the layers.
+    @Test func aStepRecordedAfterTheDrawFollowsTheLayers() {
+        let points = ComputeBuffer<OllinParticle>(count: 4)
+        let other = ComputeBuffer<OllinParticle>(count: 4)
+        let drawer = Drawer()
+        drawer.beginFrame()
+        let read = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+        let drawn = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.withTarget(read) {}
+        drawer.recordDispatch(RecordedDispatch(
+            kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+            textures: [ImageComputeTexture(read.image)], buffers: [points], params: []))
+        drawer.withTarget(drawn) { drawer.recordParticles(points, count: 4) }
+        drawer.recordDispatch(RecordedDispatch(
+            kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+            textures: [ImageComputeTexture(drawn.image)], buffers: [points, other], params: []))
+        let schedule = drawer.layerSchedule()
+        #expect(schedule.computeAhead[ObjectIdentifier(drawn)] == [0], "the first step runs ahead of the layer")
+        #expect(schedule.early.isEmpty)
+    }
+
+    /// Only the steps a draw depends on run ahead of its layer: the step that
+    /// wrote its points and each earlier one that binds something one of them
+    /// binds, a buffer or a kernel's own texture. A step that shares nothing
+    /// with them keeps its place after the layers, whatever it was recorded
+    /// before.
+    @Test func aStepThatSharesNothingKeepsItsPlace() {
+        func step(reading layer: RenderTarget, textures: [ComputeTextureBindable?] = [],
+                  buffers: [ComputeBindable?]) -> RecordedDispatch {
+            RecordedDispatch(kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+                             textures: [ImageComputeTexture(layer.image)] + textures,
+                             buffers: buffers, params: [])
+        }
+        let points = ComputeBuffer<OllinParticle>(count: 4)
+        let apart = ComputeBuffer<OllinParticle>(count: 4)
+        let helper = ComputeBuffer<OllinParticle>(count: 4)
+        let drawer = Drawer()
+        drawer.beginFrame()
+        let read = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+        let drawn = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.withTarget(read) {}
+        drawer.recordDispatch(step(reading: read, buffers: [apart]))
+        drawer.recordDispatch(step(reading: read, buffers: [helper]))
+        drawer.recordDispatch(step(reading: read, buffers: [helper, points]))
+        drawer.withTarget(drawn) { drawer.recordParticles(points, count: 4) }
+        #expect(drawer.layerSchedule().computeAhead[ObjectIdentifier(drawn)] == [1, 2],
+                "the step that shares nothing was taken ahead of the layer")
+
+        // The same through a kernel's texture: one step writes it, and the
+        // step that writes the points reads it as a picture.
+        let field = ComputeTexture(width: 4, height: 4)
+        let through = Drawer()
+        through.beginFrame()
+        let source = RenderTarget(width: 8, height: 8, scale: 1, drawer: through)
+        let target = RenderTarget(width: 8, height: 8, scale: 1, drawer: through)
+        through.withTarget(source) {}
+        through.recordDispatch(step(reading: source, buffers: [apart]))
+        through.recordDispatch(step(reading: source, textures: [field], buffers: []))
+        through.recordDispatch(step(reading: source, textures: [ImageComputeTexture(field.image)],
+                                    buffers: [points]))
+        through.withTarget(target) { through.recordParticles(points, count: 4) }
+        #expect(through.layerSchedule().computeAhead[ObjectIdentifier(target)] == [1, 2],
+                "the step that wrote the texture did not come with the one that reads it")
+    }
+
+    /// A live texture a sketch wrapped as a picture is storage a kernel of its
+    /// own may write, so two steps that bind it keep their order as well.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func twoStepsOnOneLiveTextureKeepTheirOrder() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 4, height: 4,
+                                                                  mipmapped: false)
+        let points = ComputeBuffer<OllinParticle>(count: 4)
+        let apart = ComputeBuffer<OllinParticle>(count: 4)
+        // A texture a shader can write, and one whose use was never declared,
+        // which reports every use and so may be written as well.
+        let writable: [MTLTextureUsage] = [[.shaderRead, .shaderWrite], .unknown]
+        for usage in writable {
+            descriptor.usage = usage
+            let live = try #require(device.makeTexture(descriptor: descriptor))
+            let drawer = Drawer()
+            drawer.beginFrame()
+            let read = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+            let drawn = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+            drawer.withTarget(read) {}
+            func step(_ textures: [ComputeTextureBindable?], _ buffers: [ComputeBindable?]) -> RecordedDispatch {
+                RecordedDispatch(kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+                                 textures: [ImageComputeTexture(read.image)] + textures, buffers: buffers, params: [])
+            }
+            drawer.recordDispatch(step([], [apart]))
+            drawer.recordDispatch(step([ImageComputeTexture(Image(texture: live))], []))
+            drawer.recordDispatch(step([ImageComputeTexture(Image(texture: live))], [points]))
+            drawer.withTarget(drawn) { drawer.recordParticles(points, count: 4) }
+            #expect(drawer.layerSchedule().computeAhead[ObjectIdentifier(drawn)] == [1, 2],
+                    "two steps on one live texture of usage \(usage.rawValue) lost their order")
+        }
+
+        // A live texture that is only read (a video feed) is nothing a kernel
+        // wrote, so the two steps that read it are in no order.
+        descriptor.usage = [.shaderRead]
+        let feed = try #require(device.makeTexture(descriptor: descriptor))
+        let reading = Drawer()
+        reading.beginFrame()
+        let source = RenderTarget(width: 8, height: 8, scale: 1, drawer: reading)
+        let target = RenderTarget(width: 8, height: 8, scale: 1, drawer: reading)
+        reading.withTarget(source) {}
+        func reader(_ buffers: [ComputeBindable?]) -> RecordedDispatch {
+            RecordedDispatch(kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+                             textures: [ImageComputeTexture(source.image), ImageComputeTexture(Image(texture: feed))],
+                             buffers: buffers, params: [])
+        }
+        reading.recordDispatch(reader([apart]))
+        reading.recordDispatch(reader([points]))
+        reading.withTarget(target) { reading.recordParticles(points, count: 4) }
+        #expect(reading.layerSchedule().computeAhead[ObjectIdentifier(target)] == [1],
+                "a texture two steps only read tied them together")
+    }
+
+    /// A step that reads a picture no layer of this frame fills has nothing to
+    /// wait for, so it stays after the layers, as it always ran.
+    @Test func aStepReadingAPictureNoLayerFillsStaysAfterTheLayers() {
+        let points = ComputeBuffer<OllinParticle>(count: 4)
+        let drawer = Drawer()
+        drawer.beginFrame()
+        let drawn = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.withTarget(drawn) {}
+        let kept = drawn.filtered(.develop(exposure: 1, ground: .black))
+        drawer.endFrame()
+        drawer.beginFrame()
+        let light = Accumulator(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.recordDispatch(RecordedDispatch(
+            kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+            textures: [ImageComputeTexture(kept.image)], buffers: [points], params: []))
+        drawer.withAccumulator(light, passes: 1) { drawer.recordParticles(points, count: 4, style: .light) }
+        #expect(drawer.layerSchedule().computeAhead.isEmpty)
+    }
+
+    /// A plain layer only a step reads, with no block opened on it this frame,
+    /// joins the frame's layers and is filled empty ahead of the step.
+    @Test func aLayerOnlyAStepReadsIsFilledEmpty() {
+        let points = ComputeBuffer<OllinParticle>(count: 4)
+        let drawer = Drawer()
+        drawer.beginFrame()
+        let mask = RenderTarget(width: 8, height: 8, scale: 1, drawer: drawer)
+        let light = Accumulator(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.recordDispatch(RecordedDispatch(
+            kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+            textures: [ImageComputeTexture(mask.image)], buffers: [points], params: []))
+        drawer.withAccumulator(light, passes: 1) { drawer.recordParticles(points, count: 4, style: .light) }
+        let schedule = drawer.layerSchedule()
+        #expect(schedule.unopened.contains { $0 === mask }, "the layer the step reads is filled empty")
+        let place = { (layer: RenderTarget) in schedule.order.firstIndex { $0 === layer } }
+        if let read = place(mask), let writes = place(light.writeLayer) {
+            #expect(read < writes)
+        } else {
+            Issue.record("the schedule left a layer out")
+        }
+        #expect(schedule.computeAhead[ObjectIdentifier(light.writeLayer)] == [0])
+
+        // With nothing else for the layer passes to do, the read alone is work.
+        let alone = Drawer()
+        alone.beginFrame()
+        let only = RenderTarget(width: 8, height: 8, scale: 1, drawer: alone)
+        alone.recordDispatch(RecordedDispatch(
+            kernel: LineSpray.kernel, gridWidth: 4, gridHeight: 1,
+            textures: [ImageComputeTexture(only.image)], buffers: [points], params: []))
+        #expect(alone.layerSchedule().unopened.contains { $0 === only })
+    }
+
+    /// Every step of a frame runs once, whichever side of the layers it lands
+    /// on: a step run ahead of the layer that draws its points, the steps
+    /// recorded after that draw, and one recorded first that shares nothing
+    /// with them and so stays after the layers each count every draw.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func everyStepRunsOnceAFrameAroundTheLayers() throws {
+        let sketch = CountedStepsSketch()
+        _ = try OllinApp.image(of: sketch, frame: 4)
+        let counts = try #require(sketch.counts.snapshot())
+        #expect(counts[0] == SIMD4<Float>(5, 5, 5, 0), "five draws ran the three steps \(counts[0]) times")
+        let apart = try #require(sketch.apart.snapshot())
+        #expect(apart[0] == SIMD4<Float>(5, 0, 0, 0), "five draws ran the step that shares nothing \(apart[0]) times")
+    }
+
+    /// A spray a sketch keeps while it is driven again starts a fresh sum: the
+    /// new renderer's sum holds nothing, so the passes of the drive before are
+    /// not in the count, and the first draw is not taken for a second draw of
+    /// the frame the last drive ended on.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSprayKeptAcrossTwoDrivesStartsAFreshSum() throws {
+        let sketch = SpraySketch()
+        sketch.keepsItsSpray = true
+        let first = printedLight(of: try OllinApp.image(of: sketch, frame: 0), exposure: 40)
+        let kept = try #require(sketch.spray)
+        let second = printedLight(of: try OllinApp.image(of: sketch, frame: 0), exposure: 40)
+        #expect(sketch.spray === kept, "the sketch kept its spray")
+        #expect(kept.passes == kept.passesPerFrame, "the second drive's sum holds \(kept.passes) passes")
+        #expect(first > 0.01 && abs(second / first - 1) < 0.2, "the second drive printed \(second / first) of the first")
+        #expect(!sketch.drawer.drawerNotes.contains { $0.contains("once a frame") })
+    }
+
+    /// Lines handed over after the frame's draw are a new scene at the next
+    /// draw: the average restarts there, where the reset the setter made was
+    /// spent on the frame already drawn and the two scenes would be one mean.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSceneSetAfterTheDrawRestartsAtTheNextOne() throws {
+        let sketch = MovingSpraySketch()
+        sketch.setsAfterDrawing = true
+        sketch.shift = { frame in frame >= 3 ? 1 : 0 }
+        _ = try OllinApp.image(of: sketch, frame: 4)
+        #expect(sketch.spray.passes == sketch.spray.passesPerFrame,
+                "the draw after the scene moved holds \(sketch.spray.passes) passes")
+    }
+
+    /// A sampling number past what a frame can scatter is held, and a frame
+    /// that asks for more points than that draws nothing and says so, where
+    /// the count would otherwise overflow.
+    @Test func aFrameOfTooManyPointsDrawsNothingAndSaysSo() {
+        #expect(LineSpray.Sampling.perLine(.max).held == .perLine(LineSpray.mostPointsInAFrame))
+        #expect(LineSpray.Sampling.byLength(pointsPerPass: -3).held == .byLength(pointsPerPass: 1))
+        // The most a frame scatters is a buffer any GPU here makes.
+        let room = LineSpray.particleCapacity(for: LineSpray.mostPointsInAFrame) * MemoryLayout<OllinParticle>.stride
+        #expect(room <= 1 << 30, "a frame at the limit asks for \(room) bytes of particles")
+        let sketch = Sketch()
+        let lines = [SprayLine(from: .zero, to: Vector3(1, 0, 0), intensity: 1),
+                     SprayLine(from: .zero, to: Vector3(0, 1, 0), intensity: 1)]
+        // Two lines at the most a frame holds each is twice what a frame holds.
+        let spray = sketch.makeLineSpray(lines, sampling: .perLine(.max), passesPerFrame: 1)
+        #expect(spray.sampling == .perLine(LineSpray.mostPointsInAFrame))
+        // A pass count the point count cannot be multiplied by.
+        let endless = sketch.makeLineSpray(lines, sampling: .perLine(1000), passesPerFrame: .max)
+        #expect(endless.passesPerFrame == LineSpray.mostPointsInAFrame, "the pass count is held")
+        endless.passesPerFrame = .max
+        #expect(endless.passesPerFrame == LineSpray.mostPointsInAFrame)
+        // Two quads at the most a frame holds each.
+        let patches = sketch.makeLineSpray([], sampling: .perLine(.max), passesPerFrame: 1)
+        patches.setQuads([SprayQuad(corner: .zero, edge1: Vector3(1, 0, 0), edge2: Vector3(0, 1, 0)),
+                          SprayQuad(corner: Vector3(2, 0, 0), edge1: Vector3(1, 0, 0), edge2: Vector3(0, 1, 0))])
+        sketch.drawer.beginFrame()
+        sketch.camera(.perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4))
+        sketch.drawLineSpray(spray)
+        sketch.drawLineSpray(endless)
+        sketch.drawLineSpray(patches)
+        #expect(sketch.drawer.dispatches.isEmpty, "the frame recorded a scatter")
+        #expect(spray.passes == 0 && endless.passes == 0 && patches.passes == 0)
+        #expect(sketch.drawer.drawerNotes.contains { $0.contains("more points in a frame") })
+    }
+
+    /// A spray drawn inside a retained batch is refused whole: nothing of it is
+    /// spent, so the draw that follows in the same frame is the frame's own.
+    @Test func aSprayInsideARetainedBatchSpendsNothing() {
+        let sketch = Sketch()
+        let spray = sketch.makeLineSpray([SprayLine(from: .zero, to: Vector3(1, 0, 0), intensity: 1)],
+                                         sampling: .perLine(10), passesPerFrame: 2)
+        sketch.drawer.beginFrame()
+        sketch.camera(.perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4))
+        sketch.randomSeed(7)
+        _ = sketch.makeBatch { sketch.drawLineSpray(spray) }
+        #expect(sketch.drawer.dispatches.isEmpty, "the batch recorded a scatter")
+        #expect(sketch.drawer.drawerNotes.contains { $0.contains("makeBatch") })
+        let after = sketch.random()
+        sketch.randomSeed(7)
+        #expect(after == sketch.random(), "the refused draw spent one of the sketch's random numbers")
+        sketch.drawLineSpray(spray)
+        #expect(sketch.drawer.dispatches.count == 1, "the frame's own draw was refused")
+        #expect(spray.passes == 2)
+        // A second draw in the frame is refused the same way.
+        sketch.randomSeed(7)
+        sketch.drawLineSpray(spray)
+        let afterSecond = sketch.random()
+        sketch.randomSeed(7)
+        #expect(afterSecond == sketch.random(), "the second draw spent one of the sketch's random numbers")
+    }
+
+    /// A blade turn that is not a number reaches the kernels as no turn.
+    @Test func aTurnThatIsNotANumberIsNoTurn() {
+        func turn(_ rotation: Double) -> Float {
+            let params = LineSpray.lensParams(
+                camera: .perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4), aspect: 1,
+                bokeh: Bokeh(focalDistance: 8, aperture: .blades(count: 5, rotation: rotation)),
+                pointSize: 1, seed: 0, hasMask: false, perPass: 1, slots: 1, first: 0)
+            return params.bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 128 + 32 + 4, as: Float.self) }
+        }
+        #expect(turn(0.5) == 0.5)
+        #expect(turn(.nan) == 0)
+        #expect(turn(.infinity) == 0)
+        // And it is the same lens from one frame to the next, so the average
+        // is not started over by a turn that never equals itself.
+        #expect(Aperture.blades(count: 5, rotation: .nan) == Aperture.blades(count: 5, rotation: .nan))
+        #expect(Aperture.blades(count: 5, rotation: .nan) == Aperture.blades(count: 5, rotation: 0))
+        #expect(Aperture.blades(count: 5, rotation: 0.5) != Aperture.blades(count: 5, rotation: 0.25))
+    }
+
+    /// A lens whose blade turn is not a number keeps its average from frame to
+    /// frame like any other.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aLensWithNoNumberForItsTurnKeepsConverging() throws {
+        let sketch = SpraySketch()
+        sketch.lens = Bokeh(focalDistance: 8, strength: 0.05, minSize: 0.02,
+                            aperture: .blades(count: 5, rotation: .nan))
+        _ = try OllinApp.image(of: sketch, frame: 3)
+        #expect(sketch.spray.passes == 4 * sketch.spray.passesPerFrame,
+                "four draws hold \(sketch.spray.passes) passes")
+    }
+
+    /// A block counts as so many passes at most, so the count never runs past
+    /// what an `Int` holds, where adding to it would stop the program, and a
+    /// frame recorded and never drawn can still be taken back out of it.
+    @Test func aPassCountIsHeldAtTheMost() {
+        let drawer = Drawer()
+        drawer.beginFrame()
+        let light = Accumulator(width: 8, height: 8, scale: 1, drawer: drawer)
+        drawer.withAccumulator(light, passes: .max) {}
+        drawer.withAccumulator(light, passes: .max) {}
+        #expect(light.passes == 2 * Accumulator.mostPassesInABlock)
+        // The frame never reached the GPU: the next one's count is its own.
+        drawer.endFrame()
+        drawer.beginFrame()
+        drawer.withAccumulator(light, passes: 3) {}
+        #expect(light.passes == 3)
     }
 
     // MARK: Support
@@ -1244,9 +1893,22 @@ private final class BallSampleSketch: Sketch {
 private final class SpraySketch: Sketch {
     var spray: LineSpray!
     var refocusAtFrame: Int? = nil
+    /// From this draw on the scene is handed over with nothing in it.
+    var emptyFrom: Int?
+    /// Draw the spray a second time in every frame.
+    var drawsTwice = false
+    /// Draw the spray with no camera set.
+    var skipsCamera = false
+    /// Change the camera's own iris every frame, which the spray never reads.
+    var turnsTheCamerasOwnIris = false
+    /// Make the spray once and keep it when the sketch is driven again.
+    var keepsItsSpray = false
+    /// The lens the spray is made with.
+    var lens = Bokeh(focalDistance: 8, strength: 0.05, minSize: 0.02)
     override var canvasSize: CanvasSize { .square(96) }
 
     override func setup() {
+        if keepsItsSpray, spray != nil { return }
         var lines: [SprayLine] = []
         for i in 0 ..< 12 {
             let a = Double(i) / 12 * .tau
@@ -1254,17 +1916,22 @@ private final class SpraySketch: Sketch {
                                    to: Vector3(cos(a + 0.5) * 2, sin(a + 0.5) * 2, 0.5),
                                    intensity: 0.4))
         }
-        spray = makeLineSpray(lines, sampling: .perLine(200), passesPerFrame: 3,
-                              bokeh: Bokeh(focalDistance: 8, strength: 0.05, minSize: 0.02))
+        spray = makeLineSpray(lines, sampling: .perLine(200), passesPerFrame: 3, bokeh: lens)
     }
 
     override func draw() {
         background(.black)
-        camera(.perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4))
+        if !skipsCamera {
+            var lens: Camera3D = .perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4)
+            if turnsTheCamerasOwnIris { lens.apertureBlades = frameCount % 2 == 0 ? 0 : 6 }
+            camera(lens)
+        }
         if let refocusAtFrame, frameCount >= refocusAtFrame {
             spray.bokeh = Bokeh(focalDistance: 6, strength: 0.05, minSize: 0.02)
         }
+        if let emptyFrom, frameCount >= emptyFrom { spray.setLines([]) }
         drawLineSpray(spray)
+        if drawsTwice { drawLineSpray(spray) }
         drawImage(spray.developed(exposure: 40).image, 0, 0)
     }
 }
@@ -1323,6 +1990,8 @@ private final class MovingSpraySketch: Sketch {
     /// The particles as the first draw made them, and every total a draw asked for.
     var storeAtFirstDraw: AnyObject?
     var totalsSeen: Set<Int> = []
+    /// Hand the frame's lines over after the spray is drawn, not before.
+    var setsAfterDrawing = false
     override var canvasSize: CanvasSize { .square(96) }
 
     private func lines(frame: Int) -> [SprayLine] {
@@ -1350,8 +2019,9 @@ private final class MovingSpraySketch: Sketch {
         camera(.perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4))
         if frameCount == 1 { tableAtFirstDraw = spray.pointTable }
         let now = lines(frame: frameCount - 1)
-        spray.setLines(now)
+        if !setsAfterDrawing { spray.setLines(now) }
         drawLineSpray(spray)
+        if setsAfterDrawing { spray.setLines(now) }
         if frameCount == 1 { storeAtFirstDraw = spray.particleStore }
         totalsSeen.insert(LineSpray.pointCounts(for: now, sampling: sampling).reduce(0, +))
         drawImage(spray.developed(exposure: 40).image, 0, 0)
@@ -1417,5 +2087,144 @@ private final class AperturePointSketch: Sketch {
         camera(.perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4))
         drawLineSpray(spray)
         drawImage(drawsTheMean ? spray.image : spray.developed(exposure: printExposure).image, 0, 0)
+    }
+}
+
+/// A spray whose opening or picture is a layer the sketch draws white every
+/// frame, beside the same spray handed a loaded picture of the same pixels,
+/// and quads that name a patch with and without a picture behind it. Not
+/// private, since its inputs are the arguments of the tests that sweep them.
+@MainActor
+final class DrawnInputSpraySketch: Sketch {
+    enum Input: Sendable {
+        /// A point of light through an opening the sketch draws, or loads.
+        case drawnOpening, loadedOpening
+        /// A quad reading a picture the sketch draws, or loads.
+        case drawnPicture, loadedPicture
+        /// A quad that names a patch while the spray has no picture.
+        case missingPicture
+        /// A quad that names no patch.
+        case plainQuad
+    }
+    var input: Input = .drawnOpening
+    /// Read the layer's `image` again every frame rather than holding one.
+    var asksAgainEachFrame = false
+    /// Write one pixel of the loaded picture on this draw.
+    var editsAtFrame: Int?
+    /// White on the left half only, drawn or loaded, where it is all white.
+    var halfOpen = false
+    /// Draw the layer up to this draw and leave it alone after.
+    var drawsLayerThrough: Int?
+    /// Start the average over on this draw.
+    var resetsAtFrame: Int?
+    var spray: LineSpray!
+    private var layer: RenderTarget!
+    private var held: Image!
+    private var loaded: Image!
+    override var canvasSize: CanvasSize { .square(96) }
+
+    override func setup() {
+        randomSeed(7)
+        layer = makeRenderTarget(width: 32, height: 32)
+        held = layer.image
+        var bytes = [UInt8](repeating: 255, count: 32 * 32 * 4)
+        if halfOpen {
+            for y in 0 ..< 32 { for x in 16 ..< 32 { for c in 0 ..< 3 { bytes[(y * 32 + x) * 4 + c] = 0 } } }
+        }
+        loaded = Image(width: 32, height: 32, premultipliedRGBA: bytes)
+        switch input {
+        case .drawnOpening, .loadedOpening:
+            let dot = Vector3(0, 0, 0)
+            spray = makeLineSpray([SprayLine(from: dot, to: dot, light: SIMD3(repeating: 3))],
+                                  sampling: .perLine(4000), passesPerFrame: 4,
+                                  bokeh: Bokeh(focalDistance: 2, strength: 0.09, minSize: 0.01))
+        case .drawnPicture, .loadedPicture, .missingPicture, .plainQuad:
+            spray = makeLineSpray([], sampling: .perLine(4000), passesPerFrame: 4,
+                                  bokeh: Bokeh(focalDistance: 8, strength: 0.02, minSize: 0.02))
+            let patch = input == .plainQuad ? nil : Rectangle(x: 0, y: 0, width: 1, height: 1)
+            spray.setQuads([SprayQuad(corner: Vector3(-1, -1, 0), edge1: Vector3(2, 0, 0),
+                                      edge2: Vector3(0, 2, 0), light: SIMD3(repeating: 3),
+                                      pictureBounds: patch)])
+        }
+    }
+
+    override func draw() {
+        background(.black)
+        if drawsLayerThrough.map({ frameCount <= $0 }) ?? true {
+            withTarget(layer) {
+                background(halfOpen ? .black : .white)
+                if halfOpen {
+                    noStroke()
+                    fill(.white)
+                    drawRect(0, 0, 16, 32)
+                }
+            }
+        }
+        camera(.perspective(eye: Vector3(0, 0, 8), target: .zero, fieldOfView: .pi / 4))
+        if let editsAtFrame, frameCount == editsAtFrame { loaded[0, 0] = Color(white: 0.9) }
+        if let resetsAtFrame, frameCount == resetsAtFrame { spray.reset() }
+        let drawn: Image = asksAgainEachFrame ? layer.image : held
+        switch input {
+        case .drawnOpening: spray.bokeh.aperture = .picture(drawn)
+        case .loadedOpening: spray.bokeh.aperture = .picture(loaded)
+        case .drawnPicture: spray.picture = drawn
+        case .loadedPicture: spray.picture = loaded
+        case .missingPicture, .plainQuad: break
+        }
+        drawLineSpray(spray)
+        drawImage(spray.developed(exposure: 1.2).image, 0, 0)
+    }
+}
+
+/// A kernel that adds one to the component of its counter named by `custom.x`,
+/// so how many times a step ran can be read back.
+private let countingStep = ComputeKernel(entry: "probe_count_step", """
+    kernel void probe_count_step(device float4 *counts [[buffer(0)]],
+                                 device OllinParticle *points [[buffer(1)]],
+                                 constant OllinComputeUniforms &u [[buffer(10)]],
+                                 constant float4 &which [[buffer(11)]],
+                                 texture2d<float> layer [[texture(0)]],
+                                 uint id [[thread_position_in_grid]]) {
+        if (id != 0) { return; }
+        counts[0][uint(which.x)] += 1.0;
+        points[0].size = 1.0;
+    }
+""")
+
+/// Steps around the layers: one that reads a layer and writes the points a
+/// second layer draws, two recorded after that draw, and one recorded first
+/// that binds nothing the others bind.
+@MainActor
+private final class CountedStepsSketch: Sketch {
+    override var canvasSize: CanvasSize { .square(32) }
+    let counts = ComputeBuffer<SIMD4<Float>>(count: 1)
+    /// The count of a step that binds nothing the others bind.
+    let apart = ComputeBuffer<SIMD4<Float>>(count: 1)
+    private let points = ComputeBuffer<OllinParticle>(count: 1)
+    private let otherPoints = ComputeBuffer<OllinParticle>(count: 1)
+    private var read: RenderTarget!
+    private var drawn: RenderTarget!
+
+    override func setup() {
+        read = makeRenderTarget(width: 8, height: 8)
+        drawn = makeRenderTarget(width: 8, height: 8)
+    }
+
+    override func draw() {
+        background(.black)
+        func step(_ component: Float, reading layer: RenderTarget) {
+            var params = ComputeParams()
+            params.append(SIMD4<Float>(component, 0, 0, 0))
+            compute(countingStep, buffers: [counts, points], textures: [layer.image], count: 1, params: params)
+        }
+        withTarget(read) { background(.white) }
+        var alone = ComputeParams()
+        alone.append(SIMD4<Float>(0, 0, 0, 0))
+        compute(countingStep, buffers: [apart, otherPoints], textures: [read.image], count: 1, params: alone)
+        step(2, reading: read)
+        withTarget(drawn) { drawParticles(points, count: 1) }
+        step(1, reading: drawn)
+        step(0, reading: read)
+        drawImage(drawn.image, 0, 0)
     }
 }

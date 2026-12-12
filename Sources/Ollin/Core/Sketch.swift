@@ -801,8 +801,13 @@ open class Sketch {
     ///
     /// A kernel that reads a layer reads the picture drawn *this* frame: it runs
     /// after the frame's layers are drawn, and so does every dispatch recorded
-    /// after it, which keeps the order they were recorded in. Something drawn
-    /// into a layer from what such a kernel writes shows the frame before.
+    /// after it, which keeps the order they were recorded in. A layer that
+    /// draws the points such a kernel wrote (`drawParticles` recorded after the
+    /// step) is filled after the layers the kernel reads, with the kernel run
+    /// just ahead of it, so it draws this frame's points; where the kernel
+    /// reads the very layer its points are drawn into, it stays after the
+    /// layers and the layer draws the points a step behind. A plain layer no
+    /// block opened this frame is read empty.
     /// `count` is the thread count and defaults to the first buffer's element
     /// count. Indices 10 and 11 stay the standard constants and `params`.
     public func compute(_ kernel: ComputeKernel, buffers: [any ComputeBindable],
@@ -850,9 +855,13 @@ open class Sketch {
     /// larger than named is clipped to the named extent, so name the largest.
     /// Past 511 texels a particle keeps the quad, so a named size never limits
     /// what a buffer can draw. Unnamed, every particle takes the quad.
+    ///
+    /// `count` draws the buffer's first particles, the whole buffer when it is
+    /// left out, and never more than the buffer holds.
     public func drawParticles(_ buffer: ComputeBuffer<OllinParticle>, count: Int? = nil,
                               style: ParticleStyle = .marks, maxSize: Double? = nil) {
-        drawer.recordParticles(buffer, count: count ?? buffer.count, style: style, maxSize: maxSize)
+        let drawn = min(max(0, count ?? buffer.count), buffer.count)
+        drawer.recordParticles(buffer, count: drawn, style: style, maxSize: maxSize)
     }
 
     /// Step a `Particles` system one frame (records its compute dispatch and swaps
@@ -909,8 +918,10 @@ open class Sketch {
     /// Draw one pass of samples into `accumulator`: everything drawn in `body` is
     /// added into its running sum, and its mean (`accumulator.image`) divides by
     /// one more pass. A block that scatters several passes' worth of samples says
-    /// so with `passes:`, so the mean stays honest. Scoped like `withTarget { }`;
-    /// set `blendMode(.add)` inside so the samples sum as light.
+    /// so with `passes:`, so the mean stays honest (a count below one is one,
+    /// since the block's light joins the sum either way, and one past
+    /// 16,777,216 is that many). Scoped like
+    /// `withTarget { }`; set `blendMode(.add)` inside so the samples sum as light.
     public func withAccumulator(_ accumulator: Accumulator, passes: Int = 1, _ body: () -> Void) {
         drawer.withAccumulator(accumulator, passes: passes, body)
     }
@@ -931,13 +942,17 @@ open class Sketch {
 
     /// Scatter one frame of passes through `spray`'s lens and add them into its
     /// running mean. Projects through the active camera (set one with `camera(_:)`
-    /// first; a no-op without one), restarting the average when the camera, the
-    /// lens, or the lines changed. Composite the result with
-    /// `drawImage(spray.developed(exposure:), 0, 0)`.
+    /// first; without one it draws nothing and says so once), restarting the
+    /// average when the camera, the lens, or the lines changed. Once a frame for
+    /// each spray: a second call with the same one draws nothing. Composite the
+    /// result with `drawImage(spray.developed(exposure: 1).image, 0, 0)`.
     public func drawLineSpray(_ spray: LineSpray) {
-        guard let camera = drawer.camera3D else { return }
+        guard let camera = drawer.camera3D else {
+            drawer.noteOnce("drawLineSpray scatters its points through the 3D camera, and this frame has none yet; set one with camera(_:) before drawing the spray.")
+            return
+        }
         spray.record(into: drawer, camera: camera, width: width, height: height,
-                     seed: Float(random(100)), frame: frameCount)
+                     seed: { Float(self.random(100)) })
     }
 
     // MARK: Compute (spatial hash & artificial life)

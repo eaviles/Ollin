@@ -91,6 +91,31 @@ public final class Image {
     /// renderer fills during the frame rather than holding ahead of it.
     var isLayer: Bool { renderTargetSource != nil }
 
+    /// The texture this image shows that a kernel may have written: a compute
+    /// texture, or a live texture the sketch wrapped that a shader can write,
+    /// which a kernel of its own can be handed. It is what a dispatch that
+    /// reads the image shares with the dispatch that wrote it; a layer, a
+    /// decoded picture, or a live texture that is only read (a video feed)
+    /// has none, and two steps that read one of those are in no order.
+    var computeStorage: AnyObject? {
+        if let computeTextureSource { return computeTextureSource }
+        guard let externalTexture, externalTexture.usage.contains(.shaderWrite) else { return nil }
+        return externalTexture
+    }
+
+    /// Whether this image and `other` show one picture: the same image, or two
+    /// values that wrap one layer, one compute texture, or one live texture. A
+    /// layer's `image` is a new value each time it is read, so a reader that
+    /// asks whether its picture changed asks this rather than identity. Two
+    /// decoded pictures of equal pixels are still two pictures.
+    func isSamePicture(as other: Image) -> Bool {
+        if self === other { return true }
+        if let mine = renderTargetSource, let theirs = other.renderTargetSource { return mine === theirs }
+        if let mine = computeTextureSource, let theirs = other.computeTextureSource { return mine === theirs }
+        if let mine = externalTexture, let theirs = other.externalTexture { return mine === theirs }
+        return false
+    }
+
     /// Whether this image has a CPU pixel buffer to read and write. A GPU-backed
     /// image (a live texture, a compute texture, an effects layer) has none: the
     /// pixel `subscript` reads `.clear` and writes are dropped. Pixel-reading

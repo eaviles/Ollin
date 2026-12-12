@@ -316,7 +316,10 @@ extension MetalRenderer {
             }
             enc.endEncoding()
             target.texture = frameTexture
-            encodeAccumulate(acc, frame: frameTexture, slot: slot, into: cb)
+            // Counted as in the sum only once the add is in the command buffer.
+            if encodeAccumulate(acc, frame: frameTexture, slot: slot, into: cb) {
+                acc.notePassesAdded()
+            }
             acc.meanLayer.texture = slot.mean
             acc.sumLayer.texture = slot.sum
         }
@@ -520,6 +523,12 @@ extension MetalRenderer {
             }
         }
         for layer in schedule.order {
+            // A layer that draws points a layer-reading step writes: every
+            // layer the step reads is filled by now, so the step runs here and
+            // the layer draws this frame's points.
+            if let ahead = schedule.computeAhead[ObjectIdentifier(layer)] {
+                encodeCompute(drawer, into: cb, part: .these(ahead))
+            }
             switch layer.origin {
             case let .generator(generator):
                 fillGenerator(layer, generator)
@@ -3359,7 +3368,8 @@ extension MetalRenderer {
         guard let sum = make(.rgba32Float), let mean = make(linearFormat) else { return nil }
         let slot = AccumulatorSlot(sum: sum, mean: mean, w: width, h: height, owner: acc)
         accumulatorSlots[id] = slot
-        acc.needsClear = true
+        // A sum made new holds nothing, whatever an earlier renderer's held.
+        acc.noteSumMadeNew()
         return slot
     }
 
@@ -3367,10 +3377,11 @@ extension MetalRenderer {
     /// running sum and write the mean: one compute dispatch over the layer. After
     /// a reset the pass replaces the sum. The divide uses the passes the drawer
     /// counted when the block was recorded (never zero once a pass was recorded).
+    /// Returns whether the add was encoded.
     private func encodeAccumulate(_ acc: Accumulator, frame: MTLTexture, slot: AccumulatorSlot,
-                                  into cb: MTLCommandBuffer) {
+                                  into cb: MTLCommandBuffer) -> Bool {
         guard let state = try? computePipeline(for: MetalRenderer.accumulateKernel),
-              let encoder = cb.namedComputeEncoder() else { return }
+              let encoder = cb.namedComputeEncoder() else { return false }
         let passes = max(1, acc.passesAtRecord)
         var params = SIMD4<Float>(1 / Float(passes), acc.needsClear ? 1 : 0, 0, 0)
         acc.needsClear = false
@@ -3386,6 +3397,7 @@ extension MetalRenderer {
         encoder.dispatchThreads(MTLSize(width: slot.w, height: slot.h, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: groupWidth, height: groupHeight, depth: 1))
         encoder.endEncoding()
+        return true
     }
 
     /// `fb`'s persistent ping-pong slot, allocating both textures (and clearing them
@@ -5368,7 +5380,13 @@ extension MetalRenderer {
         case all
         /// The dispatches recorded before the first one that reads a layer.
         case beforeLayers
-        /// That dispatch and every one recorded after it.
+        /// The dispatches at these indices that have not run yet, in the
+        /// order recorded: the steps a layer about to be filled draws the
+        /// points of, run among the layer passes once the layers they read
+        /// are filled.
+        case these([Int])
+        /// Every dispatch from the first that reads a layer on that has not
+        /// run among the layer passes.
         case afterLayers
     }
 
@@ -5386,19 +5404,33 @@ extension MetalRenderer {
     /// layers encodes `.beforeLayers` ahead of them and `.afterLayers` right after
     /// them, so a kernel reading a layer reads this frame's picture
     /// (`Drawer.firstLayerReadingDispatch`); a drive with no layer passes encodes
-    /// `.all` at once.
+    /// `.all` at once. Between the two, the layer passes run the steps a layer
+    /// draws the points of with `.these` (`LayerSchedule.computeAhead`), and
+    /// `computeRanAmongLayers` holds the ones that did, so no dispatch runs
+    /// twice and `.afterLayers` runs the rest in the order they were recorded.
     func encodeCompute(_ drawer: Drawer, into commandBuffer: MTLCommandBuffer,
                        part: ComputePart = .all) {
         let split = drawer.firstLayerReadingDispatch
-        let range: Range<Int>
+        let end = drawer.dispatches.endIndex
+        let indices: [Int]
         switch part {
-        case .all: range = drawer.dispatches.indices
-        case .beforeLayers: range = 0 ..< split
-        case .afterLayers: range = split ..< drawer.dispatches.endIndex
+        case .all:
+            indices = Array(drawer.dispatches.indices)
+            computeRanAmongLayers.removeAll(keepingCapacity: true)
+        case .beforeLayers:
+            indices = Array(0 ..< split)
+            computeRanAmongLayers.removeAll(keepingCapacity: true)
+        case .these(let wanted):
+            indices = wanted.filter { $0 >= split && $0 < end && !computeRanAmongLayers.contains($0) }
+            computeRanAmongLayers.formUnion(indices)
+        case .afterLayers:
+            indices = (split ..< end).filter { !computeRanAmongLayers.contains($0) }
+            computeRanAmongLayers.removeAll(keepingCapacity: true)
         }
-        guard !range.isEmpty,
+        guard !indices.isEmpty,
               let encoder = commandBuffer.namedComputeEncoder() else { return }
-        for dispatch in drawer.dispatches[range] {
+        for step in indices {
+            let dispatch = drawer.dispatches[step]
             guard dispatch.threadCount > 0,
                   let state = try? computePipeline(for: dispatch.kernel) else { continue }
             encoder.setComputePipelineState(state)

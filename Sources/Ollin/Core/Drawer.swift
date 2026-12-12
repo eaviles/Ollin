@@ -191,6 +191,12 @@ struct GeometryBatch {
     var particleBuffer: ComputeBindable?
     /// Number of particles to draw (instances) for a `.particles` batch.
     var particleCount: Int = 0
+    /// How many of the frame's compute dispatches were recorded before this
+    /// draw of a GPU buffer, for a draw of particles or of a point cloud; `nil`
+    /// for every other run. A layer that draws the buffer is filled after the
+    /// steps recorded ahead of the draw that it depends on, where an order
+    /// allows it (`LayerSchedule.computeAhead`).
+    var stepsBefore: Int?
     /// How a `.particles` batch turns its particles into pixels (`ParticleStyle`):
     /// the perceptual ink discs or the radiometric light deposit. Selects the
     /// pipeline, so a change of style opens a new batch.
@@ -2414,12 +2420,15 @@ final class Drawer {
     /// transient layer cleared every frame, which the renderer then adds into the
     /// persistent sum; the accumulator counts the passes at record time so its
     /// `passes` reads right inside the block. Records exactly like `withTarget(_:)`.
+    /// A block counts as one pass at least: what it draws joins the sum, so
+    /// the mean has to divide by it. And as `Accumulator.mostPassesInABlock`
+    /// at most, which keeps the count a number the mean can be kept by.
     func withAccumulator(_ accumulator: Accumulator, passes: Int, _ body: () -> Void) {
         guard !isRecordingBatch else {
             noteBatchRecording("withAccumulator inside makeBatch { } is not recorded (the block is skipped); accumulate where the batch is drawn instead.")
             return
         }
-        accumulator.notePasses(passes, frame: frameSerial)
+        accumulator.notePasses(min(max(1, passes), Accumulator.mostPassesInABlock), frame: frameSerial)
         withTarget(accumulator.writeLayer, body)
     }
 
@@ -2604,6 +2613,7 @@ final class Drawer {
                                      particleMaxSize: maxSize.map { Float($0) },
                                      depth: currentDepth, target: currentTarget,
                                      clipLevel: activeClipLevel))
+        batches[batches.count - 1].stepsBefore = dispatches.count
     }
 
     /// Open a `.points3D` batch drawing `count` camera-facing splats straight from the
@@ -2642,6 +2652,7 @@ final class Drawer {
                                      particleBuffer: buffer, particleCount: count,
                                      depth: currentDepth, target: currentTarget,
                                      clipLevel: activeClipLevel))
+        batches[batches.count - 1].stepsBefore = dispatches.count
     }
 
     /// Set the standard compute uniforms for this frame (called by the runner before

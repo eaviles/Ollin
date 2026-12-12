@@ -81,9 +81,13 @@ public final class ComputeBuffer<Element>: ComputeRealizable, @unchecked Sendabl
     /// Before the Metal buffer exists the new contents simply become the seed;
     /// once it does, the bytes are copied in now, into memory a frame still in
     /// flight may be reading, so the caller owns the timing: write a buffer at
-    /// most once per frame and keep `MetalRenderer.maxFramesInFlight` of them in
-    /// a ring, which is what `LineSpray` does, and a slot is only ever rewritten
-    /// after every frame that read it has completed. Internal for that reason.
+    /// most once per frame and keep one more than
+    /// `MetalRenderer.maxFramesInFlight` of them in a ring, which is what
+    /// `LineSpray` does: a take draws its frame before it waits for a frame
+    /// slot, so that many frames can still be reading while the next is
+    /// written. A slot is then rewritten only after every frame that read it
+    /// has completed, as long as every frame recorded reaches the GPU.
+    /// Internal for that reason.
     func replaceContents(_ contents: [Element]) {
         precondition(contents.count == count, "replaceContents needs the buffer's own count")
         guard let buffer else { seed = contents; return }

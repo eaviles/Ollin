@@ -360,9 +360,15 @@ kernel void steer(device OllinParticle *p [[buffer(0)]],
 
 Divide a canvas point by `u.resolution` to get the place to read, since the first row of a picture is its top. Every picture reads as linear light with its alpha multiplied in: a layer and a kernel's float output as they hold it, and a file decoded from sRGB on the read.
 
-A kernel that reads a layer reads the picture drawn this frame. To make that possible it runs after the frame's layers are drawn, and so does every dispatch recorded after it, so the order you recorded them in still holds. Dispatches recorded before it run ahead of the layers, as every dispatch does otherwise. One thing follows from the order: a layer that draws what such a kernel writes shows it a frame late, because the layer was drawn before the kernel ran. An export renders every frame such a kernel runs in, including the frames before the one it keeps, so the state it carries forward was read from each frame's own layer.
+A kernel that reads a layer reads the picture drawn this frame. To make that possible it runs after the frame's layers are drawn, and so does every dispatch recorded after it. The order you recorded them in still holds. Dispatches recorded before it run ahead of the layers, as every dispatch does otherwise.
 
-Draw a `ComputeBuffer<OllinParticle>` directly with `drawParticles(_ buffer:)`. For a custom struct, draw it with your own geometry, either by reading the buffer in your own shader or by copying the positions out. Draw a `ComputeTexture` with its `image`, which is a texture-backed [`Image`](../Drawing/Drawing.md).
+A layer may draw the points such a kernel writes, with `drawParticles` recorded after the step. That layer is drawn after the layers the kernel reads, and the kernel runs just ahead of it, so it shows this frame's points. An earlier dispatch comes along only when it binds a buffer or a texture that kernel binds. Two dispatches that work on the same storage keep their order, and one that shares nothing stays where it was.
+
+Two cases have no such order. One is a kernel that reads the very layer its points are drawn into, a trail the particles follow. The other is a kernel that reads a picture no layer of this frame draws, such as a feedback layer's `previous`. In both the kernel still runs after the layers, and the layer draws the points as they were before this frame's step.
+
+A plain layer a kernel reads is a layer like any other. One no block drew into this frame is read empty, so draw it every frame it is read. An export renders every frame such a kernel runs in, including the frames before the one it keeps. The state it carries forward was read from each frame's own layer.
+
+Draw a `ComputeBuffer<OllinParticle>` directly with `drawParticles(_ buffer:)`. Its `count:` draws the buffer's first particles, and never more than the buffer holds. For a custom struct, draw it with your own geometry, either by reading the buffer in your own shader or by copying the positions out. Draw a `ComputeTexture` with its `image`, which is a texture-backed [`Image`](../Drawing/Drawing.md).
 
 <a id="camera"></a>
 ### Projecting through the camera

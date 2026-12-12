@@ -4,7 +4,7 @@
 // probe, the ring sphere of the LineSpray example, is rendered three times
 // through OllinApp.image(of:) with only the lens's strength changed: no lens,
 // so every ring is sharp near and far; the example's own lens; and one opened
-// wide. Each panel is the real developed print after two hundred passes of
+// wide. Each panel is the real developed print after some two hundred passes of
 // the running mean, so the bokeh is what the running mean converged to rather
 // than a blur laid over a picture.
 //

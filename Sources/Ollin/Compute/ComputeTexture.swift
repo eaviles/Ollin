@@ -62,10 +62,20 @@ protocol ComputeTextureBindable: AnyObject {
     /// Whether this is a layer the frame draws, so a dispatch reading it has to
     /// wait for the layer passes (`RecordedDispatch.readsLayer`).
     var isLayer: Bool { get }
+    /// That layer, when it is one: what the fill order reads to put a layer
+    /// that draws this dispatch's points after the layers the dispatch reads.
+    var layerTarget: RenderTarget? { get }
+    /// The storage a compute step may have written that this binding names,
+    /// or `nil` for a picture no step writes (a layer, a decoded file). Two
+    /// dispatches that bind one storage are in order for a reason, and the
+    /// fill order keeps them together (`LayerSchedule`).
+    var sharedStorage: AnyObject? { get }
 }
 
 extension ComputeTextureBindable {
     var isLayer: Bool { false }
+    var layerTarget: RenderTarget? { nil }
+    var sharedStorage: AnyObject? { self }
 }
 
 /// Binds a picture a sketch already has to a compute dispatch, resolving it
@@ -90,6 +100,8 @@ final class ImageComputeTexture: ComputeTextureBindable {
     var width: Int { image.width }
     var height: Int { image.height }
     var isLayer: Bool { image.isLayer }
+    var layerTarget: RenderTarget? { image.layerTarget }
+    var sharedStorage: AnyObject? { image.computeStorage }
 
     func metalTexture(for device: MTLDevice) -> MTLTexture? {
         readsLight ? image.texture(for: device) : image.linearTexture(for: device)

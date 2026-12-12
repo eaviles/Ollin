@@ -15,10 +15,10 @@ import Ollin
 /// each frame: a pass of points scattered along the lines and through the
 /// `Bokeh` lens on the GPU, added into a running mean, printed through
 /// `developed` (exposure, a Reinhard roll-off, then the warm black ground added
-/// after the curve). The camera, lens, and print are parameters, and moving any
-/// of them restarts the average, which is what a photograph through a lens
-/// would do. The canvas is the source demo's own viewport, so the picture can
-/// be measured against it.
+/// after the curve). The camera, lens, and print are parameters. Moving the
+/// camera or the lens restarts the average, which is what a photograph through
+/// a lens would do; the print only develops the same mean again. The canvas is
+/// the source demo's own viewport, so the picture can be measured against it.
 ///
 /// `Drift` bends the scene again every frame, the curl field's sample point
 /// touring a circle so the sphere breathes and returns home every lap. The

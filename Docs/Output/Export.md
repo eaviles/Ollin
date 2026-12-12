@@ -390,10 +390,10 @@ try OllinApp.exportSequence(sketch, to: "frames", frames: 240, fps: 30, slowMoti
 
 ### Settled frames
 
-Some pictures are not finished by one draw. A `LineSpray`, or anything drawn into an `Accumulator`, is a running mean. It starts grainy, settles as passes accumulate, and starts over whenever the camera moves. In a live window that is fine, because the camera rests and the picture catches up. In a video of a turning scene, every frame has a new camera, so every frame is the grainy first one. `--settle N` draws each written frame N times with the clock held and writes the last draw:
+Some pictures are not finished by one draw. A `LineSpray`, or anything drawn into an `Accumulator`, is a running mean. It starts grainy and settles as passes accumulate, and a spray starts over whenever its camera moves. In a live window that is fine, because the camera rests and the picture catches up. In a video of a turning scene, every frame has a new camera, so every frame is the grainy first one. `--settle N` draws each written frame N times with the clock held and writes the last draw:
 
 ```sh
-swift run --package-path Examples Example-Rendering-LineSpray --export-video turn.mp4 --seconds 10 --settle 40
+swift run --package-path Examples Example-Rendering-LineSpray --export-video turn.mp4 --seconds 10 --settle 40 --param turning=true
 swift run --package-path Examples Example-Rendering-LineSpray --export still.png --frame 0 --settle 120
 ```
 

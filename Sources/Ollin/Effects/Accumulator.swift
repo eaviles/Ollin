@@ -61,6 +61,9 @@ public final class Accumulator {
     /// added a pass. Zero before the first block, and zero after a `reset()`
     /// called ahead of the frame's block; a `reset()` called after the block
     /// leaves the passes that block added, since they are the fresh mean's first.
+    /// A frame that was drawn and never reached the GPU (a window with no
+    /// surface to give that refresh) is taken back out when the next one is
+    /// recorded, so the count stays the passes the sum really holds.
     public private(set) var passes: Int = 0
 
     /// The drawer that owns the recording. Weak: the drawer outlives per-frame
@@ -105,6 +108,12 @@ public final class Accumulator {
     /// the same `draw()` keeps.
     private var recordedFrame = -1
     private var passesThisFrame = 0
+
+    /// The passes recorded that the renderer has not added to the sum yet:
+    /// this frame's, until its pass is encoded. Passes still here when another
+    /// frame is recorded belonged to a frame that never drew, and are not in
+    /// the sum the mean divides.
+    private var passesNotYetAdded = 0
 
     /// Pixel dimensions of the backing textures (logical size × `scale`, ≥ 1).
     var pixelWidth: Int { max(1, Int((Double(width) * scale).rounded())) }
@@ -188,6 +197,7 @@ public final class Accumulator {
         // block already recorded in this `draw()` is counted, and nothing else.
         let alreadyDrawn = drawer.map { $0.isFrameOpen && $0.frameSerial == recordedFrame } ?? false
         passes = alreadyDrawn ? passesThisFrame : 0
+        passesNotYetAdded = passes
         passesAtRecord = passes
     }
 
@@ -196,11 +206,46 @@ public final class Accumulator {
     /// reads right inside it.
     func notePasses(_ count: Int, frame: Int) {
         if frame != recordedFrame {
+            // The frame before this one recorded passes the renderer never
+            // added: it was not drawn, so they are not in the sum.
+            passes = max(0, passes - passesNotYetAdded)
+            passesNotYetAdded = 0
             recordedFrame = frame
             passesThisFrame = 0
         }
-        passesThisFrame += max(0, count)
-        passes += max(0, count)
+        // A block is `mostPassesInABlock` at most, so these sums stay far
+        // inside an `Int` for longer than any run lasts; they are held at the
+        // largest count all the same, rather than stopping the program.
+        let count = min(max(0, count), Accumulator.mostPassesInABlock)
+        passesThisFrame = Accumulator.sum(passesThisFrame, count)
+        passes = Accumulator.sum(passes, count)
+        passesNotYetAdded = Accumulator.sum(passesNotYetAdded, count)
+        passesAtRecord = passes
+    }
+
+    /// The most passes one block counts as. The mean divides by the passes
+    /// counted, and the count has to stay a number it can be taken back from
+    /// when a frame is recorded and never drawn.
+    static let mostPassesInABlock = 1 << 24
+
+    /// Two pass counts added, held at the largest an `Int` holds.
+    private static func sum(_ a: Int, _ b: Int) -> Int {
+        let (total, overflow) = a.addingReportingOverflow(b)
+        return overflow ? .max : total
+    }
+
+    /// The renderer added this frame's pass to the sum: every pass recorded so
+    /// far is in it.
+    func notePassesAdded() {
+        passesNotYetAdded = 0
+    }
+
+    /// The renderer made the sum anew (the first frame, or a renderer that is
+    /// not the one the passes so far were added by): it holds nothing, so only
+    /// the passes still to be added count, and they are the mean's first.
+    func noteSumMadeNew() {
+        needsClear = true
+        passes = passesNotYetAdded
         passesAtRecord = passes
     }
 }

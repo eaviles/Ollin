@@ -2,10 +2,18 @@ import Foundation
 import simd
 import COllinShaders
 
+/// A number the spray keeps at zero or above: a value below zero, or one that is
+/// not a number at all, is zero. Applied wherever one is given and wherever one
+/// is set afterward, so a count or the GPU never meets anything else.
+private func heldAtZeroOrAbove(_ value: Double) -> Double {
+    value.isFinite ? max(0, value) : 0
+}
+
 /// One line of light for a `LineSpray`: a segment in world space with light at
 /// each end and a weight. A pass scatters points along it, each point carrying
 /// the line's share of light, so over many passes the line adds up to exactly
-/// its `light` however many points draw it.
+/// its `light` however many points draw it (the average of `light` and
+/// `endLight` where the two differ, since the points carry the blend).
 ///
 /// The light is linear RGB radiance, the numbers a lighting calculation ends
 /// with, so a sketch that works in light hands it over as it is. A line named
@@ -27,8 +35,11 @@ public struct SprayLine: Sendable, Equatable {
     /// draws: 0.5 draws half of them, rounded and never fewer than one, and `n`
     /// is the most any line draws, so a weight past 1 draws `n`. A faint line
     /// can ask for fewer points this way, and a weight that changes every frame
-    /// rebuilds nothing.
-    public var weight: Double
+    /// rebuilds nothing. Never below zero: a negative weight, or one that is not
+    /// a number, is zero.
+    public var weight: Double {
+        didSet { weight = heldAtZeroOrAbove(weight) }
+    }
 
     /// A line carrying `light` (linear RGB radiance per pass) at its start and
     /// `endLight` at its end; `endLight` defaults to `light`.
@@ -39,7 +50,7 @@ public struct SprayLine: Sendable, Equatable {
         self.end = end
         self.light = light
         self.endLight = endLight ?? light
-        self.weight = max(0, weight)
+        self.weight = heldAtZeroOrAbove(weight)
     }
 
     /// A line named as a tone and a brightness: `color` (an sRGB `Color`) times
@@ -92,11 +103,15 @@ public struct SprayQuad: Sendable, Equatable {
     public var light: SIMD3<Double>
     /// The patch of the spray's ``LineSpray/picture`` this quad reads, in
     /// `0...1` across it, or nil to read none and stand on its `light` alone.
+    /// While the spray has no picture a patch reads nothing either.
     public var pictureBounds: Rectangle?
     /// How many points this quad gets beside the others, as a line's
     /// ``SprayLine/weight`` is: under length sampling its share relative to its
     /// area, under per-line sampling the share of `n` it draws, `n` the most.
-    public var weight: Double
+    /// Never below zero, as a line's is.
+    public var weight: Double {
+        didSet { weight = heldAtZeroOrAbove(weight) }
+    }
 
     /// A quad carrying `light` (linear RGB radiance per pass) over its surface.
     public init(corner: Vector3, edge1: Vector3, edge2: Vector3,
@@ -106,7 +121,7 @@ public struct SprayQuad: Sendable, Equatable {
         self.edge2 = edge2
         self.light = light
         self.pictureBounds = pictureBounds
-        self.weight = max(0, weight)
+        self.weight = heldAtZeroOrAbove(weight)
     }
 
     /// A quad named as a tone and a brightness: `color` (an sRGB `Color`) times
@@ -126,14 +141,6 @@ public struct SprayQuad: Sendable, Equatable {
     var isDark: Bool { light == .zero }
 }
 
-/// The lens a `LineSpray` scatters through: how far the plane of focus sits, how
-/// fast the blur grows away from it, and how the light fades with distance.
-///
-/// Every sample is pushed to a random spot inside a ball whose radius is
-/// `strength × defocus^power`, never smaller than `minSize`, where `defocus` is
-/// the sample's distance from the focal plane along the camera's axis. Summing
-/// millions of those samples *is* the blur: a line on the focal plane stays
-/// crisp, one far from it dissolves, and nothing is filtered afterward.
 /// The shape a lens scatters light through: the hole an out-of-focus highlight
 /// takes the form of.
 ///
@@ -166,8 +173,9 @@ public struct SprayQuad: Sendable, Equatable {
 /// Unchecked rather than checked `Sendable` because a drawn or loaded aperture
 /// is an `Image`, which is a reference the main actor owns. The lens travels
 /// with the spray, and a `LineSpray` is main-actor bound, so the reference
-/// never crosses to another thread; equality is that same identity, since two
-/// pictures are the same aperture when they are the same picture.
+/// never crosses to another thread. Two pictures are the same aperture when
+/// they are the same picture: the same `Image`, or two values that show one
+/// layer, which is what a layer's `image` hands back each time it is read.
 public enum Aperture: @unchecked Sendable, Equatable {
     /// The round default: a uniform spot in a ball, the scatter every picture
     /// made before there was a choice.
@@ -177,7 +185,8 @@ public enum Aperture: @unchecked Sendable, Equatable {
     case blades(count: Int, rotation: Double)
     /// A shape drawn or loaded: the image is read across the aperture, and a
     /// sample's light is multiplied by what it finds, so white passes and black
-    /// stops. Only the red channel is read, since a mask has one number.
+    /// stops. Only the red channel is read, since a mask has one number. A
+    /// layer the sketch draws is read as drawn this frame.
     case picture(Image)
 
     /// An iris of `count` straight blades, unturned: `.blades(6)` is the
@@ -191,9 +200,9 @@ public enum Aperture: @unchecked Sendable, Equatable {
         return count >= 3 ? count : 0
     }
 
-    /// The turn on the blades, radians.
+    /// The turn on the blades, radians; a turn that is not a number is none.
     var rotation: Double {
-        guard case .blades(_, let rotation) = self else { return 0 }
+        guard case .blades(_, let rotation) = self, rotation.isFinite else { return 0 }
         return rotation
     }
 
@@ -208,33 +217,59 @@ public enum Aperture: @unchecked Sendable, Equatable {
         case (.round, .round):
             return true
         case (.blades(let aCount, let aTurn), .blades(let bCount, let bTurn)):
-            return aCount == bCount && aTurn == bTurn
+            // A turn that is not a number is no turn, as the lens reads it,
+            // and so equals itself: a lens set once does not read as changed
+            // every frame after.
+            return aCount == bCount && (aTurn.isFinite ? aTurn : 0) == (bTurn.isFinite ? bTurn : 0)
         case (.picture(let aImage), .picture(let bImage)):
-            return aImage === bImage
+            return aImage.isSamePicture(as: bImage)
         default:
             return false
         }
     }
 }
 
+/// The lens a `LineSpray` scatters through: how far the plane of focus sits, how
+/// fast the blur grows away from it, and how the light fades with distance.
+///
+/// Every sample is pushed to a random spot inside a ball whose radius is
+/// `strength × defocus^power`, never smaller than `minSize`, where `defocus` is
+/// the sample's distance from the focal plane along the camera's axis. Summing
+/// millions of those samples *is* the blur: a line on the focal plane stays
+/// crisp, one far from it dissolves, and nothing is filtered afterward.
+///
+/// Every number here is zero or above. One given or set below zero, or one that
+/// is not a number, is zero.
 public struct Bokeh: Sendable, Equatable {
     /// Distance from the camera to the plane of focus, along the view axis, in
     /// world units.
-    public var focalDistance: Double
+    public var focalDistance: Double {
+        didSet { focalDistance = heldAtZeroOrAbove(focalDistance) }
+    }
     /// The ball's radius per unit of defocus (world units per world unit): the
-    /// aperture, in effect. 0 turns the lens into a pinhole.
-    public var strength: Double
+    /// aperture, in effect. At 0 nothing blurs with distance and every sample
+    /// scatters in the `minSize` ball alone; with both at 0 the lens is a
+    /// pinhole.
+    public var strength: Double {
+        didSet { strength = heldAtZeroOrAbove(strength) }
+    }
     /// The smallest ball a sample scatters in, world units, so a line exactly in
     /// focus still has a body rather than a hairline.
-    public var minSize: Double
+    public var minSize: Double {
+        didSet { minSize = heldAtZeroOrAbove(minSize) }
+    }
     /// The exponent the defocus distance takes before `strength` scales it. 1
     /// grows the blur in proportion to distance; 1.5 keeps the region near focus
     /// crisper and lets far things dissolve faster.
-    public var power: Double
+    public var power: Double {
+        didSet { power = heldAtZeroOrAbove(power) }
+    }
     /// How fast light fades away from the focal plane: each sample's light is
     /// multiplied by `exp(-attenuation × defocus)`. 0 keeps every sample at full
     /// light.
-    public var attenuation: Double
+    public var attenuation: Double {
+        didSet { attenuation = heldAtZeroOrAbove(attenuation) }
+    }
     /// The shape light scatters through, round unless told otherwise. See
     /// ``Aperture``.
     public var aperture: Aperture = .round
@@ -242,11 +277,11 @@ public struct Bokeh: Sendable, Equatable {
     public init(focalDistance: Double, strength: Double = 0.05, minSize: Double = 0.015,
                 power: Double = 1, attenuation: Double = 0, aperture: Aperture = .round) {
         self.aperture = aperture
-        self.focalDistance = max(0, focalDistance)
-        self.strength = max(0, strength)
-        self.minSize = max(0, minSize)
-        self.power = max(0, power)
-        self.attenuation = max(0, attenuation)
+        self.focalDistance = heldAtZeroOrAbove(focalDistance)
+        self.strength = heldAtZeroOrAbove(strength)
+        self.minSize = heldAtZeroOrAbove(minSize)
+        self.power = heldAtZeroOrAbove(power)
+        self.attenuation = heldAtZeroOrAbove(attenuation)
     }
 }
 
@@ -280,7 +315,9 @@ public struct Bokeh: Sendable, Equatable {
 /// counts, and the same lines again cost nothing at all).
 ///
 /// Persistent, like the `Accumulator` it owns: create it once in `setup()` and
-/// hold it.
+/// hold it. A spray is drawn once a frame; a second `drawLineSpray` of the same
+/// one in the same frame draws nothing, and `passesPerFrame` is how a frame
+/// asks for more.
 @MainActor
 public final class LineSpray {
 
@@ -302,6 +339,17 @@ public final class LineSpray {
             if case .perLine = self { return true }
             return false
         }
+
+        /// The same sampling with its number held between one point and the
+        /// most a frame scatters, which is what a spray keeps.
+        var held: Sampling {
+            switch self {
+            case .perLine(let n):
+                return .perLine(min(max(1, n), LineSpray.mostPointsInAFrame))
+            case .byLength(let n):
+                return .byLength(pointsPerPass: min(max(1, n), LineSpray.mostPointsInAFrame))
+            }
+        }
     }
 
     /// The lens. Changing it restarts the average.
@@ -313,11 +361,20 @@ public final class LineSpray {
     /// becomes an object made of light for the lens to throw out of focus.
     ///
     /// The texels are read as **linear** light, the same units a quad's own
-    /// `light` is in. Changing the picture restarts the average.
+    /// `light` is in. Changing the picture restarts the average, and so does
+    /// writing its pixels; a layer the sketch draws is read as drawn this
+    /// frame, and naming the same layer again each frame changes nothing. A
+    /// layer whose drawing changes is the sketch's to `reset()`, since the
+    /// spray cannot see what was drawn into it.
     public var picture: Image? {
         didSet {
-            guard picture !== oldValue else { return }
+            switch (picture, oldValue) {
+            case (nil, nil): return
+            case let (now?, before?) where now.isSamePicture(as: before): return
+            default: break
+            }
             pictureSource = picture.map { ImageComputeTexture($0) }
+            sceneEdits &+= 1
             reset()
         }
     }
@@ -325,6 +382,11 @@ public final class LineSpray {
     /// The picture as the dispatch binds it, built once when it is set rather
     /// than wrapped again every frame.
     private var pictureSource: ImageComputeTexture?
+
+    /// What the quads read while the spray has no picture: one white texel, so
+    /// a quad that names a patch stands on its own light.
+    private static let noPicture: ImageComputeTexture? =
+        Image(width: 1, height: 1, premultipliedRGBA: [255, 255, 255, 255]).map { ImageComputeTexture($0) }
 
     /// The aperture's mask, bound the same way. Rebuilt when the lens changes
     /// to an aperture drawn or loaded rather than described by a blade count.
@@ -336,11 +398,27 @@ public final class LineSpray {
     /// The diameter, in canvas points, each sample's light spreads over. The total
     /// light is the same at any size (a wider point is dimmer), so this softens
     /// the grain without changing the exposure. 1 is the reference's one-pixel
-    /// point and the cheapest to draw.
-    public var pointSize: Double = 1
+    /// point and the cheapest to draw. Always a size above zero: one set at or
+    /// below it is the smallest a point is drawn at, and one that is not a
+    /// number is 1.
+    public var pointSize: Double = 1 {
+        didSet { pointSize = pointSize.isFinite ? max(LineSpray.smallestPoint, pointSize) : 1 }
+    }
+
+    /// The smallest diameter a point is drawn at, canvas points.
+    static let smallestPoint = 1e-3
 
     /// Passes drawn per frame: more converge faster and cost proportionally.
-    public var passesPerFrame: Int
+    /// At least one, and no more than the points a frame scatters, since a
+    /// pass of any light is a point at least.
+    public var passesPerFrame: Int {
+        didSet { passesPerFrame = LineSpray.heldPasses(passesPerFrame) }
+    }
+
+    /// A pass count held between one and the most points a frame scatters.
+    static func heldPasses(_ passes: Int) -> Int {
+        min(max(1, passes), mostPointsInAFrame)
+    }
 
     /// The lines, as given.
     public private(set) var lines: [SprayLine]
@@ -348,7 +426,8 @@ public final class LineSpray {
     /// The quads, as given. Empty unless a scene has surfaces in it.
     public private(set) var quads: [SprayQuad] = []
 
-    /// How the points are shared out.
+    /// How the points are shared out. Its number is held between one point and
+    /// the most a frame scatters.
     public let sampling: Sampling
 
     /// The running mean the passes converge into.
@@ -381,6 +460,7 @@ public final class LineSpray {
         guard lines != self.lines else { return }
         self.lines = lines
         linesChanged = true
+        sceneEdits &+= 1
         reset()
     }
 
@@ -394,22 +474,35 @@ public final class LineSpray {
         guard quads != self.quads else { return }
         self.quads = quads
         quadsChanged = true
+        sceneEdits &+= 1
         reset()
     }
 
     // The GPU side: the line records, the table naming each point's line, and
     // the points.
     //
-    // The records live in a ring of `MetalRenderer.maxFramesInFlight` buffers,
-    // one slot written per frame at most, so a slot is only ever rewritten after
-    // every frame that read it has completed; the live path's ring of vertex
-    // buffers rests on the same count. Under per-line sampling there is no
+    // The records live in a ring of `ringDepthLimit` buffers, one slot written
+    // per frame at most, so a slot is only ever rewritten after every frame
+    // that read it has completed. That is one buffer more than the frames the
+    // GPU can hold: the records are written while a frame is recorded, and a
+    // path that waits for a slot afterward (a take) records while the oldest
+    // of those frames may still be reading. Under per-line sampling there is no
     // table: a pass is every lit line's `n` slots end to end, a thread finds
     // its line by dividing, and the records carry each line's own count, so
     // counts that change every frame (a weight, a line going dark) only rewrite
     // the records, and the ring is made again only for a new number of lines.
     // Under length sampling the table names each point's line, and a scene
     // whose shares round differently rebuilds it.
+    static let ringDepthLimit = MetalRenderer.maxFramesInFlight + 1
+
+    /// The most points a spray scatters in one frame, lines and quads together
+    /// over all of the frame's passes, and the most a sampling asks for in one
+    /// pass. One buffer holds a frame's worth of particles, and at this many
+    /// it is under a gigabyte, which every GPU here makes; a frame that asks
+    /// for more draws nothing and says so. It costs a picture nothing: the
+    /// mean converges on the points of every frame, so more frames stand in
+    /// for more points in one.
+    nonisolated static let mostPointsInAFrame = 1 << 24
     private var lineBuffers: [ComputeBuffer<OllinSprayLine>] = []
     private var lineSlot = 0
     private var lineBuffer: ComputeBuffer<OllinSprayLine>? { lineBuffers.isEmpty ? nil : lineBuffers[lineSlot] }
@@ -438,21 +531,44 @@ public final class LineSpray {
     /// rewrites the same slot rather than one a frame in flight may be reading.
     private var lastWriteFrame = -1
 
-    /// What a pass depends on; a change to any of it restarts the average.
+    /// The recording the spray was last drawn in: the drawer, and its own
+    /// count of frames, which only ever goes up (a sketch's `frameCount` starts
+    /// over when the sketch is driven again). A spray is drawn once a frame: a
+    /// second draw would share the first one's records and points.
+    private var lastDrawn: Recording?
+    private struct Recording: Equatable {
+        var drawer: UInt64
+        var frame: Int
+    }
+
+    /// How many times the scene was replaced (the lines, the quads, the
+    /// picture). Part of what a pass depends on, so a scene set after the
+    /// frame's draw restarts the average at the next one, where the reset the
+    /// setter made was spent on the frame already drawn.
+    private var sceneEdits = 0
+
+    /// What a pass depends on; a change to any of it restarts the average. Of
+    /// the camera it is the two matrices the kernels project through, since
+    /// nothing else of it reaches a sample (its own iris is the canvas
+    /// blur's), and of a picture it is how many times its pixels were written.
     private struct Signature: Equatable {
-        var camera: Camera3D
+        var view: simd_float4x4
+        var projection: simd_float4x4
         var bokeh: Bokeh
         var pointSize: Double
-        var width: Int, height: Int
+        var width: Double, height: Double
         var lines: Int
         var quads: Int
+        var sceneEdits: Int
+        var pictureEdits: Int
+        var apertureEdits: Int
     }
 
     init(lines: [SprayLine], sampling: Sampling, passesPerFrame: Int, bokeh: Bokeh,
          accumulator: Accumulator) {
         self.lines = lines
-        self.sampling = sampling
-        self.passesPerFrame = max(1, passesPerFrame)
+        self.sampling = sampling.held
+        self.passesPerFrame = LineSpray.heldPasses(passesPerFrame)
         self.bokeh = bokeh
         self.accumulator = accumulator
         rebuild()
@@ -513,7 +629,7 @@ public final class LineSpray {
         }
         let records = LineSpray.quadRecords(for: quads, counts: quadCounts, sampling: sampling)
         if frame != lastQuadWriteFrame {
-            quadSlot = (quadSlot + 1) % MetalRenderer.maxFramesInFlight
+            quadSlot = (quadSlot + 1) % LineSpray.ringDepthLimit
             lastQuadWriteFrame = frame
         }
         if quadSlot < quadBuffers.count {
@@ -541,7 +657,7 @@ public final class LineSpray {
         }
         let records = LineSpray.records(for: lines, counts: counts, sampling: sampling)
         if frame != lastWriteFrame {
-            lineSlot = (lineSlot + 1) % MetalRenderer.maxFramesInFlight
+            lineSlot = (lineSlot + 1) % LineSpray.ringDepthLimit
             lastWriteFrame = frame
         }
         if lineSlot < lineBuffers.count {
@@ -685,6 +801,41 @@ public final class LineSpray {
         return records
     }
 
+    /// What both kernels read at buffer 11, declared once so the two cannot
+    /// drift apart. The counts are whole numbers and travel as such, so none
+    /// of them is rounded on the way: a `float` holds a count exactly only as
+    /// far as the most points a frame scatters.
+    static let paramsDeclaration = """
+        struct OllinSprayParams {
+            OllinCameraMatrices camera;
+            float4 lens;   // x focal distance, y strength, z minimum size, w power
+            float4 misc;   // x attenuation, y point size, z unused, w seed
+            float4 hole;   // x blades (0 none), y rotation, z 1 when a mask is bound
+            uint4 counts;  // x points per pass, y slots per primitive under per-line
+                           // sampling (0 reads the table), z the first particle written
+        };
+        """
+
+    /// The bytes of an `OllinSprayParams` for one dispatch: `perPass` points a
+    /// pass over the dispatch's own primitives, `slots` of them to each under
+    /// per-line sampling (0 to read the table), written from particle `first`.
+    static func lensParams(camera: Camera3D, aspect: Double, bokeh: Bokeh, pointSize: Double,
+                           seed: Float, hasMask: Bool,
+                           perPass: Int, slots: Int, first: Int) -> ComputeParams {
+        var params = ComputeParams()
+        params.append(camera: camera, aspect: aspect)
+        params.append(SIMD4<Float>(Float(bokeh.focalDistance), Float(bokeh.strength),
+                                   Float(bokeh.minSize), Float(bokeh.power)))
+        params.append(SIMD4<Float>(Float(bokeh.attenuation), Float(pointSize), 0, seed))
+        params.append(SIMD4<Float>(Float(bokeh.aperture.bladeCount), Float(bokeh.aperture.rotation),
+                                   hasMask ? 1 : 0, 0))
+        params.append(UInt32(clamping: perPass))
+        params.append(UInt32(clamping: slots))
+        params.append(UInt32(clamping: first))
+        params.append(UInt32(0))
+        return params
+    }
+
     /// The scatter kernel: one thread per point per pass. Finds its line, picks
     /// a spot along it and a spot in the bokeh ball around that spot in camera
     /// space, fades by attenuation, projects through the camera, and writes the
@@ -696,13 +847,7 @@ public final class LineSpray {
     /// stops there, before any of the lens. Under length sampling the table
     /// names the line.
     static let kernel = ComputeKernel(entry: "ollin_line_spray", """
-        struct OllinSprayParams {
-            OllinCameraMatrices camera;
-            float4 lens;   // x focal distance, y strength, z minimum size, w power
-            float4 misc;   // x attenuation, y point size, z points per pass, w seed
-            float4 hole;   // x blades (0 none), y rotation, z 1 when a mask is bound
-            float4 layout; // x slots per line under per-line sampling, 0 to read the table
-        };
+        \(paramsDeclaration)
 
         kernel void ollin_line_spray(device const OllinSprayLine *lines [[buffer(0)]],
                                      device const uint *lineOf [[buffer(1)]],
@@ -712,13 +857,14 @@ public final class LineSpray {
                                      constant OllinSprayParams &p [[buffer(11)]],
                                      uint id [[thread_position_in_grid]]) {
             if (id >= u.particleCount) { return; }
-            uint perPass = max(uint(p.misc.z), 1u);
+            uint perPass = max(p.counts.x, 1u);
             uint point = id % perPass;
-            uint slots = uint(p.layout.x);
+            uint slots = p.counts.y;
             uint index = slots > 0u ? point / slots : lineOf[point];
             OllinSprayLine line = lines[index];
+            uint slot = p.counts.z + id;
             if (slots > 0u && point - index * slots >= uint(line.end.w)) {
-                out[id].size = 0.0;     // a slot this line's weight leaves unused
+                out[slot].size = 0.0;   // a slot this line's weight leaves unused
                 return;
             }
 
@@ -761,7 +907,7 @@ public final class LineSpray {
                 o.position = float2(-16.0);
                 o.size = 0.0;
                 o.color = float4(0.0);
-                out[id] = o;
+                out[slot] = o;
                 return;
             }
             // A point's whole light lands in its disc: alpha spreads it over the
@@ -770,7 +916,7 @@ public final class LineSpray {
             o.position = screen.xy;
             o.size = size;
             o.color = float4(light, 1.27323954474 / (size * size));
-            out[id] = o;
+            out[slot] = o;
         }
         """)
 
@@ -782,14 +928,7 @@ public final class LineSpray {
     /// so a texel travels with the place it belongs to rather than with the
     /// thread.
     static let quadKernel = ComputeKernel(entry: "ollin_quad_spray", """
-        struct OllinQuadSprayParams {
-            OllinCameraMatrices camera;
-            float4 lens;   // x focal distance, y strength, z minimum size, w power
-            float4 misc;   // x attenuation, y point size, z points per pass, w seed
-            float4 where;  // x first particle this dispatch writes, yzw unused
-            float4 hole;   // x blades (0 none), y rotation, z 1 when a mask is bound
-            float4 layout; // x slots per quad under per-line sampling, 0 to read the table
-        };
+        \(paramsDeclaration)
 
         kernel void ollin_quad_spray(device const OllinSprayQuad *quads [[buffer(0)]],
                                      device const uint *quadOf [[buffer(1)]],
@@ -797,16 +936,17 @@ public final class LineSpray {
                                      texture2d<float> picture [[texture(0)]],
                                      texture2d<float> mask [[texture(1)]],
                                      constant OllinComputeUniforms &u [[buffer(10)]],
-                                     constant OllinQuadSprayParams &p [[buffer(11)]],
+                                     constant OllinSprayParams &p [[buffer(11)]],
                                      uint id [[thread_position_in_grid]]) {
             if (id >= u.particleCount) { return; }
-            uint perPass = max(uint(p.misc.z), 1u);
+            uint perPass = max(p.counts.x, 1u);
             uint point = id % perPass;
-            uint slots = uint(p.layout.x);
+            uint slots = p.counts.y;
             uint index = slots > 0u ? point / slots : quadOf[point];
             OllinSprayQuad quad = quads[index];
+            uint slot = p.counts.z + id;
             if (slots > 0u && point - index * slots >= uint(quad.edge1.w)) {
-                out[uint(p.where.x) + id].size = 0.0;     // a slot this quad's weight leaves unused
+                out[slot].size = 0.0;   // a slot this quad's weight leaves unused
                 return;
             }
 
@@ -854,7 +994,6 @@ public final class LineSpray {
             o.life = 1.0;
             o.seedA = 0.0;
             o.seedB = 0.0;
-            uint slot = uint(p.where.x) + id;
             if (screen.w <= 0.0) {          // behind the camera: draw nothing
                 o.position = float2(-16.0);
                 o.size = 0.0;
@@ -872,86 +1011,113 @@ public final class LineSpray {
 
     /// One frame: reset if anything the picture depends on changed, scatter
     /// `passesPerFrame` passes of points, and add them into the accumulator.
+    ///
+    /// `seed` is asked for once the frame is certain to scatter, so a draw that
+    /// is refused spends nothing of the sketch's, its random numbers included.
     func record(into drawer: Drawer, camera: Camera3D, width: Double, height: Double,
-                seed: Float, frame: Int) {
+                seed: () -> Float) {
+        // A recording holds only replayable geometry, and the accumulator's
+        // block would be refused inside one: nothing of the spray is spent.
+        guard !drawer.isRecordingBatch else {
+            drawer.noteOnce("drawLineSpray inside makeBatch { } is not recorded (a spray adds to a running mean every frame); draw it where the batch is drawn.")
+            return
+        }
+        let recording = Recording(drawer: drawer.serial, frame: drawer.frameSerial)
+        guard recording != lastDrawn else {
+            drawer.noteOnce("drawLineSpray draws a spray once a frame, and this frame already drew this one, so the second call draws nothing. For more passes in a frame, raise the spray's passesPerFrame.")
+            return
+        }
+        // The frame's points, lines and quads together. Past the limit nothing
+        // is drawn: the kernels count in 32 bits and a buffer has to hold them.
+        let frame = recording.frame
         refresh(frame: frame)
         refreshQuads(frame: frame)
+        let (lineCount, linesOverflow) = pointsPerPass.multipliedReportingOverflow(by: passesPerFrame)
+        let (quadCount, quadsOverflow) = quadPointsPerPass.multipliedReportingOverflow(by: passesPerFrame)
+        let (count, sumOverflow) = lineCount.addingReportingOverflow(quadCount)
+        guard !linesOverflow, !quadsOverflow, !sumOverflow, count <= LineSpray.mostPointsInAFrame else {
+            drawer.noteOnce("This spray asks for more points in a frame than it can scatter (\(LineSpray.mostPointsInAFrame) at most, lines and quads together, over all of the frame's passes), so it draws nothing. Lower its sampling or its passesPerFrame.")
+            return
+        }
+        lastDrawn = recording
+        let seed = seed()
         if bokeh.aperture != apertureShape {
             apertureShape = bokeh.aperture
             apertureSource = bokeh.aperture.picture.map { ImageComputeTexture($0) }
         }
-        let lineCount = pointsPerPass * passesPerFrame
-        let quadCount = quadPointsPerPass * passesPerFrame
-        let count = lineCount + quadCount
-        // A spray of nothing but dark primitives still adds a pass, of no light,
-        // so a scene that goes dark develops dark rather than holding the last
-        // picture it had. One with no primitives at all draws nothing.
-        guard count > 0 || !lines.isEmpty || !quads.isEmpty else { return }
 
-        let signature = Signature(camera: camera, bokeh: bokeh, pointSize: pointSize,
-                                  width: Int(width), height: Int(height),
-                                  lines: lines.count, quads: quads.count)
+        let aspect = height > 0 ? width / height : 1
+        let matrices = camera.matrices(aspect: aspect)
+        let signature = Signature(view: matrices.view, projection: matrices.projection,
+                                  bokeh: bokeh, pointSize: pointSize,
+                                  width: width, height: height,
+                                  lines: lines.count, quads: quads.count,
+                                  sceneEdits: sceneEdits,
+                                  pictureEdits: picture?.pixelGeneration ?? 0,
+                                  apertureEdits: bokeh.aperture.picture?.pixelGeneration ?? 0)
         if signature != lastSignature {
             lastSignature = signature
             accumulator.reset()
         }
-        // The particles are kept from frame to frame and only ever grown. Under
-        // length sampling a scene whose lines stretch or whose surfaces breathe
-        // asks for a few points more or fewer every frame, and a buffer sized to
-        // the count exactly would be thrown away and made again each time, which
-        // at a few million points is hundreds of megabytes a frame. Nothing reads
-        // past `count`: both dispatches and the draw are handed it outright.
-        let wanted = LineSpray.particleCapacity(for: max(1, count))
-        if points == nil || count > pointsAllocated || wanted * 4 <= pointsAllocated {
-            points = PingPong(count: wanted)
-            pointsAllocated = wanted
-        }
-        guard let points else { return }
 
-        // Per-line sampling's slots per primitive, which is how a thread finds
-        // its line without a table; 0 tells the kernels to read the table.
-        let slots: Int
-        if case .perLine(let n) = sampling { slots = max(1, n) } else { slots = 0 }
-        // The lens and the print are the same for both, so the two dispatches
-        // differ only in where they start writing and how many points a pass
-        // spreads over their own primitive.
-        func lensParams(perPass: Int, at offset: Int) -> ComputeParams {
-            var params = ComputeParams()
-            params.append(camera: camera, aspect: height > 0 ? width / height : 1)
-            params.append(SIMD4<Float>(Float(bokeh.focalDistance), Float(bokeh.strength),
-                                       Float(bokeh.minSize), Float(bokeh.power)))
-            params.append(SIMD4<Float>(Float(bokeh.attenuation), Float(pointSize),
-                                       Float(perPass), seed))
-            if offset >= 0 { params.append(SIMD4<Float>(Float(offset), 0, 0, 0)) }
-            params.append(SIMD4<Float>(Float(bokeh.aperture.bladeCount), Float(bokeh.aperture.rotation),
-                                       apertureSource == nil ? 0 : 1, 0))
-            params.append(SIMD4<Float>(Float(slots), 0, 0, 0))
-            return params
-        }
+        // A frame with no point to scatter still adds its passes, of no light:
+        // a scene whose pieces all went dark, or one handed over with nothing
+        // in it, develops dark rather than holding the last picture it had.
+        var drawn: ComputeBuffer<OllinParticle>?
+        if count > 0 {
+            // The particles are kept from frame to frame, with room to spare. Under
+            // length sampling a scene whose lines stretch or whose surfaces breathe
+            // asks for a few points more or fewer every frame, and a buffer sized to
+            // the count exactly would be thrown away and made again each time, which
+            // at a few million points is hundreds of megabytes a frame. Nothing reads
+            // past `count`: both dispatches and the draw are handed it outright.
+            let wanted = LineSpray.particleCapacity(for: count)
+            if points == nil || count > pointsAllocated || wanted * 4 <= pointsAllocated {
+                points = PingPong(count: wanted)
+                pointsAllocated = wanted
+            }
+            guard let points else { return }
 
-        let write = points.write
-        // With no table (per-line sampling) the records stand in at the table's
-        // index: the kernel never reads it then, but every buffer it declares
-        // is bound.
-        if let lineBuffer, lineCount > 0 {
-            // A 1-D dispatch that may bind an aperture mask, so it takes the
-            // 2-D form with a height of one, as every textured kernel here does.
-            drawer.recordDispatch(RecordedDispatch(
-                kernel: LineSpray.kernel, gridWidth: lineCount, gridHeight: 1,
-                textures: [apertureSource],
-                buffers: [lineBuffer, pointLines ?? lineBuffer, write],
-                params: lensParams(perPass: pointsPerPass, at: -1).bytes))
+            // Per-line sampling's slots per primitive, which is how a thread finds
+            // its line without a table; 0 tells the kernels to read the table.
+            let slots: Int
+            if case .perLine(let n) = sampling { slots = max(1, n) } else { slots = 0 }
+            // The lens and the print are the same for both, so the two dispatches
+            // differ only in where they start writing and how many points a pass
+            // spreads over their own primitive.
+            func params(perPass: Int, first: Int) -> [UInt8] {
+                LineSpray.lensParams(camera: camera, aspect: aspect, bokeh: bokeh, pointSize: pointSize,
+                                     seed: seed, hasMask: apertureSource != nil,
+                                     perPass: perPass, slots: slots, first: first).bytes
+            }
+
+            let write = points.write
+            // With no table (per-line sampling) the records stand in at the table's
+            // index: the kernel never reads it then, but every buffer it declares
+            // is bound.
+            if let lineBuffer, lineCount > 0 {
+                // A 1-D dispatch that may bind an aperture mask, so it takes the
+                // 2-D form with a height of one, as every textured kernel here does.
+                drawer.recordDispatch(RecordedDispatch(
+                    kernel: LineSpray.kernel, gridWidth: lineCount, gridHeight: 1,
+                    textures: [apertureSource],
+                    buffers: [lineBuffer, pointLines ?? lineBuffer, write],
+                    params: params(perPass: pointsPerPass, first: 0)))
+            }
+            if let quadBuffer, quadCount > 0 {
+                // A 1-D dispatch that also binds a picture, so it takes the 2-D
+                // form with a height of one, the way every textured kernel here
+                // does. With no picture set the quads read one white texel, so a
+                // patch named without one leaves the quad's light as it is.
+                drawer.recordDispatch(RecordedDispatch(
+                    kernel: LineSpray.quadKernel, gridWidth: quadCount, gridHeight: 1,
+                    textures: [pictureSource ?? LineSpray.noPicture, apertureSource],
+                    buffers: [quadBuffer, pointQuads ?? quadBuffer, write],
+                    params: params(perPass: quadPointsPerPass, first: lineCount)))
+            }
+            points.swap()
+            drawn = write
         }
-        if let quadBuffer, quadCount > 0 {
-            // A 1-D dispatch that also binds a picture, so it takes the 2-D
-            // form with a height of one, the way every textured kernel here does.
-            drawer.recordDispatch(RecordedDispatch(
-                kernel: LineSpray.quadKernel, gridWidth: quadCount, gridHeight: 1,
-                textures: [pictureSource, apertureSource],
-                buffers: [quadBuffer, pointQuads ?? quadBuffer, write],
-                params: lensParams(perPass: quadPointsPerPass, at: lineCount).bytes))
-        }
-        points.swap()
 
         // One accumulator, one pass count, one picture: the wires and the
         // surfaces are the same image and print together.
@@ -960,8 +1126,8 @@ public final class LineSpray {
             // Every point the kernels write is `pointSize` across (or 0, an
             // unused slot), so the draw knows its largest particle and each
             // point is one vertex where it fits.
-            if count > 0 {
-                drawer.recordParticles(write, count: count, style: .light, maxSize: pointSize)
+            if let drawn {
+                drawer.recordParticles(drawn, count: count, style: .light, maxSize: pointSize)
             }
         }
     }
