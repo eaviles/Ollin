@@ -29,8 +29,10 @@ public struct NoiseFields: Sendable {
     /// looping and tiling forms, ridged and turbulent layering, domain warping.
     var perlin: PerlinNoise
     /// The simplex field behind `simplexNoise`, seeded with the classic one so
-    /// one seed reproduces every flavor at once.
-    var simplex: SimplexNoise
+    /// one seed reproduces every flavor at once. A view over the classic
+    /// field's tables and not a second stored field: every stored reference
+    /// here is one more reference-count round trip on each bare call.
+    var simplex: SimplexNoise { SimplexNoise(tables: perlin.tables) }
     /// The cell field behind `worley`.
     var worleyNoise: WorleyNoise
 
@@ -39,7 +41,6 @@ public struct NoiseFields: Sendable {
     public init(seed: Int) {
         let bits = UInt64(bitPattern: Int64(seed))
         perlin = PerlinNoise(seed: bits)
-        simplex = SimplexNoise(seed: bits)
         worleyNoise = WorleyNoise(seed: bits)
     }
 
@@ -47,7 +48,6 @@ public struct NoiseFields: Sendable {
     mutating func reseed(_ seed: Int) {
         let bits = UInt64(bitPattern: Int64(seed))
         perlin.reseed(bits)
-        simplex.reseed(bits)
         worleyNoise.reseed(bits)
     }
 }

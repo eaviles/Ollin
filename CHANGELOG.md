@@ -66,6 +66,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **The Guide's chapter on the iPhone is two chapters.** *The iPhone as a sensor* keeps the body, the hands, the gaze, what the picture shows, and the phone in your hand. The new Chapter 40, [Augmented reality](Guide/40-AugmentedReality.md), plays a recording and draws in the room it shows.
 - **The Guide's Chapter 36 is two chapters.** *Seeing* keeps the camera, motion, labels, and the screen. The new Chapter 37, [Reading people and things](Guide/37-ReadingPeopleAndThings.md), reads bodies, hands, print, and things followed across frames. With both splits, Chapters 37 and 38 are now 38 and 39, and 39 to 47 are 41 to 49.
 - **`stopRecording` and `SessionRecorder.stop` hand back where the take went.** The closure takes a `SessionRecorder.Destination` (`.photos` or `.file(path)`) where it took a `URL`, and it runs with `nil` when nothing was recording. Read the path with `if case .file(let path)? = kept`. [From a sketch](Docs/Output/Recording.md#from-a-sketch)
+- **Noise in the plane is faster.** `noise(x, y)` takes under half the time it took and `fbm(x, y)` under a third, and `simplexNoise`, `curlNoise`, and the 3D forms are faster too. No number an ordinary call returns has changed. [Noise](Docs/Generators/Noise.md#noise)
 
 ### Fixed
 
@@ -112,6 +113,9 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **Recording never makes the window wait.** A take's movie now opens off the main thread, so a run's first take no longer freezes after its first frame. A writer that falls behind keeps at most 128 MB of frames waiting and drops the rest, and the stop line counts every frame a take went without. [Recording](Docs/Output/Recording.md)
 - **A second take keeps its name on stage.** In OllinLiveCoding, a recording saved within three seconds of another had its file name taken down early, by the first one's timer. Each name now stays its three seconds.
 - **A display that joins a wall under a held timeline gets its picture.** With the timeline's clock held, a display that arrived late stayed black until the clock ran again. It now gets one frame, drawn at the held time. [Several displays, one machine](Docs/Output/Installation.md#several-displays-one-machine)
+- **A noise answers any coordinate.** `simplexNoise`, `worley`, and `gaborNoise` stopped the sketch on a coordinate that was not a number or too large for an `Int`. Each now answers, as `noise` did. `octaves` is held to 256, and a `gain` below 0 reads as 0. [Noise](Docs/Generators/Noise.md#noise)
+- **`random(lo, hi)` draws across any span.** A span wider than a `Double` can hold, `random(-1e308, 1e308)`, stopped the sketch, and so did weights whose sum overflows in `randomChoice(_:weights:)`. Both now draw, and an infinite weight always wins. [Random](Docs/Generators/Random.md)
+- **`--seed` says when it cannot read its value.** `--seed abc` was ignored in silence. It is now reported on standard error as a flag that was ignored. A contact sheet that reaches the last seed stops there. [Pinning a variation](Docs/Core/Variations.md#pinning-a-variation)
 
 ## [0.19.0] - 2026-11-29
 

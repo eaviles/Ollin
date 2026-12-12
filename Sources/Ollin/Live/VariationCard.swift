@@ -108,8 +108,15 @@ public struct VariationCardView: View {
     }
 
     private func step(_ delta: Int) {
-        guard let current else { return }
-        apply(current + delta)
+        guard let current, let next = Self.stepped(current, by: delta) else { return }
+        apply(next)
+    }
+
+    /// The seed `delta` away from `seed`, or nil at either end of the whole
+    /// numbers, where there is no next seed to step to.
+    nonisolated static func stepped(_ seed: Int, by delta: Int) -> Int? {
+        let (next, past) = seed.addingReportingOverflow(delta)
+        return past ? nil : next
     }
 
     private func commitDraft() {

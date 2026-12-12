@@ -8,10 +8,13 @@ import Foundation
 /// axis-aligned bias. Output is contrast-calibrated and mapped like the Perlin
 /// field's; a seed yields a reproducible field.
 struct SimplexNoise: Sendable {
-    private var perm: [Int]   // 512 entries (a 0...255 permutation, doubled)
+    /// The seed's tables, the ones the Perlin field reads (see `NoiseTables`).
+    private(set) var tables: NoiseTables
 
-    init(seed: UInt64) { perm = PerlinNoise.permutation(seed: seed) }
-    mutating func reseed(_ seed: UInt64) { perm = PerlinNoise.permutation(seed: seed) }
+    init(seed: UInt64) { tables = NoiseTables(seed: seed) }
+    /// A field over tables already built (see `PerlinNoise.init(tables:)`).
+    init(tables: NoiseTables) { self.tables = tables }
+    mutating func reseed(_ seed: UInt64) { tables = NoiseTables(seed: seed) }
 
     /// The 12 gradient directions (the midpoints of a cube's edges), indexed by
     /// the corner hash. The standard set: even coverage, no axis favored.
@@ -20,6 +23,9 @@ struct SimplexNoise: Sendable {
         .init(1, 0, 1), .init(-1, 0, 1), .init(1, 0, -1), .init(-1, 0, -1),
         .init(0, 1, 1), .init(0, -1, 1), .init(0, 1, -1), .init(0, -1, -1),
     ]
+    /// The gradient a hash picks, for the table `NoiseTables` decodes once a
+    /// seed (a division per corner of every sample otherwise).
+    static func gradient(of hash: Int) -> SIMD3<Double> { grad3[hash % 12] }
 
     /// Contrast gains: the raw kernel sums cluster inside `-1...1`, so each is
     /// stretched to fill black-to-white with only a few percent clipped at the
@@ -50,10 +56,14 @@ struct SimplexNoise: Sendable {
         let x1 = x0 - Double(i1) + g2, y1 = y0 - Double(j1) + g2
         let x2 = x0 - 1 + 2 * g2, y2 = y0 - 1 + 2 * g2
 
-        let ii = Int(i) & 255, jj = Int(j) & 255
-        var n = corner2(x0, y0, perm[ii + perm[jj]])
-        n += corner2(x1, y1, perm[ii + i1 + perm[jj + j1]])
-        n += corner2(x2, y2, perm[ii + 1 + perm[jj + 1]])
+        let ii = PerlinNoise.cell(floored: i), jj = PerlinNoise.cell(floored: j)
+        let n = tables.perm.withUnsafeBufferPointer { perm in
+            tables.edgeGradients.withUnsafeBufferPointer { edge in
+                corner2(x0, y0, edge[ii + perm[jj]])
+                    + corner2(x1, y1, edge[ii + i1 + perm[jj + j1]])
+                    + corner2(x2, y2, edge[ii + 1 + perm[jj + 1]])
+            }
+        }
         return Swift.max(-1, Swift.min(1, n * SimplexNoise.gain2))
     }
 
@@ -83,11 +93,15 @@ struct SimplexNoise: Sendable {
         let x2 = x0 - Double(i2) + 2 * g3, y2 = y0 - Double(j2) + 2 * g3, z2 = z0 - Double(k2) + 2 * g3
         let x3 = x0 - 1 + 3 * g3, y3 = y0 - 1 + 3 * g3, z3 = z0 - 1 + 3 * g3
 
-        let ii = Int(i) & 255, jj = Int(j) & 255, kk = Int(k) & 255
-        var n = corner3(x0, y0, z0, perm[ii + perm[jj + perm[kk]]])
-        n += corner3(x1, y1, z1, perm[ii + i1 + perm[jj + j1 + perm[kk + k1]]])
-        n += corner3(x2, y2, z2, perm[ii + i2 + perm[jj + j2 + perm[kk + k2]]])
-        n += corner3(x3, y3, z3, perm[ii + 1 + perm[jj + 1 + perm[kk + 1]]])
+        let ii = PerlinNoise.cell(floored: i), jj = PerlinNoise.cell(floored: j), kk = PerlinNoise.cell(floored: k)
+        let n = tables.perm.withUnsafeBufferPointer { perm in
+            tables.edgeGradients.withUnsafeBufferPointer { edge in
+                corner3(x0, y0, z0, edge[ii + perm[jj + perm[kk]]])
+                    + corner3(x1, y1, z1, edge[ii + i1 + perm[jj + j1 + perm[kk + k1]]])
+                    + corner3(x2, y2, z2, edge[ii + i2 + perm[jj + j2 + perm[kk + k2]]])
+                    + corner3(x3, y3, z3, edge[ii + 1 + perm[jj + 1 + perm[kk + 1]]])
+            }
+        }
         return Swift.max(-1, Swift.min(1, n * SimplexNoise.gain3))
     }
 
@@ -95,19 +109,19 @@ struct SimplexNoise: Sendable {
     /// `0.5 - distance squared`, zero beyond its ring) times the hashed
     /// gradient's pull. The kernel reaches zero exactly at the ring, so
     /// corners switch on and off with no seam.
-    private func corner2(_ x: Double, _ y: Double, _ hash: Int) -> Double {
+    @inline(__always)
+    private func corner2(_ x: Double, _ y: Double, _ g: SIMD3<Double>) -> Double {
         var t = 0.5 - x * x - y * y
         if t < 0 { return 0 }
         t *= t
-        let g = SimplexNoise.grad3[hash % 12]
         return t * t * (g.x * x + g.y * y)
     }
 
-    private func corner3(_ x: Double, _ y: Double, _ z: Double, _ hash: Int) -> Double {
+    @inline(__always)
+    private func corner3(_ x: Double, _ y: Double, _ z: Double, _ g: SIMD3<Double>) -> Double {
         var t = 0.5 - x * x - y * y - z * z
         if t < 0 { return 0 }
         t *= t
-        let g = SimplexNoise.grad3[hash % 12]
         return t * t * (g.x * x + g.y * y + g.z * z)
     }
 }
@@ -123,16 +137,27 @@ struct WorleyNoise: Sendable {
     init(seed: UInt64) { self.seed = seed }
     mutating func reseed(_ seed: UInt64) { self.seed = seed }
 
+    /// The jitter a call asked for, held to `0...1`. One that is not a number
+    /// reads as the default, fully organic, since it would otherwise put every
+    /// feature point nowhere and the distance at infinity.
+    static func jitter(_ jitter: Double) -> Double {
+        jitter.isNaN ? 1 : min(max(jitter, 0), 1)
+    }
+
     /// Distances to the nearest and second-nearest feature points in 2D,
     /// scanning the 3x3 cell neighborhood (a feature point can sit anywhere in
     /// its cell, so only adjacent cells can hold the winner).
     func distances(_ x: Double, _ y: Double, jitter: Double) -> (Double, Double) {
+        // A coordinate that is not a number has no nearest point, and the
+        // answer says so: it is not a number either.
+        guard x.isFinite, y.isFinite else { return (.nan, .nan) }
         let xi = floor(x), yi = floor(y)
         let fx = x - xi, fy = y - yi
+        let cx = PerlinNoise.wholeCell(xi), cy = PerlinNoise.wholeCell(yi)
         var f1 = Double.infinity, f2 = Double.infinity
         for dy in -1...1 {
             for dx in -1...1 {
-                let h = cellHash(Int(xi) + dx, Int(yi) + dy, 0)
+                let h = cellHash(cx + dx, cy + dy, 0)
                 let px = Double(dx) + point01(h, 0, jitter) - fx
                 let py = Double(dy) + point01(h, 1, jitter) - fy
                 let d = (px * px + py * py).squareRoot()
@@ -145,13 +170,15 @@ struct WorleyNoise: Sendable {
     /// Distances to the nearest and second-nearest feature points in 3D,
     /// scanning the 3x3x3 cell neighborhood.
     func distances(_ x: Double, _ y: Double, _ z: Double, jitter: Double) -> (Double, Double) {
+        guard x.isFinite, y.isFinite, z.isFinite else { return (.nan, .nan) }
         let xi = floor(x), yi = floor(y), zi = floor(z)
         let fx = x - xi, fy = y - yi, fz = z - zi
+        let cx = PerlinNoise.wholeCell(xi), cy = PerlinNoise.wholeCell(yi), cz = PerlinNoise.wholeCell(zi)
         var f1 = Double.infinity, f2 = Double.infinity
         for dz in -1...1 {
             for dy in -1...1 {
                 for dx in -1...1 {
-                    let h = cellHash(Int(xi) + dx, Int(yi) + dy, Int(zi) + dz)
+                    let h = cellHash(cx + dx, cy + dy, cz + dz)
                     let px = Double(dx) + point01(h, 0, jitter) - fx
                     let py = Double(dy) + point01(h, 1, jitter) - fy
                     let pz = Double(dz) + point01(h, 2, jitter) - fz
@@ -236,7 +263,7 @@ public extension NoiseFields {
     /// like `noise()`; seeded by `noiseSeed`.
     func worley(_ x: Double, _ y: Double,
                 feature: WorleyFeature = .nearest, jitter: Double = 1) -> Double {
-        let (f1, f2) = worleyNoise.distances(x, y, jitter: min(max(jitter, 0), 1))
+        let (f1, f2) = worleyNoise.distances(x, y, jitter: WorleyNoise.jitter(jitter))
         return worleyReading(f1, f2, feature)
     }
 
@@ -244,7 +271,7 @@ public extension NoiseFields {
     /// Drift `z` over time and the cells bubble and reform in place.
     func worley(_ x: Double, _ y: Double, _ z: Double,
                 feature: WorleyFeature = .nearest, jitter: Double = 1) -> Double {
-        let (f1, f2) = worleyNoise.distances(x, y, z, jitter: min(max(jitter, 0), 1))
+        let (f1, f2) = worleyNoise.distances(x, y, z, jitter: WorleyNoise.jitter(jitter))
         return worleyReading(f1, f2, feature)
     }
 

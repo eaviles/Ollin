@@ -110,7 +110,7 @@ let sheet: CGImage = try OllinApp.contactSheet(of: { MySketch() }, seeds: [3, 17
 
 ### Re-rendering a keeper
 
-`--seed N` reseeds the sketch before `setup()` on **every** export path. So a variation you found on a sheet or in the inspector comes back at full resolution, as a video, or as vector art:
+`--seed N` reseeds the sketch before `setup()` on **every** export path. So a variation you found on a sheet or in the inspector comes back at full resolution, as a video, or as vector art. A value that is not a whole number is reported on standard error, and the flag is ignored:
 
 ```sh
 swift run --package-path Examples Example-Randomness-Variations --export keeper.png --seed 10

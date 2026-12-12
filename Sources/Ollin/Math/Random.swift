@@ -51,7 +51,14 @@ public extension Sketch {
     func random(_ min: Double, _ max: Double) -> Double {
         let lo = Swift.min(min, max), hi = Swift.max(min, max)
         guard lo < hi else { return lo }
-        return Double.random(in: lo ..< hi, using: &rng)
+        if (hi - lo).isFinite { return Double.random(in: lo ..< hi, using: &rng) }
+        // A span wider than a Double holds (the two far ends of the range, or
+        // an infinite bound) has no even draw of its own, and asking for one
+        // stops the process. One draw in 0 ..< 1 placed between the two ends
+        // answers instead: inside `lo ..< hi` for finite ends, and an
+        // infinity or NaN when an end is infinite.
+        let t = random()
+        return lo * (1 - t) + hi * t
     }
 
     /// A random `Double` from a standard normal distribution (mean `0`, standard
@@ -113,9 +120,21 @@ public extension Sketch {
         precondition(!choices.isEmpty, "randomChoice needs at least one choice")
         precondition(choices.count == weights.count,
                      "randomChoice needs one weight per choice")
-        let total = weights.reduce(0, +)
+        var weights = weights
+        var total = weights.reduce(0, +)
         precondition(weights.allSatisfy { $0 >= 0 } && total > 0,
                      "randomChoice weights must be non-negative, with at least one above zero")
+        // Weights whose sum a Double cannot hold, or whose sum sits below
+        // the smallest normal number, where a roll lands on a handful of
+        // steps and the shares come out wrong, are measured against the
+        // largest of them first. An infinite weight outweighs every finite
+        // one, the first of them when there are several.
+        if !total.isFinite || total < Double.leastNormalMagnitude {
+            if let certain = weights.firstIndex(where: { $0 == .infinity }) { return choices[certain] }
+            let largest = weights.max() ?? 1
+            weights = weights.map { $0 / largest }
+            total = weights.reduce(0, +)
+        }
         let roll = random(total)
         var cumulative = 0.0
         for (choice, weight) in zip(choices, weights) {

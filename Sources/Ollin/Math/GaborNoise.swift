@@ -45,7 +45,7 @@ public struct GaborNoise: Sendable, Equatable {
     public init(wavelength: Double = 32, bandwidth: Double = 0.5, angle: Double = 0,
                 spread: Double = .pi, impulses: Int = 32, phase: Double = 0, seed: Int = 0) {
         self.wavelength = max(1, wavelength)
-        self.bandwidth = min(max(bandwidth, 0.05), 4)
+        self.bandwidth = bandwidth.isNaN ? 0.5 : min(max(bandwidth, 0.05), 4)
         self.angle = angle
         self.spread = min(max(spread, 0), .pi)
         self.impulses = min(max(impulses, 1), 128)
@@ -101,7 +101,7 @@ public struct GaborNoise: Sendable, Equatable {
         let qx = x / radius, qy = y / radius
         let cx = floor(qx), cy = floor(qy)
         let fx = qx - cx, fy = qy - cy
-        let i = Int(cx), j = Int(cy)
+        let i = PerlinNoise.wholeCell(cx), j = PerlinNoise.wholeCell(cy)
         var total = 0.0
         for dj in -1...1 {
             for di in -1...1 {

@@ -40,6 +40,8 @@ if random() < 0.2 { /* runs about a fifth of the time */ }
 
 A zero-width range short-circuits, so `random(a, a)` returns `a` *without consuming a roll*. That matters in a seeded sketch. A parameter or an animated value can scale a jitter amount down to exactly zero. In that case, write the jitter as a scaled unit roll, `random(-1, 1) * amount`, and not `random(-amount, amount)`. The unit roll always draws, so the seeded sequence stays stable as `amount` crosses zero. The sketch's whole pattern of later rolls stays stable with it.
 
+A span wider than a `Double` can hold, such as `random(-.greatestFiniteMagnitude, .greatestFiniteMagnitude)`, places one roll between its two ends. An end at infinity has no even roll, so the result is infinite or NaN. Neither stops the sketch.
+
 <a name="randomGaussian"></a>
 
 #### randomGaussian
@@ -107,7 +109,7 @@ randomChoice<T>(_ choices: [T]) -> T
 randomChoice<T>(_ choices: [T], weights: [Double]) -> T
 ```
 
-A random element of `choices`. Without `weights` each element is equally likely, and with them the pick is biased. This is the everyday way to pick from a palette, with no indexing arithmetic to write. Pass one weight per choice. A weight must be non-negative and can be in any scale, so the weights need not sum to 1. A choice weighted 0 is never picked, and `choices` must not be empty. The picks are seeded like everything `random`, so `randomSeed` makes them reproducible.
+A random element of `choices`. Without `weights` each element is equally likely, and with them the pick is biased. This is the everyday way to pick from a palette, with no indexing arithmetic to write. Pass one weight per choice. A weight must be non-negative, at least one must be above 0, and they can be in any scale, so the weights need not sum to 1. An infinite weight always wins, the first of them when there are several. A choice weighted 0 is never picked, and `choices` must not be empty. The picks are seeded like everything `random`, so `randomSeed` makes them reproducible.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/04-Randomness/Choices-dark.jpg">

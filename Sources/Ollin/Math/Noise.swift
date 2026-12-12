@@ -1,14 +1,49 @@
 import Foundation
 
+/// The tables one seed gives the two gradient fields, built once and held by
+/// reference. A sketch's bare `noise(x, y)` reads its fields through a copy of
+/// the value that holds them, and a copy costs one reference-count round trip
+/// for every table inside it: with three tables in the value, a fifth of a
+/// simplex sample. One object makes it one round trip, whatever the tables
+/// number.
+///
+/// Every walk reads these unchecked. That is sound because the shape is fixed
+/// here: 512 entries each, the shuffled values `0...255`, so the largest index
+/// a walk forms (a cell, plus a table value, plus one) is 511.
+final class NoiseTables: Sendable {
+    /// A 0...255 permutation, doubled so lookups never need to wrap.
+    let perm: [Int]
+    /// The Perlin gradient at each lattice corner, by the table entry that
+    /// names it: `cornerGradients[i]` is the direction the hash `perm[i]`
+    /// picks. Reading the hash's bits at every corner of every sample (which
+    /// axis, which sign, and the same again for the second component) costs
+    /// more than the rest of the sample, so the directions are decoded once a
+    /// seed and a corner is one read.
+    let cornerGradients: [SIMD3<Double>]
+    /// The simplex gradient under each table entry, the same way.
+    let edgeGradients: [SIMD3<Double>]
+
+    init(seed: UInt64) {
+        let perm = PerlinNoise.permutation(seed: seed)
+        self.perm = perm
+        cornerGradients = perm.map(PerlinNoise.gradient(of:))
+        edgeGradients = perm.map(SimplexNoise.gradient(of:))
+    }
+}
+
 /// Seedable improved-Perlin noise (Ken Perlin's reference algorithm) backing
 /// `Sketch.noise` / `Sketch.noiseSeed`. Lives on the `Sketch` instance, not as
 /// global state. Output is contrast-calibrated and mapped to `0...1`; a seed
 /// yields a reproducible field.
 struct PerlinNoise: Sendable {
-    private var perm: [Int]   // 512 entries (a 0...255 permutation, doubled)
+    /// The seed's tables, shared by reference with the simplex field.
+    private(set) var tables: NoiseTables
 
-    init(seed: UInt64) { perm = PerlinNoise.permutation(seed: seed) }
-    mutating func reseed(_ seed: UInt64) { perm = PerlinNoise.permutation(seed: seed) }
+    init(seed: UInt64) { tables = NoiseTables(seed: seed) }
+    /// A field over tables already built, so two fields seeded alike (this one
+    /// and the simplex) share one set.
+    init(tables: NoiseTables) { self.tables = tables }
+    mutating func reseed(_ seed: UInt64) { tables = NoiseTables(seed: seed) }
 
     /// A 0...255 permutation shuffled deterministically by `seed`, then doubled
     /// so lookups never need to wrap. Shared with the simplex field (see
@@ -35,11 +70,34 @@ struct PerlinNoise: Sendable {
     /// narrowing it first traps, and a coordinate that is not a number lands
     /// on cell 0.
     @inline(__always)
-    static func cell(_ x: Double) -> Int {
-        let f = floor(x)
+    static func cell(_ x: Double) -> Int { cell(floored: floor(x)) }
+
+    /// `cell(_:)` for a coordinate already floored. The far case stays in
+    /// line on purpose. As a call it would sit inside every walk's loop, and
+    /// a call that is never taken still makes the walk keep its running
+    /// values in the few registers a call preserves, which costs a layered
+    /// sample a tenth of its time.
+    @inline(__always)
+    static func cell(floored f: Double) -> Int {
         if Swift.abs(f) < 9.0e18 { return Int(f) & 255 }
         guard f.isFinite else { return 0 }
         return Int(f - 256 * floor(f / 256)) & 255
+    }
+
+    /// The cell a floored coordinate names, as a whole number, for a field
+    /// that hashes the cell itself and so has no table to wrap into (the
+    /// cellular and Gabor fields). Strictly inside an `Int`'s range this is
+    /// `Int(floored)` exactly, so every field keeps its bits. The bound is
+    /// 2 to the 63rd on both sides: the largest `Double` under it is 1,024
+    /// short of it, so a neighbor one cell either way never overflows. From
+    /// there out the cell is wrapped while it is still a `Double`, and a
+    /// coordinate that is not a number lands on cell 0, so no coordinate
+    /// traps.
+    @inline(__always)
+    static func wholeCell(_ floored: Double) -> Int {
+        if Swift.abs(floored) < 0x1p63 { return Int(floored) }
+        guard floored.isFinite else { return 0 }
+        return Int(floored.truncatingRemainder(dividingBy: 9.0e18))
     }
 
     /// Unsigned noise in `0...1` (contrast-calibrated to fill the range).
@@ -101,27 +159,112 @@ struct PerlinNoise: Sendable {
     private func rawValue(_ x: Double) -> Double {
         let xi = PerlinNoise.cell(x)
         let xf = x - floor(x)
-        let g0: Double = (perm[perm[perm[xi]]] & 1) == 0 ? 1 : -1
-        let g1: Double = (perm[perm[perm[xi + 1]]] & 1) == 0 ? 1 : -1
-        return lerp(fade(xf), g0 * xf, g1 * (xf - 1))
+        return tables.perm.withUnsafeBufferPointer { perm in
+            let g0: Double = (perm[perm[perm[xi]]] & 1) == 0 ? 1 : -1
+            let g1: Double = (perm[perm[perm[xi + 1]]] & 1) == 0 ? 1 : -1
+            return lerp(fade(xf), g0 * xf, g1 * (xf - 1))
+        }
     }
 
     /// Raw improved-Perlin value — roughly `[-1, 1]`, but concentrated near 0.
+    ///
+    /// The tables are read unchecked here and in every other walk, on a line
+    /// or in five dimensions. Every index is inside them by construction: a
+    /// cell is `0...255`, a table entry is `0...255`, so the largest index is
+    /// 255 + 255 + 1, and both tables hold 512. Checked, the reads are a
+    /// third of a layered sample.
     private func rawValue(_ x: Double, _ y: Double, _ z: Double) -> Double {
         let xi = PerlinNoise.cell(x), yi = PerlinNoise.cell(y), zi = PerlinNoise.cell(z)
         let xf = x - floor(x), yf = y - floor(y), zf = z - floor(z)
         let u = fade(xf), v = fade(yf), w = fade(zf)
 
-        let a = perm[xi] + yi, aa = perm[a] + zi, ab = perm[a + 1] + zi
-        let b = perm[xi + 1] + yi, ba = perm[b] + zi, bb = perm[b + 1] + zi
+        return tables.perm.withUnsafeBufferPointer { perm in
+            tables.cornerGradients.withUnsafeBufferPointer { corner in
+                let a = perm[xi] + yi, aa = perm[a] + zi, ab = perm[a + 1] + zi
+                let b = perm[xi + 1] + yi, ba = perm[b] + zi, bb = perm[b + 1] + zi
 
-        return lerp(w,
-            lerp(v,
-                lerp(u, grad(perm[aa], xf, yf, zf),         grad(perm[ba], xf - 1, yf, zf)),
-                lerp(u, grad(perm[ab], xf, yf - 1, zf),     grad(perm[bb], xf - 1, yf - 1, zf))),
-            lerp(v,
-                lerp(u, grad(perm[aa + 1], xf, yf, zf - 1),     grad(perm[ba + 1], xf - 1, yf, zf - 1)),
-                lerp(u, grad(perm[ab + 1], xf, yf - 1, zf - 1), grad(perm[bb + 1], xf - 1, yf - 1, zf - 1))))
+                return lerp(w,
+                    lerp(v,
+                        lerp(u, pull(corner[aa], xf, yf, zf),         pull(corner[ba], xf - 1, yf, zf)),
+                        lerp(u, pull(corner[ab], xf, yf - 1, zf),     pull(corner[bb], xf - 1, yf - 1, zf))),
+                    lerp(v,
+                        lerp(u, pull(corner[aa + 1], xf, yf, zf - 1),     pull(corner[ba + 1], xf - 1, yf, zf - 1)),
+                        lerp(u, pull(corner[ab + 1], xf, yf - 1, zf - 1), pull(corner[bb + 1], xf - 1, yf - 1, zf - 1))))
+            }
+        }
+    }
+
+    // MARK: The plane z = 0
+
+    /// Unsigned noise in the plane `z = 0`, in `0...1`: the number
+    /// `value(x, y, 0)` gives, from the cell's lower face alone.
+    func value(_ x: Double, _ y: Double) -> Double {
+        (signedValue(x, y) + 1) / 2
+    }
+
+    /// Signed noise in the plane `z = 0`, in `-1...1`.
+    func signedValue(_ x: Double, _ y: Double) -> Double {
+        Swift.max(-1, Swift.min(1, rawValue(x, y) * PerlinNoise.gain))
+    }
+
+    /// The signed field in the plane `z = 0` with nothing cut off.
+    func unclampedSignedValue(_ x: Double, _ y: Double) -> Double {
+        rawValue(x, y) * PerlinNoise.gain
+    }
+
+    /// The raw value in the plane `z = 0`. At `z = 0` the cube's upper face
+    /// carries no weight (the fade of 0 is 0), so the walk visits the four
+    /// corners of the lower face and reads the same number the 3D walk does,
+    /// at half the lookups.
+    private func rawValue(_ x: Double, _ y: Double) -> Double {
+        let xi = PerlinNoise.cell(x), yi = PerlinNoise.cell(y)
+        let xf = x - floor(x), yf = y - floor(y)
+        let u = fade(xf), v = fade(yf)
+
+        return tables.perm.withUnsafeBufferPointer { perm in
+            tables.cornerGradients.withUnsafeBufferPointer { corner in
+                let a = perm[xi] + yi, b = perm[xi + 1] + yi
+                let g00 = corner[perm[a]],     g10 = corner[perm[b]]
+                let g01 = corner[perm[a + 1]], g11 = corner[perm[b + 1]]
+
+                return lerp(v,
+                    lerp(u, g00.x * xf + g00.y * yf,       g10.x * (xf - 1) + g10.y * yf),
+                    lerp(u, g01.x * xf + g01.y * (yf - 1), g11.x * (xf - 1) + g11.y * (yf - 1)))
+            }
+        }
+    }
+
+    /// The calibrated field in the plane `z = 0` with its slope along `x` and
+    /// `y`: what `valueAndGradient(x, y, 0)` gives, from the lower face alone.
+    func valueAndGradient(_ x: Double, _ y: Double) -> (value: Double, gradient: SIMD2<Double>) {
+        let xi = PerlinNoise.cell(x), yi = PerlinNoise.cell(y)
+        let xf = x - floor(x), yf = y - floor(y)
+        let u = fade(xf), v = fade(yf)
+        let du = fadeSlope(xf), dv = fadeSlope(yf)
+
+        let (g00, g10, g01, g11) = tables.perm.withUnsafeBufferPointer { perm in
+            tables.cornerGradients.withUnsafeBufferPointer { corner in
+                let a = perm[xi] + yi, b = perm[xi + 1] + yi
+                return (corner[perm[a]], corner[perm[b]], corner[perm[a + 1]], corner[perm[b + 1]])
+            }
+        }
+        let n00 = g00.x * xf + g00.y * yf,       n10 = g10.x * (xf - 1) + g10.y * yf
+        let n01 = g01.x * xf + g01.y * (yf - 1), n11 = g11.x * (xf - 1) + g11.y * (yf - 1)
+
+        let iu = 1 - u, iv = 1 - v
+        let w00 = iu * iv, w10 = u * iv, w01 = iu * v, w11 = u * v
+        let raw = n00 * w00 + n10 * w10 + n01 * w01 + n11 * w11
+        var slope = SIMD2<Double>(g00.x, g00.y) * w00
+        slope += SIMD2<Double>(g10.x, g10.y) * w10
+        slope += SIMD2<Double>(g01.x, g01.y) * w01
+        slope += SIMD2<Double>(g11.x, g11.y) * w11
+        slope.x += du * ((n10 - n00) * iv + (n11 - n01) * v)
+        slope.y += dv * ((n01 - n00) * iu + (n11 - n10) * u)
+
+        let scaled = raw * PerlinNoise.gain
+        if scaled <= -1 { return (0, .zero) }
+        if scaled >= 1 { return (1, .zero) }
+        return ((scaled + 1) / 2, slope * (PerlinNoise.gain / 2))
     }
 
     // MARK: The field with its slope
@@ -155,14 +298,15 @@ struct PerlinNoise: Sendable {
         let u = fade(xf), v = fade(yf), w = fade(zf)
         let du = fadeSlope(xf), dv = fadeSlope(yf), dw = fadeSlope(zf)
 
-        let a = perm[xi] + yi, aa = perm[a] + zi, ab = perm[a + 1] + zi
-        let b = perm[xi + 1] + yi, ba = perm[b] + zi, bb = perm[b + 1] + zi
-
         // The corner gradients, and each one's pull at the sample point.
-        let g000 = gradVector(perm[aa]),     g100 = gradVector(perm[ba])
-        let g010 = gradVector(perm[ab]),     g110 = gradVector(perm[bb])
-        let g001 = gradVector(perm[aa + 1]), g101 = gradVector(perm[ba + 1])
-        let g011 = gradVector(perm[ab + 1]), g111 = gradVector(perm[bb + 1])
+        let (g000, g100, g010, g110, g001, g101, g011, g111) = tables.perm.withUnsafeBufferPointer { perm in
+            tables.cornerGradients.withUnsafeBufferPointer { corner in
+                let a = perm[xi] + yi, aa = perm[a] + zi, ab = perm[a + 1] + zi
+                let b = perm[xi + 1] + yi, ba = perm[b] + zi, bb = perm[b + 1] + zi
+                return (corner[aa], corner[ba], corner[ab], corner[bb],
+                        corner[aa + 1], corner[ba + 1], corner[ab + 1], corner[bb + 1])
+            }
+        }
         let n000 = g000.x * xf + g000.y * yf + g000.z * zf
         let n100 = g100.x * (xf - 1) + g100.y * yf + g100.z * zf
         let n010 = g010.x * xf + g010.y * (yf - 1) + g010.z * zf
@@ -235,6 +379,7 @@ struct PerlinNoise: Sendable {
         let xf = x - floor(x), yf = y - floor(y), zf = z - floor(z), wf = w - floor(w)
         let u = fade(xf), v = fade(yf), s = fade(zf), t = fade(wf)
 
+        return tables.perm.withUnsafeBufferPointer { perm in
         let a = perm[xi] + yi, b = perm[xi + 1] + yi
         let aa = perm[a] + zi, ab = perm[a + 1] + zi
         let ba = perm[b] + zi, bb = perm[b + 1] + zi
@@ -258,6 +403,7 @@ struct PerlinNoise: Sendable {
                 lerp(u, grad(perm[aab + 1], xf, yf, zf - 1, wf - 1),     grad(perm[bab + 1], xf - 1, yf, zf - 1, wf - 1)),
                 lerp(u, grad(perm[abb + 1], xf, yf - 1, zf - 1, wf - 1), grad(perm[bbb + 1], xf - 1, yf - 1, zf - 1, wf - 1))))
         return lerp(t, n0, n1)
+        }
     }
 
     // MARK: 5D lattice (for looping 3D noise)
@@ -286,7 +432,8 @@ struct PerlinNoise: Sendable {
         let xi = PerlinNoise.cell(x), yi = PerlinNoise.cell(y), zi = PerlinNoise.cell(z)
         let wi = PerlinNoise.cell(w), vi = PerlinNoise.cell(v)
         let f = SIMD8<Double>(x - floor(x), y - floor(y), z - floor(z), w - floor(w), v - floor(v), 0, 0, 0)
-        return withUnsafeTemporaryAllocation(of: Int.self, capacity: 32) { hash in
+        return tables.perm.withUnsafeBufferPointer { perm in
+          withUnsafeTemporaryAllocation(of: Int.self, capacity: 32) { hash in
             withUnsafeTemporaryAllocation(of: Double.self, capacity: 32) { corner in
                 // Bit k of a corner's index says whether it sits at the far side
                 // of axis k (x first). Each level hashes from the one before.
@@ -322,6 +469,7 @@ struct PerlinNoise: Sendable {
                 }
                 return corner[0]
             }
+          }
         }
     }
 
@@ -344,16 +492,15 @@ struct PerlinNoise: Sendable {
     /// The fade curve's derivative, `30 t^2 (t - 1)^2`.
     private func fadeSlope(_ t: Double) -> Double { 30 * t * t * (t - 1) * (t - 1) }
     private func lerp(_ t: Double, _ a: Double, _ b: Double) -> Double { a + t * (b - a) }
-    private func grad(_ hash: Int, _ x: Double, _ y: Double, _ z: Double) -> Double {
-        let h = hash & 15
-        let u = h < 8 ? x : y
-        let v = h < 4 ? y : (h == 12 || h == 14 ? x : z)
-        return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v)
+    /// One corner's pull at an offset from it: its gradient dotted with the
+    /// offset.
+    @inline(__always)
+    private func pull(_ g: SIMD3<Double>, _ x: Double, _ y: Double, _ z: Double) -> Double {
+        g.x * x + g.y * y + g.z * z
     }
-    /// The gradient `grad(_:_:_:_:)` dots with, as a vector: the same twelve
-    /// cube-edge directions (plus the four repeats that pad the set to sixteen),
-    /// picked by the same hash bits, so the two agree corner for corner.
-    private func gradVector(_ hash: Int) -> SIMD3<Double> {
+    /// The gradient a hash picks: one of the twelve cube-edge directions (plus
+    /// the four repeats that pad the set to sixteen), by its low four bits.
+    static func gradient(of hash: Int) -> SIMD3<Double> {
         let h = hash & 15
         let su: Double = (h & 1) == 0 ? 1 : -1
         let sv: Double = (h & 2) == 0 ? 1 : -1
@@ -379,14 +526,14 @@ public extension NoiseFields {
     /// 1D Perlin noise at `x`, in `0...1`.
     func noise(_ x: Double) -> Double { perlin.value(x) }
     /// 2D Perlin noise at `(x, y)`, in `0...1`.
-    func noise(_ x: Double, _ y: Double) -> Double { perlin.value(x, y, 0) }
+    func noise(_ x: Double, _ y: Double) -> Double { perlin.value(x, y) }
     /// 3D Perlin noise at `(x, y, z)`, in `0...1`.
     func noise(_ x: Double, _ y: Double, _ z: Double) -> Double { perlin.value(x, y, z) }
 
     /// 1D signed Perlin noise at `x`, in `-1...1`.
     func signedNoise(_ x: Double) -> Double { perlin.signedValue(x) }
     /// 2D signed Perlin noise at `(x, y)`, in `-1...1`.
-    func signedNoise(_ x: Double, _ y: Double) -> Double { perlin.signedValue(x, y, 0) }
+    func signedNoise(_ x: Double, _ y: Double) -> Double { perlin.signedValue(x, y) }
     /// 3D signed Perlin noise at `(x, y, z)`, in `-1...1`.
     func signedNoise(_ x: Double, _ y: Double, _ z: Double) -> Double { perlin.signedValue(x, y, z) }
 
@@ -400,7 +547,7 @@ public extension NoiseFields {
     /// one lap tours: bigger laps change more.
     func noise(loop: Double, radius: Double = 1) -> Double {
         let (cx, cy) = loopPoint(loop, radius)
-        return perlin.value(cx, cy, 0)
+        return perlin.value(cx, cy)
     }
     /// 1D noise at `x` that loops as `loop` runs `0...1` (see `noise(loop:radius:)`).
     /// For a wave on a ring that meets itself, feed the angle: `noise(r, loop: angle / .tau)`.
@@ -427,7 +574,7 @@ public extension NoiseFields {
     /// Signed looping noise in `-1...1` (see `noise(loop:radius:)`).
     func signedNoise(loop: Double, radius: Double = 1) -> Double {
         let (cx, cy) = loopPoint(loop, radius)
-        return perlin.signedValue(cx, cy, 0)
+        return perlin.signedValue(cx, cy)
     }
     /// 1D signed looping noise in `-1...1` (see `noise(_:loop:radius:)`).
     func signedNoise(_ x: Double, loop: Double, radius: Double = 1) -> Double {
@@ -467,7 +614,7 @@ public extension NoiseFields {
     /// let held = 0.5 + (lift - 0.5) / 2                      // back inside 0...1
     /// ```
     func noise(_ x: Double, _ y: Double, clamped: Bool) -> Double {
-        clamped ? perlin.value(x, y, 0) : (perlin.unclampedSignedValue(x, y, 0) + 1) / 2
+        clamped ? perlin.value(x, y) : (perlin.unclampedSignedValue(x, y) + 1) / 2
     }
     /// 3D Perlin noise at `(x, y, z)`, with a say over the clamp (see
     /// `noise(_:_:clamped:)`). About 6 reads in 100 of the clamped field rest
@@ -486,7 +633,7 @@ public extension NoiseFields {
     /// strictly inside `-1...1`, and runs past the ends where that one rests,
     /// rarely as far as -2 and 2 (see `noise(_:_:clamped:)`).
     func signedNoise(_ x: Double, _ y: Double, clamped: Bool) -> Double {
-        clamped ? perlin.signedValue(x, y, 0) : perlin.unclampedSignedValue(x, y, 0)
+        clamped ? perlin.signedValue(x, y) : perlin.unclampedSignedValue(x, y)
     }
     /// 3D signed Perlin noise at `(x, y, z)`, with a say over the clamp (see
     /// `signedNoise(_:_:clamped:)`).
@@ -519,7 +666,7 @@ public extension NoiseFields {
     /// the end of its range.
     func signedNoise(loop: Double, radius: Double = 1, clamped: Bool) -> Double {
         let (cx, cy) = loopPoint(loop, radius)
-        return clamped ? perlin.signedValue(cx, cy, 0) : perlin.unclampedSignedValue(cx, cy, 0)
+        return clamped ? perlin.signedValue(cx, cy) : perlin.unclampedSignedValue(cx, cy)
     }
     /// 1D signed looping noise at `x` with a say over the clamp.
     func signedNoise(_ x: Double, loop: Double, radius: Double = 1, clamped: Bool) -> Double {
@@ -549,7 +696,7 @@ public extension NoiseFields {
     }
     /// 2D fractal noise at `(x, y)`, in `0...1` (see `fbm(_:octaves:gain:lacunarity:)`).
     func fbm(_ x: Double, _ y: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
-        fbmSum(octaves, gain, lacunarity) { f in perlin.value(x * f, y * f, 0) }
+        fbmSum(octaves, gain, lacunarity) { f in perlin.value(x * f, y * f) }
     }
     /// 3D fractal noise at `(x, y, z)`, in `0...1` (see `fbm(_:octaves:gain:lacunarity:)`).
     func fbm(_ x: Double, _ y: Double, _ z: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
@@ -667,7 +814,7 @@ public extension NoiseFields {
     }
     /// 2D ridged fractal noise at `(x, y)`, in `0...1` (see `ridgedFbm(_:octaves:gain:lacunarity:)`).
     func ridgedFbm(_ x: Double, _ y: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
-        ridgedSum(octaves, gain, lacunarity) { f in perlin.signedValue(x * f, y * f, 0) }
+        ridgedSum(octaves, gain, lacunarity) { f in perlin.signedValue(x * f, y * f) }
     }
     /// 3D ridged fractal noise at `(x, y, z)`, in `0...1` (see `ridgedFbm(_:octaves:gain:lacunarity:)`).
     func ridgedFbm(_ x: Double, _ y: Double, _ z: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
@@ -701,7 +848,7 @@ public extension NoiseFields {
     }
     /// 2D turbulence at `(x, y)`, in `0...1` (see `turbulence(_:octaves:gain:lacunarity:)`).
     func turbulence(_ x: Double, _ y: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
-        fbmSum(octaves, gain, lacunarity) { f in Swift.abs(perlin.signedValue(x * f, y * f, 0)) }
+        fbmSum(octaves, gain, lacunarity) { f in Swift.abs(perlin.signedValue(x * f, y * f)) }
     }
     /// 3D turbulence at `(x, y, z)`, in `0...1` (see `turbulence(_:octaves:gain:lacunarity:)`).
     func turbulence(_ x: Double, _ y: Double, _ z: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
@@ -739,6 +886,9 @@ public extension NoiseFields {
         func layer(_ px: Double, _ py: Double) -> Double {
             fbm(px, py, octaves: octaves, gain: gain, lacunarity: lacunarity)
         }
+        // No warp displaces nothing, so the four layers that would have
+        // displaced it are not read.
+        if warp == 0 { return layer(x, y) }
         let k = 4 * warp
         let qx = layer(x, y), qy = layer(x + 5.2, y + 1.3)
         let rx = layer(x + k * qx + 1.7, y + k * qy + 9.2)
@@ -753,6 +903,7 @@ public extension NoiseFields {
         func layer(_ px: Double, _ py: Double) -> Double {
             fbm(px, py, loop: loop, radius: radius, octaves: octaves, gain: gain, lacunarity: lacunarity)
         }
+        if warp == 0 { return layer(x, y) }
         let k = 4 * warp
         let qx = layer(x, y), qy = layer(x + 5.2, y + 1.3)
         let rx = layer(x + k * qx + 1.7, y + k * qy + 9.2)
@@ -766,14 +917,21 @@ public extension NoiseFields {
     /// gain-per-octave weights as `fbmSum` and normalized to `0...1`.
     private func ridgedSum(_ octaves: Int, _ gain: Double, _ lacunarity: Double,
                            _ sample: (Double) -> Double) -> Double {
+        let gain = Swift.max(0, gain)
         var sum = 0.0, weight = 0.0
         var amp = 1.0, frequency = 1.0, feedback = 1.0
-        for _ in 0..<Swift.max(1, octaves) {
+        for _ in 0..<NoiseFields.layers(octaves) {
+            // A layer with no weight adds nothing, and neither does any after
+            // it. One that would carry the total weight past a Double (a gain
+            // above 1 over many layers) ends the sum too, since the division
+            // below would otherwise be by infinity.
+            let total = weight + amp
+            guard amp > 0, total.isFinite else { break }
             var signal = 1 - Swift.abs(sample(frequency))
             signal *= signal
             signal *= feedback
             sum += signal * amp
-            weight += amp
+            weight = total
             feedback = Swift.min(Swift.max(signal * 2, 0), 1)
             amp *= gain
             frequency *= lacunarity
@@ -799,16 +957,28 @@ public extension NoiseFields {
         loopPoint(t, detail / .tau)
     }
 
+    /// How many layers a layered form sums for `octaves`: at least one, and
+    /// no more than 256. Past that a layer's frequency has long outrun what a
+    /// `Double` coordinate can tell apart, and a count read from a bad value
+    /// (a parameter gone to a billion) would otherwise hold the frame for as
+    /// long as it takes to walk it.
+    internal static func layers(_ octaves: Int) -> Int { Swift.min(Swift.max(1, octaves), 256) }
+
     /// The shared fbm accumulator: sums `octaves` samples, each taken at a
     /// `lacunarity`× higher frequency (the multiplier handed to `sample`) with
     /// a `gain`× lighter weight, normalized by the total weight so the result
     /// stays in `0...1`.
     private func fbmSum(_ octaves: Int, _ gain: Double, _ lacunarity: Double,
                         _ sample: (Double) -> Double) -> Double {
+        let gain = Swift.max(0, gain)
         var sum = 0.0, weight = 0.0, amp = 1.0, frequency = 1.0
-        for _ in 0..<Swift.max(1, octaves) {
+        for _ in 0..<NoiseFields.layers(octaves) {
+            // The same two ends as the ridged sum: no weight left, or a total
+            // weight a Double cannot hold.
+            let total = weight + amp
+            guard amp > 0, total.isFinite else { break }
             sum += amp * sample(frequency)
-            weight += amp
+            weight = total
             amp *= gain
             frequency *= lacunarity
         }
@@ -821,7 +991,7 @@ public extension NoiseFields {
     /// points along the flow; take `.normalized` for just the direction. Sample
     /// on scaled-down coordinates (e.g. `x * 0.003`) for broad, gentle swirls.
     func curlNoise(_ x: Double, _ y: Double) -> Vector2 {
-        let slope = perlin.valueAndGradient(x, y, 0).gradient
+        let slope = perlin.valueAndGradient(x, y).gradient
         return Vector2(slope.y, -slope.x)   // gradient rotated 90° = curl of a 2D field
     }
     /// `curlNoise` sampled at the point `p`.

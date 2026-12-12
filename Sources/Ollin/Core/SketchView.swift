@@ -4353,6 +4353,28 @@ public extension Sketch {
 
 #endif
 
+extension OllinApp {
+    /// What `--seed` asks for. A value that is not a whole number (or a flag
+    /// with nothing after it) gives no seed and a sentence saying so, since an
+    /// export that ran as if the flag were absent, with no word said, would
+    /// read as the variation that was asked for.
+    nonisolated static func seedFlag(in args: [String]) -> (seed: Int?, note: String?) {
+        guard let i = args.firstIndex(of: "--seed") else { return (nil, nil) }
+        let given = i + 1 < args.count ? args[i + 1] : ""
+        if let seed = Int(given) { return (seed, nil) }
+        return (nil, "--seed takes a whole number; got \"\(given)\", so the flag is ignored")
+    }
+
+    /// The seeds of a proof sheet: `count` consecutive whole numbers from
+    /// `first`, stopping at the last whole number there is, where counting
+    /// past it would stop the process.
+    nonisolated static func sheetSeeds(from first: Int, count: Int) -> [Int] {
+        guard count > 0 else { return [] }
+        let last = first.addingReportingOverflow(count - 1)
+        return Array(first ... (last.overflow ? Int.max : last.partialValue))
+    }
+}
+
 public extension OllinApp {
     /// The flags every one-frame export reads: `--frame N`, the frame to render
     /// (0 unless given); `--at S`, the same moment named in seconds of the
@@ -4658,8 +4680,9 @@ public extension OllinApp {
         // still wins, as anywhere). For `--export-grid` it is the first seed
         // of the sheet.
         let seedOverride: Int? = {
-            guard let i = args.firstIndex(of: "--seed"), i + 1 < args.count else { return nil }
-            return Int(args[i + 1])
+            let flag = seedFlag(in: args)
+            if let note = flag.note { FileHandle.standardError.write(Data((note + "\n").utf8)) }
+            return flag.seed
         }()
         // `--replay <file>` beside any export flag re-renders a recorded take:
         // the fresh sketch gets the recording's seed, starting parameters, clock,
@@ -5030,7 +5053,7 @@ public extension OllinApp {
                 return true
             }
             let start = seedOverride ?? 1
-            let seeds = Array(start ..< start + count)
+            let seeds = sheetSeeds(from: start, count: count)
             let columns = value("--columns").flatMap(Int.init)
             let tile = value("--tile").flatMap(Int.init) ?? 320
             let (frame, fps) = stillFlags(args)
