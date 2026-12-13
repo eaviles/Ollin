@@ -537,6 +537,23 @@ struct FormulaTrackTests {
         #expect(run(seed: 7) != run(seed: 8))
     }
 
+    /// A track hands the fields it is given to its formulas, the whole
+    /// parameter's and each part's, so the number is the handed field's own.
+    @Test func aTrackReadsTheFieldsItIsHanded() throws {
+        let fields = NoiseFields(seed: 31), other = NoiseFields(seed: 32)
+        let whole = Automation.Track(name: "drift", formula: try Formula("noise(time, 2.5)"))
+        #expect(whole.value(at: 0.7, noise: fields) == .number(fields.noise(0.7, 2.5)))
+        #expect(whole.value(at: 0.7, noise: other) == .number(other.noise(0.7, 2.5)))
+        #expect(fields.noise(0.7, 2.5) != other.noise(0.7, 2.5))
+
+        let parted = Automation.Track(name: "spot", parts: ["x": try Formula("noise(time, 1.5, 4.5)"),
+                                                            "y": try Formula("signedNoise(time)")])
+        let values = parted.partValues(at: 0.3, noise: fields)
+        #expect(values["x"] == fields.noise(0.3, 1.5, 4.5))
+        #expect(values["y"] == fields.signedNoise(0.3))
+        #expect(parted.partValues(at: 0.3, noise: other)["x"] == other.noise(0.3, 1.5, 4.5))
+    }
+
     /// A formula track travels as the text it was written as, so a person can
     /// read and edit it in the file, and it comes back working.
     @Test func aFormulaTrackRoundTripsThroughItsFile() throws {

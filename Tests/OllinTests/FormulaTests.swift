@@ -94,10 +94,10 @@ struct FormulaTests {
 
         final class Counter: @unchecked Sendable { var reads = 0 }
         let counter = Counter()
-        let counting: Formula.NoiseField = { _, _, _ in counter.reads += 1; return 0 }
-        _ = try Formula("if(0, noise(1) + noise(2), 3)").value([], noise: counting)
+        let counting = FormulaNoise(fields: NoiseFields(seed: 0), onRead: { counter.reads += 1 })
+        _ = try Formula("if(0, noise(1) + noise(2), 3)").tree.value([], counting)
         #expect(counter.reads == 0, "the branch not taken was evaluated anyway")
-        _ = try Formula("if(1, noise(1) + noise(2), 3)").value([], noise: counting)
+        _ = try Formula("if(1, noise(1) + noise(2), 3)").tree.value([], counting)
         #expect(counter.reads == 2)
     }
 
@@ -139,14 +139,66 @@ struct FormulaTests {
         #expect(f.usesNoise)
         #expect(try Formula("t * 2").usesNoise == false)
 
-        let flat: Formula.NoiseField = { _, _, _ in 0.5 }
-        #expect(f.value(["t": 1], noise: flat) == 0.75)          // unsigned is the signed field, halved
-        #expect(try Formula("signedNoise(t)").value(["t": 1], noise: flat) == 0.5)
+        let fields = NoiseFields(seed: 5), other = NoiseFields(seed: 6)
+        #expect(f.value(["t": 1.3], noise: fields) == fields.noise(1.3))
+        #expect(try Formula("signedNoise(t)").value(["t": 1.3], noise: fields) == fields.signedNoise(1.3))
+        let places = [0.3, 1.3, 2.7, 4.1, 5.6, 7.2, 8.9, 11.4]
+        #expect(places.map { f.value(["t": $0], noise: fields) } != places.map { f.value(["t": $0], noise: other) },
+                "a field with another seed reads other numbers")
 
         // No field: the same answer twice, and inside its range.
         let a = f.value(["t": 0.3]), b = f.value(["t": 0.3])
         #expect(a == b)
         #expect(a >= 0 && a <= 1)
+    }
+
+    /// The call reads the field its argument count names, as the bare calls
+    /// do, whatever the arguments hold: `noise(x, y)` at `y = 0` is the plane
+    /// at its edge, not the line, so a formula sweeping `y` through zero has
+    /// no jump in it.
+    @Test func noiseReadsTheFieldItsArgumentCountNames() throws {
+        let fields = NoiseFields(seed: 7)
+        let line = try Formula("signedNoise(x)"), plane = try Formula("signedNoise(x, y)")
+        let volume = try Formula("signedNoise(x, y, z)")
+        for (x, y, z) in [(0.37, 1.91, 0.4), (3.25, 0, 0), (41.7, 0.03, 0), (5.5, 0, 9.75), (17.125, 2.875, 30.5)] {
+            let values = ["x": x, "y": y, "z": z]
+            #expect(line.value(values, noise: fields) == fields.signedNoise(x))
+            #expect(plane.value(values, noise: fields) == fields.signedNoise(x, y))
+            #expect(volume.value(values, noise: fields) == fields.signedNoise(x, y, z))
+        }
+        // Through zero: the plane a hair either side of the axis is the plane on it.
+        let unsigned = try Formula("noise(x, y)")
+        var planeIsNotTheLine = 0
+        for x in [0.37, 3.25, 41.7, 5.5, 9.81, 12.6, 20.15, 33.3] {
+            let on = unsigned.value(["x": x, "y": 0], noise: fields)
+            #expect(on == fields.noise(x, 0))
+            #expect(abs(unsigned.value(["x": x, "y": 1e-9], noise: fields) - on) < 1e-6)
+            #expect(abs(unsigned.value(["x": x, "y": -1e-9], noise: fields) - on) < 1e-6)
+            if fields.noise(x, 0) != fields.noise(x) { planeIsNotTheLine += 1 }
+        }
+        #expect(planeIsNotTheLine >= 4, "the points must tell the plane's edge from the line; \(planeIsNotTheLine) of 8 did")
+    }
+
+    /// With no field handed over, the shared one answers the numbers it did
+    /// for every call that named its field by its arguments: recorded from
+    /// the build before `noise(x, 0)` read the plane.
+    @Test func theSharedFieldKeepsItsNumbers() throws {
+        let points: [(Double, Double, Double)] = [(0.37, 1.91, 0.4), (3.25, 7.5, 12.125), (41.7, 0.03, 2.2),
+                                                  (100.01, 250.5, 77.3), (5.5, 6.25, 9.75), (17.125, 2.875, 30.5)]
+        let plane: [UInt64] = [0x3fdb4e6c0a012880, 0x3fd4f80000000000, 0x3fdeb66c6733cd3a,
+                               0x0, 0x3fea120000000000, 0x3fe3edb72a400000]
+        let volume: [UInt64] = [0xbfea009a02772b24, 0x3fc748e1e0000000, 0x3fcce9ec12b239d0,
+                                0x3fe27ac5c5206324, 0x3ff0000000000000, 0x3fd105f1cf000000]
+        let line: [UInt64] = [0x3faf03ecd84351b8, 0x3fe4b00000000000, 0x3febaffb04ee7c2c,
+                              0x3fe051ffc3d9c0af, 0x3ff0000000000000, 0x3fe462a000000000]
+        let planeFormula = try Formula("noise(x, y)"), volumeFormula = try Formula("signedNoise(x, y, z)")
+        let lineFormula = try Formula("noise(x)")
+        for (i, (x, y, z)) in points.enumerated() {
+            let values = ["x": x, "y": y, "z": z]
+            #expect(planeFormula.value(values).bitPattern == plane[i], "plane, point \(i)")
+            #expect(volumeFormula.value(values).bitPattern == volume[i], "volume, point \(i)")
+            #expect(lineFormula.value(values).bitPattern == line[i], "line, point \(i)")
+        }
     }
 
     // MARK: Names

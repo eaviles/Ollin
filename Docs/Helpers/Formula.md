@@ -170,7 +170,9 @@ try Formula("sin(tine)", variables: ["time"])
 // FormulaError: 'tine' is not a value or a function; the values here are time (at character 5)
 ```
 
-`usesNoise` reports whether the formula reads a noise field. `value(_:noise:)` takes one as a `Formula.NoiseField`, which is a closure from `(x, y, z)` to a signed `-1...1`, and `sketch.noiseField()` returns the sketch's own. With none, every formula reads one shared field at a fixed seed.
+`usesNoise` reports whether the formula reads a noise field. `value(_:noise:)` takes the fields to read as a [`NoiseFields`](../Generators/Noise.md#noiseFields), and a sketch's own are its `noiseFields`, so `noiseSeed()` reaches a formula. With none, every formula reads one shared set at a fixed seed.
+
+The call reads the field its argument count names, as the bare calls do: `noise(t)` is the line, `noise(x, y)` the plane, and `noise(x, y, z)` the volume. The count decides and the values do not, so `noise(x, y)` stays on the plane when `y` passes through zero.
 
 ### When the text is wrong
 

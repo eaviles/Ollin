@@ -51,7 +51,7 @@ randomGaussian() -> Double
 randomGaussian(mean: Double, deviation: Double) -> Double
 ```
 
-A normally distributed random `Double`, computed with the Marsaglia polar method. The first form is standard normal, and the second takes a mean and a standard deviation. The scatter reads as more natural than the flat spread of `random`. About 68 percent of samples land within one deviation of the mean, and about 95 percent within two. See the `Gaussian` example.
+A normally distributed random `Double`. The first form is standard normal, and the second takes a mean and a standard deviation. Each call takes one roll from the sketch's generator, as `random()` does, and keeps nothing between calls. The scatter reads as more natural than the flat spread of `random`. About 68 percent of samples land within one deviation of the mean, and about 95 percent within two. See the `Gaussian` example.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/04-Randomness/UniformVsGaussian-dark.jpg">
@@ -86,7 +86,7 @@ drawCircle(center: p, radius: 3)
 randomVector(innerRadius: Double, outerRadius: Double) -> Vector2
 ```
 
-A random point in the ring between the two radii. The ring is centered on the origin, so add a center to place it elsewhere. See the `Ring` example.
+A random point in the ring between the two radii, every part of the ring's area as likely as any other, so the points lie evenly from the inner edge to the outer. The ring is centered on the origin, so add a center to place it elsewhere. An inner radius of `0` scatters over the whole disk, and the two radii read the same in either order. See the `Ring` example.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Images/RandomRing-dark.jpg">
@@ -230,4 +230,6 @@ let tiles = wfc.solve(using: &randomness)
 let word = plant.expanded(iterations: 5, using: &randomness)
 ```
 
-To *seed* it, call [`randomSeed`](#randomSeed) or [`seed`](#seed). Those also record the seed an export embeds in its recipe, where assigning a generator here does not, so a sketch seeded that way exports without a way back to the picture.
+To *seed* it, call [`randomSeed`](#randomSeed) or [`seed`](#seed). Those also record the seed an export embeds in its recipe, where assigning a generator here does not, so a sketch seeded that way exports without a way back to the picture. Every roll the sketch makes reads this generator and nothing else, [`randomGaussian`](#randomGaussian) included, so a generator put here carries the whole sequence with it.
+
+A call handed `&randomness` rolls a copy and hands it back when it returns. A closure that call runs should not roll the sketch itself: both would start from the same place and repeat each other's values.

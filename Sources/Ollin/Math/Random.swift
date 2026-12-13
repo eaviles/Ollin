@@ -6,7 +6,7 @@ import Foundation
 /// varies per run; call `randomSeed(_:)` for reproducible output.
 ///
 /// It's public so the seedable geometry generators (like `poissonDisk`) can be
-/// driven reproducibly outside a `Sketch` too — hand one a seeded `SplitMix64`
+/// driven reproducibly outside a `Sketch` too: hand one a seeded `SplitMix64`
 /// and the same seed always yields the same result.
 public struct SplitMix64: RandomNumberGenerator, Sendable {
     private var state: UInt64
@@ -26,7 +26,6 @@ public extension Sketch {
     /// implementations, so a seed reproduces Ollin's output.)
     func randomSeed(_ seed: Int) {
         rng = SplitMix64(seed: UInt64(bitPattern: Int64(seed)))
-        gaussianSpare = nil   // so a reseed restarts a deterministic sequence
         recordedRandomSeed = seed
     }
 
@@ -62,23 +61,15 @@ public extension Sketch {
     }
 
     /// A random `Double` from a standard normal distribution (mean `0`, standard
-    /// deviation `1`): most samples land within ±1, rarely past ±3. Uses the
-    /// Marsaglia polar method, which produces two normals at a time, so the spare
-    /// is cached for the next call.
+    /// deviation `1`): most samples land within ±1, rarely past ±3. Each call
+    /// takes one roll from the generator and keeps nothing between calls, so
+    /// where the generator stands decides every value that follows, whatever
+    /// other rolls come between.
     func randomGaussian() -> Double {
-        if let spare = gaussianSpare {
-            gaussianSpare = nil
-            return spare
-        }
-        var v1 = 0.0, v2 = 0.0, s = 0.0
-        repeat {
-            v1 = 2 * random() - 1
-            v2 = 2 * random() - 1
-            s = v1 * v1 + v2 * v2
-        } while s >= 1 || s == 0
-        let multiplier = (-2 * log(s) / s).squareRoot()
-        gaussianSpare = v2 * multiplier
-        return v1 * multiplier
+        // 52 bits and a half step: a probability strictly between 0 and 1
+        // that a Double holds exactly, and the mirror image of the one the
+        // complementary bits give.
+        NormalCurve.quantile((Double(rng.next() >> 12) + 0.5) * 0x1p-52)
     }
 
     /// A random `Double` from a normal distribution with the given `mean` and
@@ -95,10 +86,22 @@ public extension Sketch {
     }
 
     /// A random point in the annulus (ring) between `innerRadius` and
-    /// `outerRadius`, centered on the origin. Add a center to place it: e.g.
-    /// `center + randomVector(innerRadius: 50, outerRadius: 100)`.
+    /// `outerRadius`, centered on the origin, every part of the ring's area as
+    /// likely as any other. Add a center to place it: e.g.
+    /// `center + randomVector(innerRadius: 50, outerRadius: 100)`. An inner
+    /// radius of `0` scatters over the whole disk.
     func randomVector(innerRadius: Double, outerRadius: Double) -> Vector2 {
-        let radius = random(innerRadius, outerRadius)
+        // Area grows with the square of the radius, so the roll is taken on
+        // the square and rooted: a roll on the radius itself crowds the inner
+        // edge, whose circle is the shorter one.
+        let far = Swift.max(Swift.abs(innerRadius), Swift.abs(outerRadius))
+        let near = Swift.min(Swift.abs(innerRadius), Swift.abs(outerRadius))
+        let share = far > 0 ? near / far : 1   // a ring with no width takes no roll for its radius
+        // The radius is held to the ring: the square of a small share can
+        // round to zero, and its root can land a last place under the share.
+        // The point is that radius along a unit direction, so its own length
+        // sits within a few last places of the radius.
+        let radius = Swift.min(Swift.max(far * random(share * share, 1).squareRoot(), near), far)
         let angle = random(.tau)
         return Vector2(cos(angle) * radius, sin(angle) * radius)
     }
@@ -170,10 +173,71 @@ public extension Sketch {
     /// `WangTiles.fill`), so `variation` reaches them too.
     ///
     /// To *seed* it, call `randomSeed(_:)` or `seed(_:)`. Those also record
-    /// the seed an export embeds in its recipe, where assigning a generator
-    /// here does not.
+    /// the seed an export embeds in its recipe, where putting a generator
+    /// here does not. This generator is all the sketch's rolls keep: every
+    /// one of them, `randomGaussian()` included, reads it and nothing else,
+    /// so a generator put here carries the whole sequence with it.
+    ///
+    /// A call handed `&randomness` rolls a copy and hands it back when it
+    /// returns. A closure that call runs should not roll the sketch itself:
+    /// both would start from the same place and repeat each other's values.
     var randomness: SplitMix64 {
         get { rng }
         set { rng = newValue }
+    }
+}
+
+/// The standard normal curve, as the function a roll is put through to follow it.
+enum NormalCurve {
+    /// The value a standard normal falls below with probability `p`, for `p`
+    /// strictly between 0 and 1. Three rational approximations cover the
+    /// range (Wichura's algorithm AS 241, in its 16-digit form): one across
+    /// the middle, in the squared distance from one half, and two for the
+    /// tails, in the root of the tail probability's logarithm. The answer is
+    /// good to about one part in 10^15, and a probability and its exact
+    /// complement give a value and its negative.
+    static func quantile(_ p: Double) -> Double {
+        let q = p - 0.5
+        guard abs(q) <= 0.425 else { return tail(q, p) }
+        let r = 0.180625 - q * q
+        let above = (((((((2.5090809287301226727e+3 * r + 3.3430575583588128105e+4) * r
+            + 6.7265770927008700853e+4) * r + 4.5921953931549871457e+4) * r
+            + 1.3731693765509461125e+4) * r + 1.9715909503065514427e+3) * r
+            + 1.3314166789178437745e+2) * r + 3.3871328727963666080e+0)
+        let below = (((((((5.2264952788528545610e+3 * r + 2.8729085735721942674e+4) * r
+            + 3.9307895800092710610e+4) * r + 2.1213794301586595867e+4) * r
+            + 5.3941960214247511077e+3) * r + 6.8718700749205790830e+2) * r
+            + 4.2313330701600911252e+1) * r + 1)
+        return q * above / below
+    }
+
+    /// The outer 15% of the curve, out of line so the middle stays short:
+    /// the near tail down to a probability of e^-25, and the far tail past it.
+    @inline(never)
+    private static func tail(_ q: Double, _ p: Double) -> Double {
+        var r = (-log(q < 0 ? p : 1 - p)).squareRoot()
+        let above, below: Double
+        if r <= 5 {
+            r -= 1.6
+            above = (((((((7.74545014278341407640e-4 * r + 2.27238449892691845833e-2) * r
+                + 2.41780725177450611770e-1) * r + 1.27045825245236838258e+0) * r
+                + 3.64784832476320460504e+0) * r + 5.76949722146069140550e+0) * r
+                + 4.63033784615654529590e+0) * r + 1.42343711074968357734e+0)
+            below = (((((((1.05075007164441684324e-9 * r + 5.47593808499534494600e-4) * r
+                + 1.51986665636164571966e-2) * r + 1.48103976427480074590e-1) * r
+                + 6.89767334985100004550e-1) * r + 1.67638483018380384940e+0) * r
+                + 2.05319162663775882187e+0) * r + 1)
+        } else {
+            r -= 5
+            above = (((((((2.01033439929228813265e-7 * r + 2.71155556874348757815e-5) * r
+                + 1.24266094738807843860e-3) * r + 2.65321895265761230930e-2) * r
+                + 2.96560571828504891230e-1) * r + 1.78482653991729133580e+0) * r
+                + 5.46378491116411436990e+0) * r + 6.65790464350110377720e+0)
+            below = (((((((2.04426310338993978564e-15 * r + 1.42151175831644588870e-7) * r
+                + 1.84631831751005468180e-5) * r + 7.86869131145613259100e-4) * r
+                + 1.48753612908506148525e-2) * r + 1.36929880922735805310e-1) * r
+                + 5.99832206555887937690e-1) * r + 1)
+        }
+        return q < 0 ? -(above / below) : above / below
     }
 }

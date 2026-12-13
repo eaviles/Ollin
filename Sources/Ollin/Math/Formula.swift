@@ -24,11 +24,6 @@ import Foundation
 /// See `Docs/Helpers/Formula.md` for the whole vocabulary.
 public struct Formula: Sendable, CustomStringConvertible {
 
-    /// A signed noise field, `-1...1`, as `(x, y, z)`. A sketch hands over its
-    /// own so `noiseSeed()` reaches a formula; with none, every formula reads
-    /// one shared field with a fixed seed.
-    public typealias NoiseField = @Sendable (Double, Double, Double) -> Double
-
     /// The text this formula was read from.
     public let source: String
 
@@ -76,13 +71,20 @@ public struct Formula: Sendable, CustomStringConvertible {
 
     /// Evaluate against the numbers for ``variables``, in that order. A missing
     /// number reads as zero.
-    public func value(_ values: [Double] = [], noise: NoiseField? = nil) -> Double {
-        tree.value(values, noise ?? Formula.sharedNoise)
+    ///
+    /// `noise` is the fields the formula's `noise` and `signedNoise` read. A
+    /// sketch hands over its own (`noiseFields`) so `noiseSeed()` reaches a
+    /// formula; with none, every formula reads one shared set at a fixed seed.
+    /// The call reads the field its argument count names, as the bare calls
+    /// do: `noise(t)` the line, `noise(x, y)` the plane, `noise(x, y, z)` the
+    /// volume.
+    public func value(_ values: [Double] = [], noise: NoiseFields? = nil) -> Double {
+        tree.value(values, FormulaNoise(fields: noise ?? Formula.sharedNoise))
     }
 
     /// Evaluate against numbers looked up by name. A name the formula wants but
     /// the dictionary does not carry reads as zero.
-    public func value(_ values: [String: Double], noise: NoiseField? = nil) -> Double {
+    public func value(_ values: [String: Double], noise: NoiseFields? = nil) -> Double {
         value(variables.map { values[$0] ?? 0 }, noise: noise)
     }
 
@@ -92,14 +94,29 @@ public struct Formula: Sendable, CustomStringConvertible {
 
     public var description: String { source }
 
-    /// The field a formula reads when the caller supplies none. Fixed seed, so
+    /// The fields a formula reads when the caller supplies none. Fixed seed, so
     /// a formula with no sketch behind it is still reproducible.
-    private static let sharedNoise: NoiseField = {
-        let field = PerlinNoise(seed: 0)
-        // `noise(t)` arrives with zeros for the arguments it left out, and
-        // reads the line's own field, as it does from a sketch.
-        return { x, y, z in y == 0 && z == 0 ? field.signedValue(x) : field.signedValue(x, y, z) }
-    }()
+    private static let sharedNoise = NoiseFields(seed: 0)
+}
+
+/// What a formula's `noise` reads: the fields, and a place to count the reads.
+struct FormulaNoise: Sendable {
+    var fields: NoiseFields
+    /// Called once per read. Laziness (`if`, `&&`, `||`) changes no answer,
+    /// only the work, and a read is the one piece of work that can be counted.
+    var onRead: (@Sendable () -> Void)? = nil
+
+    /// The signed field the argument count names: one coordinate reads the
+    /// line, two the plane, three the volume.
+    func signed(_ a: [Double]) -> Double {
+        onRead?()
+        switch a.count {
+        case 0: return fields.signedNoise(0)
+        case 1: return fields.signedNoise(a[0])
+        case 2: return fields.signedNoise(a[0], a[1])
+        default: return fields.signedNoise(a[0], a[1], a[2])
+        }
+    }
 }
 
 extension Formula: Equatable {
@@ -259,7 +276,7 @@ extension FormulaNode {
         }
     }
 
-    func value(_ values: [Double], _ noise: Formula.NoiseField) -> Double {
+    func value(_ values: [Double], _ noise: FormulaNoise) -> Double {
         switch self {
         case .number(let v):
             return v
@@ -353,7 +370,7 @@ enum FormulaFunction: String, Sendable, CaseIterable {
         return a - b * (a / b).rounded(.down)
     }
 
-    func apply(_ a: [Double], _ noise: Formula.NoiseField) -> Double {
+    func apply(_ a: [Double], _ noise: FormulaNoise) -> Double {
         func at(_ i: Int) -> Double { i < a.count ? a[i] : 0 }
         let x = at(0)
         switch self {
@@ -393,8 +410,8 @@ enum FormulaFunction: String, Sendable, CaseIterable {
         case .smoothstep: return Ollin.smoothstep(x, at(1), at(2))
         case .map: return Ollin.map(x, at(1), at(2), at(3), at(4))
         case .if: return FormulaNode.isTrue(x) ? at(1) : at(2)   // handled in the tree
-        case .noise: return (noise(x, at(1), at(2)) + 1) / 2
-        case .signedNoise: return noise(x, at(1), at(2))
+        case .noise: return (noise.signed(a) + 1) / 2
+        case .signedNoise: return noise.signed(a)
         }
     }
 }

@@ -199,7 +199,7 @@ public struct Automation: Codable, Equatable, Sendable {
         /// switch when the parameter it drives is one.
         public func value(at position: Double,
                           reading values: [String: Double] = [:],
-                          noise: Formula.NoiseField? = nil) -> ParamStored? {
+                          noise: NoiseFields? = nil) -> ParamStored? {
             if let formula {
                 var values = values
                 values["time"] = position
@@ -223,7 +223,7 @@ public struct Automation: Codable, Equatable, Sendable {
         /// does, so a track always agrees with the clock that drives it.
         public func partValues(at position: Double,
                                reading values: [String: Double] = [:],
-                               noise: Formula.NoiseField? = nil) -> [String: Double] {
+                               noise: NoiseFields? = nil) -> [String: Double] {
             guard !parts.isEmpty else { return [:] }
             var values = values
             values["time"] = position
@@ -582,7 +582,7 @@ final class AutomationPlayer {
         // any frame rate, which is the promise the exports rest on.
         var values = plan.readsFormulas
             ? AutomationPlayer.reading(sketch, handles: handles) : [:]
-        let noise = plan.readsNoise ? sketch.noiseField() : nil
+        let noise = plan.readsNoise ? sketch.noiseFields : nil
         for index in plan.order {
             let track = automation.tracks[index]
             guard let param = handles[track.name] else { continue }

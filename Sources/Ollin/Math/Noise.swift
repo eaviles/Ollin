@@ -234,9 +234,9 @@ struct PerlinNoise: Sendable {
         }
     }
 
-    /// The calibrated field in the plane `z = 0` with its slope along `x` and
-    /// `y`: what `valueAndGradient(x, y, 0)` gives, from the lower face alone.
-    func valueAndGradient(_ x: Double, _ y: Double) -> (value: Double, gradient: SIMD2<Double>) {
+    /// The slope of the field in the plane `z = 0`, along `x` and `y`: what
+    /// `gradient(x, y, 0)` gives, from the lower face alone.
+    func gradient(_ x: Double, _ y: Double) -> SIMD2<Double> {
         let xi = PerlinNoise.cell(x), yi = PerlinNoise.cell(y)
         let xf = x - floor(x), yf = y - floor(y)
         let u = fade(xf), v = fade(yf)
@@ -253,37 +253,31 @@ struct PerlinNoise: Sendable {
 
         let iu = 1 - u, iv = 1 - v
         let w00 = iu * iv, w10 = u * iv, w01 = iu * v, w11 = u * v
-        let raw = n00 * w00 + n10 * w10 + n01 * w01 + n11 * w11
         var slope = SIMD2<Double>(g00.x, g00.y) * w00
         slope += SIMD2<Double>(g10.x, g10.y) * w10
         slope += SIMD2<Double>(g01.x, g01.y) * w01
         slope += SIMD2<Double>(g11.x, g11.y) * w11
         slope.x += du * ((n10 - n00) * iv + (n11 - n01) * v)
         slope.y += dv * ((n01 - n00) * iu + (n11 - n10) * u)
-
-        let scaled = raw * PerlinNoise.gain
-        if scaled <= -1 { return (0, .zero) }
-        if scaled >= 1 { return (1, .zero) }
-        return ((scaled + 1) / 2, slope * (PerlinNoise.gain / 2))
+        return slope * (PerlinNoise.gain / 2)
     }
 
     // MARK: The field with its slope
 
-    /// The calibrated field at `(x, y, z)` together with its gradient, worked
-    /// out in closed form rather than by sampling the field on either side.
-    /// The curl forms read this: a curl needs six partial derivatives, and a
-    /// difference per derivative costs two evaluations each, where one pass
-    /// through the lattice gives the value and all three slopes at once.
+    /// The slope of the field at `(x, y, z)`, worked out in closed form
+    /// rather than by sampling the field on either side. The curl forms read
+    /// this: a curl needs six partial derivatives, and a difference per
+    /// derivative costs two evaluations each, where one pass through the
+    /// lattice gives all three slopes at once.
     ///
-    /// The gradient is of `value(_:_:_:)` exactly: `0...1`, gain applied, and
-    /// zero wherever the calibration clips the field flat, so the curl of the
-    /// field is the curl of the field a sketch reads, not of some other one.
-    func valueAndGradient(_ x: Double, _ y: Double, _ z: Double) -> (value: Double, gradient: SIMD3<Double>) {
-        let (raw, slope) = rawValueAndGradient(x, y, z)
-        let scaled = raw * PerlinNoise.gain
-        if scaled <= -1 { return (0, .zero) }
-        if scaled >= 1 { return (1, .zero) }
-        return ((scaled + 1) / 2, slope * (PerlinNoise.gain / 2))
+    /// It is the slope of the field with nothing cut off, the one
+    /// `noise(x, y, z, clamped: false)` reads: `0...1` scale, gain applied,
+    /// no clamp. Where `noise` sits flat on an end of its range its own slope
+    /// is zero, and a flow made from that stands still there, a few points in
+    /// a hundred. The field under the clamp goes on sloping across those
+    /// areas, so a flow made from this has no such patches.
+    func gradient(_ x: Double, _ y: Double, _ z: Double) -> SIMD3<Double> {
+        rawValueAndGradient(x, y, z).1 * (PerlinNoise.gain / 2)
     }
 
     /// The raw value and its gradient, from one walk of the cell's eight
@@ -990,8 +984,14 @@ public extension NoiseFields {
     /// flow, which makes it the go-to for flow fields. The returned `Vector2`
     /// points along the flow; take `.normalized` for just the direction. Sample
     /// on scaled-down coordinates (e.g. `x * 0.003`) for broad, gentle swirls.
+    ///
+    /// The field it turns is `noise` before its clamp (`clamped: false`), so
+    /// the flow has no patches where it stands still: across the areas where
+    /// `noise` sits flat on an end of its range, the field under the clamp
+    /// goes on sloping. The flow rests only where that field is level, at
+    /// single points and now and then along a short line through a cell.
     func curlNoise(_ x: Double, _ y: Double) -> Vector2 {
-        let slope = perlin.valueAndGradient(x, y).gradient
+        let slope = perlin.gradient(x, y)
         return Vector2(slope.y, -slope.x)   // gradient rotated 90° = curl of a 2D field
     }
     /// `curlNoise` sampled at the point `p`.
@@ -1010,9 +1010,9 @@ public extension NoiseFields {
     /// let bent = p + curlNoise(p * 0.5) * 0.3       // nudge a vertex along the flow
     /// ```
     func curlNoise(_ x: Double, _ y: Double, _ z: Double) -> Vector3 {
-        let a = perlin.valueAndGradient(x, y, z).gradient
-        let b = perlin.valueAndGradient(x + 31.4, y - 47.2, z + 12.9).gradient
-        let c = perlin.valueAndGradient(x - 71.1, y + 23.6, z - 58.3).gradient
+        let a = perlin.gradient(x, y, z)
+        let b = perlin.gradient(x + 31.4, y - 47.2, z + 12.9)
+        let c = perlin.gradient(x - 71.1, y + 23.6, z - 58.3)
         // ∇ × (ψa, ψb, ψc), each component a difference of two partials.
         return Vector3(c.y - b.z, a.z - c.x, b.x - a.y)
     }
@@ -1269,16 +1269,4 @@ public extension Sketch {
     func curlNoise(_ x: Double, _ y: Double, _ z: Double) -> Vector3 { noiseFields.curlNoise(x, y, z) }
     /// `curlNoise` sampled at the point `p`.
     func curlNoise(_ p: Vector3) -> Vector3 { noiseFields.curlNoise(p) }
-
-    /// This sketch's noise field, as a plain function of three coordinates,
-    /// answering `-1...1`. It is how something that reads noise outside
-    /// `draw()` (a ``Formula`` driving a parameter, for one) sees the same field the
-    /// sketch does, so `noiseSeed()` reaches it as well. For the whole family
-    /// as a value, `noiseFields`.
-    func noiseField() -> Formula.NoiseField {
-        let fields = noiseFields
-        // A formula's `noise(t)` arrives with its missing arguments as zeros,
-        // and reads the line's own field, as `signedNoise(t)` does in a sketch.
-        return { x, y, z in y == 0 && z == 0 ? fields.signedNoise(x) : fields.signedNoise(x, y, z) }
-    }
 }

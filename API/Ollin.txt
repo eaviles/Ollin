@@ -2624,7 +2624,6 @@ open class Sketch: Sendable
   func noise(_: Double, loop: Double, radius: Double = default, clamped: Bool) -> Double
   func noise(loop: Double, radius: Double = default) -> Double
   func noise(loop: Double, radius: Double = default, clamped: Bool) -> Double
-  func noiseField() -> Formula.NoiseField
   func noiseSeed(_: Int)
   func occluding(_: () -> Void)
   func ortho(eye: Vector3, target: Vector3 = default, up: Vector3 = default, height: Double, near: Double = default, far: Double = default)
@@ -3171,8 +3170,8 @@ struct Automation: Decodable, Encodable, Equatable, Sendable
     var value: ParamStored { get set }
   struct Track: Decodable, Encodable, Equatable, Sendable
     func encode(to: any Encoder) throws
-    func partValues(at: Double, reading: [String : Double] = default, noise: Formula.NoiseField? = default) -> [String : Double]
-    func value(at: Double, reading: [String : Double] = default, noise: Formula.NoiseField? = default) -> ParamStored?
+    func partValues(at: Double, reading: [String : Double] = default, noise: NoiseFields? = default) -> [String : Double]
+    func value(at: Double, reading: [String : Double] = default, noise: NoiseFields? = default) -> ParamStored?
     init(from: any Decoder) throws
     init(name: String, formula: Formula)
     init(name: String, keys: [Automation.Key])
@@ -4427,14 +4426,13 @@ struct FordCircle: Equatable, Sendable
   let circle: Circle
   let fraction: Fraction
 struct Formula: CustomStringConvertible, Equatable, Sendable
-  func value(_: [Double] = default, noise: Formula.NoiseField? = default) -> Double
-  func value(_: [String : Double], noise: Formula.NoiseField? = default) -> Double
+  func value(_: [Double] = default, noise: NoiseFields? = default) -> Double
+  func value(_: [String : Double], noise: NoiseFields? = default) -> Double
   init(_: String) throws
   init(_: String, variables: [String]) throws
   let source: String
   let variables: [String]
   static func ==(_: Formula, _: Formula) -> Bool
-  typealias NoiseField = (Double, Double, Double) -> Double
   var description: String { get }
   var usesNoise: Bool { get }
 struct FormulaError: CustomStringConvertible, Equatable, Error, Sendable

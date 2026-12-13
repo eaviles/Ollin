@@ -78,7 +78,7 @@ noise(_ x: Double[, _ y: Double[, _ z: Double]], clamped: Bool) -> Double
 signedNoise(_ x: Double[, _ y: Double[, _ z: Double]], clamped: Bool) -> Double
 ```
 
-The same field, read before the cut. `noise` stretches its field to fill `0...1` and cuts off whatever runs past. That is why about 4 reads in 100 of a 2D field sit exactly on 0 or on 1, and 6 in 100 in 3D. With `clamped: false` nothing is cut off. The value is `noise` itself, bit for bit, wherever `noise` is strictly between its ends. Where `noise` rests on an end, this one keeps going. So a curve drawn from it never runs flat, and a point placed by it never rests.
+The same field, read before the cut. `noise` stretches its field to fill `0...1` and cuts off whatever runs past. That is why about 4 reads in 100 of a 2D field sit exactly on 0 or on 1, and 6 in 100 in 3D. With `clamped: false` nothing is cut off. The value is `noise` itself, bit for bit, wherever `noise` is strictly between its ends. Where `noise` rests on an end, this one keeps going. So a curve drawn from it keeps the peaks and dips that `noise` cuts flat, and a point placed by it goes on past where `noise` would hold it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/05-Noise/NoiseUnclamped-dark.jpg">
@@ -223,7 +223,9 @@ let bent = p + curlNoise(p * 0.5) * 0.3                     // a vertex nudged a
 let lean = curlNoise(p * 0.15).normalized * 0.7             // a direction with its own strength
 ```
 
-Neither form is normalized, and neither is bounded the way `noise` is. The vector is the field's slope, so it grows with the frequency you sample at: multiply the coordinates by 2 and the vectors double. Scale it to the distance you mean, or take `.normalized` and scale that. Both forms are worked out in closed form, from the slope of the field itself rather than by sampling the field on either side, so a curl costs about the same as three reads of `noise`. The `Rendering/LineSpray` example bends a sphere of rings with the three-coordinate form.
+The field the flow is made from is `noise` before its cut, the one [`clamped: false`](#clamped) reads. `noise` itself sits flat on an end of its range over about 4 points in 100, and a flow made from that would stand still there. This one has no such patches. It can still rest at a single point, and now and then along a short line through a cell.
+
+Neither form is normalized, and neither is bounded the way `noise` is. The vector is the field's slope with respect to the coordinates you pass. Multiplying the coordinates changes how fast the flow turns across the canvas, and the lengths keep the same range. In the plane a vector is about 0.95 long on average and rarely past 2, and in space about 1.6 and rarely past 3.2. Scale it to the distance you mean, or take `.normalized` and scale that. Both forms are worked out in closed form, from the slope of the field itself rather than by sampling the field on either side, so the plane's curl costs about what one read of `noise` does and the one in space about four. The `Rendering/LineSpray` example bends a sphere of rings with the three-coordinate form.
 
 <a name="simplexNoise"></a>
 
@@ -260,6 +262,8 @@ worley(_ x: Double, _ y: Double[, _ z: Double],
 ```
 
 Cellular noise. Space is divided into unit cells, each holding one seeded feature point, and the value is the distance to the nearest point. Shading by that value draws organic cells such as stone, foam, cracked earth, and water caustics. The value is near zero at each cell's core and rises toward its walls. It runs roughly `0...1`, occasionally a little above that where cells run sparse. Sample on scaled-down coordinates just like `noise`.
+
+The distances are exact. A cell's point can sit anywhere in it, so now and then the second-nearest point is two cells away (rarely the nearest too), and the search reads that far whenever it could be. A search that stopped at the neighboring cells would show those places as short seams in `.second` and `.border`.
 
 `feature` picks the reading:
 
@@ -441,6 +445,6 @@ bent.withUnsafeMutableBufferPointer { out in
 
 The copy is a value, so it keeps the seed it was taken with. Reseed the sketch and a copy taken earlier goes on reading the old field, while `noiseFields` reads the new one. Take the copy inside `draw()` when the seed can change between frames.
 
-A `Formula` reads a field through `noiseField()` instead, a plain function of three coordinates, since a formula wants one number back and nothing more. Both come from the same place.
+A [`Formula`](../Helpers/Formula.md) reads the same value: hand `noiseFields` to its `value(_:noise:)` and the formula's `noise` is the sketch's.
 
 The `Rendering/LineSpray` example's `Drift` parameter bends its thirty-eight thousand lines every frame this way, one core per slice of the scene.

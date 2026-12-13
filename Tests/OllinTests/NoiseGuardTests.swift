@@ -76,22 +76,24 @@ struct NoiseGuardTests {
         #expect(PerlinNoise.wholeCell(1.0e19) == 1_000_000_000_000_000_000)
     }
 
-    @Test func theLastCellsAnIntHoldsKeepTheirNumbers() {
-        // Numbers recorded from the fields before any coordinate was guarded,
-        // at cells between 9.0e18 and the top of an Int: the guard's own
-        // threshold must not sit inside the range that already worked.
+    @Test func theLastCellsAnIntHoldsAreReadAsThemselves() {
+        // At cells between 9.0e18 and the top of an Int the guard's own
+        // threshold must not sit inside the range an Int already holds. The
+        // cell noise is read against every cell around the sample with the
+        // cell taken straight from the coordinate; the Gabor numbers were
+        // recorded from the field before any coordinate was guarded.
         let fields = NoiseFields(seed: 7)
         let cells = [9.0e18, 9.1e18, Self.top, -9.0e18, -9.2e18, -Self.top]
-        let plane: [UInt64] = [0x3fdff1cc90a8029b, 0x3fe53e9bec0d0820, 0x3fd52a0a6046209c,
-                               0x3fc3cf711822dff8, 0x3fd77866cdaa56c0, 0x3fe667ce2e335ba9]
-        let space: [UInt64] = [0x3fe001e074a3b3a5, 0x3fe58f7aae51716d, 0x3fd8238aa6283a14,
-                               0x3fcf1df5dc4c7f33, 0x3fdac1a889cd8efb, 0x3fe735badc1cb597]
         let gabor: [UInt64] = [0x3fe0411e3225060b, 0x3fdf36473b9fa7c2, 0x3fdf5e5b957d3a83,
                                0x3fdfb57fe62cdf68, 0x3fdf8988ecd4979b, 0x3fe02443bcc5ea96]
         let noise = GaborNoise(wavelength: 1, bandwidth: 1, seed: 7)
         for (i, cell) in cells.enumerated() {
-            #expect(fields.worley(cell, 0.3).bitPattern == plane[i], "worley at \(cell)")
-            #expect(fields.worley(cell, 0.3, 0.7).bitPattern == space[i], "worley in space at \(cell)")
+            let plane = WorleyExactTests.everyCell(fields.worleyNoise, cell, 0.3, nil, jitter: 1, reach: 2,
+                                                   whole: { Int($0) })
+            let space = WorleyExactTests.everyCell(fields.worleyNoise, cell, 0.3, 0.7, jitter: 1, reach: 2,
+                                                   whole: { Int($0) })
+            #expect(fields.worley(cell, 0.3) == plane.0, "worley at \(cell)")
+            #expect(fields.worley(cell, 0.3, 0.7) == space.0, "worley in space at \(cell)")
             #expect(noise.value(cell, 0.3).bitPattern == gabor[i], "Gabor at \(cell)")
         }
     }

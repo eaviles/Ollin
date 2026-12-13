@@ -144,9 +144,21 @@ struct WorleyNoise: Sendable {
         jitter.isNaN ? 1 : min(max(jitter, 0), 1)
     }
 
-    /// Distances to the nearest and second-nearest feature points in 2D,
-    /// scanning the 3x3 cell neighborhood (a feature point can sit anywhere in
-    /// its cell, so only adjacent cells can hold the winner).
+    /// Distances to the nearest and second-nearest feature points in 2D.
+    ///
+    /// The search is exact. A feature point can sit anywhere in its cell, so
+    /// the two nearest are almost always in the 3x3 cells around the sample,
+    /// and now and then one is not: the second-nearest sits two cells away
+    /// about once in 9,000 samples and the nearest itself about once in
+    /// 480,000, and a search that stops at the 3x3 shows that as a seam, in
+    /// the `.second` and `.border` readings above all. So the 3x3 is
+    /// read first, and the ring of cells two away only when the
+    /// second-nearest found is far enough out for a point there to beat it
+    /// (`widened`). Three cells away is never needed: the second-nearest is
+    /// always under 2, and nothing three cells off is.
+    ///
+    /// Squared distances are compared, and the two winners rooted at the end.
+    /// The root keeps order, so these are the numbers a root per cell gives.
     func distances(_ x: Double, _ y: Double, jitter: Double) -> (Double, Double) {
         // A coordinate that is not a number has no nearest point, and the
         // answer says so: it is not a number either.
@@ -160,15 +172,19 @@ struct WorleyNoise: Sendable {
                 let h = cellHash(cx + dx, cy + dy, 0)
                 let px = Double(dx) + point01(h, 0, jitter) - fx
                 let py = Double(dy) + point01(h, 1, jitter) - fy
-                let d = (px * px + py * py).squareRoot()
+                let d = px * px + py * py
                 if d < f1 { f2 = f1; f1 = d } else if d < f2 { f2 = d }
             }
         }
-        return (f1, f2)
+        if f2 > Self.ringReach(jitter) { return widened(x, y, jitter, f1, f2) }
+        return (f1.squareRoot(), f2.squareRoot())
     }
 
-    /// Distances to the nearest and second-nearest feature points in 3D,
-    /// scanning the 3x3x3 cell neighborhood.
+    /// Distances to the nearest and second-nearest feature points in 3D, by
+    /// the same exact search: the 3x3x3 cells around the sample, then the
+    /// shell two cells away when the second-nearest could be there. It is
+    /// there about one sample in 30,000, and the nearest itself about one in
+    /// 600,000.
     func distances(_ x: Double, _ y: Double, _ z: Double, jitter: Double) -> (Double, Double) {
         guard x.isFinite, y.isFinite, z.isFinite else { return (.nan, .nan) }
         let xi = floor(x), yi = floor(y), zi = floor(z)
@@ -182,30 +198,168 @@ struct WorleyNoise: Sendable {
                     let px = Double(dx) + point01(h, 0, jitter) - fx
                     let py = Double(dy) + point01(h, 1, jitter) - fy
                     let pz = Double(dz) + point01(h, 2, jitter) - fz
-                    let d = (px * px + py * py + pz * pz).squareRoot()
+                    let d = px * px + py * py + pz * pz
                     if d < f1 { f2 = f1; f1 = d } else if d < f2 { f2 = d }
                 }
             }
         }
-        return (f1, f2)
+        if f2 > Self.ringReach(jitter) { return widened(x, y, z, jitter, f1, f2) }
+        return (f1.squareRoot(), f2.squareRoot())
+    }
+
+    /// The square of the least distance a feature point two cells away can
+    /// be from a sample, wherever in its cell the sample sits. A point of the
+    /// cell two to the right is at least `1 + low` off and a point of the
+    /// cell two to the left at least `2 - high`, `low` and `high` being the
+    /// ends of the span a cell's point keeps to. A second-nearest no farther
+    /// than this cannot be beaten from the ring, so the ring is not read.
+    /// Worked out with the arithmetic a point's own distance uses, so it
+    /// never rounds above one.
+    @inline(__always)
+    private static func ringReach(_ jitter: Double) -> Double {
+        let low = 0.5 + (0 - 0.5) * jitter, high = 0.5 + (1 - 0.5) * jitter
+        let least = Swift.min((2 + low) - 1, -(-2 + high))
+        return least * least
+    }
+
+    /// The 2D search carried on into the ring of cells two away, from the
+    /// squared distances the 3x3 found. Each cell and row of the ring is
+    /// skipped when its nearest possible point is no nearer than the
+    /// second-nearest so far.
+    ///
+    /// It takes the sample and works the cell out again, and it is a call of
+    /// its own: about two samples in a hundred come here, and anything the
+    /// 3x3 loop would have to keep for this, or any of this inlined beside
+    /// it, slows every sample that never does.
+    @inline(never)
+    private func widened(_ x: Double, _ y: Double, _ jitter: Double,
+                         _ near1: Double, _ near2: Double) -> (Double, Double) {
+        let xi = floor(x), yi = floor(y)
+        let fx = x - xi, fy = y - yi
+        let cx = PerlinNoise.wholeCell(xi), cy = PerlinNoise.wholeCell(yi)
+        let nearX = Self.nearest(fx, jitter), nearY = Self.nearest(fy, jitter)
+        var f1 = near1, f2 = near2
+        for j in 0 ..< 5 {
+            let rowNear = nearY[j]
+            if rowNear >= f2 { continue }
+            let dy = Self.offset(j)
+            for i in 0 ..< 5 where i > 2 || j > 2 {
+                if nearX[i] + rowNear >= f2 { continue }
+                let dx = Self.offset(i)
+                let h = cellHash(cx + dx, cy + dy, 0)
+                let px = Double(dx) + point01(h, 0, jitter) - fx
+                let py = Double(dy) + point01(h, 1, jitter) - fy
+                let d = px * px + py * py
+                if d < f1 { f2 = f1; f1 = d } else if d < f2 { f2 = d }
+            }
+        }
+        return (f1.squareRoot(), f2.squareRoot())
+    }
+
+    /// The 3D search carried on into the shell of cells two away, the same
+    /// way, with whole slabs skipped as well.
+    @inline(never)
+    private func widened(_ x: Double, _ y: Double, _ z: Double, _ jitter: Double,
+                         _ near1: Double, _ near2: Double) -> (Double, Double) {
+        let xi = floor(x), yi = floor(y), zi = floor(z)
+        let fx = x - xi, fy = y - yi, fz = z - zi
+        let cx = PerlinNoise.wholeCell(xi), cy = PerlinNoise.wholeCell(yi), cz = PerlinNoise.wholeCell(zi)
+        let nearX = Self.nearest(fx, jitter), nearY = Self.nearest(fy, jitter), nearZ = Self.nearest(fz, jitter)
+        var f1 = near1, f2 = near2
+        for k in 0 ..< 5 {
+            let slabNear = nearZ[k]
+            if slabNear >= f2 { continue }
+            let dz = Self.offset(k)
+            for j in 0 ..< 5 {
+                let rowNear = nearY[j]
+                if rowNear + slabNear >= f2 { continue }
+                let dy = Self.offset(j)
+                for i in 0 ..< 5 where i > 2 || j > 2 || k > 2 {
+                    // Summed in the order a point's own distance is, so a
+                    // cell is never skipped on a rounding the point escapes.
+                    if (nearX[i] + rowNear) + slabNear >= f2 { continue }
+                    let dx = Self.offset(i)
+                    let h = cellHash(cx + dx, cy + dy, cz + dz)
+                    let px = Double(dx) + point01(h, 0, jitter) - fx
+                    let py = Double(dy) + point01(h, 1, jitter) - fy
+                    let pz = Double(dz) + point01(h, 2, jitter) - fz
+                    let d = px * px + py * py + pz * pz
+                    if d < f1 { f2 = f1; f1 = d } else if d < f2 { f2 = d }
+                }
+            }
+        }
+        return (f1.squareRoot(), f2.squareRoot())
+    }
+
+    /// The cell offsets the widened search visits along one axis, by index:
+    /// 0, -1, 1, -2, 2. The first three are the 3x3's own, so an index past 2
+    /// on any axis is a cell of the ring.
+    @inline(__always)
+    private static func offset(_ index: Int) -> Int {
+        (index & 1 == 1 ? -1 : 1) * ((index + 1) >> 1)
+    }
+
+    /// Along one axis, the square of the least distance from a sample `f` of
+    /// the way across its cell to any feature point of the cell `offset(i)`
+    /// away, for the five offsets. A cell's point sits between `0.5 - jitter
+    /// / 2` and `0.5 + jitter / 2` of the way across it, so this is the gap
+    /// to that span. Each is worked out with the arithmetic a point's own
+    /// distance uses, so it never rounds above a distance it bounds.
+    @inline(__always)
+    private static func nearest(_ f: Double, _ jitter: Double) -> SIMD8<Double> {
+        let low = 0.5 + (0 - 0.5) * jitter, high = 0.5 + (1 - 0.5) * jitter
+        let own = f < low ? low - f : (f > high ? high - f : 0)
+        let before1 = -1 + high - f, after1 = 1 + low - f
+        let before2 = -2 + high - f, after2 = 2 + low - f
+        return SIMD8(own * own, before1 * before1, after1 * after1, before2 * before2, after2 * after2, 0, 0, 0)
     }
 
     /// One cell's feature-point coordinate on `axis`, `jitter` of the way from
     /// the cell center toward fully random placement (21 bits of the hash per
     /// axis, plenty of resolution for a position).
-    private func point01(_ hash: UInt64, _ axis: Int, _ jitter: Double) -> Double {
+    func point01(_ hash: UInt64, _ axis: Int, _ jitter: Double) -> Double {
         let bits = (hash >> (21 * UInt64(axis))) & 0x1F_FFFF
-        let r = Double(bits) / Double(0x1F_FFFF)
-        return 0.5 + (r - 0.5) * jitter
+        return 0.5 + (Self.unit(bits) - 0.5) * jitter
+    }
+
+    /// `bits / 0x1F_FFFF` for a 21-bit `bits`, rounded as the division rounds
+    /// it, without dividing: a search places two or three coordinates in each
+    /// of nine or twenty-seven cells, and a division for each is the slowest
+    /// thing it would do.
+    ///
+    /// In binary the quotient is `bits` written over and over, 21 bits at a
+    /// time. Three copies and one bit under them fill 64, and the conversion
+    /// rounds those to the 53 a `Double` keeps. The bit under them stands for
+    /// every copy past the third: it is set when the rounding reaches into the
+    /// third copy (`bits` of 12 bits or more), where what follows is never
+    /// zero and so never a tie, and it stays clear below that, where the three
+    /// copies fit whole and the fourth begins with zeros.
+    @inline(__always) static func unit(_ bits: UInt64) -> Double {
+        let copies = bits &* 0x0000_0400_0020_0001
+        let more: UInt64 = bits > 0x7FF ? 1 : 0
+        return Double((copies << 1) | more) * 0x1p-64
     }
 
     /// A well-mixed 64-bit hash of a cell and the seed (odd-constant spreads
     /// per axis, then the SplitMix64 finalizer to decorrelate neighbors).
-    private func cellHash(_ cx: Int, _ cy: Int, _ cz: Int) -> UInt64 {
+    ///
+    /// Each negative coordinate adds a constant of its own (the fractional
+    /// bits of the square roots of 2, 3, and 5). Without them a cell shares
+    /// its key with the mirror cell that has two of its coordinates negated
+    /// (in the plane, the cell opposite it through the origin) whenever those
+    /// two end in the same number of zero bits, a third of the plane's cells:
+    /// negating a coordinate negates its product, and two negated products
+    /// exclusive-or to what the plain ones do. A cell with no negative
+    /// coordinate takes no constant, and keeps the key it had. The term is one
+    /// shift and one mask an axis, so a search works it out once a row.
+    func cellHash(_ cx: Int, _ cy: Int, _ cz: Int) -> UInt64 {
         var h = seed
         h ^= UInt64(bitPattern: Int64(cx)) &* 0x9E37_79B9_7F4A_7C15
         h ^= UInt64(bitPattern: Int64(cy)) &* 0xC2B2_AE3D_27D4_EB4F
         h ^= UInt64(bitPattern: Int64(cz)) &* 0x1656_67B1_9E37_79F9
+        h ^= UInt64(bitPattern: Int64(cx) >> 63) & 0x6A09_E667_F3BC_C908
+        h ^= UInt64(bitPattern: Int64(cy) >> 63) & 0xBB67_AE85_84CA_A73B
+        h ^= UInt64(bitPattern: Int64(cz) >> 63) & 0x3C6E_F372_FE94_F82B
         h ^= h >> 30
         h &*= 0xBF58_476D_1CE4_E5B9
         h ^= h >> 27

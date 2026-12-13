@@ -50,7 +50,6 @@ extension Sketch {
         variation = other.variation
         rng = other.rng
         noiseFields = other.noiseFields
-        gaussianSpare = other.gaussianSpare
         recordedRandomSeed = other.recordedRandomSeed
         recordedNoiseSeed = other.recordedNoiseSeed
 

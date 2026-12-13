@@ -3323,10 +3323,6 @@ open class Sketch {
     var recordedRandomSeed: Int?
     var recordedNoiseSeed: Int?
 
-    /// Cached second sample for `randomGaussian()` — the polar method yields two
-    /// normals per pass, so the spare is held for the next call (see Random.swift).
-    var gaussianSpare: Double?
-
     /// Set by the runner, which decides again whether the frame loop runs when
     /// `loop()` or `noLoop()` is called. The sketch's stillness is one reason
     /// among several the loop can be held for (`LoopHold`).

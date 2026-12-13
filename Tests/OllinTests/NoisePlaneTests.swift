@@ -78,11 +78,10 @@ struct NoisePlaneTests {
         for seed in [0, 7, 99_999] as [UInt64] {
             let perlin = PerlinNoise(seed: seed)
             for (x, y, _) in Self.points(4_000, seed: seed &+ 3) {
-                let plane = perlin.valueAndGradient(x, y)
-                let field = perlin.valueAndGradient(x, y, 0)
-                #expect(plane.value == field.value)
-                #expect(plane.gradient.x == field.gradient.x)
-                #expect(plane.gradient.y == field.gradient.y)
+                let plane = perlin.gradient(x, y)
+                let field = perlin.gradient(x, y, 0)
+                #expect(plane.x == field.x)
+                #expect(plane.y == field.y)
             }
         }
     }
@@ -99,7 +98,7 @@ struct NoisePlaneTests {
             #expect(fields.turbulence(sx, sy) == fields.turbulence(sx, sy, 0))
             #expect(fields.ridgedFbm(sx, sy) == fields.ridgedFbm(sx, sy, 0))
             let flow = fields.curlNoise(sx, sy)
-            let slope = fields.perlin.valueAndGradient(sx, sy, 0).gradient
+            let slope = fields.perlin.gradient(sx, sy, 0)
             #expect(flow.x == slope.y && flow.y == -slope.x)
         }
     }
