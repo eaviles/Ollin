@@ -23,11 +23,10 @@ final class SteeredByAPicture_Example: Sketch {
     lazy var swarm = Particles(count: 250_000, step: """
         // The dead come back anywhere, heading any way, with a staggered life.
         if (life <= 0.0) {
-            position = hash22(float2(float(id) * 0.61, seedA + float(u.frameCount))) * u.resolution;
-            float a = hash12(float2(seedA, float(id))) * 6.2831853;
+            position = random2(id, u.frameCount) * u.resolution;
+            float a = random(id, u.frameCount, 1u) * 6.2831853;
             velocity = float2(cos(a), sin(a));
-            life = 2.0 + hash12(float2(float(id), seedA + 7.0)) * 4.0;
-            seedA += 1.0;
+            life = 2.0 + random(id, u.frameCount, 2u) * 4.0;
         }
 
         // Two readings of the field ahead, one to each side; turn toward the
@@ -37,7 +36,7 @@ final class SteeredByAPicture_Example: Sketch {
         float left = picture(0, position + (heading + side * 0.6) * custom.y).r;
         float right = picture(0, position + (heading - side * 0.6) * custom.y).r;
         float here = picture(0, position).r;
-        float wander = hash12(float2(float(id), float(u.frameCount))) * 2.0 - 1.0;
+        float wander = random(id, u.frameCount, 3u) * 2.0 - 1.0;
         velocity = rotate2D(heading, ((left - right) * custom.x + wander * 2.0) * u.dt);
         position += velocity * custom.z * u.dt;
 

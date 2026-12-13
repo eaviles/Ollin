@@ -396,11 +396,12 @@ import OllinExpander
         // The dense line's page is a fraction of what its vertices would weigh.
         let vertices = dense.frames[0].graph.sourceCount > 0 ? Dense().drawer.vertices.count : 0
         _ = vertices
-        // 420,241 bytes measured 2026-11-30, of which the expander is 150508
-        // and the shaders most of the rest (408,874 on 2026-11-12: the shape
-        // fragment has since taken on an outline's exact band and the stroke's
-        // edge with it, about ten thousand bytes with their comments).
-        #expect(page.utf8.count < 422_000, "the page is \(page.utf8.count) bytes")
+        // 422,697 bytes measured 2026-12-12, of which the expander is 150508
+        // and the shaders most of the rest (408,874 on 2026-11-12, 420,241 on
+        // 2026-11-30: the shape fragment took on an outline's exact band and
+        // the stroke's edge with it, then the library its whole-number draws
+        // and the cell noise's exact search).
+        #expect(page.utf8.count < 425_000, "the page is \(page.utf8.count) bytes")
     }
 
     // MARK: The module

@@ -2873,7 +2873,8 @@ fragment float4 ollin_gen_scratches(PresentOut in [[stage_in]],
                                     constant float4 *params [[buffer(0)]]) {
     float count = max(params[0].x, 1.0), thickness = params[0].y, length = params[0].z;
     float angle = params[0].w;
-    float wobble = params[1].x, flicker = params[1].y, seed = params[1].w;
+    float wobble = params[1].x, flicker = params[1].y;
+    uint seed = uint(params[1].w);
     float frame = floor(params[1].z * 24.0);
     float2 size = params[2].xy;
     float2 center = 0.5 * size;
@@ -2885,24 +2886,32 @@ fragment float4 ollin_gen_scratches(PresentOut in [[stage_in]],
     float alpha = 0.0;
     for (int k = -1; k <= 1; k++) {
         float i = home + float(k);
-        float life = 12.0 + 36.0 * hash12(float2(i, seed + 0.5));
-        float epoch = floor(frame / life + hash12(float2(i, seed + 9.1)));
-        float2 key = float2(i * 1.731 + epoch * 0.137, seed * 3.9 + epoch);
-        if (hash12(key) > 0.7) continue;                   // an empty lane this life
-        if (hash12(key + float2(frame * 0.71, 2.3)) < 0.6 * flicker) continue;   // off this frame
-        float x = center.x - 0.5 * width + (i + 0.2 + 0.6 * hash12(key + 1.7)) * lane;
-        x += wobble * sin(p.y / span * (3.0 + 5.0 * hash12(key + 4.1)) + 6.2831853 * hash12(key + 5.3));
-        x += (hash12(key + float2(frame, 7.7)) - 0.5) * 0.6 * flicker;
+        // A lane's draws are keyed by whole numbers: the lane, the seed with
+        // the kind of draw in its top byte, and the life or the frame the
+        // draw belongs to. What the lane keeps for good is keyed by neither.
+        uint id = uint(int(i));
+        float2 kept = random2(uint3(id, seed, 0u));
+        float life = 12.0 + 36.0 * kept.x;
+        float epoch = floor(frame / life + kept.y);
+        uint which = uint(int(epoch));
+        float3 place = random3(uint3(id, seed ^ 0x01000000u, which));   // present, across, bends
+        float3 run = random3(uint3(id, seed ^ 0x02000000u, which));     // turn, middle, reach
+        float3 now = random3(uint3(id, seed ^ 0x03000000u, uint(int(frame))));   // off, shake, strength
+        if (place.x > 0.7) continue;                       // an empty lane this life
+        if (now.x < 0.6 * flicker) continue;               // off this frame
+        float x = center.x - 0.5 * width + (i + 0.2 + 0.6 * place.y) * lane;
+        x += wobble * sin(p.y / span * (3.0 + 5.0 * place.z) + 6.2831853 * run.x);
+        x += (now.y - 0.5) * 0.6 * flicker;
         float d = abs(p.x - x);
         float line = saturate(0.5 * thickness + 0.5 - d);
         if (line <= 0.0) continue;
         // Where along the layer it runs, softened at its ends, and its gaps.
-        float mid = (0.1 + 0.8 * hash12(key + 3.3)) * span;
-        float reach = 0.5 * span * length * (0.6 + 0.8 * hash12(key + 6.6));
+        float mid = (0.1 + 0.8 * run.y) * span;
+        float reach = 0.5 * span * length * (0.6 + 0.8 * run.z);
         float along = abs(p.y - (center.y - 0.5 * span) - mid);
         float ends = 1.0 - smoothstep(reach * 0.85, reach, along);
         float gaps = smoothstep(0.25, 0.45, ollin_vnoise(float2(p.y / 23.0, i * 5.3 + epoch)));
-        float strength = 1.0 - 0.45 * flicker * hash12(key + float2(frame, 8.8));
+        float strength = 1.0 - 0.45 * flicker * now.z;
         alpha = max(alpha, line * ends * gaps * strength * thickness / max(thickness, 1.0));
     }
     float a = alpha * params[3].a;

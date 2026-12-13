@@ -212,7 +212,49 @@ struct FilmLookTests {
         let seeds: [Double] = [0, 1, 2, 3, 1.5, 100_000, -1]
         let patterns = seeds.map { Filter.grainPattern(of: $0) }
         #expect(Set(patterns).count == seeds.count)
-        #expect(patterns.allSatisfy { $0 >= 0 && $0 < 4093 })
+        // A pattern is 24 bits, which a float holds exactly.
+        #expect(patterns.allSatisfy { $0 >= 0 && $0 < 16_777_216 })
+        #expect(patterns.allSatisfy { Double(Float($0)) == Double($0) })
+        // Twenty thousand seeds among 16 million patterns share about twelve
+        // by chance. A seed folded onto a few thousand patterns shares most.
+        var seen = Set<Int>()
+        for k in 0 ..< 20_000 {
+            seen.insert(Filter.grainPattern(of: k < 10_000 ? Double(k) : Double(k) * 1.618 + 200_000))
+        }
+        #expect(seen.count > 19_950, "\(seen.count) patterns for 20,000 seeds")
+        // Past what a float tells apart, neighbors are still two patterns.
+        #expect(Filter.grainPattern(of: 16_777_216) != Filter.grainPattern(of: 16_777_217))
+        #expect(Filter.grainPattern(of: 4_000_000_000) != Filter.grainPattern(of: 4_000_000_001))
+    }
+
+    @Test func thePlainGrainsPlaceIsTheOneItAlwaysWas() {
+        // The plain grain is the same picture for a seed that it was before
+        // the film grain took a wider pattern: its place, by seed.
+        let places: [(seed: Double, x: Double, y: Double)] = [
+            (0, 0, 0), (1, 131, 11_623), (2, 3013, 10_244), (7, 7598, 6501),
+            (1.5, 6026, 4334), (100_000, 4454, 6107), (-1, 4323, 2364)]
+        for place in places {
+            let now = Filter.grainPlace(of: place.seed)
+            #expect(now.x == place.x && now.y == place.y, "seed \(place.seed): \(now)")
+        }
+    }
+
+    @Test func thePlainGrainReadsItsNoiseNearby() {
+        // The plain grain hashes the pixel's position moved by the seed's
+        // place, and a float keeps a pixel's half only while the sum is
+        // small: every seed's place stays inside the documented reach, and
+        // a pixel center on a large canvas added to it is still that center.
+        var places = Set<SIMD2<Double>>()
+        for k in 0 ..< 20_000 {
+            let seed = k < 10_000 ? Double(k) : Double(k) * 1.618 + 200_000
+            let place = Filter.grainPlace(of: seed)
+            #expect(place.x >= 0 && place.x < 8300 && place.y >= 0 && place.y < 12_500, "seed \(seed): \(place)")
+            let far = Float(8191.5 + place.x)
+            #expect(Double(far) == 8191.5 + place.x, "seed \(seed)")
+            places.insert(SIMD2(place.x, place.y))
+        }
+        #expect(places.count > 4000, "\(places.count) places for 20,000 seeds")
+        #expect(Filter.grainPlace(of: 0) == (0, 0))
     }
 }
 

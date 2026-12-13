@@ -41,7 +41,7 @@ import Ollin
 final class Flow: Sketch {
     lazy var sand = Particles(count: 1_000_000, step: """
         if (life <= 0.0) {                       // (re)spawn the dead
-            position = hash22(float2(float(id), float(u.frameCount))) * u.resolution;
+            position = random2(id, u.frameCount) * u.resolution;
             life = 1.0;
         }
         position += curlNoise(position * 0.002 + u.time * 0.05) * 80.0 * u.dt;
@@ -93,11 +93,11 @@ Particles start zeroed, so `life` begins at 0, which is why the `if (life <= 0.0
 
 Every kernel gets the [shader library](./ShaderLibrary.md) spliced in for free. It is the *same* helper set a fragment [`Shader`](./Shaders.md) gets, so a helper you learn in one works the same way in the other. These are the ones kernels reach for most:
 
-- `hash11`/`hash12`/`hash13` → `float`, `hash22` → `float2`, and `hash33` → `float3` are fast hashes for randomness (`hashNM` gives `N` output channels from an `M`-component seed).
+- `random(a, b[, c])` → `float`, `random2` → `float2`, and `random3` → `float3` are uniform draws in `[0, 1)` from whole numbers, such as the thread, the frame, and which draw of the frame it is. Every key is a draw of its own: `random2(id, u.frameCount)` gives a million particles a million places on each frame, give or take a pair that meets by chance. Use them wherever the key is a counter. `randomGaussian2` is two draws from the bell curve.
+- `hash11`/`hash12`/`hash13` → `float`, `hash22` → `float2`, and `hash33` → `float3` are fast hashes of a *place* (`hashNM` gives `N` output channels from an `M`-component seed). They are coarse, and they fold a counter into a few thousand values, so a particle's index or a frame goes to `random` instead.
 - `valueNoise(float2)` / `valueNoise(float3)` → `float` and `fbm(float2)` give smooth value noise.
 - `curlNoise(float2)` → `float2` is a divergence-free flow field, so particles carried by it swirl without clumping.
 - `discSample(float2 seed)` → `float2` is a point in the unit disc, uniform over its *area*, which is the right scatter for energy-conserving bokeh. `ballSample(float3 seed)` → `float3` is its three-dimensional counterpart, uniform over the unit ball's *volume*. That is the scatter a lens applies to a sample in camera space. `ballPoint(float3 u)` is the same point from three numbers you drew yourself, and `irisPoint(float3 u, uint blades, float turn)` → `float2` is a point in a bladed iris with the unit disc's area.
-- `ollin_uniform24(uint3 key)` → `float` and `ollin_uniform24x3(uint3 key)` → `float3` are uniform draws on steps of 2⁻²⁴ from three whole numbers, such as the thread, the frame, and which draw it is. Use them to place a sample or to roll against a probability: the float hashes are coarse, and samples placed with them sit on a grid.
 - `ollin_project(camera, world, u.resolution)` projects a world point through a `Camera3D` the sketch packed into the params. See [Projecting through the camera](#camera).
 - `srgbToLinear(float3)` converts when you need linear color.
 
@@ -269,7 +269,7 @@ Inline strings are short, but an editor can't highlight or check them. For anyth
 let blur = try ComputeKernel(entry: "blur", resource: "Kernels", in: .module)
 ```
 
-The shared types and the [shader library](#prelude) are still spliced in. The file references `OllinComputeUniforms`, `hash22`, `curlNoise`, and the rest without writing any `#include`s. One file can hold any number of kernels, and you load each one by its `entry` name. They share one compile. Pass `in: .module` explicitly, because a default would resolve to *Ollin's* bundle rather than yours. Also list the file as a `.copy` resource on your target. There is also `ComputeKernel(entry:contentsOf:)` for an arbitrary file URL. See `Examples/Compute/ReactionDiffusion`, which keeps its seed and colorize passes in `Kernels.metal`.
+The shared types and the [shader library](#prelude) are still spliced in. The file references `OllinComputeUniforms`, `random2`, `curlNoise`, and the rest without writing any `#include`s. One file can hold any number of kernels, and you load each one by its `entry` name. They share one compile. Pass `in: .module` explicitly, because a default would resolve to *Ollin's* bundle rather than yours. Also list the file as a `.copy` resource on your target. There is also `ComputeKernel(entry:contentsOf:)` for an arbitrary file URL. See `Examples/Compute/ReactionDiffusion`, which keeps its seed and colorize passes in `Kernels.metal`.
 
 A kernel can write **one** kind of include. `#include "helpers.metal"` pulls in another file of your own, resolved against the folder the kernel's source came from. That works exactly as it does [for a fragment shader](./Shaders.md#pulling-in-another-file). One helper file can then serve a kernel and a shader, instead of being copied into both.
 

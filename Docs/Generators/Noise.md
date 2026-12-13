@@ -355,7 +355,7 @@ Gabor noise. Every field above is built from the same kind of bump. Its grain ru
 - `angle` is the wave direction in radians. `0` oscillates along x, so the stripes stand vertical.
 - `spread` is how far each kernel's own direction may wander from `angle`. `0` is one direction, `.pi` (the default) every direction, the isotropic field.
 - `impulses` is how many kernels overlap at any point, the quality dial. `32` is smooth; `8` shows the kernels.
-- `phase` slides every wave along its own direction and is periodic over 2π.
+- `phase` slides every wave along its own direction and is periodic over 2π. While the wavelength is several pixels the contrast is the same at any phase. Close to the pixel grid, where the kernel is filtered, it still moves with the phase.
 - `seed` picks the field. Unlike the others, this one is not pinned by `noiseSeed`: the seed is a parameter so the CPU and GPU forms stay one field.
 
 The result fills `0...1`, three standard deviations mapped onto the range, so a rare peak clips. It is the same field `generate(.gaborNoise(...))` paints (see [Effects](../Drawing/Effects.md)). With the same parameters, `gaborNoise(x, y)` is the value at pixel `(x, y)`. So a sketch can place marks where the GPU painted light. Sampling many points a frame? Build one `GaborNoise` and ask it, so the kernel is set up once. The kernels are filtered for a one-pixel footprint, so a wavelength driven toward two pixels fades to gray instead of aliasing.

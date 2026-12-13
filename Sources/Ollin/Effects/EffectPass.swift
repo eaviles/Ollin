@@ -891,7 +891,7 @@ extension Generator {
         case let .scratches(count, thickness, length, angle, wobble, flicker, color, phase, seed):
             return pass("ollin_gen_scratches",
                         [f(Double(count), thickness, length, angle),
-                         f(wobble, flicker, phase, Double(seed % 4096)),
+                         f(wobble, flicker, phase, Double(ShaderSeed.whole(seed))),
                          f(canvas.width, canvas.height, 0, 0), color])
 
         // Pattern fields: scalars in the leading rows, background at params[2],

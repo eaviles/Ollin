@@ -21,8 +21,8 @@ final class Drift: Sketch {
         // Respawn the dead anywhere on the canvas, with a staggered lifespan
         // so the three kinds never pulse together.
         if (life <= 0.0) {
-            position = hash22(float2(float(id), float(u.frameCount))) * u.resolution;
-            life = custom.z * (0.35 + hash12(float2(float(id), 11.0)) * 0.9);
+            position = random2(id, u.frameCount) * u.resolution;
+            life = custom.z * (0.35 + random(id, u.frameCount, 1u) * 0.9);
         }
 
         // One field, read at a different zoom per kind. That difference is the

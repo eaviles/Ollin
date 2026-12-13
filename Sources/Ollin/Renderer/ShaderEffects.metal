@@ -1304,10 +1304,15 @@ fragment float4 ollin_fx_film_grain(PresentOut in [[stage_in]],
     float2 i = floor(p), f = p - i;
     float2 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     float weights[4] = { (1.0 - w.x) * (1.0 - w.y), w.x * (1.0 - w.y), (1.0 - w.x) * w.y, w.x * w.y };
-    float2 corners[4] = { float2(0.0, 0.0), float2(1.0, 0.0), float2(0.0, 1.0), float2(1.0, 1.0) };
+    // A node's draw is keyed by its whole-number place and the pattern, so no
+    // two nodes of a picture share one however far apart they are. The
+    // constant is the grain's own, so no other look on the same pixels draws
+    // the same number.
+    int2 node = int2(i);
+    uint stream = uint(pattern) ^ 0x4B4F524Eu;
     float sum = 0.0, power = 0.0;
     for (int k = 0; k < 4; k++) {
-        float3 h = hash33(float3(i + corners[k], pattern));
+        float2 h = random2(uint3(uint(node.x + (k & 1)), uint(node.y + (k >> 1)), stream));
         sum += weights[k] * (h.x + h.y - 1.0);          // triangular, mean 0, variance 1/6
         power += weights[k] * weights[k];
     }
@@ -2717,8 +2722,10 @@ fragment float4 ollin_fx_glitch(PresentOut in [[stage_in]],
                                 constant float4 *params [[buffer(0)]]) {
     float amount = params[0].x, seed = params[0].y;
     float band = floor(in.uv.y * 24.0);
-    float active = step(0.7, hash12(float2(band, floor(seed))));
-    float shift = (hash12(float2(band, floor(seed) + 11.0)) - 0.5) * amount * active;
+    // Two draws a band, keyed by the band and the whole part of the seed.
+    float2 roll = random2(uint3(uint(band), uint(int(floor(seed))), 0x474C4954u));
+    float active = step(0.7, roll.x);
+    float shift = (roll.y - 0.5) * amount * active;
     float2 uv = float2(fract(in.uv.x + shift), in.uv.y);
     float split = amount * 0.05 * active;
     float4 r = src.sample(samp, float2(fract(uv.x + split), uv.y));
@@ -2934,16 +2941,18 @@ fragment float4 ollin_fx_vhs(PresentOut in [[stage_in]],
     float frame = floor(t * 29.97);
     float line = floor(px.y / max(1.0, size.y / 480.0));   // the tape's own lines
     float burst = ollin_vhs_burst(t) * damage;
-    // Each line's own sideways step, re-rolled every frame.
-    float dx = (hash12(float2(line, frame)) - 0.5) * 2.0 * jitter;
+    // Three draws a line, re-rolled every frame of the tape.
+    float3 roll = random3(uint3(uint(line), uint(int(frame)), 0x54415045u));
+    // Each line's own sideways step.
+    float dx = (roll.x - 0.5) * 2.0 * jitter;
     // The wobble, a slow wave down the frame that swells with the burst.
     dx += burst * (3.0 * sin(y * 11.0 + t * 2.3) + 1.2 * sin(y * 37.0 - t * 5.1));
     // The crease, a band of torn lines rolling down while the burst lasts.
     float crease = burst * (1.0 - smoothstep(0.0, 0.025, abs(y - fract(t * 0.11 + 0.3))));
-    dx += crease * (hash12(float2(line, frame + 17.0)) - 0.5) * 40.0;
+    dx += crease * (roll.y - 0.5) * 40.0;
     // Head switching: the bottom lines tear sideways, more toward the bottom.
     float head = smoothstep(0.965, 1.0, y) * min(damage, 1.0);
-    dx += head * (10.0 + 16.0 * hash12(float2(line, frame + 5.0)));
+    dx += head * (10.0 + 16.0 * roll.z);
     dx *= amount;
     float2 uv = clamp(float2(px.x + dx, px.y) / size, 0.0, 1.0);
 
@@ -2962,9 +2971,10 @@ fragment float4 ollin_fx_vhs(PresentOut in [[stage_in]],
         weight += w;
     }
     yiq.yz = weight > 1e-5 ? chroma / weight : yiq.yz;
-    // A torn line is noisier and loses some of its color.
+    // A torn line is noisier and loses some of its color. The constant is the
+    // tear's own, so a grain laid over the tape draws other numbers.
     float tear = max(crease, head) * amount;
-    yiq.x += tear * (hash12(px + frame) - 0.5) * 0.35;
+    yiq.x += tear * (random(uint3(uint(px.x), uint(px.y), uint(int(frame)) ^ 0x52495053u)) - 0.5) * 0.35;
     yiq.yz *= 1.0 - 0.5 * tear;
     // The beat: a slow bar of brightness rolling up the frame.
     yiq.x *= 1.0 + 0.04 * amount * sin(6.28318530718 * (y * 1.5 - t * 0.6));
@@ -4018,21 +4028,11 @@ fragment float4 ollin_gen_cellular(PresentOut in [[stage_in]],
     float scale = params[0].x, jitter = params[0].y, aspect = params[0].z;
     float phase = params[0].w, style = params[1].x;
     float2 p = float2(in.uv.x * aspect, in.uv.y) * scale;
-    float2 i = floor(p), f = fract(p);
-    float f1 = 8.0, f2 = 8.0;
-    float2 winner = 0.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            float2 nb = float2(x, y);
-            float2 cell = i + nb;
-            // Each cell's point swings on its own hashed phase offset; jitter
-            // scales the swing, so 0 pins every point to its cell center.
-            float2 pt = 0.5 + 0.5 * jitter * sin(phase + 6.28318530718 * hash22(cell));
-            float d = length(nb + pt - f);
-            if (d < f1) { f2 = f1; f1 = d; winner = cell; }
-            else { f2 = min(f2, d); }
-        }
-    }
+    // The search `worley2` makes, with each cell's point circling inside its
+    // cell on an offset of its own as the phase runs. Jitter scales the
+    // circle, so 0 pins every point to its cell's center.
+    float4 hit = ollin_worley_search(p, jitter, phase, true);
+    float f1 = sqrt(hit.x), f2 = sqrt(hit.y);
     float t;
     if (style < 0.5) {
         t = clamp(f1, 0.0, 1.0);
@@ -4041,7 +4041,9 @@ fragment float4 ollin_gen_cellular(PresentOut in [[stage_in]],
         float aa = fwidth(b) + 1e-3;
         t = 1.0 - smoothstep(0.05 - aa, 0.05 + aa, b);
     } else {
-        t = hash12(winner);
+        // A tone for the winning cell: a second word from the cell's own.
+        uint tone = ollin_mix_bits(ollin_worley_word(int2(hit.zw)) ^ 0x544F4E45u);
+        t = float(tone >> 8u) * (1.0 / 16777216.0);
     }
     return ollin_mix_inks(params[3], params[2], t);
 }

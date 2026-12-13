@@ -29,16 +29,6 @@
 
 #define OLLIN_OCEAN_GRAVITY 9.81
 
-// Two independent draws from a normal distribution, from one hash pair
-// (Box-Muller). A wave spectrum is a random surface with a measured *shape*, so
-// the randomness has to be Gaussian: uniform draws make a sea of one amplitude.
-static inline float2 ollin_ocean_gauss(float2 seed) {
-    float2 u = hash22(seed);
-    float r = sqrt(-2.0 * log(max(u.x, 1e-6)));
-    float a = 6.283185307179586 * u.y;
-    return float2(r * cos(a), r * sin(a));
-}
-
 // The still spectrum at one wave vector: how tall a wave of this wavelength and
 // heading stands in this sea, before time moves it.
 static inline float2 ollin_ocean_h0(int2 nm, float patch, float windSpeed,
@@ -64,7 +54,11 @@ static inline float2 ollin_ocean_h0(int2 nm, float patch, float windSpeed,
     // keeps a coarse grid from carrying detail it cannot draw.
     p *= exp(-kk * smallest * smallest);
 
-    float2 g = ollin_ocean_gauss(float2(nm) + float2(seed * 17.0, seed * 29.0));
+    // Two independent draws from the bell curve, keyed by the wave and the
+    // seed. A wave spectrum is a random surface with a measured *shape*, so
+    // the randomness has to be Gaussian: uniform draws make a sea of one
+    // amplitude.
+    float2 g = randomGaussian2(uint3(uint(nm.x), uint(nm.y), uint(seed)));
     return g * (0.7071067811865476 * amplitude * sqrt(max(p, 0.0)));
 }
 

@@ -9,7 +9,7 @@ final class MillionGrains: Sketch {
     static let step = """
         float x0 = custom.x, w = custom.y;
         if (life <= 0.0) {
-            float2 r = hash22(float2(float(id) * 0.37, custom.z + floor(u.time)));
+            float2 r = random2(id, u.frameCount, uint(custom.z));
             position = float2(x0 + r.x * w, r.y * u.resolution.y);
             life = 0.6 + r.y * 2.4;
         }

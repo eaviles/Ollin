@@ -30,7 +30,7 @@ final class NeighborSearch_Example: Sketch {
         constant float4 &region [[buffer(11)]],
         uint id [[thread_position_in_grid]]) {
         if (id >= u.particleCount) { return; }
-        float2 r = hash22(float2(float(id), 7.0));
+        float2 r = random2(id, 7u);
         OllinParticle p = buf[id];
         p.position = region.xy + r * region.zw;
         p.velocity = float2(0.0);

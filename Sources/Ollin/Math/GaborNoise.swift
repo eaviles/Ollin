@@ -68,9 +68,12 @@ public struct GaborNoise: Sendable, Equatable {
         k = (a1sq / aa) * exp(-0.5 * f0 * f0 / (1 / (4 * .pi * .pi * s2) + aa / (2 * .pi)))
         // Variance of the unfiltered noise: impulse density times E[w^2] (1/3
         // for weights uniform on [-1, 1]) times the kernel's squared integral,
-        // (1 + exp(-2 pi f0^2 / a0^2)) / (4 a0^2); with the density n / (pi r^2)
-        // and r = 1 / a0 the widths cancel.
-        let variance = n * (1 + exp(-2 * .pi * f0 * f0 / aa)) / (12 * .pi)
+        // (1 + cos(2 phase) exp(-2 pi f0^2 / a0^2)) / (4 a0^2); with the
+        // density n / (pi r^2) and r = 1 / a0 the widths cancel. The phase
+        // term is how much of the wave's square sits under the blob: nothing
+        // at a narrow band, and at a wide one the difference between a crest
+        // and a crossing there.
+        let variance = n * (1 + cos(2 * phase) * exp(-2 * .pi * f0 * f0 / aa)) / (12 * .pi)
         norm = 1 / (3 * variance.squareRoot())
         seedBits = Self.seedBits(seed)
         limit = Float(exp(-density))
@@ -100,8 +103,16 @@ public struct GaborNoise: Sendable, Equatable {
     private func sum(_ x: Double, _ y: Double) -> Double {
         let qx = x / radius, qy = y / radius
         let cx = floor(qx), cy = floor(qy)
-        let fx = qx - cx, fy = qy - cy
-        let i = PerlinNoise.wholeCell(cx), j = PerlinNoise.wholeCell(cy)
+        return sum(cell: PerlinNoise.wholeCell(cx), PerlinNoise.wholeCell(cy), qx - cx, qy - cy)
+    }
+
+    /// The noise, in `0...1`, at the place `(fx, fy)` of the way across cell
+    /// `(i, j)`: what `value` answers once it has found the cell.
+    func value(cell i: Int, _ j: Int, _ fx: Double, _ fy: Double) -> Double {
+        min(max(0.5 + 0.5 * sum(cell: i, j, fx, fy) * norm, 0), 1)
+    }
+
+    private func sum(cell i: Int, _ j: Int, _ fx: Double, _ fy: Double) -> Double {
         var total = 0.0
         for dj in -1...1 {
             for di in -1...1 {
@@ -135,20 +146,29 @@ public struct GaborNoise: Sendable, Equatable {
     }
 
     /// One well-mixed seed per cell, made odd for the generator below.
-    private func cellSeed(_ i: Int, _ j: Int) -> UInt32 {
+    ///
+    /// A negative coordinate adds a constant of its own. Without them a cell
+    /// shares its seed with the cell opposite it through the origin whenever
+    /// its two coordinates end in the same number of zero bits, a third of
+    /// all cells: negating both negates both products, and two negated
+    /// products exclusive-or to what the plain ones do.
+    func cellSeed(_ i: Int, _ j: Int) -> UInt32 {
         var h = (UInt32(truncatingIfNeeded: i &+ 1_073_741_824) &* 0x9E37_79B1)
               ^ (UInt32(truncatingIfNeeded: j &+ 1_073_741_824) &* 0x85EB_CA77)
               ^ (seedBits &* 0xC2B2_AE3D)
+        h ^= (i < 0 ? 0x6A09_E667 : 0) ^ (j < 0 ? 0xBB67_AE85 : 0)
         h ^= h >> 16; h &*= 0x7FEB_352D; h ^= h >> 15; h &*= 0x846C_A68B; h ^= h >> 16
         return h | 1
     }
 
     /// The Borosh-Niederreiter multiplicative congruential step, in the
-    /// shader's own single precision so both sides draw the same numbers.
+    /// shader's own single precision so both sides draw the same numbers. The
+    /// draw is the state's top 24 bits, which a float holds exactly, so it is
+    /// always under 1.
     @inline(__always)
     private static func uniform(_ x: inout UInt32) -> Float {
         x &*= 3_039_177_861
-        return Float(x) * 2.3283064365386963e-10
+        return Float(x >> 8) * (1.0 / 16_777_216.0)
     }
 }
 

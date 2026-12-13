@@ -124,7 +124,11 @@ static inline float3 linearToExtendedSrgb(float3 c) {
 //
 // Texture-free pseudo-random hashes (a few fract/dot rounds), plus a hash-driven
 // disc sampler. The naming follows the common convention hashNM: N output
-// channels from an M-component seed.
+// channels from an M-component seed. They are for a seed that is a place (a
+// pixel, a point of a field). A seed that is a counter (a thread's index, a
+// frame, a step, a cell number in the thousands) goes to the whole-number
+// draws below (`random`), since a float hash folds a counter into a few
+// thousand values.
 
 // 1 channel from a float seed, in [0, 1).
 static inline float hash11(float p) {
@@ -139,34 +143,6 @@ static inline float hash12(float2 p) {
     float3 p3 = fract(float3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
-}
-
-// Three whole numbers hashed to three (the PCG3D hash): what a draw is keyed
-// by when its key is counters, such as a thread, a frame, and a stream.
-static inline uint3 ollin_pcg3d(uint3 v) {
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    v ^= v >> 16u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    return v;
-}
-
-// A uniform draw in [0, 1) on steps of 2^-24, from three integers: the hash
-// above taken to the top 24 bits of its first word, which a float holds exactly.
-// The one to compare a probability against. `hash12` rounds the tail of its
-// last product away, so it lands on exactly 0 about once in 1,800 draws, and a
-// chance below that (a forest fire's lightning, a cold magnet's flip) would
-// fire at the floor instead of at its own rate.
-static inline float ollin_uniform24(uint3 v) {
-    return float(ollin_pcg3d(v).x >> 8u) * (1.0 / 16777216.0);
-}
-
-// Three such draws from one key, one from each word of the hash. The ones to
-// place a sample with: the float hashes are coarse (about half of what `hash13`
-// returns sits on a grid of 1,024 steps), and a sample placed on a grid leaves
-// a ripple that no number of samples averages away.
-static inline float3 ollin_uniform24x3(uint3 v) {
-    return float3(ollin_pcg3d(v) >> 8u) * (1.0 / 16777216.0);
 }
 
 // 1 channel from a float3 seed, in [0, 1).
@@ -189,6 +165,67 @@ static inline float3 hash33(float3 p3) {
     p3 += dot(p3, p3.yxz + 33.33);
     return fract((p3.xxy + p3.yxx) * p3.zyx);
 }
+
+// MARK: Whole-number draws
+//
+// A draw keyed by whole numbers: a thread's index, a frame, a cell, a seed,
+// which draw of the step this is. Every key is a draw of its own, uniform in
+// [0, 1) on steps of 2^-24, so a million indices are a million places in the
+// plane, give or take a pair that meets by chance, and two frames are two
+// draws however far apart they are. A key is three numbers;
+// the shorter forms fill the rest with 0, and one key's draws are the same
+// whichever form asks (`random(a, b)` is `random2(a, b).x`).
+
+// Three whole numbers hashed to three: the PCG3D hash, with each number's top
+// half folded into its bottom half first. As published, two keys that differ
+// only in a top bit give draws that lean the same way; folded, they do not.
+static inline uint3 ollin_pcg3d(uint3 v) {
+    v ^= v >> 16u;
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return v;
+}
+
+// One draw: the top 24 bits of the hash's first word, which a float holds
+// exactly. The one to compare a probability against. It is exactly 0 once in
+// 16,777,216 draws, where `hash12` is about once in 1,800, so a chance below
+// that (a forest fire's lightning, a cold magnet's flip) fires at its own
+// rate instead of at the hash's floor.
+static inline float random(uint3 key) {
+    return float(ollin_pcg3d(key).x >> 8u) * (1.0 / 16777216.0);
+}
+static inline float random(uint a, uint b, uint c) { return random(uint3(a, b, c)); }
+static inline float random(uint a, uint b) { return random(uint3(a, b, 0u)); }
+
+// Two draws from one key, and three: one from each word of the hash. The ones
+// to place a sample with. The float hashes are coarse (about half of what
+// `hash13` returns sits on a grid of 1,024 steps), and a sample placed on a
+// grid leaves a ripple that no number of samples averages away.
+static inline float2 random2(uint3 key) {
+    return float2(ollin_pcg3d(key).xy >> 8u) * (1.0 / 16777216.0);
+}
+static inline float2 random2(uint a, uint b, uint c) { return random2(uint3(a, b, c)); }
+static inline float2 random2(uint a, uint b) { return random2(uint3(a, b, 0u)); }
+static inline float3 random3(uint3 key) {
+    return float3(ollin_pcg3d(key) >> 8u) * (1.0 / 16777216.0);
+}
+static inline float3 random3(uint a, uint b, uint c) { return random3(uint3(a, b, c)); }
+static inline float3 random3(uint a, uint b) { return random3(uint3(a, b, 0u)); }
+
+// Two independent draws from the bell curve (mean 0, spread 1) from one key,
+// by the Box-Muller transform. The radius takes the log of 1 minus a draw,
+// which is never 0, so no draw is held to a floor: the longest radius, 5.77,
+// comes once in 16,777,216 keys.
+static inline float2 randomGaussian2(uint3 key) {
+    float2 u = random2(key);
+    float r = sqrt(-2.0 * log(1.0 - u.x));
+    float a = 6.283185307179586 * u.y;
+    return float2(r * cos(a), r * sin(a));
+}
+static inline float2 randomGaussian2(uint a, uint b, uint c) { return randomGaussian2(uint3(a, b, c)); }
+static inline float2 randomGaussian2(uint a, uint b) { return randomGaussian2(uint3(a, b, 0u)); }
 
 // A point in the unit disc, uniform over its *area* (radius via sqrt so samples
 // don't bunch at the center), the right scatter for energy-conserving bokeh.
@@ -364,7 +401,10 @@ static inline float simplexNoise(float3 p) {
     float t = (i.x + i.y + i.z) * G3;
     float3 d0 = p - (i - t);
     // Rank the offsets: the descent order through the tetrahedron's corners.
+    // x comes before y, y before z, and x before z, a tie going to the first
+    // of the pair each time, so three equal offsets still rank as an order.
     float3 g = step(d0.yzx, d0.xyz);
+    g.z = 1.0 - step(d0.z, d0.x);
     float3 l = 1.0 - g;
     float3 i1 = min(g, l.zxy);
     float3 i2 = max(g, l.zxy);
@@ -382,39 +422,155 @@ static inline float simplexNoise(float3 p) {
 // returns the distances to the nearest and second-nearest points (their gap is
 // zero on the borders between cells, the crack-and-vein reading). The nearest
 // distance reads roughly in [0, 1]: dark cell cores, bright walls. `jitter`
-// runs the cells from a regular grid (0) to fully organic (1).
-static inline float2 worley2(float2 p, float jitter) {
-    float2 i = floor(p), f = fract(p);
-    float f1 = 8.0, f2 = 8.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
+// runs the cells from a regular grid (0) to fully organic (1), and is held to
+// that range: past 1 a point would leave its cell, where no search finds it.
+//
+// The search is exact. The two nearest points are almost always in the cells
+// around the sample's own, and now and then the second-nearest is two cells
+// away, which a search of the near cells alone shows as a seam in the second
+// distance. So the cells two away are read as well, only where a point there
+// could beat the second-nearest found, and each of them only when the nearest
+// its point can be is nearer than that.
+//
+// A cell is keyed by its whole-number coordinates, taken from the sample once,
+// so a cell's point is the same bits wherever it is asked for and no stretch
+// of cells repeats another.
+
+// A whole number mixed so that every bit asked moves every bit answered: two
+// rounds of a shift and a multiply.
+static inline uint ollin_mix_bits(uint h) {
+    h ^= h >> 16u; h *= 0x21F0AAADu;
+    h ^= h >> 15u; h *= 0x735A2D97u;
+    h ^= h >> 15u;
+    return h;
+}
+
+// A cell's word, one coordinate folded in at a time, so a search that walks a
+// block of cells mixes a column once and a row once. The first coordinates
+// take one multiply and a shift each; the last is spread over the word by an
+// odd multiplier, and the full mix runs once, on the sum.
+static inline uint ollin_worley_column(int x) {
+    uint h = uint(x) * 0x9E3779B1u;
+    return h ^ (h >> 15u);
+}
+static inline uint ollin_worley_row(uint column, int y) {
+    uint h = (column + uint(y)) * 0x85EBCA77u;
+    return h ^ (h >> 13u);
+}
+static inline uint ollin_worley_word(int2 cell) {
+    return ollin_mix_bits(ollin_worley_column(cell.x) + uint(cell.y) * 0x85EBCA77u);
+}
+static inline uint ollin_worley_word(int3 cell) {
+    return ollin_mix_bits(ollin_worley_row(ollin_worley_column(cell.x), cell.y) + uint(cell.z) * 0xC2B2AE3Du);
+}
+
+// A cell's feature point in the cell's own unit square, from the cell's word:
+// 16 bits a coordinate. With `orbits` the point circles inside its cell as
+// `phase` runs, a whole turn every 2π; either way it keeps between
+// 0.5 - jitter / 2 and 0.5 + jitter / 2 of the way across.
+static inline float2 ollin_worley_point(uint word, float jitter, float phase, bool orbits) {
+    float2 u = float2(float(word & 0xFFFFu), float(word >> 16u)) * (1.0 / 65536.0);
+    if (orbits) { return 0.5 + 0.5 * jitter * sin(phase + 6.28318530718 * u); }
+    return 0.5 + (u - 0.5) * jitter;
+}
+// The same in a unit cube: 11 bits for x and for y, 10 for z.
+static inline float3 ollin_worley_point(uint word, float jitter) {
+    float3 u = float3(float(word & 0x7FFu), float((word >> 11u) & 0x7FFu), float(word >> 22u))
+             * float3(1.0 / 2048.0, 1.0 / 2048.0, 1.0 / 1024.0);
+    return 0.5 + (u - 0.5) * jitter;
+}
+
+// The plane's search: the squared distances to the nearest and second-nearest
+// points in xy, and the nearest point's cell in zw.
+static inline float4 ollin_worley_search(float2 p, float jitter, float phase, bool orbits) {
+    jitter = clamp(jitter, 0.0, 1.0);
+    float2 i = floor(p), f = p - i;
+    int2 ci = int2(i);
+    float f1 = 64.0, f2 = 64.0;
+    float2 winner = float2(0.0);
+    uint first = uint(ci.y - 1) * 0x85EBCA77u;
+    for (int x = -1; x <= 1; x++) {
+        uint column = ollin_worley_column(ci.x + x);
+        uint spread = first;
+        for (int y = -1; y <= 1; y++) {
             float2 nb = float2(x, y);
-            float2 pt = 0.5 + (hash22(i + nb) - 0.5) * jitter;
-            float d = length(nb + pt - f);
-            if (d < f1) { f2 = f1; f1 = d; } else { f2 = min(f2, d); }
+            float2 d = nb + ollin_worley_point(ollin_mix_bits(column + spread), jitter, phase, orbits) - f;
+            float dd = dot(d, d);
+            if (dd < f1) { f2 = f1; f1 = dd; winner = nb; } else if (dd < f2) { f2 = dd; }
+            spread += 0x85EBCA77u;
         }
     }
-    return float2(f1, f2);
+    // A cell's point keeps between `low` and `high` of the way across it, so
+    // the nearest a point two cells off can be is 1 + low past the sample's
+    // nearest side of its own cell. The entry is taken a hair early, so a
+    // second distance that rounds onto that bound still reads the ring.
+    float low = 0.5 + (0.0 - 0.5) * jitter, high = 0.5 + (1.0 - 0.5) * jitter;
+    float2 edge = min(f, 1.0 - f);
+    float reach = 1.0 + low + min(edge.x, edge.y);
+    if (f2 > reach * reach * 0.99999) {
+        for (int x = -2; x <= 2; x++) {
+            for (int y = -2; y <= 2; y++) {
+                if (abs(x) < 2 && abs(y) < 2) continue;
+                float2 nb = float2(x, y);
+                float2 gap = max(max(nb + low - f, f - (nb + high)), 0.0);
+                if (dot(gap, gap) >= f2) continue;
+                float2 d = nb + ollin_worley_point(ollin_worley_word(ci + int2(x, y)), jitter, phase, orbits) - f;
+                float dd = dot(d, d);
+                if (dd < f1) { f2 = f1; f1 = dd; winner = nb; } else if (dd < f2) { f2 = dd; }
+            }
+        }
+    }
+    return float4(f1, f2, i + winner);
+}
+
+static inline float2 worley2(float2 p, float jitter) {
+    return sqrt(ollin_worley_search(p, jitter, 0.0, false).xy);
 }
 static inline float2 worley2(float2 p) { return worley2(p, 1.0); }
 static inline float worley(float2 p, float jitter) { return worley2(p, jitter).x; }
 static inline float worley(float2 p) { return worley2(p, 1.0).x; }
 
-// 3D cellular noise (3x3x3 scan); drift z over time to bubble the cells.
+// 3D cellular noise, by the same exact search: the cells around the sample's
+// own, then the shell two away where a point there could be the answer. Drift
+// z over time to bubble the cells.
 static inline float2 worley2(float3 p, float jitter) {
-    float3 i = floor(p), f = fract(p);
-    float f1 = 8.0, f2 = 8.0;
-    for (int z = -1; z <= 1; z++) {
+    jitter = clamp(jitter, 0.0, 1.0);
+    float3 i = floor(p), f = p - i;
+    int3 ci = int3(i);
+    float f1 = 64.0, f2 = 64.0;   // squared; the two winners are rooted at the end
+    uint first = uint(ci.z - 1) * 0xC2B2AE3Du;
+    for (int x = -1; x <= 1; x++) {
+        uint column = ollin_worley_column(ci.x + x);
         for (int y = -1; y <= 1; y++) {
-            for (int x = -1; x <= 1; x++) {
-                float3 nb = float3(x, y, z);
-                float3 pt = 0.5 + (hash33(i + nb) - 0.5) * jitter;
-                float d = length(nb + pt - f);
-                if (d < f1) { f2 = f1; f1 = d; } else { f2 = min(f2, d); }
+            uint row = ollin_worley_row(column, ci.y + y);
+            uint spread = first;
+            for (int z = -1; z <= 1; z++) {
+                float3 d = float3(x, y, z) + ollin_worley_point(ollin_mix_bits(row + spread), jitter) - f;
+                float dd = dot(d, d);
+                if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) { f2 = dd; }
+                spread += 0xC2B2AE3Du;
             }
         }
     }
-    return float2(f1, f2);
+    float low = 0.5 + (0.0 - 0.5) * jitter, high = 0.5 + (1.0 - 0.5) * jitter;
+    float3 edge = min(f, 1.0 - f);
+    float reach = 1.0 + low + min(edge.x, min(edge.y, edge.z));
+    if (f2 > reach * reach * 0.99999) {
+        for (int x = -2; x <= 2; x++) {
+            for (int y = -2; y <= 2; y++) {
+                for (int z = -2; z <= 2; z++) {
+                    if (abs(x) < 2 && abs(y) < 2 && abs(z) < 2) continue;
+                    float3 nb = float3(x, y, z);
+                    float3 gap = max(max(nb + low - f, f - (nb + high)), 0.0);
+                    if (dot(gap, gap) >= f2) continue;
+                    float3 d = nb + ollin_worley_point(ollin_worley_word(ci + int3(x, y, z)), jitter) - f;
+                    float dd = dot(d, d);
+                    if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) { f2 = dd; }
+                }
+            }
+        }
+    }
+    return sqrt(float2(f1, f2));
 }
 static inline float2 worley2(float3 p) { return worley2(p, 1.0); }
 static inline float worley(float3 p, float jitter) { return worley2(p, jitter).x; }
@@ -539,16 +695,23 @@ struct OllinGabor {
 };
 
 // The Borosh-Niederreiter multiplicative congruential step; the state stays
-// odd, so the sequence never collapses.
+// odd, so the sequence never collapses. The draw is the state's top 24 bits,
+// which a float holds exactly, so it is always under 1.
 static inline float ollin_gabor_uniform(thread uint &x) {
     x *= 3039177861u;
-    return float(x) * 2.3283064365386963e-10;
+    return float(x >> 8u) * (1.0 / 16777216.0);
 }
 
 // One well-mixed seed per cell, made odd for the generator above.
 static inline uint ollin_gabor_cell_seed(int i, int j, uint seed) {
-    uint h = (uint(i + 1073741824) * 0x9E3779B1u) ^ (uint(j + 1073741824) * 0x85EBCA77u)
+    uint h = ((uint(i) + 1073741824u) * 0x9E3779B1u) ^ ((uint(j) + 1073741824u) * 0x85EBCA77u)
            ^ (seed * 0xC2B2AE3Du);
+    // A negative coordinate adds a constant of its own. Without them a cell
+    // shares its seed with the cell opposite it through the origin whenever
+    // its two coordinates end in the same number of zero bits, a third of all
+    // cells: negating both negates both products, and two negated products
+    // exclusive-or to what the plain ones do.
+    h ^= (uint(i >> 31) & 0x6A09E667u) ^ (uint(j >> 31) & 0xBB67AE85u);
     h ^= h >> 16; h *= 0x7FEB352Du; h ^= h >> 15; h *= 0x846CA68Bu; h ^= h >> 16;
     return h | 1u;
 }
@@ -574,9 +737,11 @@ static inline OllinGabor ollin_gabor_setup(float wavelength, float bandwidth, fl
     g.k = (a1sq / aa) * exp(-0.5 * f0 * f0 / (1.0 / (4.0 * M_PI_F * M_PI_F * s2) + aa / (2.0 * M_PI_F)));
     // Variance of the unfiltered noise: impulse density times E[w^2] (1/3 for
     // weights uniform on [-1, 1]) times the kernel's squared integral,
-    // (1 + exp(-2 pi f0^2 / a0^2)) / (4 a0^2). With the density n / (pi r^2)
-    // and r = 1 / a0, the widths cancel.
-    float variance = n * (1.0 + exp(-2.0 * M_PI_F * f0 * f0 / aa)) / (12.0 * M_PI_F);
+    // (1 + cos(2 phase) exp(-2 pi f0^2 / a0^2)) / (4 a0^2). With the density
+    // n / (pi r^2) and r = 1 / a0, the widths cancel. The phase term is how
+    // much of the wave's square sits under the blob: nothing at a narrow band,
+    // and at a wide one the difference between a crest and a crossing there.
+    float variance = n * (1.0 + cos(2.0 * phase) * exp(-2.0 * M_PI_F * f0 * f0 / aa)) / (12.0 * M_PI_F);
     g.norm = 1.0 / (3.0 * sqrt(variance));
     g.angle = angle; g.spread = clamp(spread, 0.0, M_PI_F); g.phase = phase; g.seed = seed;
     return g;

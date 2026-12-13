@@ -1036,11 +1036,11 @@ public final class LineSpray {
             uint count = max(uint(line.end.w), 1u);
             uint rank = min(slots > 0u ? point - index * slots : point - uint(line.startColor.w),
                             count - 1u);
-            float3 place = ollin_uniform24x3(uint3(id, p.counts.w, kSprayLinePlace));
+            float3 place = random3(uint3(id, p.counts.w, kSprayLinePlace));
             float t = (float(rank) + place.x) / float(count);
             float3 world = mix(line.start.xyz, line.end.xyz, t);
             float3 light = mix(line.startColor.xyz, line.endColor.xyz, t) * line.start.w;
-            float3 drawn = ollin_uniform24x3(uint3(id, p.counts.w, kSprayLineLens));
+            float3 drawn = random3(uint3(id, p.counts.w, kSprayLineLens));
             out[slot] = ollin_spray_sample(world, light, drawn, mask, u, p);
         }
         """)
@@ -1095,7 +1095,7 @@ public final class LineSpray {
             uint cells = rank < longEnd ? each + 1u : each;
             uint start = rank < longEnd ? rank / cells * cells
                                         : longEnd + (rank - longEnd) / cells * cells;
-            float3 place = ollin_uniform24x3(uint3(id, p.counts.w, kSprayQuadPlace));
+            float3 place = random3(uint3(id, p.counts.w, kSprayQuadPlace));
             float su = (float(rank - start) + place.x) / float(cells);
             float sv = (float(start) + place.y * float(cells)) / float(count);
             float3 world = quad.corner.xyz + su * quad.edge1.xyz + sv * quad.edge2.xyz;
@@ -1119,7 +1119,7 @@ public final class LineSpray {
                 if (p.misc.z > 0.5) { uv.y = 1.0 - uv.y; }
                 light *= picture.sample(pictureSampler, uv, level(0)).rgb;
             }
-            float3 drawn = ollin_uniform24x3(uint3(id, p.counts.w, kSprayQuadLens));
+            float3 drawn = random3(uint3(id, p.counts.w, kSprayQuadLens));
             out[slot] = ollin_spray_sample(world, light, drawn, mask, u, p);
         }
         """)

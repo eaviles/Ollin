@@ -505,7 +505,7 @@ public final class AttractorFlow {
             // buffer never holds a position the splat shader would choke on.
             float3 off = s - a.seed.xyz;
             if (!all(isfinite(s)) || dot(off, off) > a.escapeRadius * a.escapeRadius) {
-                float3 r = hash33(float3(float(id) + 0.5, float(u.frameCount) + 0.5, 7.13));
+                float3 r = random3(id, u.frameCount, 0xA7712AC7u);
                 s = a.seed.xyz + (r * 2.0 - 1.0) * a.seed.w;
             }
 

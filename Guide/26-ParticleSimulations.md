@@ -15,7 +15,7 @@ In Ollin a buffer of particles is `Particles`, and the update is a snippet of Me
 ```swift
 lazy var sand = Particles(count: 1_000_000, step: """
     if (life <= 0.0) {                       // (re)spawn the dead
-        position = hash22(float2(float(id), float(u.frameCount))) * u.resolution;
+        position = random2(id, u.frameCount) * u.resolution;
         life = 1.0;
     }
     position += curlNoise(position * 0.002 + u.time * 0.05) * 80.0 * u.dt;
@@ -32,7 +32,7 @@ override func draw() {
 }
 ```
 
-The snippet runs once per particle per frame, and inside it a few names are that particle's own. The particle's state is `position`, `color`, `size`, and `life`, and you can read and write all four. Whatever you leave in them is what the next frame starts from. `id` is the particle's number, from 0 up to the count, and it never changes. That is what makes `hash22(float2(float(id), float(u.frameCount)))` a fresh random point for each dead particle. The shader library's `hash22` turns any two numbers into two others that look random. A particle's number paired with the frame's number is different for every particle and every frame. `u` carries the frame. `u.dt` is the time since the last frame, so a speed multiplied by it moves the same distance a second at any frame rate. `u.time`, `u.resolution`, and `u.frameCount` are the sketch's own clock, canvas size, and frame number. The helpers you know from the shader library, `fbm` among them, are already in scope. So is `curlNoise`, [Chapter 14](14-FieldsAndFlow.md)'s `curlField` as a shader function, which is why this step follows that swirling field without importing anything.
+The snippet runs once per particle per frame, and inside it a few names are that particle's own. The particle's state is `position`, `color`, `size`, and `life`, and you can read and write all four. Whatever you leave in them is what the next frame starts from. `id` is the particle's number, from 0 up to the count, and it never changes. That is what makes `random2(id, u.frameCount)` a fresh random point for each dead particle. The shader library's `random2` turns whole numbers into two numbers from 0 up to 1 that look random. A particle's number paired with the frame's number is different for every particle and every frame, so every respawn gets a draw of its own. `u` carries the frame. `u.dt` is the time since the last frame, so a speed multiplied by it moves the same distance a second at any frame rate. `u.time`, `u.resolution`, and `u.frameCount` are the sketch's own clock, canvas size, and frame number. The helpers you know from the shader library, `fbm` among them, are already in scope. So is `curlNoise`, [Chapter 14](14-FieldsAndFlow.md)'s `curlField` as a shader function, which is why this step follows that swirling field without importing anything.
 
 > **Swift note.** `lazy var` makes the property the first time it is read rather than when the sketch is created. That is what lets it be built from the count and the string in place. The string is a `"""` block from [Chapter 8](08-Words.md), holding Metal rather than text.
 
@@ -71,7 +71,7 @@ Grains drawn as light into a running mean are also how Ollin builds a lens that 
 
 ## Putting it together: the drift
 
-Now you can build the sketch at the top. It composes the step above. A buffer of particles runs a step body. The body respawns the dead by `id` and `hash22`, and it moves the rest by a field scaled by `u.dt`. Three parameters reach it packed into `custom`, and the additive blend lays it over a canvas that keeps its past. Three kinds of particle differ by a single number. Make a new file, `MySketches/Drift.swift`:
+Now you can build the sketch at the top. It composes the step above. A buffer of particles runs a step body. The body respawns the dead by `id` and `random2`, and it moves the rest by a field scaled by `u.dt`. Three parameters reach it packed into `custom`, and the additive blend lays it over a canvas that keeps its past. Three kinds of particle differ by a single number. Make a new file, `MySketches/Drift.swift`:
 
 ```swift
 import Ollin
@@ -88,8 +88,8 @@ final class Drift: Sketch {
         // Respawn the dead anywhere on the canvas, with a staggered lifespan
         // so the three kinds never pulse together.
         if (life <= 0.0) {
-            position = hash22(float2(float(id), float(u.frameCount))) * u.resolution;
-            life = custom.z * (0.35 + hash12(float2(float(id), 11.0)) * 0.9);
+            position = random2(id, u.frameCount) * u.resolution;
+            life = custom.z * (0.35 + random(id, u.frameCount, 1u) * 0.9);
         }
 
         // One field, read at a different zoom per kind. That difference is the
@@ -125,7 +125,7 @@ final class Drift: Sketch {
 }
 ```
 
-> **Metal note.** A `uint` is a whole number that is never negative. The expression `id % 3u` is the remainder from [Chapter 1](01-HelloOllin.md)'s `%`, so `kind` is 0, 1, or 2. The `u` on a literal marks it as that kind of number. The chained `? :` picks one of three colors, the compact if from [Chapter 6](06-GridsAndRepetition.md) used twice in a row. `hash12` is `hash22`'s sibling that turns two numbers into one.
+> **Metal note.** A `uint` is a whole number that is never negative. The expression `id % 3u` is the remainder from [Chapter 1](01-HelloOllin.md)'s `%`, so `kind` is 0, 1, or 2. The `u` on a literal marks it as that kind of number. The chained `? :` picks one of three colors, the compact if from [Chapter 6](06-GridsAndRepetition.md) used twice in a row. `random` is `random2`'s sibling that gives one number. The `1u` at the end of its key makes it a second draw, apart from the one that placed the particle.
 
 Give it a few seconds to settle, then pull the fade down. What each part does:
 
@@ -417,7 +417,7 @@ It is for a rule that none of the fields in [Chapter 24](24-GridSimulations.md) 
 
 Mark Harris, Greg Coombe, Thorsten Scheuermann, and Anselmo Lastra showed how to run a simulation this way on graphics hardware in 2002. They kept a grid's state in a texture and worked out each next state with a small program per pixel. Their examples were convection, reaction-diffusion, and boiling. The field needs two textures, one read while the other is written, and then they swap. That pair is called a ping-pong, and `Simulation` keeps it for you.
 
-Here is a rule none of the fields has, a flame. The two bottom rows get fresh heat each step, in blocks of eight cells that are hot or cold at random. Every other cell takes the average of the cells just below it and loses a little, so heat rises and fades. Heat lives in the red channel, and green and blue are worked out from it:
+Here is a rule none of the fields has, a flame. The two bottom rows get fresh heat each frame, in blocks of eight cells that are hot or cold at random. Every other cell takes the average of the cells just below it and loses a little, so heat rises and fades. Heat lives in the red channel, and green and blue are worked out from it:
 
 ```swift
 @Param("Cooling", 0.0...0.02) var cooling = 0.004
@@ -425,7 +425,7 @@ Here is a rule none of the fields has, a flame. The two bottom rows get fresh he
 lazy var flame = Simulation(width: 240, height: 240, substeps: 2, step: """
     float h;
     if (gid.y >= size.y - 2) {
-        h = step(0.45, hash12(float2(floor(float(gid.x) / 8.0), float(u.frameCount))));
+        h = step(0.45, random(gid.x / 8u, u.frameCount));
     } else {
         h = (tap(-1, 1).r + tap(0, 1).r + tap(1, 1).r + tap(0, 2).r) * 0.25;
         h = max(h - custom.x, 0.0);
@@ -439,7 +439,7 @@ stepSimulation(flame, custom: SIMD4<Float>(Float(cooling), 0, 0, 0))
 drawImage(flame.image, in: Rectangle(x: 0, y: 0, width: width, height: height))
 ```
 
-`tap(0, 1)` is the cell just below, and `tap(0, 2)` the one below that. `step(0.45, …)` is [Chapter 18](18-YourFirstShader.md)'s step, so each block of eight is either hot or cold. `hash12` turns the block's number and the frame's number into a new random value each frame. The heat is written as red, its square as green, and its fourth power as blue. So cool cells come out dark red, warm ones orange, and the hottest nearly white. `flame.image` is the field as an `Image`, and its values are read as linear light, so those colors come out as written. In the picture, the hot and cold blocks show along the bottom edge. The heat fades out about three quarters of the way up. Raise `cooling` and the flame gets shorter.
+`tap(0, 1)` is the cell just below, and `tap(0, 2)` the one below that. `step(0.45, …)` is [Chapter 18](18-YourFirstShader.md)'s step, so each block of eight is either hot or cold. `gid.x / 8u` is a whole-number division, so eight cells in a row share one block number. `random` turns the block's number and the frame's number into a new random value each frame. The heat is written as red, its square as green, and its fourth power as blue. So cool cells come out dark red, warm ones orange, and the hottest nearly white. `flame.image` is the field as an `Image`, and its values are read as linear light, so those colors come out as written. In the picture, the hot and cold blocks show along the bottom edge. The heat fades out about three quarters of the way up. Raise `cooling` and the flame gets shorter.
 
 <img src="Images/26-ParticleSimulations/FlameField.jpg" alt="A square field on black, heated from the bottom edge: a row of blocky white and black cells along the bottom rises into a cream and amber mass, which cools through red-brown into dark red tongues about three quarters of the way up, with black above" width="560">
 

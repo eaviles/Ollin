@@ -235,7 +235,7 @@ public final class SoftBodies {
     /// integrate and bounce off the walls.
     private static let kernelSource = """
     static inline float2 ollin_softbody_apart(uint id) {
-        float a = hash11(float(id) * 0.6180339887) * 6.2831853;
+        float a = random(id, 0x50F7B0D1u) * 6.2831853;
         return float2(cos(a), sin(a));
     }
 

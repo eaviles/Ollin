@@ -21,12 +21,13 @@ struct OceanTests {
 
     /// The headline. A sea asked for a 4 unit significant wave height stands 4
     /// units: four times the standard deviation of the height field, measured off
-    /// the GPU's own output.
+    /// the GPU's own output. The height asked is the one a sea's seeds stand at
+    /// between them, so it is read over sixteen.
     @Test(.enabled(if: Snapshot.hasMetal))
     func theSurfaceStandsTheHeightItWasAsked() throws {
         let asked = 4.0
-        let measured = try significantHeight(of: Ocean(waveHeight: asked, seed: 3))
-        #expect(abs(measured - asked) / asked < 0.2,
+        let measured = try standingHeight(of: Ocean(waveHeight: asked), seeds: 1 ... 16)
+        #expect(abs(measured - asked) / asked < 0.1,
                 "asked for \(asked), the surface stands \(measured)")
     }
 
@@ -55,7 +56,9 @@ struct OceanTests {
     /// Wind moves the energy between short chop and long swell without changing
     /// how tall the water stands. Counted along a row of the field: a light wind
     /// crosses the still line far more often than a strong one, while both keep
-    /// their asked-for height.
+    /// their asked-for height. The height is read over sixteen seeds: in a
+    /// strong wind a few long waves carry the sea, so one seed's stands
+    /// anywhere from 2.1 to 4.8 for the 3 asked.
     @Test(.enabled(if: Snapshot.hasMetal))
     func theWindMovesTheEnergyNotTheHeight() throws {
         let light = try heightField(of: Ocean(waveHeight: 3, windSpeed: 7, seed: 9))
@@ -64,10 +67,10 @@ struct OceanTests {
         let strongCrossings = crossings(in: strong)
         #expect(lightCrossings > strongCrossings * 1.4,
                 "a light wind should raise shorter waves (\(lightCrossings) crossings against \(strongCrossings))")
-        let lightHeight = significantHeight(in: light)
-        let strongHeight = significantHeight(in: strong)
-        #expect(abs(lightHeight - strongHeight) / strongHeight < 0.3,
-                "both were asked for 3 units and stand \(lightHeight) and \(strongHeight)")
+        let lightHeight = try standingHeight(of: Ocean(waveHeight: 3, windSpeed: 7), seeds: 1 ... 16)
+        let strongHeight = try standingHeight(of: Ocean(waveHeight: 3, windSpeed: 22), seeds: 1 ... 16)
+        #expect(abs(lightHeight - 3) / 3 < 0.1, "a light wind's sea was asked for 3 units and stands \(lightHeight)")
+        #expect(abs(strongHeight - 3) / 3 < 0.2, "a strong wind's sea was asked for 3 units and stands \(strongHeight)")
     }
 
     // MARK: What the sea is made of
@@ -100,6 +103,13 @@ struct OceanTests {
         #expect(maxDifference(first, again) == 0)
         let other = try OllinApp.image(of: SeaProbe.make(Ocean(seed: 5)), frame: 1)
         #expect(maxDifference(first, other) > 20, "a different seed should be different water")
+        // Seeds 4,096 apart, and 16,777,216 apart: each is water of its own.
+        let wrapped = try OllinApp.image(of: SeaProbe.make(Ocean(seed: 4 + 4096)), frame: 1)
+        #expect(maxDifference(first, wrapped) > 20, "seeds 4 and 4,100 are one sea")
+        let far = try OllinApp.image(of: SeaProbe.make(Ocean(seed: 4 + 16_777_216)), frame: 1)
+        #expect(maxDifference(first, far) > 20, "seeds 4 and 16,777,220 are one sea")
+        let negative = try OllinApp.image(of: SeaProbe.make(Ocean(seed: -4)), frame: 1)
+        #expect(maxDifference(first, negative) > 20, "seeds 4 and -4 are one sea")
     }
 
     /// A sea given a loop repeats exactly on it: every wave's frequency is rounded
@@ -174,6 +184,19 @@ struct OceanTests {
     /// through the probe's own mapping.
     private func significantHeight(of ocean: Ocean, resolution: Int = 128) throws -> Double {
         significantHeight(in: try heightField(of: ocean, resolution: resolution))
+    }
+
+    /// The height a sea stands at over a run of seeds: the root of the mean of
+    /// each seed's height squared, which is the mean of the energy.
+    private func standingHeight(of ocean: Ocean, seeds: ClosedRange<Int>) throws -> Double {
+        var energy = 0.0
+        for seed in seeds {
+            var one = ocean
+            one.seed = seed
+            let height = try significantHeight(of: one)
+            energy += height * height
+        }
+        return (energy / Double(seeds.count)).squareRoot()
     }
 
     private func significantHeight(in px: HeightField) -> Double {

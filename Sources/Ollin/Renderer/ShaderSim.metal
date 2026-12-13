@@ -408,7 +408,7 @@ static inline bool ollin_grain_sinks(float top, float below) {
 // times. The block rule, top row a b over bottom row c d: first the straight
 // falls (a into c, b into d, where the top is heavier); then, in a block where
 // nothing fell, one diagonal roll (a into d or b into c) taken with probability
-// 1 - friction, decided by one hash per block per pass (params[0].w is the
+// 1 - friction, decided by one draw per block per pass (params[0].w is the
 // field's frame age, so the coin is fresh each frame rather than fixed to a
 // place); then water spreads into an empty cell beside it in either row. The
 // two diagonal rolls can never both apply: each needs the other's target
@@ -438,7 +438,12 @@ fragment float4 ollin_sim_falling_sand(PresentOut in [[stage_in]],
     if (fellLeft) SWAP(a, c)
     if (fellRight) SWAP(b, d)
     if (!fellLeft && !fellRight) {
-        float coin = hash13(float3(origin, age * 64.0 + pass));
+        // Keyed by the block, the frame, and the pass. A block's corner can sit
+        // one cell before the field, so both coordinates move up by one. The
+        // constant is this rule's own: each rule that rolls has one, so two
+        // fields in one sketch never roll the same numbers.
+        float coin = random(uint3(uint(origin.x + 1.0) | (uint(origin.y + 1.0) << 16u),
+                                  uint(age), uint(pass) ^ 0x53414E44u));
         if (coin >= friction) {
             if (ollin_grain_sinks(a, d)) SWAP(a, d)
             else if (ollin_grain_sinks(b, c)) SWAP(b, c)
@@ -626,8 +631,11 @@ fragment float4 ollin_sim_forest_fire(PresentOut in [[stage_in]],
     float2 cell = floor(uv / max(t, float2(1e-6)));
     // On 2^-24 steps, so a lightning far below growth fires at its own rate
     // (`hash12`'s floor would light a tree about once in 1,800 rolls).
-    float roll = ollin_uniform24(uint3(uint(cell.x), uint(cell.y),
-                                       uint(age) ^ (as_type<uint>(seed) * 0x9E3779B9u)));
+    // The key holds the step of the frame as well (params[0].z), so a field
+    // stepped several times a frame rolls afresh each step.
+    float roll = random(uint3(uint(cell.x) | (uint(cell.y) << 16u),
+                              uint(age) ^ (as_type<uint>(seed) * 0x9E3779B9u),
+                              uint(params[0].z) ^ 0x46495245u));
 
     float ns;
     if (s > 1.5) {
@@ -723,12 +731,14 @@ fragment float4 ollin_sim_schelling(PresentOut in [[stage_in]],
                                     constant float4 *params [[buffer(0)]]) {
     float2 t = params[0].xy;
     float2 size = rint(1.0 / t);
-    float pass = params[0].w * max(1.0, params[1].w) + params[0].z;
+    // Counted in whole numbers: as a float the count would lose its last
+    // place after a few hours, and the blocks would stop walking.
+    uint pass = uint(params[0].w) * uint(max(1.0, params[1].w)) + uint(params[0].z);
     float preference = clamp(params[1].x, 0.0, 1.0);
     float mobility = clamp(params[1].y, 0.0, 1.0);
     float seed = params[1].z;
     float2 cell = floor(in.uv * size);
-    float2 o = float2(fmod(pass, 2.0), fmod(floor(pass * 0.5), 2.0)) * 4.0;
+    float2 o = float2(float(pass & 1u), float((pass >> 1u) & 1u)) * 4.0;
     float2 origin = floor((cell - o) / 8.0) * 8.0 + o;
 
     float c[100];
@@ -754,8 +764,8 @@ fragment float4 ollin_sim_schelling(PresentOut in [[stage_in]],
         OLLIN_SCHELLING_COUNT(bx, by, v, -1, like, occupied)
         if (like < preference * occupied) {           // unhappy: throw the coin
             float2 at = origin + float2(float(bx), float(by));
-            float roll = ollin_uniform24(uint3(uint(at.x), uint(at.y),
-                                               uint(pass) ^ (as_type<uint>(seed) * 0x9E3779B9u)));
+            float roll = random(uint3(uint(at.x), uint(at.y),
+                                      pass ^ (as_type<uint>(seed) * 0x9E3779B9u) ^ 0x4D4F5645u));
             mover[i] = roll < mobility;
         }
     }
@@ -800,7 +810,9 @@ fragment float4 ollin_sim_ising(PresentOut in [[stage_in]],
                                 sampler samp [[sampler(0)]],
                                 constant float4 *params [[buffer(0)]]) {
     float2 t = params[0].xy;
-    float pass = params[0].w * max(1.0, params[1].w) * 2.0 + params[0].z;
+    // Counted in whole numbers: as a float the count would lose its last
+    // place after an hour of many sweeps a frame.
+    uint pass = uint(params[0].w) * uint(max(1.0, params[1].w)) * 2u + uint(params[0].z);
     float temperature = max(params[1].x, 0.0);
     float field = params[1].y;
     float seed = params[1].z;
@@ -817,12 +829,12 @@ fragment float4 ollin_sim_ising(PresentOut in [[stage_in]],
     // other sweep. A side that does not wrap has no seam, and every cell on it
     // is visited every sweep (params[2].xy says which sides wrap).
     float2 size = rint(1.0 / max(t, float2(1e-6)));
-    float sweep = floor(pass * 0.5);
+    uint sweep = pass >> 1u;
     if (params[2].x > 0.5 && fmod(size.x, 2.0) == 1.0) {
-        mine = mine && cell.x != (fmod(sweep, 2.0) == 0.0 ? size.x - 1.0 : 0.0);
+        mine = mine && cell.x != ((sweep & 1u) == 0u ? size.x - 1.0 : 0.0);
     }
     if (params[2].y > 0.5 && fmod(size.y, 2.0) == 1.0) {
-        mine = mine && cell.y != (fmod(floor(sweep * 0.5), 2.0) == 0.0 ? size.y - 1.0 : 0.0);
+        mine = mine && cell.y != (((sweep >> 1u) & 1u) == 0u ? size.y - 1.0 : 0.0);
     }
     float spin = s * 2.0 - 1.0;
     float around = 0.0;
@@ -835,8 +847,8 @@ fragment float4 ollin_sim_ising(PresentOut in [[stage_in]],
     if (!flip && temperature > 0.0) {
         // On 2^-24 steps: a cold magnet's flip chance, exp(-8 / temperature)
         // for an aligned spin, falls far below `hash12`'s floor of about 5e-4.
-        float roll = ollin_uniform24(uint3(uint(cell.x), uint(cell.y),
-                                           uint(pass) ^ (as_type<uint>(seed) * 0x9E3779B9u)));
+        float roll = random(uint3(uint(cell.x), uint(cell.y),
+                                  pass ^ (as_type<uint>(seed) * 0x9E3779B9u) ^ 0x4953494Eu));
         flip = roll < exp(-change / temperature);
     }
     float ns = (mine && flip) ? 1.0 - s : s;
@@ -1187,20 +1199,27 @@ fragment float4 ollin_warp_advect(PresentOut in [[stage_in]],
 // wander, a slow direction of the block's own from seeded noise. Out: the
 // vector in rg, 1 in b for a held block. params[0]: the field's width and
 // height, the block size, the frame; params[1]: amount, motion, wander,
-// period; params[2]: the drift, the seed.
+// period; params[2]: the drift, the seed; params[3]: the whole periods gone
+// by, and how far through this one the frame is.
 fragment float4 ollin_mosh_blocks(PresentOut in [[stage_in]],
                                   texture2d<float> flow [[texture(0)]],
                                   sampler samp [[sampler(0)]],
                                   constant float4 *params [[buffer(0)]]) {
     float2 size = params[0].xy;
     float side = params[0].z, frame = params[0].w;
-    float amount = params[1].x, motion = params[1].y, wander = params[1].z, period = params[1].w;
+    float amount = params[1].x, motion = params[1].y, wander = params[1].z;
     float seed = params[2].z;
     float2 count = ceil(size / side);
     float2 block = floor(in.uv * count);
-    float phase = hash12(block + float2(seed * 1.37 + 0.5, 3.7));
-    float epoch = floor(frame / period + phase);
-    float roll = hash12(block + float2(epoch * 7.13 + 0.5, seed * 2.11 + 11.0));
+    // A block's own offset into the period, then one roll a block a period.
+    // The periods gone by arrive counted, with the share of the current one
+    // beside them, so a block's turn comes on its frame however long the
+    // field has run: a float's own division loses the offset after a day.
+    uint which = uint(block.x) | (uint(block.y) << 16u);
+    uint stream = (as_type<uint>(seed) * 0x9E3779B9u) ^ 0x444D5348u;
+    float phase = random(uint3(which, stream, 0u));
+    uint epoch = uint(params[3].x) + (params[3].y + phase >= 1.0 ? 1u : 0u);
+    float roll = random(uint3(which, stream, epoch + 1u));
     bool held = amount >= 1.0 || roll < amount;
     float2 sum = float2(0.0);
     for (int j = 0; j < 4; j++) {
@@ -1281,6 +1300,14 @@ fragment float4 ollin_sim_inject_luma(PresentOut in [[stage_in]],
     return float4(float3(mix(v, mark, d.a)), 1.0);
 }
 
+// The word a seeded start's draws are keyed by: the complement of the word the
+// rules key their rolls by. A rule's first pass rolls with the seed's own
+// word, and a cell rolling the number that set its state leans every start
+// the same way (a magnet began a tenth magnetized, for every seed).
+static inline uint ollin_sim_fill_stream(float seed) {
+    return ~(as_type<uint>(seed) * 0x9E3779B9u);
+}
+
 // seed: fill a fresh field with white noise. A Turing field cannot start flat: a
 // constant field has every average equal at every scale, so no scale ever fires and
 // nothing happens. params[1].x picks the noise, so a seed replays exactly.
@@ -1289,7 +1316,7 @@ fragment float4 ollin_sim_turing_seed(PresentOut in [[stage_in]],
     float2 t = params[0].xy;
     float seed = params[1].x;
     float2 cell = floor(in.uv / max(t, float2(1e-6)));
-    float n = hash12(cell + float2(seed * 0.7331, seed * 1.3197));
+    float n = random(uint3(uint(cell.x), uint(cell.y), ollin_sim_fill_stream(seed)));
     return float4(float3(n), 1.0);
 }
 
@@ -1305,7 +1332,7 @@ fragment float4 ollin_sim_state_seed(PresentOut in [[stage_in]],
     float levels = max(2.0, params[1].y);
     float empty = params[1].z;
     float2 cell = floor(in.uv / max(t, float2(1e-6)));
-    float n = hash12(cell + float2(seed * 0.7331, seed * 1.3197));
+    float n = random(uint3(uint(cell.x), uint(cell.y), ollin_sim_fill_stream(seed)));
     float state;
     if (empty >= 0.0) {
         // That share of the cells at level 0 (a share of 0 leaves none there), the

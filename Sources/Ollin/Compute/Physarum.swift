@@ -207,7 +207,7 @@ public final class Physarum {
         if (F > FL && F > FR) {
             // keep heading
         } else if (F < FL && F < FR) {
-            float bit = hash12(float2(float(id), float(u.frameCount)));
+            float bit = random(id, u.frameCount, 0x9A15A001u);
             phi += (bit > 0.5) ? turnAngle : -turnAngle;   // random turn out of a dead end
         } else if (FL > FR) {
             phi += turnAngle;
@@ -222,7 +222,7 @@ public final class Physarum {
         // A per-step jitter turns the ballistic escape into a wander, so the foraging
         // front spreads evenly; the network's strong gradients swamp it, so veins stay
         // crisp.
-        phi += (hash12(float2(float(id), float(u.frameCount) * 0.017 + 1.3)) - 0.5) * 0.7;
+        phi += (random(id, u.frameCount, 0x9A15A002u) - 0.5) * 0.7;
 
         fwd = float2(cos(phi), sin(phi));
         pos += fwd * stepSize;

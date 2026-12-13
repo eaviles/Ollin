@@ -18,7 +18,7 @@ let s = Shader(source, using: [.noise, .sdf])   // only these sections splice
 | --- | --- | --- |
 | (base) | color conversion, luminance, 2D rotation | yes |
 | `.color` | cosine palette, OKLab / OKLCH, thin-film interference | no |
-| `.hash` | integer-free pseudo-random hashes, disc sampling | no |
+| `.hash` | float hashes of a place, whole-number draws for a counter, disc sampling | no |
 | `.noise` | value / FBM / gradient / simplex / Worley / curl noise, ridged / turbulence / warped fbm (depends on `.hash`) | no |
 | `.sdf` | smooth-min and the 2D signed-distance catalog | no |
 | `.domain` | repeat / mirror / polar-fold space operators | no |
@@ -74,7 +74,11 @@ To mix in OKLab or OKLCH, interpolate there and then convert back. That gives yo
 
 ## Hashing
 
-`using: .hash`. These give pseudo-random values from a coordinate, in `[0, 1)`, with no texture lookup. The name is `hashNM`, where `N` is the number of output channels and `M` is the number of seed components.
+`using: .hash`. Two kinds of random draw live here, and the key decides which one to use.
+
+A **place** (a pixel, a point of a field) keys a float hash. These give pseudo-random values in `[0, 1)` from a coordinate, with no texture lookup. The name is `hashNM`, where `N` is the number of output channels and `M` is the number of seed components.
+
+A **counter** (a particle's index, a frame, a step, a cell number, a seed) keys a [whole-number draw](#whole-number-draws), `random`. The float hashes are quick and coarse, and a counter shows it. They fold a counter into a few thousand values: a million particle indices through `hash22` land on about 78,000 places, and frame 0, frame 10,000, and frame 20,000 give `hash12` the same number for every index. About half of what `hash13` returns sits on a grid of 1,024 steps. `hash12` is exactly 0 about once in 1,800 draws. `hash22` and `hash33` come round again 1,000 units along `y`.
 
 | Function | Description |
 | --- | --- |
@@ -87,8 +91,19 @@ To mix in OKLab or OKLCH, interpolate there and then convert back. That gives yo
 | `float3 ballSample(float3 seed)` | a point in the unit ball, uniform over its *volume*. The radius comes from a cube root and the direction is uniform over the sphere, which is the three-dimensional scatter a depth-of-field lens applies to a sample in camera space. |
 | `float3 ballPoint(float3 u)` | the same point from three numbers you drew yourself, each uniform in `[0, 1)`. `ballSample(seed)` is `ballPoint(hash33(seed))`. |
 | `float2 irisPoint(float3 u, uint blades, float turn)` | a point in the iris a lens with straight blades leaves: a regular polygon of `blades` sides with the unit disc's area, uniform over it, from three such numbers. Unturned, the middle of an edge points along `-x`; `turn` is radians counterclockwise. |
-| `float ollin_uniform24(uint3 key)` | one uniform draw in `[0, 1)` on steps of 2⁻²⁴, from three whole numbers. The one to compare a probability against. |
-| `float3 ollin_uniform24x3(uint3 key)` | three such draws from one key. The ones to place a sample with: about half of what `hash13` returns sits on a grid of 1,024 steps, and samples placed on a grid leave a ripple that more samples never average away. |
+
+### Whole-number draws
+
+Also `using: .hash`. A key is three whole numbers, and changing any one of them is a new draw. A million indices land on a million places, give or take a pair that meets by chance, and two frames are two draws however far apart they are. Use the three for who, when, and which: `random2(id, u.frameCount)` places a particle, and `random(id, u.frameCount, 1u)` is a second draw for the same particle on the same frame. The `u` on `1u` marks a whole number that is never negative, the type a key takes.
+
+The hash has a few weak keys. About one value in 100,000 (4,069 is the first) leaves the hash's first step ending in a long run of zero bits. When the second and third numbers of a key are both such values, two indices one bit apart get draws that lean on each other. With a seed and a frame count in those two places, a seed of 4,069 has one such frame about every half hour at 60 frames a second. Nearly every other seed has none.
+
+| Function | Description |
+| --- | --- |
+| `float random(uint a, uint b[, uint c])`, `float random(uint3 key)` | one uniform draw in `[0, 1)` on steps of 2⁻²⁴. The short forms fill the rest of the key with 0. The one to compare a probability against: it is exactly 0 about once in 16,777,216 draws, so a rare chance fires at its own rate, down to that one. |
+| `float2 random2(uint a, uint b[, uint c])`, `float2 random2(uint3 key)` | two draws from one key, the first of them `random`'s. The one to place a point with. |
+| `float3 random3(uint a, uint b[, uint c])`, `float3 random3(uint3 key)` | three draws from one key. The one to feed `ballPoint` and `irisPoint`: samples placed on a coarse grid leave a ripple that more samples never average away. |
+| `float2 randomGaussian2(uint a, uint b[, uint c])`, `float2 randomGaussian2(uint3 key)` | two independent draws from the bell curve, mean 0 and spread 1: a scatter that thins out from its middle. No draw is held to a floor, and the longest radius a pair can have is 5.77. |
 
 ## Noise
 
@@ -103,8 +118,8 @@ To mix in OKLab or OKLCH, interpolate there and then convert back. That gives yo
 | `float gradientNoise(float2 p)` | Perlin-style gradient noise (smoother, signed). |
 | `float simplexNoise(float2 p)` | simplex-lattice gradient noise in about `[-1, 1]`, with a rounder, more even grain and no axis-aligned bias. Mirrors the CPU `simplexNoise`. |
 | `float simplexNoise(float3 p)` | the 3D form. Animate it by sliding `z`. |
-| `float worley(float2 p[, float jitter])` | cellular noise, the distance to the nearest hashed feature point, in about `[0, 1]`, with dark cell cores and bright walls. `jitter` runs the cells from grid (0) to organic (1, the default). Mirrors the CPU `worley`. |
-| `float2 worley2(float2 p[, float jitter])` | the nearest *and* second-nearest distances. Their difference is zero on the borders between cells, so threshold it for cracks and veins. |
+| `float worley(float2 p[, float jitter])` | cellular noise, the distance to the nearest hashed feature point, in about `[0, 1]`, with dark cell cores and bright walls. `jitter` runs the cells from grid (0) to organic (1, the default), and is held to that range. A cell's point is hashed from the cell's whole-number coordinates, so cells a thousand apart are unrelated. Mirrors the CPU `worley`. |
+| `float2 worley2(float2 p[, float jitter])` | the nearest *and* second-nearest distances. Their difference is zero on the borders between cells, so threshold it for cracks and veins. The search is exact, so the second distance has no seam where the cells it reads change. |
 | `float worley(float3 p[, float jitter])`, `float2 worley2(float3 p[, float jitter])` | the 3D forms. Slide `z` and the cells bubble and reform. |
 | `float gaborNoise(float2 p, float wavelength, float bandwidth[, float angle, float spread[, float impulses, float phase, uint seed]])` | Gabor noise in `[0, 1]`: sparse Gabor convolution, a field with one principal `wavelength` (in the units of `p`, pixels on a layer), a band `bandwidth` wide around it as a fraction, and one direction (`angle`, with `spread` 0) or every direction (`spread` π, the short form). `impulses` is the quality (32 in the short forms), `phase` slides the waves (periodic over 2π). Filtered for a one-pixel footprint. Mirrors the CPU `gaborNoise` and the `.gaborNoise` generator. |
 | `float ridgedFbm(float2 p)` | four octaves folded into creases, with detail gathering on the ridge lines. This is the basis for mountainous terrain, in `[0, 1]`. Mirrors the CPU `ridgedFbm`. |

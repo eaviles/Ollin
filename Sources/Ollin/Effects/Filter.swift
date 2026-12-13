@@ -915,13 +915,14 @@ public struct Filter: Sendable {
     }
 
     /// Where in its noise `grain` reads for a seed: an offset in pixels, under
-    /// 8,300 across and 12,500 down, laid out from `grainPattern(of:)`. The
-    /// noise is a hash of the pixel's position, and a float keeps a position's
-    /// fraction only while the position is small, so the seed is turned into a
-    /// nearby place here, where the arithmetic is exact, rather than added to
-    /// the position at whatever size it came in. A seed of 0 reads at 0.
+    /// 8,300 across and 12,500 down, laid out from one of 4,093 numbers the
+    /// seed's bits pick. The noise is a hash of the pixel's position, and a
+    /// float keeps a position's fraction only while the position is small, so
+    /// the seed is turned into a nearby place here, where the arithmetic is
+    /// exact, rather than added to the position at whatever size it came in.
+    /// A seed of 0 reads at 0.
     static func grainPlace(of seed: Double) -> (x: Double, y: Double) {
-        let pattern = grainPattern(of: seed)
+        let pattern = Int(grainBits(of: seed) % 4093)
         return (Double(pattern % 64) * 131, Double(pattern / 64) * 197)
     }
 
@@ -944,15 +945,21 @@ public struct Filter: Sendable {
         Filter(kind: .filmGrain(amount: max(0, amount), size: max(0.5, size), seed: seed))
     }
 
-    /// The small integer a film-grain `seed` reaches the shader as: a hash of
-    /// the seed's bits reduced to under 4096, so every distinct seed, fractional
-    /// or a frame count in the millions, picks a pattern of its own, and the
-    /// value stays exact in a float on either side of the web door.
+    /// The whole number a film-grain `seed` reaches the shader as: a hash of
+    /// the seed's bits kept to 24 of them, so a seed, fractional or a frame
+    /// count in the millions, picks one of 16,777,216 patterns, and the value
+    /// stays exact in a float on either side of the web door.
     static func grainPattern(of seed: Double) -> Int {
+        Int(grainBits(of: seed) >> 40)
+    }
+
+    /// A seed's bits, mixed: what both grains pick their pattern from, so a
+    /// fractional seed and a whole one a hair away are unrelated patterns.
+    static func grainBits(of seed: Double) -> UInt64 {
         var h = seed.bitPattern
         h ^= h >> 33; h = h &* 0xFF51_AFD7_ED55_8CCD; h ^= h >> 33
         h = h &* 0xC4CE_B9FE_1A85_EC53; h ^= h >> 33
-        return Int(h % 4093)
+        return h
     }
 
     /// Pixelate (mosaic): collapse the image into square blocks `size` canvas-pixels

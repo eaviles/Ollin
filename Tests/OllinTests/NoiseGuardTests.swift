@@ -78,23 +78,21 @@ struct NoiseGuardTests {
 
     @Test func theLastCellsAnIntHoldsAreReadAsThemselves() {
         // At cells between 9.0e18 and the top of an Int the guard's own
-        // threshold must not sit inside the range an Int already holds. The
-        // cell noise is read against every cell around the sample with the
-        // cell taken straight from the coordinate; the Gabor numbers were
-        // recorded from the field before any coordinate was guarded.
+        // threshold must not sit inside the range an Int already holds. Each
+        // noise is read against the same noise with the cell taken straight
+        // from the coordinate: every cell around the sample for the cell
+        // noise, and the Gabor field asked by its cell.
         let fields = NoiseFields(seed: 7)
         let cells = [9.0e18, 9.1e18, Self.top, -9.0e18, -9.2e18, -Self.top]
-        let gabor: [UInt64] = [0x3fe0411e3225060b, 0x3fdf36473b9fa7c2, 0x3fdf5e5b957d3a83,
-                               0x3fdfb57fe62cdf68, 0x3fdf8988ecd4979b, 0x3fe02443bcc5ea96]
         let noise = GaborNoise(wavelength: 1, bandwidth: 1, seed: 7)
-        for (i, cell) in cells.enumerated() {
+        for cell in cells {
             let plane = WorleyExactTests.everyCell(fields.worleyNoise, cell, 0.3, nil, jitter: 1, reach: 2,
                                                    whole: { Int($0) })
             let space = WorleyExactTests.everyCell(fields.worleyNoise, cell, 0.3, 0.7, jitter: 1, reach: 2,
                                                    whole: { Int($0) })
             #expect(fields.worley(cell, 0.3) == plane.0, "worley at \(cell)")
             #expect(fields.worley(cell, 0.3, 0.7) == space.0, "worley in space at \(cell)")
-            #expect(noise.value(cell, 0.3).bitPattern == gabor[i], "Gabor at \(cell)")
+            #expect(noise.value(cell, 0.3) == noise.value(cell: Int(cell), 0, 0, 0.3), "Gabor at \(cell)")
         }
     }
 
@@ -115,15 +113,18 @@ struct NoiseGuardTests {
         }
         // An infinite bandwidth is held to the nearer end of the range, as
         // any other out-of-range one is: the widest for plus, the narrowest
-        // for minus. The four numbers were recorded before the guard.
+        // for minus. The two ends read apart, so the comparison cannot pass
+        // by both falling back to one value.
         let wide = GaborNoise(wavelength: 16, bandwidth: .infinity, seed: 3)
         let narrow = GaborNoise(wavelength: 16, bandwidth: -.infinity, seed: 3)
-        #expect(wide.value(3, 4).bitPattern == 0x3fe0563a3214f923)
-        #expect(wide.value(40.5, -17.25).bitPattern == 0x3fdf9eb85be8365b)
-        #expect(narrow.value(3, 4).bitPattern == 0x3fe92b1e810759c6)
-        #expect(narrow.value(40.5, -17.25).bitPattern == 0x3fe3ad7c79519653)
-        #expect(wide.value(3, 4) == GaborNoise(wavelength: 16, bandwidth: 4, seed: 3).value(3, 4))
-        #expect(narrow.value(3, 4) == GaborNoise(wavelength: 16, bandwidth: 0.05, seed: 3).value(3, 4))
+        let widest = GaborNoise(wavelength: 16, bandwidth: 4, seed: 3)
+        let narrowest = GaborNoise(wavelength: 16, bandwidth: 0.05, seed: 3)
+        for (x, y) in [(3.0, 4.0), (40.5, -17.25), (-200, 9)] {
+            #expect(wide.value(x, y) == widest.value(x, y), "plus infinity at \(x), \(y)")
+            #expect(narrow.value(x, y) == narrowest.value(x, y), "minus infinity at \(x), \(y)")
+            #expect(wide.value(x, y) != narrow.value(x, y), "the two ends at \(x), \(y)")
+            #expect(wide.value(x, y) != plain.value(x, y), "the widest and the default at \(x), \(y)")
+        }
     }
 
     @Test func layeredNoiseStopsAtTwoHundredFiftySixLayers() {

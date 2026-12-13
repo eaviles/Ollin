@@ -519,7 +519,7 @@ The rivers were lines read off a height. The sea is a surface, and it moves ever
 
 Placing waves one by one cannot keep up with a sea. The surface has waves at every size, from a swell that takes eight seconds to pass to the ripple on its back. The spectrum is a small, smooth description instead. One inverse Fourier transform ([Chapter 22](22-PicturesYouSolve.md#a-picture-read-as-waves-the-fourier-transform)) turns the whole of it into the surface in one step.
 
-<img src="Images/30-Landscapes/OceanSurface.jpg" alt="Open sea seen from just above the surface under a low sun: waves of several sizes crossing each other, teal in the troughs and pale where the sky catches a crest, with a soft column of light running from the sun down to the foreground" width="680">
+<img src="Images/30-Landscapes/OceanSurface.jpg" alt="Open sea seen from just above the surface under a low sun: waves of several sizes crossing each other, slate blue in the troughs and pale where the sky catches a crest, with a soft column of light running from the sun down to the foreground" width="680">
 
 ```swift
 let sea = makeOceanField(.breeze)              // the transform runs here

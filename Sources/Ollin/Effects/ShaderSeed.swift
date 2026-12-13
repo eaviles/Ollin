@@ -33,12 +33,36 @@ enum ShaderSeed {
         return mixed(UInt64(bitPattern: Int64(seed)))
     }
 
+    /// A whole seed for a shader that keys a whole-number draw with it: a
+    /// number a float holds exactly. A seed in 0 ..< 16,777,216 is itself, and
+    /// any other (a negative one, a larger one) is mixed down from all of its
+    /// bits, so two seeds are not one for sharing their low bits.
+    static func whole(_ seed: Int) -> Float {
+        if (0 ..< 1 << 24).contains(seed) { return Float(seed) }
+        return Float(mixedBits(UInt64(bitPattern: Int64(seed))) >> 40)
+    }
+
+    /// A field's age for a shader that keys a draw with it or reads its
+    /// parity: a whole number a float holds exactly. Up to 16,777,216 frames
+    /// it is the age; past that it cycles through the upper half of that
+    /// range, so it still changes every frame, keeps its parity, and never
+    /// reads 0 again.
+    static func age(_ age: Int) -> Float {
+        let limit = 1 << 24
+        guard age >= limit else { return Float(max(age, 0)) }
+        return Float(limit / 2 + age % (limit / 2))
+    }
+
     /// The generator's own mixing step, then the low seventeen bits.
     private static func mixed(_ bits: UInt64) -> Double {
+        Double(mixedBits(bits) % UInt64(limit))
+    }
+
+    private static func mixedBits(_ bits: UInt64) -> UInt64 {
         var z = bits &+ 0x9E37_79B9_7F4A_7C15
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
         z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
         z ^= z >> 31
-        return Double(z % UInt64(limit))
+        return z
     }
 }

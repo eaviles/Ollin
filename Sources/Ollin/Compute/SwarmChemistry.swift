@@ -458,7 +458,9 @@ public final class SwarmChemistry {
             // back out after it has flung someone clear.
             float2 accel = float2(0.0);
             float heading = mySpeed > 1e-4 ? atan2(vel.y, vel.x) : p.seedA;
-            float roll = hash12(float2(float(id) + 0.5, float(S.step) + float(S.seed) * 0.618));
+            // Each draw of a step is keyed by the particle, the step, and the
+            // seed moved on by a stride for which draw this is.
+            float roll = random(id, S.step, S.seed);
             if (neighbors > 0.0) {
                 float2 center = sumOffset / neighbors;
                 float2 avgVel = sumVel / neighbors;
@@ -474,7 +476,7 @@ public final class SwarmChemistry {
             // desired-minus-current the model borrowed from Boids, and the desired
             // speed is the only one a recipe carries: its own normal speed.
             if (neighbors <= 0.0 || roll < c4) {
-                float a = hash12(float2(float(S.step) + 1.5, float(id) + float(S.seed) * 0.318)) * 6.2831853;
+                float a = random(id, S.step, S.seed + 0x9E3779B9u) * 6.2831853;
                 accel += float2(cos(a), sin(a)) * normalSpeed - vel;
             }
 
@@ -506,11 +508,10 @@ public final class SwarmChemistry {
             float outLine = genesIn[src + 8u];
 
             if (S.transmits != 0u && winner != id) {
-                float mutRoll = hash12(float2(float(id) + 2.5, float(S.step) + float(S.seed) * 0.771));
+                float mutRoll = random(id, S.step, S.seed + 2u * 0x9E3779B9u);
                 if (mutRoll < S.mutationRate) {
                     for (uint k = 0u; k < 8u; ++k) {
-                        float n = hash12(float2(float(id) * 8.0 + float(k) + 3.5,
-                                                float(S.step) + float(S.seed) * 0.911)) * 2.0 - 1.0;
+                        float n = random(id, S.step, S.seed + (4u + k) * 0x9E3779B9u) * 2.0 - 1.0;
                         float span = ollin_chem_hi[k] - ollin_chem_lo[k];
                         // A nudge, not a fresh number, so a mutant is a variation on
                         // what it came from. The line it belongs to is unchanged.

@@ -90,7 +90,9 @@ static inline void ollin_pt_add(thread float3 &radiance, thread float &dropped,
 // Four uniform floats in [0,1) for one (pixel, sample, dimension) tuple.
 static inline float4 ollin_pt_rand4(uint2 gid, uint sampleIndex, uint dim) {
     uint4 h = ollin_pt_hash4(uint4(gid.x, gid.y, sampleIndex, dim));
-    return float4(h) * (1.0 / 4294967296.0);
+    // The top 24 bits, which a float holds exactly: a whole word times 2^-32
+    // rounds to 1 for its top 128 values.
+    return float4(h >> 8u) * (1.0 / 16777216.0);
 }
 
 // An orthonormal basis around `n` (the branchless frame-from-vector form).

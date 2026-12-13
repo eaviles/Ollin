@@ -1955,7 +1955,7 @@ extension MetalRenderer {
             // age, and the substep count in the rows the wrapper appends after their
             // own parameters.
             func simRows(pass: Int) -> [SIMD4<Float>] {
-                [SIMD4(texel.x, texel.y, Float(pass), Float(age)),
+                [SIMD4(texel.x, texel.y, Float(pass), ShaderSeed.age(age)),
                  SIMD4(Float(steps), Float(inputs.count), 0, 0)]
             }
             if let inject = kernel.inject {
@@ -1999,7 +1999,7 @@ extension MetalRenderer {
             // The texel row's z and w carry the pass index and the field's frame
             // age for a step that alternates or hashes by pass (the falling sand's
             // block tiling and friction coin). Every other step reads only xy.
-            let row = SIMD4<Float>(texel.x, texel.y, Float(i), Float(age))
+            let row = SIMD4<Float>(texel.x, texel.y, Float(i), ShaderSeed.age(age))
             encodeEffectFragment(step.name, inputs: [read] + step.extra, output: write,
                                  params: [row] + sim.params + sim.fieldRows(wrapsX: wrapsX, wrapsY: wrapsY),
                                  into: cb, format: format, sampler: sampler)
@@ -2529,10 +2529,16 @@ extension MetalRenderer {
         let bw = (width + side - 1) / side, bh = (height + side - 1) / side
         guard let blocks = acquireFilterTexture(width: bw, height: bh, pooled: pooled) else { return }
         let size = SIMD4<Float>(Float(width), Float(height), Float(side), Float(slot.frames))
+        // The periods gone by, counted here in double precision, and the share
+        // of the current one: a block's turn is then exact at any age.
+        let period = Double(config.period)
+        let turns = (Double(slot.frames) / period).rounded(.down)
+        let share = min(Float((Double(slot.frames) - turns * period) / period), Float(1).nextDown)
         encodeEffectFragment("ollin_mosh_blocks", inputs: [flowBack], output: blocks,
                              params: [size,
                                       SIMD4(config.amount, config.motion, config.wander, config.period),
-                                      SIMD4(config.drift.x, config.drift.y, Float(ShaderSeed.folded(config.seed)), 0)],
+                                      SIMD4(config.drift.x, config.drift.y, Float(ShaderSeed.folded(config.seed)), 0),
+                                      SIMD4(ShaderSeed.age(Int(turns)), max(share, 0), 0, 0)],
                              into: cb)
         encodeEffectFragment("ollin_mosh_decode", inputs: [histFront, seed, blocks], output: histBack,
                              params: [size], into: cb)

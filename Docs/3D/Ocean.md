@@ -49,9 +49,16 @@ override func draw() {
 **`waveHeight` is a measurement, not a dial.** It is the significant wave height in world
 units, which is what a sailor means by the height of a sea. That is the average height of
 the tallest third of the waves, which equals four times the standard deviation of the
-surface. Ask for 3 and the water stands 3, whatever else is set. The scale is worked
+surface. Ask for 3 and the sea stands 3, whatever the wind and the grid. The one exception is a
+wind too light to raise a wave the grid can hold: that sea is flat. The scale is worked
 out from a closed form of the spectrum rather than tuned by eye. The height holds across
 grid sizes and wind speeds, and the tests measure it from the GPU's own output.
+
+That height is what a sea's seeds stand at between them, and one seed is one draw of the
+waves. In a light wind many short waves share the height, so a seed stands within a tenth
+of it. In a strong wind on a small patch a few long waves carry most of it. Over sixteen
+seeds the `storm` preset stood between 4.5 and 10.4 for the 6.5 it asks. Where the exact
+height matters, try another `seed`, or a larger `patchSize`, which gives the long waves room.
 
 **`windSpeed` decides *which* waves carry that height.** The longest wave a wind can raise
 grows with the square of the wind speed. So a high value moves the energy into long, slow
@@ -177,8 +184,10 @@ over 512. Doubling either the grid or the field costs about a millisecond at thi
 
 The spectrum is the Phillips form for a wind-driven sea. It is written from Tessendorf's
 published account and credited in [`ATTRIBUTION.md`](../../ATTRIBUTION.md). Each wave vector
-gets an amplitude from that spectrum and a random phase. The phase is Gaussian, drawn by
-Box-Muller from a hash of the grid position, so the same seed gives the same sea. Each wave
+gets an amplitude from that spectrum, times a draw with two Gaussian parts, which gives the
+wave a random phase and a random share of the height. The draw is Box-Muller's, from a
+whole-number hash of the wave's place in the grid and the seed, so the same
+seed gives the same sea and every seed a sea of its own. Each wave
 then turns at its own deep-water frequency, `sqrt(g·k)`.
 
 Two complex fields share the one transform. The height goes in the first pair of channels.
@@ -187,11 +196,12 @@ the second pair. One inverse transform therefore carries the whole surface. The 
 the fold out of the same result, as the Jacobian of the sideways shift. That costs four
 neighbor reads and no second transform.
 
-The amplitude scale is what makes `waveHeight` exact. The height at a point is the sum of
-every wave in the field. Its variance is therefore the sum of the spectrum over the whole
-grid. That sum is a closed form of the sea state. The CPU works it out once per sea state and
-scales the spectrum by it. That scaling is what makes `waveHeight` a measurement, and it
-keeps the height steady when the resolution or the wind changes.
+The amplitude scale is what makes `waveHeight` a measurement. The height at a point is the
+sum of every wave in the field. Its expected variance is therefore the sum of the spectrum
+over the whole grid. That sum is a closed form of the sea state. The CPU works it out once
+per sea state and scales the spectrum by it, which keeps the height steady when the
+resolution or the wind changes. Each wave's own amplitude is still a random draw, which is
+why one seed stands a little over or under the height asked.
 
 ---
 

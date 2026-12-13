@@ -426,11 +426,12 @@ struct TapeAndLensTests {
     final class Lines: Sketch {
         var phase = 0.0
         var flicker = 0.0
+        var seed = 4
         override var canvasSize: CanvasSize { .square(TapeAndLensTests.side) }
         override func draw() {
             background(.clear)
             drawImage(generate(.scratches(count: 10, thickness: 1.5, length: 1, flicker: flicker,
-                                          color: .white, phase: phase, seed: 4)).image, 0, 0)
+                                          color: .white, phase: phase, seed: seed)).image, 0, 0)
         }
     }
 
@@ -450,5 +451,115 @@ struct TapeAndLensTests {
             if abs(px.channel(3, x, 120) - next.channel(3, x, 120)) <= 1 { held += 1 } else { moved += 1 }
         }
         #expect(held >= 3 * moved, "the lines hold still: \(held) held, \(moved) moved")
+    }
+
+    /// Every bit of a seed counts: seeds that share their low bits are other
+    /// scratches, and one seed is the same scratches twice.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func scratchSeedsFarApartAreOtherScratches() throws {
+        func row(_ seed: Int) throws -> [Int] {
+            let lines = Lines(); lines.phase = 0.5; lines.seed = seed
+            let px = Pixels(try OllinApp.image(of: lines, frame: 1))
+            return (0 ..< Self.side).map { px.channel(3, $0, 120) }
+        }
+        let home = try row(4)
+        #expect(try row(4) == home)
+        for far in [4 + 4096, 4 + 16_777_216, -4] {
+            let other = try row(far)
+            let changed = zip(home, other).filter { abs($0 - $1) > 8 }.count
+            #expect(changed > 4, "seed \(far) draws seed 4's scratches (\(changed) px differ)")
+        }
+    }
+
+    // MARK: Draws of their own
+
+    /// A flat gray layer through one look, or as it is.
+    final class Flat: Sketch {
+        var filter: Filter?
+        override var canvasSize: CanvasSize { .square(TapeAndLensTests.side) }
+        override func draw() {
+            background(.black)
+            let scene = makeRenderTarget()
+            withTarget(scene) { background(Color(white: 0.5)) }
+            drawImage((filter.map { scene.filtered($0) } ?? scene).image, 0, 0)
+        }
+    }
+
+    /// The tape's tear and the film grain both roll a number a pixel, and with
+    /// every setting left alone both would key it by the pixel and 0. Each has
+    /// a constant of its own in its key, so the grain over a torn line is not
+    /// the tear's own noise again.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func twoLooksOnOnePixelDrawApart() throws {
+        func noise(_ filter: Filter) throws -> [Double] {
+            let s = Flat(); s.filter = filter
+            let px = Pixels(try OllinApp.image(of: s, frame: 1))
+            var out: [Double] = []
+            // The head-switch tear is the bottom lines; a row's own mean is the
+            // tape's slow bar of brightness, which is not noise.
+            for y in Self.side - 6 ..< Self.side {
+                let row = (0 ..< Self.side).map { Double(px.channel(1, $0, y)) }
+                let mean = row.reduce(0, +) / Double(row.count)
+                out += row.map { $0 - mean }
+            }
+            return out
+        }
+        let tear = try noise(.vhs(smear: 0, jitter: 0, damage: 1, amount: 1, phase: 0))
+        let grain = try noise(.filmGrain(amount: 0.3, size: 1, seed: 0))
+        func spread(_ v: [Double]) -> Double { (v.map { $0 * $0 }.reduce(0, +) / Double(v.count)).squareRoot() }
+        #expect(spread(tear) > 2 && spread(grain) > 2,
+                "both looks put noise on the bottom lines: \(spread(tear)), \(spread(grain))")
+        let together = zip(tear, grain).map { $0 * $1 }.reduce(0, +) / Double(tear.count)
+        let correlation = together / (spread(tear) * spread(grain))
+        #expect(abs(correlation) < 0.12, "the grain repeats the tear's noise: \(correlation)")
+    }
+
+    /// With flicker, a scratch's lane rolls again every frame of the film:
+    /// two frames a 24th of a second apart are not the same lines.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func scratchesFlickerFrameByFrame() throws {
+        func row(_ phase: Double) throws -> [Int] {
+            let lines = Lines(); lines.phase = phase; lines.flicker = 1
+            let px = Pixels(try OllinApp.image(of: lines, frame: 1))
+            return (0 ..< Self.side).map { px.channel(3, $0, 120) }
+        }
+        var changed = 0
+        var last = try row(0.5)
+        for k in 1 ... 4 {
+            let next = try row(0.5 + Double(k) / 24)
+            changed += zip(last, next).filter { abs($0 - $1) > 8 }.count
+            last = next
+        }
+        #expect(changed >= 8, "four frames of full flicker changed \(changed) px of a row")
+    }
+
+    /// A block's fate is rolled again each period: with half the blocks held
+    /// and a short period, the blocks held a few periods on are other blocks.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aBlockRollsItsFateAgainEachPeriod() throws {
+        func held(_ frame: Int) throws -> [Bool] {
+            let plain = Mosh()
+            let mosh = Mosh(); mosh.sim = .datamosh(amount: 0.5, blockSize: 16, period: 3)
+            let a = Pixels(try OllinApp.image(of: plain, frame: frame))
+            let b = Pixels(try OllinApp.image(of: mosh, frame: frame))
+            var out: [Bool] = []
+            for by in 0 ..< Self.side / 16 {
+                for bx in 0 ..< Self.side / 16 {
+                    var worst = 0
+                    for y in by * 16 ..< by * 16 + 16 {
+                        for x in bx * 16 ..< bx * 16 + 16 {
+                            worst = max(worst, abs(a.channel(0, x, y) - b.channel(0, x, y)))
+                        }
+                    }
+                    out.append(worst > 12)
+                }
+            }
+            return out
+        }
+        let early = try held(5), late = try held(17)
+        let share = Double(early.filter { $0 }.count) / Double(early.count)
+        #expect(share > 0.15 && share < 0.85, "about half the blocks are held: \(share)")
+        let turned = zip(early, late).filter { $0 != $1 }.count
+        #expect(turned > early.count / 8, "four periods on, \(turned) of \(early.count) blocks changed fate")
     }
 }

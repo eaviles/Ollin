@@ -174,7 +174,7 @@ public struct Ocean: Hashable, Sendable {
             SIMD4(Float(resolution), Float(patchSize), Float(windSpeed),
                   Float(windDirection * Double.pi / 180)),
             SIMD4(Float(amplitude), Float(smallestWave), Float(spread),
-                  Float(Double(seed % 4096))),
+                  ShaderSeed.whole(seed)),
             SIMD4(Float(time), Float(loopStep), 0, 0)
         ]
     }

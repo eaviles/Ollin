@@ -15,16 +15,16 @@ import Ollin
 /// In the snippet you read and write the particle's fields as plain locals
 /// (`position`, `velocity`, `color`, `size`, `life`, `seedA`/`seedB`), with `id`
 /// (this particle's index), `u` (per-frame constants: `u.time`, `u.dt`,
-/// `u.resolution`, …), and the shader-library helpers (`hash12`, `curlNoise`, …) in scope.
+/// `u.resolution`, …), and the shader-library helpers (`random2`, `curlNoise`, …) in scope.
 @main
 final class CurlField_Example: Sketch {
     lazy var sand = Particles(count: 1_000_000, step: """
         // Respawn the dead at a fresh spot with a staggered lifetime, so the field
-        // never empties or pulses all at once (seedA decorrelates each respawn).
+        // never empties or pulses all at once. Each draw is keyed by the particle
+        // and the frame, so every respawn is a place of its own.
         if (life <= 0.0) {
-            position = hash22(float2(id, seedA + float(u.frameCount))) * u.resolution;
-            life = 0.4 + hash12(float2(seedA, id)) * 1.1;
-            seedA += 1.0;
+            position = random2(id, u.frameCount) * u.resolution;
+            life = 0.4 + random(id, u.frameCount, 1u) * 1.1;
         }
 
         // Curl noise: a smooth, divergence-free flow field that slowly drifts.

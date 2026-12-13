@@ -316,7 +316,7 @@ The measure to watch is the share of an agent's neighbors that are its own kind.
 
 The **Ising model** is a grid of atoms, each a small magnet pointing up or down. Each wants to agree with its neighbors, and all of them are shaken by heat. It is the oldest model of a magnet and the simplest system in physics with a phase transition. It is for a picture of order freezing out of noise, and of the critical point between. Wilhelm Lenz proposed it in 1920 and his student Ernst Ising solved the one-dimensional chain in his 1925 paper, finding no magnet in it. The two-dimensional grid has one, and Lars Onsager's 1944 solution located where it appears. The rule that runs it here is the Metropolis algorithm. Nicholas Metropolis, Arianna and Marshall Rosenbluth, and Augusta and Edward Teller published it in 1953. It was the first Monte Carlo method of its kind, a method that answers a question by rolling dice many times. `.ising` is that grid on the GPU:
 
-<img src="Images/25-Automata/Ising.jpg" alt="Three square panels of navy and cream cells. Left, two domains split by one wavy boundary, navy across the left third and cream across the rest, with a few stray single cells. Middle, patches inside patches at every size, from single cells to broad regions. Right, an even fine speckle of the two colors with no patches at all" width="700">
+<img src="Images/25-Automata/Ising.jpg" alt="Three square panels of navy and cream cells. Left, navy from edge to edge, with a few stray single cream cells. Middle, patches inside patches at every size, from single cells to broad regions. Right, an even fine speckle of the two colors with no patches at all" width="700">
 
 ```swift
 var spins: SimField!

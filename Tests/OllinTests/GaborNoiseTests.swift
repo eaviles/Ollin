@@ -64,6 +64,25 @@ struct GaborNoiseTests {
         return best
     }
 
+    /// The field's own numbers, recorded. A change to what the paths share
+    /// (a cell's seed, a draw, the kernel, the gain) moves them, where a
+    /// comparison of one path against another follows the change.
+    @Test func theFieldIsTheOneRecorded() {
+        let plain = GaborNoise(wavelength: 16, seed: 3)
+        let turned = GaborNoise(wavelength: 9, bandwidth: 2.5, angle: 0.7, spread: 0.4,
+                                impulses: 24, phase: 1.3, seed: 11)
+        let recorded: [(GaborNoise, Double, Double, UInt64)] = [
+            (plain, 3, 4, 0x3fdd1e9f2fb37280), (plain, 40.5, -17.25, 0x3fd95913d3de6a2b),
+            (plain, -200, 9, 0x3fe4087bf782248f), (plain, -3.5, -77.125, 0x3fe4c6be2b0b30de),
+            (turned, 3, 4, 0x3fddf670d0b312b0), (turned, 40.5, -17.25, 0x3fdb29e7e41b2b26),
+            (turned, -200, 9, 0x3fe458ccc6853ae2), (turned, -3.5, -77.125, 0x3fe8b2e0ce0661e4),
+        ]
+        for (noise, x, y, bits) in recorded {
+            let value = noise.value(x, y)
+            #expect(value.bitPattern == bits, "at \(x), \(y): 0x\(String(value.bitPattern, radix: 16)) (\(value))")
+        }
+    }
+
     @Test func theFieldIsCenteredAndScaledToThreeSigma() {
         let v = field(GaborNoise(wavelength: 16, seed: 3))
         #expect(abs(mean(v) - 0.5) < 0.02, "a zero-mean noise sits at mid-gray, got \(mean(v))")
@@ -137,6 +156,48 @@ struct GaborNoiseTests {
         }
     }
 
+    @Test func theContrastHoldsWhereverThePhaseSits() {
+        // At a wide band the wave is as long as the blob that carries it, so
+        // how much a kernel adds depends on where the wave sits under the
+        // blob. The gain follows the phase, and the field keeps its spread.
+        for bandwidth in [0.5, 2.0, 4.0] {
+            for phase in [0.0, Double.pi / 4, Double.pi / 2, 2.2] {
+                let noise = GaborNoise(wavelength: 64, bandwidth: bandwidth, angle: 0, spread: 0,
+                                       impulses: 32, phase: phase, seed: 7)
+                var dice = SplitMix64(seed: 3)
+                var values: [Float] = []
+                for _ in 0 ..< 65_536 {
+                    values.append(Float(noise.value(Double.random(in: 0 ..< 8192, using: &dice),
+                                                    Double.random(in: 0 ..< 8192, using: &dice))))
+                }
+                let spread = standardDeviation(values)
+                #expect(abs(spread - 0.165) < 0.008,
+                        "bandwidth \(bandwidth), phase \(phase): the field's spread is \(spread)")
+            }
+        }
+    }
+
+    @Test func aCellDoesNotShareItsImpulsesWithTheCellOppositeIt() {
+        // A cell and the one opposite it through the origin are two cells:
+        // each draws its impulses from a seed of its own.
+        let noise = GaborNoise(wavelength: 16, seed: 7)
+        var opposite = 0, mirrored = 0, total = 0
+        for i in 1 ... 256 {
+            for j in 1 ... 256 {
+                total += 1
+                if noise.cellSeed(i, j) == noise.cellSeed(-i, -j) { opposite += 1 }
+                if noise.cellSeed(i, j) == noise.cellSeed(-i, j) || noise.cellSeed(i, j) == noise.cellSeed(i, -j) {
+                    mirrored += 1
+                }
+            }
+        }
+        #expect(opposite == 0, "\(opposite) of \(total) cells share a seed with the cell opposite")
+        #expect(mirrored == 0, "\(mirrored) of \(total) cells share a seed with a mirror cell")
+        // A cell with no negative coordinate keeps the seed it had.
+        #expect(noise.cellSeed(3, 5) == 0x72E8_A359)
+        #expect(noise.cellSeed(0, 0) == 0xDF38_F4E7)
+    }
+
     @Test func theSeedPicksTheField() {
         let a = field(GaborNoise(wavelength: 16, seed: 1), n: 64)
         let again = field(GaborNoise(wavelength: 16, seed: 1), n: 64)
@@ -201,32 +262,40 @@ struct GaborNoiseTests {
 
     @Test(.enabled(if: Snapshot.hasMetal))
     func theGeneratorPaintsTheFieldTheCPUComputes() throws {
-        let probe = GaborProbe()
-        let image = try OllinApp.image(of: probe, frame: 1)
-        let painted = linearField(of: image)
-        let computed = field(probe.noise, n: 256)
-        var total: Float = 0, far = 0
-        for (a, b) in zip(painted, computed) {
-            let d = abs(a - b)
-            total += d
-            if d > 0.03 { far += 1 }
+        // A narrow band at phase 0, then a wide band a fifth of a turn along,
+        // where the kernel's phase is part of its contrast.
+        let fields = [GaborNoise(wavelength: 18, bandwidth: 0.4, angle: 0.6, spread: 0.8, seed: 21),
+                      GaborNoise(wavelength: 18, bandwidth: 2.5, angle: 0.6, spread: 0.8, phase: 1.3, seed: 21)]
+        for noise in fields {
+            let probe = GaborProbe()
+            probe.noise = noise
+            let image = try OllinApp.image(of: probe, frame: 1)
+            let painted = linearField(of: image)
+            let computed = field(noise, n: 256)
+            var total: Float = 0, far = 0
+            for (a, b) in zip(painted, computed) {
+                let d = abs(a - b)
+                total += d
+                if d > 0.03 { far += 1 }
+            }
+            let meanGap = total / Float(painted.count)
+            let name = "bandwidth \(noise.bandwidth), phase \(noise.phase)"
+            #expect(meanGap < 0.006, "\(name): the mean gap is the dither and the 8-bit step: \(meanGap)")
+            #expect(Float(far) / Float(painted.count) < 0.005,
+                    "\(name): \(far) pixels differ by more than 0.03 in linear light")
         }
-        let meanGap = total / Float(painted.count)
-        #expect(meanGap < 0.006, "the mean gap is the dither and the 8-bit step: \(meanGap)")
-        #expect(Float(far) / Float(painted.count) < 0.005,
-                "\(far) pixels differ by more than 0.03 in linear light")
     }
 }
 
 /// A 256-pixel canvas filled by the generator with the parameters the CPU form
 /// is asked with, drawn at 1:1 so pixel (x, y) is the field at (x + 0.5, y + 0.5).
 private final class GaborProbe: Sketch {
-    let noise = GaborNoise(wavelength: 18, bandwidth: 0.4, angle: 0.6, spread: 0.8, seed: 21)
+    var noise = GaborNoise(wavelength: 18, bandwidth: 0.4, angle: 0.6, spread: 0.8, seed: 21)
     override var canvasSize: CanvasSize { .square(256) }
     override func draw() {
         let layer = generate(.gaborNoise(wavelength: noise.wavelength, bandwidth: noise.bandwidth,
                                          angle: noise.angle, spread: noise.spread,
-                                         impulses: noise.impulses, seed: noise.seed),
+                                         impulses: noise.impulses, phase: noise.phase, seed: noise.seed),
                              width: 256, height: 256)
         drawImage(layer.image, 0, 0)
     }

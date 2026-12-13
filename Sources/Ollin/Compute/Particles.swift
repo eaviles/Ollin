@@ -38,7 +38,7 @@ public enum ParticleStyle: Sendable, Equatable {
 /// ```swift
 /// lazy var sand = Particles(count: 1_000_000, step: """
 ///     if (life <= 0.0) {                       // (re)spawn the dead
-///         position = hash22(float2(id, u.frameCount)) * u.resolution;
+///         position = random2(id, u.frameCount) * u.resolution;
 ///         life = 1.0;
 ///     }
 ///     position += curlNoise(position * 0.003 + u.time * 0.1) * 60.0 * u.dt;

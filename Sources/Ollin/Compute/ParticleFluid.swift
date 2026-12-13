@@ -248,7 +248,7 @@ public final class ParticleFluid {
         // Fallback direction for a fully coincident pair: a fixed per-particle
         // angle, so the pair separates instead of dividing by zero.
         static inline float2 ollin_sph_apart(uint id) {
-            float a = hash11(float(id) * 0.6180339887) * 6.2831853;
+            float a = random(id, 0x5F1D0A9Bu) * 6.2831853;
             return float2(cos(a), sin(a));
         }
 

@@ -566,6 +566,22 @@ struct StateAutomataTests {
         #expect(first != other)
     }
 
+    /// A rule's rolls are not the numbers its seeded start was filled from. A
+    /// cell that rolls the number that set its spin flips one way more often
+    /// than the other, and at the critical temperature that lean grows: with
+    /// one key for both, every seed's field stood a tenth magnetized the same
+    /// way after one sweep. Over eight seeds the mean spin after a sweep is
+    /// within the noise of the count.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aSeededStartLeansNeitherWay() throws {
+        var total = 0.0
+        for seed in 1 ... 8 {
+            let after = try grid(probe(.ising(seed: Double(seed)), stamps: []), generations: 1, levels: 2)
+            total += Double(after.joined().reduce(0) { $0 + ($1 * 2 - 1) }) / 4096
+        }
+        #expect(abs(total / 8) < 0.03, "the mean spin over eight seeds is \(total / 8)")
+    }
+
     /// The mean spin, up as +1 and down as -1, as a magnitude.
     private func magnetization(_ g: [[Int]]) -> Double {
         abs(Double(g.joined().reduce(0) { $0 + ($1 * 2 - 1) })) / 4096

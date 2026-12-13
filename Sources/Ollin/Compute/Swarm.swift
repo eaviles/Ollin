@@ -308,7 +308,7 @@ public final class Swarm {
             if (s.wander > 0.0) {
                 // A random *walk* on the angle, not a fresh random force each step:
                 // that is what makes the roaming hold a turn instead of twitching.
-                float jitter = hash12(float2(float(id) + 0.5, float(u.frameCount) + 0.5)) * 2.0 - 1.0;
+                float jitter = random(id, u.frameCount, 0x5A2B3D07u) * 2.0 - 1.0;
                 float angle = p.seedB + jitter * s.wanderRate * s.dt;
                 p.seedB = angle;
                 float2 circleCenter = p.position + fwd * s.wanderDistance;

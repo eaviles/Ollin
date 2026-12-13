@@ -13,19 +13,18 @@ final class PictureSteering: Sketch {
     static let step = """
         float x0 = custom.y, w = custom.z;
         if (life <= 0.0 || position.x < x0 || position.x > x0 + w) {
-            float2 r = hash22(float2(float(id) * 0.61, seedA + float(u.frameCount)));
+            float2 r = random2(id, u.frameCount);
             position = float2(x0 + r.x * w, r.y * u.resolution.y);
-            float a = hash12(float2(seedA, float(id))) * 6.2831853;
+            float a = random(id, u.frameCount, 1u) * 6.2831853;
             velocity = float2(cos(a), sin(a));
-            life = 2.0 + hash12(float2(float(id), seedA + 7.0)) * 4.0;
-            seedA += 1.0;
+            life = 2.0 + random(id, u.frameCount, 2u) * 4.0;
         }
         float2 heading = normalize(velocity);
         float2 side = float2(-heading.y, heading.x);
         float left = picture(0, position + (heading + side * 0.6) * 16.0).r;
         float right = picture(0, position + (heading - side * 0.6) * 16.0).r;
         float here = picture(0, position).r;
-        float wander = hash12(float2(float(id), float(u.frameCount))) * 2.0 - 1.0;
+        float wander = random(id, u.frameCount, 3u) * 2.0 - 1.0;
         velocity = rotate2D(heading, ((left - right) * custom.x + wander * 2.0) * u.dt);
         position += velocity * 120.0 * u.dt;
         life -= u.dt * (1.0 + 4.0 * (1.0 - saturate(here * 2.0)));
