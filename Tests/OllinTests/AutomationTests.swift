@@ -534,7 +534,9 @@ struct FormulaTrackTests {
             return sketch.drift
         }
         #expect(run(seed: 7) == run(seed: 7))
-        #expect(run(seed: 7) != run(seed: 8))
+        // A line has four curves to give any one cell, so one pair of seeds
+        // can agree there; eight seeds do not.
+        #expect(Set((7 ... 14).map(run)).count > 1)
     }
 
     /// A track hands the fields it is given to its formulas, the whole

@@ -22,7 +22,7 @@ final class TraceSteps: Sketch {
     override func draw() {
         background(paper)
         textSize(17)
-        seed(4)
+        seed(60)
         let field = flowField(scale: 0.0014, z: 0.7)
 
         // The field everywhere, as faint needles.

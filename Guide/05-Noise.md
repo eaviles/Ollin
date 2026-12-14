@@ -57,7 +57,7 @@ The `* 0.4` in `Glide` and the `* 0.3` after it are the number that sets a noise
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Images/05-Noise/NoiseZoom-dark.jpg">
-  <img src="Images/05-Noise/NoiseZoom.jpg" alt="Three framed panels sampling the same noise field with multipliers 0.004, 0.015, and 0.06, the curve going from one gentle valley to rolling hills to busy wiggles" width="680">
+  <img src="Images/05-Noise/NoiseZoom.jpg" alt="Three framed panels sampling the same noise field with multipliers 0.004, 0.015, and 0.06, the curve going from one gentle hill to rolling hills to busy wiggles" width="680">
 </picture>
 
 Tiny steps stay on one hillside, so the result glides. Bigger steps cross whole hills between asks, so the result gets busy. Steps that are too big land on unrelated terrain every time, and noise stops looking smooth at all. If your noise ever looks like static, your multiplier is too big.
@@ -109,7 +109,7 @@ The grays hide one thing. To reach all the way to black and to white, `noise` st
   <img src="Images/05-Noise/NoiseUnclamped.jpg" alt="Two readings of one row of a noise field between lines marked 1 and 0: in the upper one the curve runs flat along each line for a stretch, marked heavily; in the lower one the same curve passes through both lines and comes back, with no flat stretch" width="680">
 </picture>
 
-When a curve should never rest, ask for the field before the cut:
+When a curve should not be held at the ends, ask for the field before the cut:
 
 ```swift
 let lift = noise(x * 0.006, y * 0.006, clamped: false)
@@ -160,7 +160,7 @@ let n = noise(x * 0.004) * 0.7 + noise(x * 0.03) * 0.3
 
 The big-scale sample carries most of the weight and decides the composition. The small-scale sample gets the rest and supplies the grain. The weights should sum to about 1 so `n` stays in `0...1`. Graphics people call these layers *octaves* and stack four or five of them, each layer half the size and half the weight of the last. The technique's name is fractal noise, and it is two lines of arithmetic.
 
-Ollin also packages the stack as one call, `fbm`. The name is short for fractional Brownian motion, the mathematical name for this kind of layering. `fbm(x * 0.004)` layers four octaves, each half the size and half the weight of the one before, and still fills `0...1`. Three arguments tune it. The `octaves:` argument is how many layers. The `gain:` argument is how fast the weights shrink, and `lacunarity:` is how fast the features shrink. `fbm(x, octaves: 1)` is plain `noise` again, so there is nothing new to unlearn. It comes in the same shapes as `noise` does, such as `fbm(x, y)` and `signedFbm`. There is also `fbm(x, y, loop:)`, for layered weather that comes home each lap.
+Ollin also packages the stack as one call, `fbm`. The name is short for fractional Brownian motion, the mathematical name for this kind of layering. `fbm(x * 0.004)` layers four octaves, each half the size and half the weight of the one before, and still stays in `0...1`. Three arguments tune it. The `octaves:` argument is how many layers. The `gain:` argument is how fast the weights shrink, and `lacunarity:` is how fast the features shrink. `fbm(x, octaves: 1)` is plain `noise` again, so there is nothing new to unlearn. The two lines above read both layers around the same place. `fbm` moves each layer along the field by a fixed step, so its layers are not all centered on one point. It comes in the shapes `noise` does with one, two, or three coordinates, such as `fbm(x, y)` and `signedFbm`. There is also `fbm(x, y, loop:)`, for layered weather that comes home each lap.
 
 ## Putting it together: a meadow in the wind
 
@@ -249,7 +249,7 @@ The meadow asked one landscape, the classic `noise`, at two zoom levels. Once yo
 
 ### The same idea on triangles: `simplexNoise`
 
-`simplexNoise` is the same idea as `noise`, smooth and coherent. But its landscape is laid out on triangles, where the classic one is laid out on squares. The practical difference is grain. Simplex is even in every direction. The classic field carries a faint left-right and up-down bias, which you can sometimes spot in big soft washes. So simplex is the one to try when a wash looks combed. Ken Perlin designed it in 2001 as a redesign of his own function. The two take identical inputs, so trying both is a one-word edit, and `signedSimplexNoise` swings `-1...1`:
+`simplexNoise` is the same idea as `noise`, smooth and coherent. But its landscape is laid out on triangles, where the classic one is laid out on squares. The practical difference is grain. Simplex is more even from one direction to the next. The classic field carries a faint left-right and up-down bias, which you can sometimes spot in big soft washes. So simplex is the one to try when a wash looks combed. Ken Perlin designed it in 2001 as a redesign of his own function. The two take identical inputs, so trying both is a one-word edit, and `signedSimplexNoise` swings `-1...1`:
 
 ```swift
 let n = simplexNoise(x * 0.006, y * 0.006)

@@ -7,15 +7,15 @@ import Ollin
 
 final class ArrowWalk: Sketch {
     override func setup() {
-        noiseSeed(8)
+        noiseSeed(2)
     }
 
     override func draw() {
         background(Color(hex: 0xF7F5F1))
 
         let home = Vector2(width * 0.3, height * 0.68)
-        var target = Vector2(noise(time * 0.25, 3) * width,
-                             noise(time * 0.25, 77) * height * 0.55)
+        var target = Vector2(noise(time * 0.25, 3.3) * width,
+                             noise(time * 0.25, 77.7) * height * 0.55)
         if mouseIsPressed { target = Vector2(mouseX, mouseY) }
 
         let trip = target - home            // the arrow from here to there

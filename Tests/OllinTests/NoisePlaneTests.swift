@@ -10,32 +10,34 @@ import Foundation
 @Suite
 struct NoisePlaneTests {
 
-    /// The reference corner pull: the hash's low four bits pick one of the
-    /// twelve cube-edge directions (four of them twice) and dot it with the
-    /// offset. Written from the bit selection, not from the field's table.
+    /// The reference corner pull: the hash's remainder by twelve picks one of
+    /// the twelve cube-edge directions, which is dotted with the offset.
+    /// Written from the list below, not from the field's table.
     private static func edgePull(_ hash: Int, _ x: Double, _ y: Double, _ z: Double) -> Double {
-        let h = hash & 15
-        let u = h < 8 ? x : y
-        let v = h < 4 ? y : (h == 12 || h == 14 ? x : z)
-        return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v)
+        let g = edges[hash % 12]
+        return g.x * x + g.y * y + g.z * z
     }
 
     private static func fade(_ t: Double) -> Double { t * t * t * (t * (t * 6 - 15) + 10) }
     private static func blend(_ t: Double, _ a: Double, _ b: Double) -> Double { a + t * (b - a) }
 
-    /// The reference field: eight corners, three blends, the contrast gain of 2.
-    private static func reference(_ perm: [Int], _ x: Double, _ y: Double, _ z: Double) -> Double {
+    /// The reference field: eight corners, three blends, the contrast gain of
+    /// 2. A corner hashes through the seed's table to an index, and its
+    /// direction is the one the seed's second shuffle names under that index.
+    private static func reference(_ perm: [Int], _ directions: [Int],
+                                  _ x: Double, _ y: Double, _ z: Double) -> Double {
+        func named(_ index: Int) -> Int { directions[index] }
         let xi = Int(floor(x)) & 255, yi = Int(floor(y)) & 255, zi = Int(floor(z)) & 255
         let xf = x - floor(x), yf = y - floor(y), zf = z - floor(z)
         let u = fade(xf), v = fade(yf), w = fade(zf)
         let a = perm[xi] + yi, aa = perm[a] + zi, ab = perm[a + 1] + zi
         let b = perm[xi + 1] + yi, ba = perm[b] + zi, bb = perm[b + 1] + zi
         let lower = blend(v,
-            blend(u, edgePull(perm[aa], xf, yf, zf), edgePull(perm[ba], xf - 1, yf, zf)),
-            blend(u, edgePull(perm[ab], xf, yf - 1, zf), edgePull(perm[bb], xf - 1, yf - 1, zf)))
+            blend(u, edgePull(named(aa), xf, yf, zf), edgePull(named(ba), xf - 1, yf, zf)),
+            blend(u, edgePull(named(ab), xf, yf - 1, zf), edgePull(named(bb), xf - 1, yf - 1, zf)))
         let upper = blend(v,
-            blend(u, edgePull(perm[aa + 1], xf, yf, zf - 1), edgePull(perm[ba + 1], xf - 1, yf, zf - 1)),
-            blend(u, edgePull(perm[ab + 1], xf, yf - 1, zf - 1), edgePull(perm[bb + 1], xf - 1, yf - 1, zf - 1)))
+            blend(u, edgePull(named(aa + 1), xf, yf, zf - 1), edgePull(named(ba + 1), xf - 1, yf, zf - 1)),
+            blend(u, edgePull(named(ab + 1), xf, yf - 1, zf - 1), edgePull(named(bb + 1), xf - 1, yf - 1, zf - 1)))
         return blend(w, lower, upper) * 2
     }
 
@@ -55,9 +57,9 @@ struct NoisePlaneTests {
     @Test func theFieldIsTheReferenceConstruction() {
         for seed in [0, 7, 99_999] as [UInt64] {
             let perlin = PerlinNoise(seed: seed)
-            let perm = PerlinNoise.permutation(seed: seed)
+            let (perm, directions) = NoiseTables.shuffles(seed: seed)
             for (x, y, z) in Self.points(4_000, seed: seed &+ 1) {
-                #expect(perlin.unclampedSignedValue(x, y, z) == Self.reference(perm, x, y, z),
+                #expect(perlin.unclampedSignedValue(x, y, z) == Self.reference(perm, directions, x, y, z),
                         "seed \(seed) at (\(x), \(y), \(z))")
             }
         }
@@ -94,9 +96,11 @@ struct NoisePlaneTests {
             #expect(fields.signedNoise(sx, sy) == fields.signedNoise(sx, sy, 0))
             #expect(fields.noise(sx, sy, clamped: false) == fields.noise(sx, sy, 0, clamped: false))
             #expect(fields.signedNoise(sx, sy, clamped: false) == fields.signedNoise(sx, sy, 0, clamped: false))
-            #expect(fields.fbm(sx, sy) == fields.fbm(sx, sy, 0))
-            #expect(fields.turbulence(sx, sy) == fields.turbulence(sx, sy, 0))
-            #expect(fields.ridgedFbm(sx, sy) == fields.ridgedFbm(sx, sy, 0))
+            // A layered sum is the field through its first layer. Past it a
+            // sum in the plane stays in the plane and one in space does not.
+            #expect(fields.fbm(sx, sy, octaves: 1) == fields.fbm(sx, sy, 0, octaves: 1))
+            #expect(fields.turbulence(sx, sy, octaves: 1) == fields.turbulence(sx, sy, 0, octaves: 1))
+            #expect(fields.ridgedFbm(sx, sy, octaves: 1) == fields.ridgedFbm(sx, sy, 0, octaves: 1))
             let flow = fields.curlNoise(sx, sy)
             let slope = fields.perlin.gradient(sx, sy, 0)
             #expect(flow.x == slope.y && flow.y == -slope.x)
@@ -114,14 +118,16 @@ struct NoisePlaneTests {
         }
     }
 
-    /// The simplex field written out the long way: the corner hash through
-    /// the table three (or four) times, its gradient by a division into the
-    /// twelve edge directions, every read checked.
+    /// The twelve edge directions both lattice fields pick from, the four in
+    /// the plane first.
     private static let edges: [SIMD3<Double>] = [
         .init(1, 1, 0), .init(-1, 1, 0), .init(1, -1, 0), .init(-1, -1, 0),
         .init(1, 0, 1), .init(-1, 0, 1), .init(1, 0, -1), .init(-1, 0, -1),
         .init(0, 1, 1), .init(0, -1, 1), .init(0, 1, -1), .init(0, -1, -1),
     ]
+    /// The simplex field written out the long way: the corner hash through
+    /// the table twice in the plane and three times in space, its gradient
+    /// by a division into the twelve edge directions, every read checked.
     private static func kernel(_ x: Double, _ y: Double, _ z: Double, _ hash: Int) -> Double {
         var t = 0.5 - x * x - y * y - z * z
         if t < 0 { return 0 }
@@ -193,22 +199,24 @@ struct NoisePlaneTests {
     }
 
     @Test func theLineAndTheLoopingFieldsReturnTheirRecordedNumbers() {
-        // The line and the looping forms (the 4D and 5D lattices) walk the
-        // same shuffled table. These are the numbers seed 7 gave when every
-        // walk read a table of its own with checked reads, bit for bit.
+        // The line reads the signs of the seed's second shuffle, and the
+        // looping forms walk its first: a looping line through the field in
+        // space, a looping plane and a looping space through the 4D and 5D
+        // lattices, and looping layers through the 4D one at each layer's
+        // own place. These are seed 7's numbers, bit for bit.
         let fields = NoiseFields(seed: 7)
         let points: [(Double, Double, Double)] = [(0.37, 1.91, 0.4), (-3.25, 7.5, 12.125), (41.7, -0.03, 2.2),
                                                   (100.01, 250.5, -77.3), (0, 0, 0), (1.0e6 + 0.3, -2.0e5 - 0.7, 3.5)]
-        let line: [UInt64] = [0x3fe34bad051e5c68, 0x3fe4b00000000000, 0x3fe461a60d4562e8,
-                              0x3fe051ffc3d9c0af, 0x3fe0000000000000, 0x3fe461a60d4351ad]
-        let loop1: [UInt64] = [0x3fecd668bc838ff2, 0x3fd201229d16814a, 0x3fd0734c0cd98e8a,
-                               0x3fdaa3724c8fd8bd, 0x3ff0000000000000, 0x3fd99b42de30c646]
+        let line: [UInt64] = [0x3fd968a5f5c3472f, 0x3fe4b00000000000, 0x3fd73cb3e5753a30,
+                              0x3fdf5c00784c7ea1, 0x3fe0000000000000, 0x3fc14013ec27429a]
+        let loop1: [UInt64] = [0x3fdac636431c8d8e, 0x3fe70705cf8a6a4f, 0x0,
+                               0x3fc0ed8e49b9832a, 0x3fdd4bec509a5c5c, 0x3fe5ac1da9d55ba6]
         let loop2: [UInt64] = [0x3fec0555194c5e38, 0x3fc17927951a2976, 0x3fc61881f035b052,
                                0x3fe9c72e0e543fdd, 0x3fe1dfca7a18699c, 0x3fe1e595ea76fd99]
         let loop3: [UInt64] = [0x3fd259457324c0fe, 0x3fcce941d8c6608a, 0x3fce700c451ff3a6,
                                0x3fe2e503a7a2365c, 0x3fcf1f9ab2bde022, 0x3fe3a6c43baedd29]
-        let layered: [UInt64] = [0x3fe34ef37b867ddd, 0x3fd5cffbedb31d77, 0x3fd28e91bf818357,
-                                 0x3fe6bb67816820ed, 0x3fda1a3b31cec807, 0x3fde33ff7cd9074f]
+        let layered: [UInt64] = [0x3fe65ad1fe8bace2, 0x3fdb661e65e46320, 0x3fd00f333a4bac0c,
+                                 0x3fe52503b37fb87f, 0x3fe118d37db9b064, 0x3fe30512e28d9ed3]
         for (i, p) in points.enumerated() {
             #expect(fields.noise(p.0).bitPattern == line[i], "the line at \(p.0)")
             #expect(fields.noise(p.0, loop: 0.3).bitPattern == loop1[i], "a looping line at \(p.0)")
@@ -221,7 +229,9 @@ struct NoisePlaneTests {
         other.reseed(8)
         #expect(other.noise(0.37, 0.91, loop: 0.3) != fields.noise(0.37, 0.91, loop: 0.3))
         #expect(other.noise(0.37, 0.91, 0.4, loop: 0.3) != fields.noise(0.37, 0.91, 0.4, loop: 0.3))
-        #expect(other.noise(0.37) != fields.noise(0.37))
+        // A line has four curves to give any one cell, so two seeds are told
+        // apart over a run of cells and never at one point.
+        #expect((0 ..< 16).contains { other.noise(Double($0) + 0.37) != fields.noise(Double($0) + 0.37) })
         #expect(other.simplexNoise(0.37, 0.91) != fields.simplexNoise(0.37, 0.91))
     }
 

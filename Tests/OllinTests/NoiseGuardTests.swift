@@ -196,19 +196,22 @@ struct NoiseGuardTests {
                 }
             }
         }
-        // With no change of scale between layers every layer reads the same
-        // point, so whatever the weights the answer is that point's own noise.
-        let same = fields.fbm(2.5, 0.75, octaves: 214, gain: 28, lacunarity: 1)
-        #expect(Swift.abs(same - fields.noise(2.5, 0.75)) < 1.0e-12)
+        // With no change of scale between layers each layer still reads a
+        // place of its own, one step along from the layer before it.
+        let same = fields.fbm(2.5, 0.75, octaves: 3, gain: 1, lacunarity: 1)
+        let apart = fields.noise(2.5, 0.75) + fields.noise(2.5 + 31.416, 0.75 + 47.853)
+            + fields.noise(2.5 + 62.832, 0.75 + 95.706)
+        #expect(Swift.abs(same - apart / 3) < 1.0e-12)
         // The sum keeps every layer whose running total a Double holds, and
         // drops the first that would carry it past: 213 of these 214. Summed
         // here by hand, a sum that ends a layer early or late gives another
         // number, since the last layers carry nearly all the weight.
         var sum = 0.0, weight = 0.0, amp = 1.0, frequency = 1.0, kept = 0
-        for _ in 0 ..< 214 {
+        for layer in 0 ..< 214 {
             let total = weight + amp
             if !total.isFinite { break }
-            sum += amp * fields.noise(0.37 * frequency, 1.91 * frequency)
+            sum += amp * fields.noise(0.37 * frequency + 31.416 * Double(layer),
+                                      1.91 * frequency + 47.853 * Double(layer))
             weight = total
             amp *= 28
             frequency *= 1.01

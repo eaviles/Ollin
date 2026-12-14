@@ -265,7 +265,12 @@ public struct Crackle: Equatable, Sendable {
 
             let chance = forkChance * pow(0.6, Double(seed.order))
             if seed.order < maxOrder, points.count >= 6, Double.random(in: 0 ..< 1, using: &rng) < chance {
-                let station = Int(Double(points.count - 1) * Double.random(in: 0.35 ... 0.65, using: &rng))
+                // A station is a whole point of the vein: the one at or
+                // before the place drawn, and never one under a third of the
+                // way along, which that point is on a vein of few points.
+                let last = points.count - 1
+                let drawn = Int(Double(last) * Double.random(in: 0.35 ... 0.65, using: &rng))
+                let station = max(drawn, (last + 2) / 3)
                 let local = (points[min(station + 1, points.count - 1)] - points[max(station - 1, 0)]).angle
                 let side: Double = Bool.random(using: &rng) ? 1 : -1
                 let heading = local + side * Double.random(in: 0.9 ... 1.4, using: &rng)

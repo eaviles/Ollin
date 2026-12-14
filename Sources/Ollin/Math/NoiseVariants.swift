@@ -16,17 +16,6 @@ struct SimplexNoise: Sendable {
     init(tables: NoiseTables) { self.tables = tables }
     mutating func reseed(_ seed: UInt64) { tables = NoiseTables(seed: seed) }
 
-    /// The 12 gradient directions (the midpoints of a cube's edges), indexed by
-    /// the corner hash. The standard set: even coverage, no axis favored.
-    private static let grad3: [SIMD3<Double>] = [
-        .init(1, 1, 0), .init(-1, 1, 0), .init(1, -1, 0), .init(-1, -1, 0),
-        .init(1, 0, 1), .init(-1, 0, 1), .init(1, 0, -1), .init(-1, 0, -1),
-        .init(0, 1, 1), .init(0, -1, 1), .init(0, 1, -1), .init(0, -1, -1),
-    ]
-    /// The gradient a hash picks, for the table `NoiseTables` decodes once a
-    /// seed (a division per corner of every sample otherwise).
-    static func gradient(of hash: Int) -> SIMD3<Double> { grad3[hash % 12] }
-
     /// Contrast gains: the raw kernel sums cluster inside `-1...1`, so each is
     /// stretched to fill black-to-white with only a few percent clipped at the
     /// extremes (the same calibration the Perlin field applies).
@@ -58,7 +47,7 @@ struct SimplexNoise: Sendable {
 
         let ii = PerlinNoise.cell(floored: i), jj = PerlinNoise.cell(floored: j)
         let n = tables.perm.withUnsafeBufferPointer { perm in
-            tables.edgeGradients.withUnsafeBufferPointer { edge in
+            tables.simplexGradients.withUnsafeBufferPointer { edge in
                 corner2(x0, y0, edge[ii + perm[jj]])
                     + corner2(x1, y1, edge[ii + i1 + perm[jj + j1]])
                     + corner2(x2, y2, edge[ii + 1 + perm[jj + 1]])
@@ -95,7 +84,7 @@ struct SimplexNoise: Sendable {
 
         let ii = PerlinNoise.cell(floored: i), jj = PerlinNoise.cell(floored: j), kk = PerlinNoise.cell(floored: k)
         let n = tables.perm.withUnsafeBufferPointer { perm in
-            tables.edgeGradients.withUnsafeBufferPointer { edge in
+            tables.simplexGradients.withUnsafeBufferPointer { edge in
                 corner3(x0, y0, z0, edge[ii + perm[jj + perm[kk]]])
                     + corner3(x1, y1, z1, edge[ii + i1 + perm[jj + j1 + perm[kk + k1]]])
                     + corner3(x2, y2, z2, edge[ii + i2 + perm[jj + j2 + perm[kk + k2]]])
@@ -350,8 +339,8 @@ struct WorleyNoise: Sendable {
     /// two end in the same number of zero bits, a third of the plane's cells:
     /// negating a coordinate negates its product, and two negated products
     /// exclusive-or to what the plain ones do. A cell with no negative
-    /// coordinate takes no constant, and keeps the key it had. The term is one
-    /// shift and one mask an axis, so a search works it out once a row.
+    /// coordinate takes no constant. The term is one shift and one mask an
+    /// axis, so a search works it out once a row.
     func cellHash(_ cx: Int, _ cy: Int, _ cz: Int) -> UInt64 {
         var h = seed
         h ^= UInt64(bitPattern: Int64(cx)) &* 0x9E37_79B9_7F4A_7C15

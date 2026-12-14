@@ -19,7 +19,7 @@ final class NoiseZoom: Sketch {
     var accent: Color { theme.accent }
 
     override func setup() {
-        noiseSeed(6)
+        noiseSeed(38)
     }
 
     override func draw() {

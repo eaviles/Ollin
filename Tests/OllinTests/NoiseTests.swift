@@ -124,7 +124,9 @@ struct NoiseTests {
         let sketch = Sketch()
         sketch.noiseSeed(5)
         let x = 2.4, y = 0.9
-        let byHand = (sketch.noise(x, y) * 1.0 + sketch.noise(x * 2, y * 2) * 0.5) / 1.5
+        // The second layer is twice as fine and reads one step along (the
+        // step every layer past the first takes, so no two share a lattice).
+        let byHand = (sketch.noise(x, y) * 1.0 + sketch.noise(x * 2 + 31.416, y * 2 + 47.853) * 0.5) / 1.5
         #expect(abs(sketch.fbm(x, y, octaves: 2) - byHand) < 1e-12)
     }
 

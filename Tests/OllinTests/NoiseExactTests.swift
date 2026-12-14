@@ -83,23 +83,24 @@ struct FlowFieldTests {
         }
     }
 
-    /// Where no copy was on its clamp the flow is the number it was, to the
-    /// bit: these were recorded from the build before the flow read the field
-    /// under the clamp, at points where every copy is inside its range.
+    /// The flow's own numbers, to the bit, for seed 7 at points where every
+    /// copy of the field is inside its range. The walk, the table of
+    /// directions, and the slope's arithmetic all show here: a change to any
+    /// of them moves these.
     @Test func theFlowKeepsItsNumbersAwayFromTheClamp() {
         let fields = NoiseFields(seed: 7)
-        let points: [(Double, Double, Double)] = [(0.37, 1.91, 0.4), (8.4, 1.3, 6.6), (41.7, 0.03, 2.2),
-                                                  (100.01, 250.5, 77.3), (5.5, 6.25, 9.75), (17.125, 2.875, 30.5)]
-        let planeX: [UInt64] = [0x3fed33bc62651156, 0x3ff2995c433316c0, 0x3fe9e59fa3808f1c,
-                                0xbfdd335af7904d1a, 0x3ff0e80000000000, 0x3ff06f3df4000000]
-        let planeY: [UInt64] = [0x3fdebd2fb4bebd94, 0x3fe6d54db0d522e2, 0xbfd73294a23fc82c,
-                                0xbfe017c3ef6d30ab, 0xbfe7a70000000000, 0xbff3c87ad0000000]
-        let spaceX: [UInt64] = [0xbfe06eef05e5d8a9, 0x3ff7aac7e0590fa4, 0xbfe4a6db901df54b,
-                                0x3ffbaa94bc835cca, 0xbfd273e2852bf0ae, 0x3ff21f0abc6c4e89]
-        let spaceY: [UInt64] = [0x3fd22ca1c4f87bc1, 0xbfe14d51077f318b, 0x4000be28f94a5510,
-                                0xbffff0f8e2064b24, 0xbff8737c6a300d07, 0xbfec45ec95ab0139]
-        let spaceZ: [UInt64] = [0xbfd248ec8d94db86, 0x3ff922e3f71534aa, 0xbff2dac180e300d8,
-                                0x3fd12be73fa97798, 0x3fef1f1d1d2e806a, 0x3ff11e8f154e284c]
+        let points: [(Double, Double, Double)] = [(0.37, 1.91, 0.4), (12.2, 3.9, 7.7), (41.7, 0.03, 2.2),
+                                                  (100.01, 250.5, 77.3), (3.3, 4.6, 0.9), (17.125, 2.875, 30.5)]
+        let planeX: [UInt64] = [0x3fe65eafb69b47af, 0x3ff2726e77fbe6c7, 0x3fc7e90c9bafdd8b,
+                                0xbfd99913d68efd9a, 0xbff09312461ca7a8, 0xbfd36c3ee8000000]
+        let planeY: [UInt64] = [0xbff0ab65444801e9, 0xbf883c148bdbcbc2, 0xbfd9a5f6e0c59852,
+                                0x3f4816418ae4e58a, 0xbfcaf816cba03138, 0x3fecf5fcee000000]
+        let spaceX: [UInt64] = [0xbfe6fb8f7811f5ae, 0x3fc63f7f183afe08, 0x3ff4eb4472d246e6,
+                                0xbfe71d7bf49588ac, 0x3fe119081192cd7a, 0x3ff9b6f3428cfc13]
+        let spaceY: [UInt64] = [0xbfe309532a3a8e08, 0xbfe509b73e88f4fc, 0x3fda86784a7d6e84,
+                                0xbfd703006bc2148a, 0x3fd60ffe00259e00, 0x3ff9919701353100]
+        let spaceZ: [UInt64] = [0xbfeb381b6adbab7a, 0xbff29a64e409ba2e, 0x3fd3850d649ee918,
+                                0xbfe7e2276e9ebd1b, 0xbfe63a9c0b5c83bc, 0xbfc1ee41cf345d28]
         for (i, (x, y, z)) in points.enumerated() {
             let inside = fields.noise(x, y, clamped: false)
             #expect(inside > 0 && inside < 1, "the plane point \(i) must be off the clamp")

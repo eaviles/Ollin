@@ -224,22 +224,30 @@ import Testing
     }
 
     /// A fork starts on a point of its parent, between a third and two
-    /// thirds along it, and no vein is deeper than `maxOrder`.
+    /// thirds along it, and no vein is deeper than `maxOrder`. Over many
+    /// seeds, since a short parent has few points to start from and one
+    /// seed's veins may all be long.
     @Test func forksLeaveTheirParentNearItsMiddle() {
-        let crackle = Crackle.grow(in: Self.region, spacing: 20, forkChance: 1, seed: 6)
-        let forks = crackle.veins.filter { $0.parent != nil }
-        #expect(forks.count >= 5, "\(forks.count) forks")
-        for fork in forks {
-            let parent = crackle.veins[fork.parent!]
-            #expect(fork.order == parent.order + 1)
-            #expect(fork.order <= Crackle.maxOrder)
-            let at = parent.points.firstIndex(of: fork.points[0])
-            #expect(at != nil, "a fork that does not start on its parent")
-            if let at {
-                let t = Double(at) / Double(parent.points.count - 1)
-                #expect(t >= 0.3 && t <= 0.7, "a fork at \(t) along its parent (\(at) of \(parent.points.count), order \(parent.order), both \(parent.points.count))")
+        var short = 0
+        for seed in 1 ... 24 {
+            let crackle = Crackle.grow(in: Self.region, spacing: 20, forkChance: 1, seed: seed)
+            let forks = crackle.veins.filter { $0.parent != nil }
+            #expect(forks.count >= 5, "\(forks.count) forks at seed \(seed)")
+            for fork in forks {
+                let parent = crackle.veins[fork.parent!]
+                #expect(fork.order == parent.order + 1)
+                #expect(fork.order <= Crackle.maxOrder)
+                let at = parent.points.firstIndex(of: fork.points[0])
+                #expect(at != nil, "a fork that does not start on its parent")
+                if let at {
+                    let last = parent.points.count - 1
+                    if last <= 8 { short += 1 }
+                    #expect(3 * at >= last && 3 * at <= 2 * last,
+                            "seed \(seed): a fork at point \(at) of a parent whose last point is \(last)")
+                }
             }
         }
+        #expect(short >= 10, "only \(short) forks left a parent of nine points or fewer")
         let never = Crackle.grow(in: Self.region, spacing: 20, forkChance: 0, seed: 6)
         #expect(never.veins.allSatisfy { $0.parent == nil && $0.order == 0 })
     }

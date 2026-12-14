@@ -21,7 +21,7 @@ final class Plate: Sketch {
         let wave = (0 ... 50).map { i -> Vector2 in
             let t = Double(i) / 50
             return Vector2(90 + t * (width - 180),
-                           height * 0.52 + signedNoise(t * 1.7, 3.0) * 300)
+                           height * 0.52 + signedNoise(t * 1.7, 3.3) * 300)
         }
         let ribbon = Contour(wave, closed: false).stroked(width: 120, join: .round, cap: .round)
 

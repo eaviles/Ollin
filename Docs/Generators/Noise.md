@@ -49,8 +49,12 @@ drawCircle(x, y, n * 20)
 
 Two facts about every Perlin form here, the looping ones included, follow from how it is built:
 
-- **The field repeats every 256 units on each axis.** The lattice is hashed through a table of 256 entries, so `noise(x)` and `noise(x + 256)` are the same value, and so are two reads 256 apart in `y` or `z`. An offset used to give each copy of something a noise of its own should not be a multiple of 256, and a step whose multiples land on 256 repeats: copies offset by `32 * i` read the same field every eighth copy. An offset that is not a power of two (`37.3 * i`) or a seed of its own per copy avoids it.
-- **The ends of the range are flat.** Contrast-calibrated means the raw field is scaled up and the overshoot clamped, which is what lets it reach 0 and 1. The price is that a share of the field sits exactly on an end: over 800,000 samples, 1.9% of `noise(x, y)` is exactly 0 and 2.0% exactly 1, and the looping forms 2 to 3.5% at each end. In three dimensions the share is larger: over 2 million samples, `noise(x, y, z)` is exactly 0 3.2% of the time and exactly 1 3.2%, with a deviation of 0.265 against 0.252 in two. `noise(x)` only touches an end, at the middle of a cell whose two slopes meet in a peak or in a valley, about one cell in four for each. Its curve turns there and does not run flat. A curve read straight from the 2D or 3D field runs flat at its ends. [`clamped: false`](#clamped) reads the same field with nothing cut off.
+- **The field repeats every 256 units on each axis.** The lattice is hashed through a table of 256 entries, so `noise(x)` and `noise(x + 256)` are the same value, and so are two reads 256 apart in `y` or `z`. An offset used to give each copy of something a noise of its own should not be a multiple of 256, and a step whose multiples land on 256 repeats: copies offset by `32 * i` read the same field every eighth copy. A seed of its own per copy has no repeat, and an offset with a fraction (`37.3 * i`) puts the repeat off, here for 2,560 copies. A layered sum repeats with its field when its `lacunarity` is a whole number.
+- **The ends of the range are flat.** Contrast-calibrated means the raw field is scaled up and the overshoot clamped, which is what lets it reach 0 and 1. The price is that a share of the field sits exactly on an end: averaged over 200 seeds, 2.0% of `noise(x, y)` is exactly 0 and 2.0% exactly 1. One seed's own share at an end runs from about 1.6 to 2.5%. The looping forms sit on an end more often, 2.9 to 3.7% at each end with one, two, or three coordinates. In three dimensions the share is larger: `noise(x, y, z)` is exactly 0 2.9% of the time and exactly 1 2.9%, with a deviation of 0.261 against 0.245 in two. `noise(x)` only touches an end, at the middle of a cell whose two slopes meet in a peak or in a valley, about one cell in four for each. Its curve turns there and does not run flat. A curve read straight from the 2D or 3D field runs flat at its ends. [`clamped: false`](#clamped) reads the same field with nothing cut off.
+
+A third fact holds for `noise(x)`, `noise(x, y)`, and `noise(x, y, z)`, and not for the looping forms. **The field is level at every whole-number point.** Where every coordinate is a whole number, `noise` is exactly 0.5 and `signedNoise` exactly 0, whatever the seed. A grid that reads `noise(i, j)` at its own indices is therefore flat gray. Scale the coordinates first, as in `noise(i * 0.1, j * 0.1)`.
+
+The field slopes alike along x and along y, on average over seeds. One seed's own field can be about 3% steeper one way than the other, by how its table was shuffled. In space the field is about half a percent less steep along z than along x and y.
 
 Every noise on this page answers any coordinate, so a bad number never stops the sketch. A coordinate too large to be a whole number, such as a clock left running for ages, reads a wrapped cell. A coordinate that is not a number has no meaningful value: the gradient noises return an end of their range (NaN when read with `clamped: false`), and `worley` returns NaN.
 
@@ -142,7 +146,7 @@ for p in points {
 
 Under the hood, the loop uses extra noise dimensions: the circle a lap follows takes two axes of its own beside the point's. So the two-coordinate form samples a 4D field and the three-coordinate form a 5D one. That is the standard construction for a looping animation, and nothing is blended between two reads, so the field keeps one character all the way round. The 5D field is scaled to spread like the 3D one: moving a sketch from `noise(x, y, z)` to its looping form keeps its contrast. Exports and snapshots stay deterministic, because `loop` wraps, so `loop: 0` and `loop: 1` are the same sample bit for bit.
 
-The value is stretched to fill its range and clipped where it passes the ends. About 6 samples in 100 of the looping forms therefore sit exactly at an end (`0` or `1`, and `-1` or `1` signed). A texture never shows that. A point placed by it rests at the end of its swing for a stretch each time. For motion there are two ways round it. Read it with [`clamped: false`](#clamped), which never rests and swings past the range's ends. Or take the mean of two reads far apart in the field, which stays inside the range: `(signedNoise(x, loop: lap) + signedNoise(x + 100, loop: lap)) / 2`. The mean rests about 3 times in 1,000 and swings about three quarters as far.
+The value is stretched to fill its range and clipped where it passes the ends. About 6 to 7 samples in 100 of a looping form, by how many coordinates it takes, therefore sit exactly at an end (`0` or `1`, and `-1` or `1` signed). A texture never shows that. A point placed by it rests at the end of its swing for a stretch each time. For motion there are two ways round it. Read it with [`clamped: false`](#clamped), which is not held at an end and swings past both. Or take the mean of two reads far apart in the field, which stays inside the range: `(signedNoise(x, loop: lap) + signedNoise(x + 100, loop: lap)) / 2`. The mean rests about 3 times in 1,000 and swings about three quarters as far.
 
 <a name="fbm"></a>
 
@@ -154,7 +158,7 @@ fbm(_ x, _ y[, _ z], loop: Double, radius: Double = 1, octaves: Int = 4, ...) ->
 signedFbm(/* the same forms */) -> Double
 ```
 
-Fractal (layered) noise in `0...1`. It sums `octaves` samples of the field, and each octave is `lacunarity`× smaller in feature size and `gain`× lighter in weight. The sum is normalized, so the result still fills the range. One call gives you the shape-plus-detail layering you would otherwise write by hand, such as `noise(x * s) * 0.7 + noise(x * s * 8) * 0.3`. With `octaves: 1` you get exactly `noise`. `octaves` is held to `1...256`, and a `gain` below 0 reads as 0, which leaves only the first layer. The name and defaults match the [shader library's `fbm`](../Shaders/ShaderLibrary.md), so the same vocabulary carries into per-pixel code.
+Fractal (layered) noise in `0...1`. It sums `octaves` samples of the field, and each octave is `lacunarity`× smaller in feature size and `gain`× lighter in weight. The sum is normalized, so the result stays in the range. One call gives you the shape-plus-detail layering you would otherwise write by hand, such as `noise(x * s) * 0.7 + noise(x * s * 8) * 0.3`. With `octaves: 1` you get exactly `noise`. `octaves` is held to `1...256`, and a `gain` below 0 reads as 0, which leaves only the first layer. The name and defaults match the [shader library's `fbm`](../Shaders/ShaderLibrary.md), so the same vocabulary carries into per-pixel code.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/05-Noise/NoiseLayers-dark.jpg">
@@ -168,6 +172,14 @@ let weather = fbm(x * 0.003, y * 0.003, loop: loopProgress(over: 8))
 ```
 
 `signedFbm` is the same value in `-1...1`. In the looping form, every octave follows its own closed circle, so the layered field loops too.
+
+Each layer past the first reads the field at a place of its own. Layer `k`, counting the first as 0, is moved `k` steps of `(31.416, 47.853, 12.679)` along x, y, and z, after its scaling. The second layer of `fbm(x, y)` is therefore `noise(x * 2 + 31.416, y * 2 + 47.853)`.
+
+The step keeps the layers off each other's lattice. `noise` is exactly 0.5 at every whole-number point, and each layer is twice as fine as the last. Unmoved, every layer would sit on such a point together, and the sum would be 0.5 there whatever the seed. Now only the first layer is level there. Over the whole-number points of the plane, `fbm` spreads 0.082 where it spreads 0.149 everywhere. A layer is moved and never turned, so an axis that carries time, or one you stretched, means the same in every layer. Two layers can still read one place at a single point. At the default `lacunarity` the second layer meets the first at `(-31.416, -47.853)`, and no point holds three.
+
+A sum of two coordinates keeps every layer in the plane `z = 0`. So `fbm(x, y)` and `fbm(x, y, 0)` are the same sum at `octaves: 1` and different sums past it, although `noise(x, y)` is always `noise(x, y, 0)`. The looping forms move a layer the same way and leave its circle where it was. The [tiling forms](#tiling) are not moved. [`turbulence` and `ridgedFbm`](#ridgedFbm) layer by the same rule.
+
+At `lacunarity: 1` every layer has the first one's scale and still its own place. A sum of several layers is then an average of the field at several places, flatter than `noise`, and not `noise` itself.
 
 <a name="tiling"></a>
 
@@ -243,7 +255,7 @@ let n = simplexNoise(x * 0.008, y * 0.008)             // rounder grain than noi
 let sway = signedSimplexNoise(time * 0.4, 7) * 30
 ```
 
-Both fields take the same seed from `noiseSeed`, but they stay separate fields, so `noise` and `simplexNoise` at the same point do not correlate.
+Both fields take the same seed from `noiseSeed`, and each draws its own slopes from it. Over many seeds, `noise` and `simplexNoise` at the same point do not correlate. That holds close to the corners the two lattices share as well, the origin among them. At such a corner one seed in twelve still hands both fields the same slope by chance. Close to that corner, that seed's two fields move together.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Guide/Images/05-Noise/NoiseFlavors-dark.jpg">
@@ -385,11 +397,11 @@ The multiplier on noise's input is a zoom control. It decides how far apart your
 - For **several independent glides from one field**, do not use several noise functions. Sample far-apart rows instead. Both drifts below move at the same speed through unrelated terrain:
 
 ```swift
-let dx = signedNoise(time * 0.3, 10.5) * 300   // row 10.5
-let dy = signedNoise(time * 0.3, 99.5) * 300   // row 99.5, unrelated to row 10.5
+let dx = signedNoise(time * 0.3, 10.3) * 300   // row 10.3
+let dy = signedNoise(time * 0.3, 99.7) * 300   // row 99.7, unrelated to row 10.3
 ```
 
-  Keep a row off the whole numbers. On a whole-number row the two-dimensional field reads its lattice's own line, where some gradients have no component along it, so the curve rests flat between one pair of lattice points in seven; half a step off, every gradient counts.
+  Keep a row off the whole numbers, and off the halves. A whole-number row is the lattice's own line, where some gradients have no component along it. There the curve is level from one lattice point to the next in one cell of nine. Half a step off it is one cell in 28: opposite gradients cancel, or the whole cell sits on an end of the range. On any other row it is one cell in about 370.
 
 ### Seeding
 

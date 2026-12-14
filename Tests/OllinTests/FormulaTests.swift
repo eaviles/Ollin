@@ -179,18 +179,18 @@ struct FormulaTests {
         #expect(planeIsNotTheLine >= 4, "the points must tell the plane's edge from the line; \(planeIsNotTheLine) of 8 did")
     }
 
-    /// With no field handed over, the shared one answers the numbers it did
-    /// for every call that named its field by its arguments: recorded from
-    /// the build before `noise(x, 0)` read the plane.
+    /// With no field handed over, the shared one answers its own numbers for
+    /// every call that names its field by its arguments: the plane, the
+    /// space, and the line, recorded bit for bit.
     @Test func theSharedFieldKeepsItsNumbers() throws {
         let points: [(Double, Double, Double)] = [(0.37, 1.91, 0.4), (3.25, 7.5, 12.125), (41.7, 0.03, 2.2),
                                                   (100.01, 250.5, 77.3), (5.5, 6.25, 9.75), (17.125, 2.875, 30.5)]
-        let plane: [UInt64] = [0x3fdb4e6c0a012880, 0x3fd4f80000000000, 0x3fdeb66c6733cd3a,
-                               0x0, 0x3fea120000000000, 0x3fe3edb72a400000]
-        let volume: [UInt64] = [0xbfea009a02772b24, 0x3fc748e1e0000000, 0x3fcce9ec12b239d0,
-                                0x3fe27ac5c5206324, 0x3ff0000000000000, 0x3fd105f1cf000000]
-        let line: [UInt64] = [0x3faf03ecd84351b8, 0x3fe4b00000000000, 0x3febaffb04ee7c2c,
-                              0x3fe051ffc3d9c0af, 0x3ff0000000000000, 0x3fe462a000000000]
+        let plane: [UInt64] = [0x3fef22ea32b6ab6b, 0x3fd5840000000000, 0x3fd88aaea4f79570,
+                               0x3fe851e60baad6f0, 0x3feb2c0000000000, 0x3fe0debca9000000]
+        let volume: [UInt64] = [0x3fe7f54d92a2ab77, 0xbfcda97ae0000000, 0xbfcf7860d0b14b8a,
+                                0xbfefda38c7a42523, 0x3fe868da00000000, 0xbfd7d843c1800000]
+        let line: [UInt64] = [0x3fee0fc1327bcae4, 0x3fe9a80000000000, 0x3fe461a60d4562e8,
+                              0x3fe051ffc3d9c0af, 0x0, 0x3fd73ac000000000]
         let planeFormula = try Formula("noise(x, y)"), volumeFormula = try Formula("signedNoise(x, y, z)")
         let lineFormula = try Formula("noise(x)")
         for (i, (x, y, z)) in points.enumerated() {

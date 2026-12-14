@@ -21,7 +21,7 @@ final class Swarm: Sketch {
     ])
 
     override func setup() {
-        seed(9)
+        seed(44)
         strokeCap(.round)
     }
 
@@ -41,8 +41,8 @@ final class Swarm: Sketch {
         }
 
         // The lure wanders on noise; hold the mouse to take it over.
-        var lure = Vector2(noise(time * 0.3, 3) * width,
-                           noise(time * 0.3, 77) * height)
+        var lure = Vector2(noise(time * 0.3, 3.3) * width,
+                           noise(time * 0.3, 77.7) * height)
         if mouseIsPressed { lure = Vector2(mouseX, mouseY) }
 
         for i in positions.indices {

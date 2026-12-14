@@ -18,7 +18,7 @@ final class NoiseLayers: Sketch {
     var accent: Color { theme.accent }
 
     override func setup() {
-        noiseSeed(9)
+        noiseSeed(22)
     }
 
     override func draw() {
