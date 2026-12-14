@@ -10,8 +10,9 @@ extension Drawer {
 
     /// Draw `image` into `rect` (sketch space), stretched to fit. The image follows
     /// the transform stack like everything else, so `translate`/`rotate`/`scale`
-    /// move and warp it. Recorded as one textured quad with its own batch, so it
-    /// composites in draw order with the shapes around it. A zero-area rect or a
+    /// move and warp it. Recorded as one textured quad in a batch it shares with
+    /// the draws of the same picture right before it, so it composites in draw
+    /// order with the shapes around it. A zero-area rect or a
     /// non-uploadable image draws nothing.
     ///
     /// `source` names the part of the image to read, in `0...1` of its own width
@@ -22,7 +23,7 @@ extension Drawer {
     /// without a clip pass, and it costs nothing: the quad is the same quad.
     ///
     /// `keepsToSource` holds every read inside `source` (see
-    /// `GeometryBatch.imageBounds`): what a sprite on a sheet wants, where the
+    /// `GeometryBatch.imageHold`): what a sprite on a sheet wants, where the
     /// texels past the crop belong to another picture. A crop of one picture
     /// leaves it off, since there the picture simply continues.
     func drawImage(_ image: Image, in rect: Rectangle,
@@ -51,12 +52,23 @@ extension Drawer {
         let tr = imageVertex(x1, y0, uRight, vTop, tint)
         let br = imageVertex(x1, y1, uRight, vBot, tint)
         let bl = imageVertex(x0, y1, uLeft, vBot, tint)
-        let bounds: SIMD4<Float>? = keepsToSource
-            ? SIMD4(min(uLeft, uRight), min(vTop, vBot), max(uLeft, uRight), max(vTop, vBot))
-            : nil
-        beginImageBatch(image, bounds: bounds, nearest: imageSamplingMode == .nearest)
+        // The order is the run's contract: six vertices a quad, the first and
+        // the third its opposite corners (see `heldPart(of:)`).
+        let quad = [tl, tr, br, tl, br, bl]
+        beginImageBatch(image, part: keepsToSource ? Drawer.heldPart(of: quad[...]) : nil,
+                        nearest: imageSamplingMode == .nearest)
         // Symmetry replicas extend this same batch (one texture, many quads).
-        replicated { imageVertices.append(contentsOf: [tl, tr, br, tl, br, bl]) }
+        replicated { imageVertices.append(contentsOf: quad) }
+    }
+
+    /// The part of the texture one quad of an image run reads, as
+    /// `minU, minV, maxU, maxV`: the box of its first and third vertices, which
+    /// are opposite corners of the quad. The vertex stage works out the same box
+    /// for a run whose quads each read a part of their own
+    /// (`ollin_image_run_vertex`), and the page's recorder calls this one.
+    static func heldPart(of quad: ArraySlice<OllinImageVertex>) -> SIMD4<Float> {
+        let a = quad[quad.startIndex].uv, b = quad[quad.startIndex + 2].uv
+        return SIMD4(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
     }
 
     /// The layer whose own drawing stands for `target`'s picture in a vector
@@ -208,8 +220,8 @@ extension Drawer {
     }
 
     /// Open a fresh `.depthScene` batch carrying the color backdrop and either a
-    /// normalized gray `depth` map or a `metricDepth` map (meters). Always appends
-    /// (like `beginImageBatch`); resets `currentKind`.
+    /// normalized gray `depth` map or a `metricDepth` map (meters). Always appends;
+    /// resets `currentKind`.
     private func beginDepthSceneBatch(color: Image, depth: Image?, metricDepth: MetricDepthMap?) {
         currentKind = .depthScene
         currentBatchBlend = currentBlend

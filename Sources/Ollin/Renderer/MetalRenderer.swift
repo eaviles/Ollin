@@ -283,10 +283,19 @@ final class MetalRenderer {
             PipelineKey(vertex: "ollin_raymarch_vertex", fragment: "ollin_raymarch_upsample_fragment",
                         premultiplied: true, depthFormat: depth)
         }
-        // textured quads (images); the texture keeps the CGImage's premultiplied alpha
-        static func image(_ blend: BlendMode, depth: MTLPixelFormat? = nil) -> PipelineKey {
-            PipelineKey(vertex: "ollin_image_vertex", fragment: "ollin_image_fragment",
-                        blend: blend, premultiplied: true, depthFormat: depth)
+        // textured quads (images), a run of them a call; the texture keeps the
+        // CGImage's premultiplied alpha. One fragment for each way a run reads
+        // its picture: all of it, one part for the call, or a part a quad.
+        static func image(_ blend: BlendMode, depth: MTLPixelFormat? = nil,
+                          hold: ImageHold = .none) -> PipelineKey {
+            let functions: (vertex: String, fragment: String)
+            switch hold {
+            case .none: functions = ("ollin_image_vertex", "ollin_image_fragment")
+            case .one:  functions = ("ollin_image_vertex", "ollin_image_part_fragment")
+            case .each: functions = ("ollin_image_run_vertex", "ollin_image_parts_fragment")
+            }
+            return PipelineKey(vertex: functions.vertex, fragment: functions.fragment,
+                               blend: blend, premultiplied: true, depthFormat: depth)
         }
         // SDF-atlas text quads, straight-alpha coverage
         static func glyphAtlas(_ blend: BlendMode, depth: MTLPixelFormat? = nil) -> PipelineKey {
@@ -641,7 +650,8 @@ final class MetalRenderer {
                              grid: Bool = false, normalMapped: Bool = false,
                              surfaceMapped: Bool = false, light: Bool = false,
                              edges: Bool = false, picture: Bool = false,
-                             occluder: Bool = false, shapeNeeds: UInt8 = 0) -> PipelineKey {
+                             occluder: Bool = false, shapeNeeds: UInt8 = 0,
+                             imageHold: ImageHold = .none) -> PipelineKey {
             switch kind {
             case .triangles:  return .solid(blend, depth: depth)
             case .fringe:     return .fringe(blend, depth: depth)
@@ -651,7 +661,7 @@ final class MetalRenderer {
                 return key
             case .sdfGroup:   return .sdfGroup(blend, depth: depth)
             case .sdfGroup3D: return .raymarch(blend, depth: depth)
-            case .image:      return .image(blend, depth: depth)
+            case .image:      return .image(blend, depth: depth, hold: imageHold)
             case .glyphAtlas: return .glyphAtlas(blend, depth: depth)
             case .particles:  return .points(blend, depth: depth, light: light)
             case .points3D:   return .pointCloud(blend, depth: depth)
@@ -2491,11 +2501,6 @@ final class MetalRenderer {
     /// Also samples the gradient strip (the same filtering is exactly what a LUT
     /// row wants), and every screen-space pass in the effect chain.
     let imageSampler: MTLSamplerState?
-
-    /// The bounds an image draw binds when it reads the whole picture (no source
-    /// rectangle): a box whose minimum lies past its maximum, which the image
-    /// fragment reads as "nothing to hold the sample inside".
-    static let wholeImage = SIMD4<Float>(1, 1, 0, 0)
 
     /// The same sampler for a picture that lies on a *surface*, where the pixel's
     /// footprint on the picture is a real shape rather than one texel. A floor

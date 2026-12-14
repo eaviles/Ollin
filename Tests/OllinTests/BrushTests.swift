@@ -1,4 +1,5 @@
 import Testing
+import simd
 @testable import Ollin
 
 /// The placement rules behind `strokeBrush(_:)`. A snapshot pins what the stamps
@@ -132,6 +133,36 @@ struct BrushTests {
     @Test func zeroSpacingIsClampedInsteadOfHanging() {
         let stamps = place(Brush(.circle, spacing: 0))
         #expect(stamps.count > 0 && stamps.count < 2_000)
+    }
+
+    /// A picture for a tip is stamped where its stamp is, with or without a
+    /// transform set on the sketch. A stamp turns through the transform, and one
+    /// set over an untouched transform used to be skipped as the identity, which
+    /// put every stamp of the stroke at the canvas's corner.
+    @MainActor
+    @Test func aPictureTipIsStampedAlongTheLineWithNoTransformSet() {
+        func centers(_ prepare: (Drawer) -> Void) -> [SIMD2<Float>] {
+            let drawer = Drawer()
+            drawer.beginFrame()
+            prepare(drawer)
+            drawer.strokePaint = .color(.black)
+            drawer.strokeWidth = 24
+            drawer.strokeBrush(Brush(.image(Image(width: 16, height: 16, color: .red)), spacing: 1.5))
+            drawer.drawLine(Vector2(60, 300), Vector2(340, 300))
+            let v = drawer.imageVertices
+            return stride(from: 0, to: v.count, by: 6).map { (v[$0].position + v[$0 + 2].position) / 2 }
+        }
+        let plain = centers { _ in }
+        #expect(plain.count >= 7)
+        for (i, center) in plain.enumerated() {
+            #expect(abs(center.y - 300) < 0.01, "stamp \(i) stands at \(center), off its line")
+            #expect(center.x >= 59 && center.x <= 341, "stamp \(i) stands at \(center), off its line")
+        }
+        #expect((plain.last?.x ?? 0) - (plain.first?.x ?? 0) > 200, "the stamps do not walk the line")
+        // Under a transform the stroke is the same stroke, moved.
+        let moved = centers { $0.translate(Vector2(10, 20)) }
+        #expect(moved.count == plain.count)
+        for (a, b) in zip(plain, moved) { #expect(simd_distance(a + SIMD2(10, 20), b) < 0.01) }
     }
 
     @Test func aSinglePointStillLeavesAMark() {

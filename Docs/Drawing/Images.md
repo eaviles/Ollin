@@ -84,6 +84,8 @@ withState {
 
 The image is recorded in call order with everything else. So a shape drawn after `drawImage` paints over it, and one drawn before sits behind it.
 
+**Many draws of one picture.** Draws of the same image one after another reach the GPU as a single draw call. A field of ten thousand sprites cut from one sheet is one call, where ten thousand pictures of their own are ten thousand. The run ends when something else is drawn or the image changes. A change of blend mode, [`imageSampling`](#imagesampling), or `depth` ends it too, and so does a layer, clip, or overlay block opening or closing. A draw that names [a source rectangle](#part-of-a-picture) and one that does not are separate runs: cells join cells, and whole pictures join whole pictures. A tint and a transform ride with each draw and end nothing. So draw the sprites of one sheet together, and keep the things drawn between them for before or after.
+
 **Drawn smaller than its own size.** A loaded image keeps a set of smaller copies of itself, called a mip chain. When you draw the image smaller than its own size, Ollin samples those copies. So a photograph drawn at a quarter of its size still shows the whole photograph, not one pixel in four picked out of the original. The copies are averaged in linear light, so the tone does not shift. When you draw the image at its own size or larger, nothing changes. Pixels the sketch wrote itself through [`image[x, y]`](#pixels) keep the single level they uploaded with. The details are under [textures](../3D/3D.md#texture-filtering).
 
 <a name="fit"></a>
@@ -147,7 +149,7 @@ drawImage(tiles, in: Rectangle(x: x, y: y, width: 48, height: 48), source: tile)
 
 The part of the rectangle that runs off the picture draws nothing, as if the picture were surrounded by empty space. The part that is on it lands where it would have, so a source rectangle half past the right edge fills the left half of the box.
 
-`cropped` makes a new image on the CPU. A source rectangle costs nothing extra: the same quad reads a smaller part of the texture. So a sheet of a hundred frames is one texture however many of them you draw. Any `Image` works as the sheet, a layer's `image` included. A [web page](../Output/Web.md) of the sketch holds each read inside its part the same way.
+`cropped` makes a new image on the CPU. A source rectangle costs nothing extra: the same quad reads a smaller part of the texture. So a sheet of a hundred frames is one texture however many of them you draw. Cells drawn one after another are [one draw call](#drawimage). Any `Image` works as the sheet, a layer's `image` included. A [web page](../Output/Web.md) of the sketch holds each read inside its part the same way.
 
 `.cover` above reads a part of the picture too, but there the picture simply continues past the part it shows, so it blends across that edge as a photograph should.
 

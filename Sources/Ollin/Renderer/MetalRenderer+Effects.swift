@@ -4419,7 +4419,8 @@ extension MetalRenderer {
                                                    light: batch.particleStyle == .light,
                                                    edges: batch.edgeSet != nil,
                                                    picture: meshPicture, occluder: meshOccluder,
-                                                   shapeNeeds: batch.shapeNeeds)
+                                                   shapeNeeds: batch.shapeNeeds,
+                                                   imageHold: batch.imageHold)
             // A stencil-carrying pass (clipping active) needs every pipeline in it
             // to declare the stencil format, clipped or not.
             if hasStencil { pipelineKey.stencilFormat = .stencil8 }
@@ -4718,8 +4719,11 @@ extension MetalRenderer {
                 encoder.setVertexBuffer(imageBuffer, offset: batch.imageStart * imageStride, index: 0)
                 encoder.setFragmentTexture(texture, index: 0)
                 encoder.setFragmentSamplerState(batch.imageSamplesNearest ? pixelSampler : imageSampler, index: 0)
-                var bounds = batch.imageBounds ?? MetalRenderer.wholeImage
-                encoder.setFragmentBytes(&bounds, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                // A run that reads one part binds it for the call; the other two
+                // fragments take no part from here (`PipelineKey.image`).
+                if case .one(var part) = batch.imageHold {
+                    encoder.setFragmentBytes(&part, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                }
                 profile.countDraw(batch.kind, count)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             case .glyphAtlas:
@@ -5243,7 +5247,7 @@ extension MetalRenderer {
             let next = j + 1 < inner.count ? inner[j + 1] : nil
             if skippingWetStrokes, run.readsGround { continue }
             var key = PipelineKey.forBatch(run.kind, run.blendMode, depth: depthFormat,
-                                           shapeNeeds: run.shapeNeeds)
+                                           shapeNeeds: run.shapeNeeds, imageHold: run.imageHold)
             if hasStencil { key.stencilFormat = .stencil8 }
             if let colorFormat { key.colorFormat = colorFormat }
             // A recorded run painted by a shader replays through that shader's
@@ -5342,8 +5346,9 @@ extension MetalRenderer {
                 encoder.setVertexBuffer(buffer, offset: run.imageStart * imageStride, index: 0)
                 encoder.setFragmentTexture(texture, index: 0)
                 encoder.setFragmentSamplerState(run.imageSamplesNearest ? pixelSampler : imageSampler, index: 0)
-                var bounds = run.imageBounds ?? MetalRenderer.wholeImage
-                encoder.setFragmentBytes(&bounds, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                if case .one(var part) = run.imageHold {
+                    encoder.setFragmentBytes(&part, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                }
                 profile.countDraw(run.kind, count)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             case .glyphAtlas:

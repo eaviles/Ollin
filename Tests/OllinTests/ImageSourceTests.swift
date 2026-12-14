@@ -61,14 +61,15 @@ struct ImageSourceTests {
         let sheet = Image(width: 64, height: 32)
         drawer.drawImage(sheet, in: Rectangle(x: 0, y: 0, width: 10, height: 10),
                          sourcePixels: Rectangle(x: 16, y: 8, width: 16, height: 8))
-        #expect(drawer.batches.last?.imageBounds == SIMD4(0.25, 0.25, 0.5, 0.5))
+        #expect(drawer.batches.last?.imageHold == .one(SIMD4(0.25, 0.25, 0.5, 0.5)))
+        #expect(Drawer.heldPart(of: drawer.imageVertices[0 ..< 6]) == SIMD4(0.25, 0.25, 0.5, 0.5))
         let uvs = drawer.imageVertices.map(\.uv)
         #expect(uvs.first == SIMD2(0.25, 0.25) && uvs[2] == SIMD2(0.5, 0.5))
         // A whole picture and a cover crop read the whole texture.
         drawer.drawImage(sheet, in: Rectangle(x: 0, y: 0, width: 10, height: 10))
-        #expect(drawer.batches.last?.imageBounds == nil)
+        #expect(drawer.batches.last?.imageHold == ImageHold.none)
         drawer.drawImage(sheet, in: Rectangle(x: 0, y: 0, width: 10, height: 30), fit: .cover)
-        #expect(drawer.batches.last?.imageBounds == nil)
+        #expect(drawer.batches.last?.imageHold == ImageHold.none)
         // A part entirely off the picture, or with no area, draws nothing.
         let before = drawer.batches.count
         drawer.drawImage(sheet, in: Rectangle(x: 0, y: 0, width: 10, height: 10),

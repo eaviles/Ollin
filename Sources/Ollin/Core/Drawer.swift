@@ -90,7 +90,7 @@ extension SDFShape {
 enum GeometryKind {
     case triangles    // tessellated fills/strokes in `vertices`
     case sdf          // instanced SDF shapes in `sdfInstances`
-    case image        // one textured quad in `imageVertices`, sampling `image`
+    case image        // textured quads in `imageVertices`, sampling `image`
     case glyphAtlas   // SDF-atlas text quads in `glyphVertices`, sampling `atlas`
     case particles    // instanced GPU-particle discs reading a compute buffer
     case points3D     // instanced 3D point-cloud splats in `points`, through the camera
@@ -136,6 +136,21 @@ enum ShapeNeeds {
     static let stretch = 64
 }
 
+/// How the quads of an image batch are held to their part of the picture.
+enum ImageHold: Equatable {
+    /// Not held: every quad reads the whole texture.
+    case none
+    /// Every quad reads the one part (`minU, minV, maxU, maxV`): a single draw,
+    /// its mirror copies, or the same cell drawn again and again. The part
+    /// reaches the fragment once for the call.
+    case one(SIMD4<Float>)
+    /// Each quad reads a part of its own (cells of one sheet), which the vertex
+    /// stage finds per quad (`Drawer.heldPart(of:)`). Reading it per pixel
+    /// costs a fragment that covers much of the canvas about a fifth more than
+    /// `.one` does, which is why a run of one part stays `.one`.
+    case each
+}
+
 struct GeometryBatch {
     var kind: GeometryKind
     var vertexStart: Int     // first vertex (triangle batches)
@@ -162,23 +177,26 @@ struct GeometryBatch {
     var shapeStretchNeeds: UInt8 = 0
     var shapeStretchStart = 0
     var shapeNeedsBeforeStretch: UInt8 = 0
-    /// Texture source for an `.image` batch — `nil` otherwise. Each image draw is
-    /// its own batch (one texture per draw call), so it never merges with a
-    /// neighbor.
+    /// Texture source for an `.image` batch, `nil` otherwise. Draws of one
+    /// picture in a row share the batch (`Drawer.beginImageBatch`): a draw call
+    /// binds one texture, so another picture starts another.
     var image: Image?
-    /// The part of `image` an `.image` batch may read, in texture coordinates
-    /// (`minU, minV, maxU, maxV`), for a draw that names a source rectangle. The
-    /// fragment holds its sample half a texel inside this box, so a magnified
-    /// sprite never filters in a texel of its neighbor on the sheet. `nil` reads
-    /// the whole texture, which is every other image draw (a `.cover` crop
-    /// included: a photograph continues past its crop, so blending across that
-    /// edge is the right reading).
-    var imageBounds: SIMD4<Float>?
+    /// How an `.image` batch's quads are held to their part of the picture
+    /// (`ImageHold`), which is what a draw that names a source rectangle in
+    /// pixels asks for: the fragment holds its sample half a texel inside the
+    /// part, so a magnified sprite never filters in a texel of its neighbor on
+    /// the sheet. `.none` reads the whole texture, which is every other image
+    /// draw (a `.cover` crop included: a photograph continues past its crop, so
+    /// blending across that edge is the right reading). A held draw and a whole
+    /// one never share a batch.
+    var imageHold: ImageHold = .none
+    /// Whether an `.image` batch holds its reads to their source at all.
+    var imageKeepsToSource: Bool { imageHold != .none }
     /// Whether an `.image` batch reads its enlarged pixels as hard squares
     /// (`imageSampling(.nearest)`): the renderer binds the pixel sampler, whose
     /// magnification is nearest and whose minification stays linear, so a
-    /// picture drawn smaller than its pixels is blended as it always was. Each
-    /// image draw is its own batch, so the flag never splits one.
+    /// picture drawn smaller than its pixels is blended as it always was. A
+    /// change ends the batch.
     var imageSamplesNearest = false
     /// The SDF atlas page a `.glyphAtlas` batch samples, `nil` otherwise. A run of
     /// `drawText` calls with nothing drawn between them and the same page and pass
@@ -272,7 +290,7 @@ struct GeometryBatch {
     /// The surface material for a *textured* `.mesh3D` batch — its `texture` is bound
     /// to the mesh fragment and `baseColor` is already baked into the vertices. `nil`
     /// for an untextured mesh (the byte-identical solid path). A textured mesh opens
-    /// its own batch (one texture per batch), like an image.
+    /// its own batch (one texture per batch).
     var material: MeshMaterial?
     /// The surface *finish* for a solid/textured `.mesh3D` batch — the shading model and
     /// the Blinn-Phong/rim/subsurface/iridescence parameters, bound to the lit mesh
@@ -628,8 +646,10 @@ final class Drawer {
     var warnedSculptVerbOutside = false
 
     /// Textured-quad vertices recorded this frame (see `drawImage`). Each image
-    /// draw appends 6 vertices (two triangles) and opens its own `.image` batch,
-    /// which carries the texture.
+    /// draw appends 6 vertices (two triangles), the first and the third opposite
+    /// corners of its quad, to the `.image` batch that carries its texture: an
+    /// image batch is always whole quads in that order, which is what lets the
+    /// vertex stage find a quad's own part of the picture.
     var imageVertices: [OllinImageVertex] = []
 
     /// SDF-atlas text quads recorded this frame (see `drawAtlasText`). Each glyph
@@ -1499,6 +1519,11 @@ final class Drawer {
     /// the canvas's and is tagged for the overlay pass (`GeometryBatch.overlay`)
     /// when the outermost closes.
     private var overlayDepth = 0
+    /// Where the open overlay block's runs begin in `batches`: the count when
+    /// the outermost block opened, and, after a `background` inside the block
+    /// wiped the canvas, the count that wipe left. Every canvas run from here on
+    /// is tagged when the block closes.
+    private var overlayStart = 0
     /// Whether drawing is inside a `withOverlay` block.
     var isDrawingOverlay: Bool { overlayDepth > 0 }
     /// Whether an overlay block opened now would be held back to the frame's end:
@@ -1732,9 +1757,14 @@ final class Drawer {
     /// Re-record the pushes for the clip frames still open on `target` after
     /// `background(_:)` wiped the recorded batches, so drawing after the wipe stays
     /// clipped (the stencil pass replays from an empty buffer each frame).
-    private func reemitClipPushes(target: RenderTarget?) {
+    ///
+    /// The canvas is two surfaces while an overlay block is open, each with clip
+    /// levels of its own: `overlay` picks the canvas's own frames (`false`) or
+    /// the open block's (`true`), and `nil` takes every frame on `target`, which
+    /// is what a layer wants.
+    private func reemitClipPushes(target: RenderTarget?, overlay: Bool? = nil) {
         var level = 0
-        for frame in clipStack where frame.target === target {
+        for frame in clipStack where frame.target === target && (overlay == nil || frame.overlay == overlay) {
             level += 1
             appendClipPush(frame.vertices, level: level)
         }
@@ -2046,15 +2076,28 @@ final class Drawer {
                                      fillMedium: currentPaintFillMedium))
     }
 
-    /// Open a fresh `.image` batch carrying `image` as its texture. Unlike
-    /// `ensureBatch`, this always appends — each image draw binds its own texture,
-    /// so two consecutive images can't share a batch. Resets `currentKind` so a
-    /// following triangle/SDF primitive reopens its own batch. `bounds` is the
-    /// part of the texture the draw may read (`GeometryBatch.imageBounds`), and
-    /// `nearest` whether the draw reads its enlarged pixels as hard squares
+    /// Open an `.image` batch carrying `image` as its texture, or stay in the
+    /// open one when it already draws this picture the same way. Sets
+    /// `currentKind` so a following triangle/SDF primitive reopens its own batch.
+    /// `part` is the part of the texture the draw holds its reads inside
+    /// (`GeometryBatch.imageHold`), nil for a draw that reads all of it, and
+    /// `nearest` whether it reads its enlarged pixels as hard squares
     /// (`GeometryBatch.imageSamplesNearest`).
-    func beginImageBatch(_ image: Image, bounds: SIMD4<Float>? = nil, nearest: Bool = false) {
+    func beginImageBatch(_ image: Image, part: SIMD4<Float>? = nil, nearest: Bool = false) {
         if image.isLayer { readsLayerPictures = true }
+        // Draws of one picture in a row share one draw call: each quad carries
+        // its own place, tint, and part of the picture, so only what the call
+        // binds once (the texture, the sampler, the pipeline, the pass) ends the
+        // run, and a run ends where the next batch starts.
+        if currentKind == .image, let last = batches.last, last.kind == .image,
+           last.image?.isSamePicture(as: image) == true, last.imageKeepsToSource == (part != nil),
+           last.imageSamplesNearest == nearest, last.blendMode == currentBlend,
+           last.depth == currentDepth, last.clipLevel == activeClipLevel,
+           last.target === currentTarget {
+            // A second part in a held run: from here each quad reads its own.
+            if let part, last.imageHold != .one(part) { batches[batches.count - 1].imageHold = .each }
+            return
+        }
         currentKind = .image
         currentBatchBlend = currentBlend
         currentBatchDepth = currentDepth
@@ -2067,7 +2110,8 @@ final class Drawer {
                                      meshStart: meshVertices.count,
                                      sdfGroupStart: sdfGroups.count,
                                      sdf3DGroupStart: sdf3DGroups.count,
-                                     blendMode: currentBlend, image: image, imageBounds: bounds,
+                                     blendMode: currentBlend, image: image,
+                                     imageHold: part.map { .one($0) } ?? .none,
                                      imageSamplesNearest: nearest,
                                      depth: currentDepth,
                                      target: currentTarget, clipLevel: activeClipLevel))
@@ -2379,7 +2423,7 @@ final class Drawer {
             recorder.skippedImages += held.skippedImages
             return
         }
-        let start = batches.count
+        if overlayDepth == 0 { overlayStart = batches.count }
         overlayDepth += 1
         currentKind = nil      // the first draw in the overlay opens a fresh batch
         recomputeClipLevel()   // clipping is per surface: the overlay starts unclipped
@@ -2389,12 +2433,17 @@ final class Drawer {
         overlayDepth -= 1
         currentKind = nil      // and the next canvas draw opens its own
         recomputeClipLevel()
-        // A `background` inside the block drops every run before it, the block's
-        // start among them, so the range is clamped to what is left.
-        let from = min(start, batches.count)
-        if overlayDepth == 0, batches.count > from {
-            for i in from ..< batches.count { batches[i].overlay = true }
-            hasOverlay = true
+        // A `background` inside the block drops every run before it and moves
+        // the start to what it left, so every run the block drew after its wipe
+        // is the overlay's. A layer drawn inside the block keeps its runs: they
+        // are that layer's, filled before the canvas like any layer's, and a
+        // run tagged for the overlay pass on a layer is drawn by no pass.
+        let from = min(overlayStart, batches.count)
+        if overlayDepth == 0 {
+            for i in from ..< batches.count where batches[i].target == nil {
+                batches[i].overlay = true
+                hasOverlay = true
+            }
         }
     }
 
@@ -2580,7 +2629,7 @@ final class Drawer {
     }
 
     /// Open a `.particles` batch drawing `count` instances from the GPU `buffer`.
-    /// Like `beginImageBatch`, it always appends (each draw carries its own buffer)
+    /// It always appends (each draw carries its own buffer)
     /// and resets `currentKind` so a following primitive reopens its own batch. The
     /// particle buffer's positions are in canvas space, so no CTM applies to it.
     /// `maxSize` is the largest particle in the buffer when the caller knows it
@@ -3059,8 +3108,14 @@ final class Drawer {
         currentBatchDepth = nil
         hasDepthScene = false   // background wipes the recorded scene quad too
         // A background inside a withClip block: the recorded pushes were wiped with
-        // the batches, so re-record the still-open ones.
-        reemitClipPushes(target: nil)
+        // the batches, so re-record the still-open ones. Inside an overlay block
+        // the block's runs begin again here, after the canvas's own clips and
+        // before the block's.
+        reemitClipPushes(target: nil, overlay: false)
+        if isDrawingOverlay {
+            overlayStart = batches.count
+            reemitClipPushes(target: nil, overlay: true)
+        }
     }
 
     /// The canvas wipe on a frame that has already drawn into a layer: every

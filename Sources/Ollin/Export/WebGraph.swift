@@ -206,8 +206,8 @@ enum WebDrawItem: Hashable {
     /// canvas drawn once more without such strokes.
     case ribbons(start: Int, floats: Int, medium: Int, blend: Int, readsGround: Bool)
     /// A layer or a picture composited as `count` textured quads (six vertices
-    /// each, from quad `quad`; more than one when symmetry replicated the
-    /// draw), under a blend mode (`WebBlend`). `bounds` is the part of the
+    /// each, from quad `quad`; more than one for draws of one picture in a row
+    /// and for the copies symmetry made), under a blend mode (`WebBlend`). `bounds` is the part of the
     /// texture a draw with a source rectangle may read (`minU, minV, maxU,
     /// maxV`), nil for a draw that reads all of it. `nearest` is a picture
     /// drawn under `imageSampling(.nearest)`: the page sets the texture's
@@ -690,6 +690,38 @@ final class WebGraphRecorder {
             quadCount += count
             return count
         }
+        /// Appends a run of picture quads and its items. A run that reads the
+        /// whole texture, or one part of it, is one item. A run whose quads
+        /// each read their own part is one item per stretch of quads that read
+        /// the same one, since the page binds a part per draw: the cells of a
+        /// sheet cross as a draw each, and the mirror copies of one cell as one.
+        func appendImages(_ run: ArraySlice<OllinImageVertex>, transform: matrix_float3x3?,
+                          source: WebImageSource, blend: Int, hold: ImageHold, nearest: Bool,
+                          into items: inout [WebDrawItem]) throws {
+            let start = quadCount
+            let count = try appendQuads(run, transform: transform, call: "drawImage")
+            switch hold {
+            case .none:
+                items.append(.image(source: source, quad: start, count: count, blend: blend, nearest: nearest))
+                return
+            case .one(let part):
+                items.append(.image(source: source, quad: start, count: count, blend: blend, bounds: part,
+                                    nearest: nearest))
+                return
+            case .each:
+                break
+            }
+            func part(_ quad: Int) -> SIMD4<Float> {
+                let first = run.startIndex + quad * WebQuad.vertices
+                return Drawer.heldPart(of: run[first ..< first + WebQuad.vertices])
+            }
+            var first = 0
+            for quad in 1 ... count where quad == count || part(quad) != part(first) {
+                items.append(.image(source: source, quad: start + first, count: quad - first, blend: blend,
+                                    bounds: part(first), nearest: nearest))
+                first = quad
+            }
+        }
         /// A gradient row of the frame's (or a recording's) table renumbered into
         /// the recording's strip.
         func row(_ local: Float, in rows: [Int]) throws -> Float {
@@ -934,11 +966,9 @@ final class WebGraphRecorder {
                             let end = next?.imageStart ?? recording.imageVertices.count
                             let slice = recording.imageVertices[run.imageStart ..< end]
                             guard !slice.isEmpty else { continue }
-                            let source = try imageSource(image)
-                            let start = quadCount
-                            let count = try appendQuads(slice, transform: batch.retainedTransform, call: "drawImage")
-                            items.append(.image(source: source, quad: start, count: count, blend: runBlend,
-                                                bounds: run.imageBounds, nearest: run.imageSamplesNearest))
+                            try appendImages(slice, transform: batch.retainedTransform, source: try imageSource(image),
+                                             blend: runBlend, hold: run.imageHold,
+                                             nearest: run.imageSamplesNearest, into: &items)
                         case .glyphAtlas:
                             guard let atlas = run.atlas else { continue }
                             let end = next?.glyphStart ?? recording.glyphVertices.count
@@ -963,18 +993,16 @@ final class WebGraphRecorder {
                         }
                     }
                 case .image:
-                    // A layer's image or a picture: the quads the draw recorded
-                    // (one, or one per symmetry copy), sampling the layer this
-                    // frame or the picture carried once as an asset.
+                    // A layer's image or a picture: the quads its run recorded
+                    // (one a draw, or one per symmetry copy), sampling the layer
+                    // this frame or the picture carried once as an asset.
                     guard let image = batch.image else { continue }
                     let end = nextStart(i, \.imageStart, end: drawer.imageVertices.count)
                     let slice = drawer.imageVertices[batch.imageStart ..< end]
                     guard !slice.isEmpty else { continue }
-                    let source = try imageSource(image)
-                    let start = quadCount
-                    let count = try appendQuads(slice, transform: nil, call: "drawImage")
-                    items.append(.image(source: source, quad: start, count: count, blend: blend,
-                                        bounds: batch.imageBounds, nearest: batch.imageSamplesNearest))
+                    try appendImages(slice, transform: nil, source: try imageSource(image), blend: blend,
+                                     hold: batch.imageHold,
+                                     nearest: batch.imageSamplesNearest, into: &items)
                 case .glyphAtlas:
                     // Atlas text: one quad per glyph, the tint its fill, sampling
                     // the font's page, which the recording carries once at the end.

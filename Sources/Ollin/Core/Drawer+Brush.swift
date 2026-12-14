@@ -145,16 +145,19 @@ extension Drawer {
         guard w > 0, h > 0 else { return }
         let scale = stamp.size / max(w, h)
         let size = Vector2(w * scale, h * scale)
-        let saved = transform
+        let saved = (transform, transformIsIdentity)
         let move = Drawer.translation(Float(stamp.center.x), Float(stamp.center.y))
         let turn = Drawer.rotation(Float(stamp.angle))
-        transform = saved * move * turn
+        transform = saved.0 * move * turn
+        // The stamp's own move and turn are a transform even when the sketch set
+        // none: left marked as the identity, every stamp lands at the origin.
+        transformIsIdentity = false
         // The stamp's alpha is the tint, since an image quad carries no fill.
         let savedTint = tintColor
         if case .color(let c) = fillPaint { tintColor = c }
         drawImage(image, in: Rectangle(x: -size.x / 2, y: -size.y / 2,
                                        width: size.x, height: size.y))
         tintColor = savedTint
-        transform = saved
+        (transform, transformIsIdentity) = saved
     }
 }

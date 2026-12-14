@@ -316,55 +316,112 @@ struct ImageOut {
     float4 tint;
 };
 
-vertex ImageOut ollin_image_vertex(uint vertexID [[vertex_id]],
-                                   const device OllinImageVertex *vertices [[buffer(0)]],
-                                   constant Uniforms &uniforms [[buffer(1)]]) {
-    OllinImageVertex v = vertices[vertexID];
-    // Retained-batch replay transform (see ollin_vertex).
-    float2 p = v.position;
+// A textured quad's corner in clip space: the retained-batch replay transform
+// (see ollin_vertex), then sketch space to the viewport.
+static inline float4 ollin_quad_position(float2 position, constant Uniforms &uniforms) {
+    float2 p = position;
     if (uniforms.batchTransformed != 0.0) {
         p = (uniforms.batchTransform * float3(p, 1.0)).xy;
     }
     float2 ndc;
     ndc.x = (p.x / uniforms.viewport.x) * 2.0 - 1.0;
     ndc.y = 1.0 - (p.y / uniforms.viewport.y) * 2.0;
+    return float4(ndc, uniforms.clipDepth, 1.0);
+}
 
+// The plain quad: a picture read whole or through one part, atlas text, and the
+// depth scene's backdrop.
+vertex ImageOut ollin_image_vertex(uint vertexID [[vertex_id]],
+                                   const device OllinImageVertex *vertices [[buffer(0)]],
+                                   constant Uniforms &uniforms [[buffer(1)]]) {
+    OllinImageVertex v = vertices[vertexID];
     ImageOut out;
-    out.position = float4(ndc, uniforms.clipDepth, 1.0);
+    out.position = ollin_quad_position(v.position, uniforms);
     out.uv = v.uv;
     out.tint = v.tint;
     return out;
 }
 
-fragment float4 ollin_image_fragment(ImageOut in [[stage_in]],
-                                     texture2d<float> tex [[texture(0)]],
-                                     sampler samp [[sampler(0)]],
-                                     constant float4 &bounds [[buffer(0)]]) {
-    // The texture is sRGB, so the sample is already linear and premultiplied.
-    float4 c;
-    if (bounds.x <= bounds.z) {
-        // A part of the picture (a source rectangle): the read is held half a texel
-        // inside the part's edges, so the filter never reaches a neighbor's texels,
-        // which is the reading a picture cropped out first gets from its own clamped
-        // edge. The level is chosen from the quad's own coordinates, since the held
-        // ones stop moving at the edge and would ask for the sharpest level there.
-        float2 half_texel = 0.5 / float2(tex.get_width(), tex.get_height());
-        float2 mid = 0.5 * (bounds.xy + bounds.zw);
-        float2 uv = clamp(in.uv, min(bounds.xy + half_texel, mid), max(bounds.zw - half_texel, mid));
-        c = tex.sample(samp, uv, gradient2d(dfdx(in.uv), dfdy(in.uv)));
-    } else {
-        c = tex.sample(samp, in.uv);
-    }
-    // Apply the straight-alpha tint to a premultiplied color: scale the color by
-    // the tint's (linearized) RGB, and scale the whole texel (color and alpha) by
-    // the tint's alpha, so the result stays premultiplied. White opaque = no
-    // change. No dither here — the source pixels are the image's own, and the
-    // premultiplied path would need it applied unpremultiplied.
-    c.rgb *= srgbToLinear(in.tint.rgb);
-    c *= in.tint.a;
+// A run of picture quads that each read a part of their own (cells of one
+// sheet, drawn in a row, in one call). Each quad carries its part of the
+// texture, the box of its corners' uvs, for the fragment to hold its reads
+// inside. A run is whole quads of six vertices, the first and the third
+// opposite corners (`Drawer.imageVertices`), so the box is read off those two.
+struct ImageRunOut {
+    float4 position [[position]];
+    float2 uv;
+    float4 tint;
+    float4 part [[flat]];   // minU, minV, maxU, maxV of this quad
+};
+
+vertex ImageRunOut ollin_image_run_vertex(uint vertexID [[vertex_id]],
+                                          uint firstVertex [[base_vertex]],
+                                          const device OllinImageVertex *vertices [[buffer(0)]],
+                                          constant Uniforms &uniforms [[buffer(1)]]) {
+    OllinImageVertex v = vertices[vertexID];
+    ImageRunOut out;
+    out.position = ollin_quad_position(v.position, uniforms);
+    out.uv = v.uv;
+    out.tint = v.tint;
+    uint corner = vertexID - (vertexID - firstVertex) % 6u;
+    float2 a = vertices[corner].uv, b = vertices[corner + 2u].uv;
+    out.part = float4(min(a, b), max(a, b));
+    return out;
+}
+
+// A read held to a part of the picture (a source rectangle), `part` its
+// `minU, minV, maxU, maxV`: the read stays half a texel inside the part's
+// edges, so the filter never reaches a neighbor's texels, which is the reading a
+// picture cropped out first gets from its own clamped edge. The level is chosen
+// from the quad's own coordinates, since the held ones stop moving at the edge
+// and would ask for the sharpest level there.
+static inline float4 ollin_image_held(texture2d<float> tex, sampler samp, float2 quadUV, float4 part) {
+    float2 half_texel = 0.5 / float2(tex.get_width(), tex.get_height());
+    float2 mid = 0.5 * (part.xy + part.zw);
+    float2 uv = clamp(quadUV, min(part.xy + half_texel, mid), max(part.zw - half_texel, mid));
+    return tex.sample(samp, uv, gradient2d(dfdx(quadUV), dfdy(quadUV)));
+}
+
+// A sampled texel under the draw's tint. The texture is sRGB, so the sample is
+// already linear and premultiplied; the tint is straight alpha: scale the color
+// by the tint's (linearized) RGB, and scale the whole texel (color and alpha) by
+// the tint's alpha, so the result stays premultiplied. White opaque = no change.
+// No dither here: the source pixels are the image's own, and the premultiplied
+// path would need it applied unpremultiplied.
+static inline float4 ollin_image_tinted(float4 c, float4 tint) {
+    c.rgb *= srgbToLinear(tint.rgb);
+    c *= tint.a;
     // A transparent texel writes nothing, not even depth under `depth(at:)`.
     if (c.a <= 0.0) { discard_fragment(); }
-    return ollin_blend_ready_premultiplied(c);
+    return c;
+}
+
+// The image fragment is three functions, one for each way a run reads its
+// picture (`ImageHold`), since on this GPU a fragment costs what it carries: the
+// whole picture, which is most draws and reads nothing but its texel; one part
+// for the whole call; and a part a quad, whose per-pixel read of the quad's box
+// is a fifth of the fragment on a quad that covers much of the canvas.
+
+fragment float4 ollin_image_fragment(ImageOut in [[stage_in]],
+                                     texture2d<float> tex [[texture(0)]],
+                                     sampler samp [[sampler(0)]]) {
+    float4 c = tex.sample(samp, in.uv);
+    return ollin_blend_ready_premultiplied(ollin_image_tinted(c, in.tint));
+}
+
+fragment float4 ollin_image_part_fragment(ImageOut in [[stage_in]],
+                                          texture2d<float> tex [[texture(0)]],
+                                          sampler samp [[sampler(0)]],
+                                          constant float4 &part [[buffer(0)]]) {
+    float4 c = ollin_image_held(tex, samp, in.uv, part);
+    return ollin_blend_ready_premultiplied(ollin_image_tinted(c, in.tint));
+}
+
+fragment float4 ollin_image_parts_fragment(ImageRunOut in [[stage_in]],
+                                           texture2d<float> tex [[texture(0)]],
+                                           sampler samp [[sampler(0)]]) {
+    float4 c = ollin_image_held(tex, samp, in.uv, in.part);
+    return ollin_blend_ready_premultiplied(ollin_image_tinted(c, in.tint));
 }
 
 // MARK: - Depth scene (drawDepthScene)

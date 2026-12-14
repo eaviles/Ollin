@@ -113,8 +113,9 @@ public final class Image {
     /// Whether this image and `other` show one picture: the same image, or two
     /// values that wrap one layer, one compute texture, or one live texture. A
     /// layer's `image` is a new value each time it is read, so a reader that
-    /// asks whether its picture changed asks this rather than identity. Two
-    /// decoded pictures of equal pixels are still two pictures.
+    /// asks whether its picture changed asks this rather than identity, and so
+    /// does a run of draws that share a draw call, since such values draw from
+    /// one texture. Two decoded pictures of equal pixels are still two pictures.
     func isSamePicture(as other: Image) -> Bool {
         if self === other { return true }
         if let mine = renderTargetSource, let theirs = other.renderTargetSource { return mine === theirs }

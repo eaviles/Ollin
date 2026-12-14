@@ -257,17 +257,19 @@ import OllinWebGate
         let picture = try #require(recording.pictures.first)
         #expect(picture.mime == "image/png" && picture.width == 96 && picture.height == 64)
         #expect(WebAssetEncoder.browserFormat(of: picture.data) == "image/png")
-        // Six draws, each its own quad sampling picture 0, the multiply one
-        // under its blend, in call order.
+        // Six draws, each its own quad sampling picture 0, in call order.
+        // Draws of the picture in a row are one item, so the six cross as three
+        // runs: three quads, the multiply one under its blend, and two.
         let g = recording.frames[0].graph
         #expect(g.quadCount == 6 && g.instanceCount == 0 && g.vertexCount == 0)
-        var blends: [Int] = []
-        for (i, item) in g.canvas.enumerated() {
+        var quads: [Int] = [], counts: [Int] = [], blends: [Int] = []
+        for item in g.canvas {
             guard case let .image(source, quad, count, blend, _, _) = item else { Issue.record("\(item)"); continue }
-            #expect(source == .picture(0) && quad == i && count == 1)
-            blends.append(blend)
+            #expect(source == .picture(0))
+            quads.append(quad); counts.append(count); blends.append(blend)
         }
-        #expect(blends == [0, 0, 0, WebBlend.index(of: .multiply), 0, 0])
+        #expect(quads == [0, 3, 4] && counts == [3, 1, 2])
+        #expect(blends == [0, WebBlend.index(of: .multiply), 0])
         // A quad on the wire is the drawer's six vertices, position, uv, and tint.
         let v = sketch.drawer.imageVertices[0]
         let onWire = Array(recording.frames[3].vector[g.quadOffset ..< g.quadOffset + 8])
@@ -281,17 +283,22 @@ import OllinWebGate
 
     @Test func aSourceRectangleCrossesAsTheBoundsOfItsPart() throws {
         // Every cell carries the part of the texture it may read, in texture
-        // coordinates; a whole picture's item keeps its five fields.
+        // coordinates; a whole picture's item keeps its five fields. The six
+        // draws are one run on the Mac, and the page binds a part per draw, so
+        // they cross as an item for each stretch of quads that read one part:
+        // the fourth cell and the larger draw of it after are one item of two.
         let recording = try OllinApp.recordWebFrames(of: Sprites(), frames: 1, fps: 30)
-        var bounds: [SIMD4<Float>] = []
+        var bounds: [SIMD4<Float>] = [], counts: [Int] = [], quads: [Int] = []
         for item in recording.frames[0].graph.canvas {
-            guard case let .image(source, _, _, _, held, _) = item else { continue }
+            guard case let .image(source, quad, count, _, held, _) = item else { continue }
             #expect(source == .picture(0))
-            if let held { bounds.append(held) }
+            if let held { bounds.append(held); counts.append(count); quads.append(quad) }
         }
-        #expect(bounds.count == 6)
+        #expect(counts == [1, 1, 1, 2, 1] && quads == [0, 1, 2, 3, 5])
+        try #require(bounds.count == 5)
         #expect(bounds.first == SIMD4(0, 0, 0.5, 0.5))
-        #expect(bounds[4] == SIMD4(0.5, 0.5, 1, 1))
+        #expect(bounds[3] == SIMD4(0.5, 0.5, 1, 1))
+        #expect(bounds[4] == SIMD4(0.5, 0, 1, 0.5))
         let pictured = try OllinApp.recordWebFrames(of: Pictured(), frames: 1, fps: 30)
         for item in pictured.frames[0].graph.canvas {
             guard case let .image(_, _, _, _, held, nearest) = item else { continue }
