@@ -290,8 +290,10 @@ public extension Image {
     /// of the canvas means the piece is being drawn in colors that will not
     /// survive.
     func outOfGamutFraction(_ proof: SoftProof) -> Double {
+        // The mask is this picture's size on every route but one: its blank,
+        // which a picture made from numbers clamps to the largest side.
         guard let bytes = gamutMask(proof).premultipliedPixels(),
-              let source = premultipliedPixels() else { return 0 }
+              let source = premultipliedPixels(), bytes.count == source.count else { return 0 }
         var flagged = 0, counted = 0
         for p in 0 ..< (width * height) {
             guard source[p * 4 + 3] > 0 else { continue }

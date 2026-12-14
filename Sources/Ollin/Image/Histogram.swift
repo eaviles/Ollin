@@ -131,11 +131,18 @@ extension Image {
     /// it. The whole picture when `region` is nil; nil when nothing is left.
     func pixelSpan(of region: Rectangle?) -> (x0: Int, y0: Int, x1: Int, y1: Int)? {
         let box = region ?? Rectangle(x: 0, y: 0, width: Double(width), height: Double(height))
-        let x0 = Swift.max(0, Int(box.x.rounded(.down)))
-        let y0 = Swift.max(0, Int(box.y.rounded(.down)))
-        let x1 = Swift.min(width, Int((box.x + box.width).rounded(.up)))
-        let y1 = Swift.min(height, Int((box.y + box.height).rounded(.up)))
-        guard x1 > x0, y1 > y0 else { return nil }
+        // Each edge is held to the picture while it is still a `Double`: a
+        // region's numbers are a sketch's arithmetic, and one past what an `Int`
+        // holds, or not a number at all, must not be converted as it stands.
+        func edge(_ value: Double, limit: Int, _ rule: FloatingPointRoundingRule) -> Int? {
+            guard !value.isNaN else { return nil }
+            return Int(Swift.max(0, Swift.min(Double(limit), value.rounded(rule))))
+        }
+        guard let x0 = edge(box.x, limit: width, .down),
+              let y0 = edge(box.y, limit: height, .down),
+              let x1 = edge(box.x + box.width, limit: width, .up),
+              let y1 = edge(box.y + box.height, limit: height, .up),
+              x1 > x0, y1 > y0 else { return nil }
         return (x0, y0, x1, y1)
     }
 }

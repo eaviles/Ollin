@@ -33,7 +33,7 @@ final class Photo: Sketch {
 - [Part of a picture](#part) - one cell of a sprite sheet, a tile, or a frame of a strip
 - [tint](#tint) - recolor and fade images as you draw them
 - [imageSampling](#imagesampling) - hard square pixels when a small picture is drawn big
-- [Image](#image) - the value type, loading from data or a bundle, `resized`, and `cropped`
+- [Image](#image) - the type, loading from data or a bundle, `resized`, and `cropped`
 - [Pixels](#pixels) - author or sample an image pixel by pixel
 
 <a name="loadimage"></a>
@@ -226,7 +226,9 @@ Image(width: Int, height: Int, premultipliedRGBA: [UInt8])
 
 `Image` is the typed value `drawImage` takes. It is a reference type that owns a GPU texture, so it is identified by the object itself, not by its contents. The three loading initializers throw a `FileError`: `missing` when the file or resource is not there, `unreadable` when the bytes are not a decodable image. Every image reports its pixel `width` / `height` as `Int`s, and its `size` as the same pair in a `Vector2`. The `Vector2` form works with the geometry helpers, so `Rectangle(fitting: image.size, in: bounds)` letterboxes the image.
 
-`Image(width:height:color:)` makes a blank `width`×`height` image filled with `color`, which is transparent by default. You can then [author it from scratch](#pixels) pixel by pixel instead of loading a file.
+`Image(width:height:color:)` makes a blank `width`×`height` image filled with `color`, which is transparent by default. You can then [author it from scratch](#pixels) pixel by pixel instead of loading a file. Each side is held to `Image.maxSide`, 16,384 pixels, which is the largest texture the GPU holds; `resized` holds its sides the same way.
+
+A file can hold a picture larger than that, and so can bytes you hand over whole. It loads, keeps its own `width` and `height`, and reads through the subscript at full size. The GPU draws it through a copy that fits a texture, so a box and a part of the picture mean what they always did, and Ollin says so once on standard error. The copy is a little softer than the picture where it is drawn near its full size, so a part of it is no longer exact to the pixel.
 
 `Image(width:height:premultipliedRGBA:)` wraps pixels you have already produced in bulk: `width × height × 4` RGBA bytes with premultiplied alpha, rows top to bottom. The buffer becomes the image's own pixels with no decode or conversion, because the GPU texture uploads straight from it. That makes it the fast path for images you generate every frame. The initializer returns `nil` when the byte count does not match the dimensions.
 
@@ -244,7 +246,7 @@ let texture = try? Image(resource: "paper", withExtension: "png", in: .module)
 let small = SamplePhoto.scarf.load().resized(width: 300, height: 300)
 ```
 
-`cropped(x:y:width:height:)` changes what is in the picture rather than how big it is: it hands back a copy of the given rectangle, measured from the top-left corner. The rectangle is clamped to the picture, so a crop that runs off an edge comes back smaller rather than empty. `cropped(toAspect:)` is the common case spelled once, the largest centered piece of a given shape, where the number is width over height. Nothing is scaled either way, so the copy keeps the original's own pixels.
+`cropped(x:y:width:height:)` changes what is in the picture rather than how big it is: it hands back a copy of the given rectangle, measured from the top-left corner. What comes back is the part of the rectangle that is on the picture. A crop that runs off an edge is smaller rather than empty, and one that misses the picture altogether is a single clear pixel. `cropped(toAspect:)` is the common case spelled once, the largest centered piece of a given shape, where the number is width over height. Nothing is scaled either way, so the copy keeps the original's own pixels.
 
 ```swift
 let wide = SamplePhoto.city.load().cropped(toAspect: 3.0 / 2)   // a 3:2 slice of a square

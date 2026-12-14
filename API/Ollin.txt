@@ -1344,6 +1344,7 @@ final class Image
   let cgImage: CoreGraphics.CGImage
   let height: Int
   let width: Int
+  static let maxSide: Int
   subscript(_: Int, _: Int) -> Color { get set }
   var size: Vector2 { get }
 final class Kuramoto

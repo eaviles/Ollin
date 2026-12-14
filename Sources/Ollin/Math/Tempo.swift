@@ -126,6 +126,11 @@ public struct NoteLength: Hashable, Sendable, Codable, Comparable, CustomStringC
     public func seconds(at tempo: Tempo) -> Double { tempo.seconds(of: self) }
 
     /// A number of these back to back: `.quarter * 3` is three beats.
+    ///
+    /// Disfavored so that a plain number expression keeps reading as one: a
+    /// note length can be written as a number, so without the mark `21 * 40.0`
+    /// fits this operator as well as it fits `Double`'s, and does not compile.
+    @_disfavoredOverload
     public static func * (length: NoteLength, count: Double) -> NoteLength {
         NoteLength(beats: length.beats * count)
     }

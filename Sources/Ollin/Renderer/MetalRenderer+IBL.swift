@@ -1032,14 +1032,22 @@ extension MetalRenderer {
     /// `packEquirect` then brings the map into half range by one factor the renderer
     /// divides back out, and takes the solid-angle-weighted average luminance (for
     /// auto-exposure: the environments range ~800× in brightness).
-    nonisolated private static func processEquirect(_ cg: CGImage) -> EquirectBytes? {
-        let w = cg.width, h = cg.height
-        guard w > 0, h > 0, let cs = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else { return nil }
+    nonisolated static func processEquirect(_ cg: CGImage) -> EquirectBytes? {
+        guard cg.width > 0, cg.height > 0,
+              let cs = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else { return nil }
+        // A map wider than the largest texture is read at the largest size of
+        // its shape that fits one: the draw below scales it, in linear light
+        // since that is the space of the bitmap it lands in.
+        let (w, h) = Image.uploadSize(width: cg.width, height: cg.height)
+        if w != cg.width || h != cg.height {
+            Image.noteOnce("an environment map of \(cg.width) by \(cg.height) pixels is larger than a texture can be (\(Image.maxSide) a side), so it is read at \(w) by \(h)")
+        }
         let bpr = w * 16
         let info = CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
                  | CGImageAlphaInfo.premultipliedLast.rawValue
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 32,
                                   bytesPerRow: bpr, space: cs, bitmapInfo: info) else { return nil }
+        if w != cg.width || h != cg.height { ctx.interpolationQuality = .high }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         guard let raw = ctx.data else { return nil }
         let floats = raw.bindMemory(to: Float.self, capacity: w * h * 4)
@@ -1157,7 +1165,10 @@ extension MetalRenderer {
         let header = data.prefix(headerSize).withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) }
         guard header[0] == equirectBlobMagic, header[1] == 3 else { return nil }
         let w = Int(header[2]), h = Int(header[3]), avg = Float(bitPattern: header[4])
-        guard w > 0, h > 0, data.count == headerSize + w * h * 8 else { return nil }
+        // The two sizes are a file's numbers: held to what a texture can be
+        // before anything multiplies them.
+        guard w > 0, h > 0, w <= Image.maxSide, h <= Image.maxSide,
+              data.count == headerSize + w * h * 8 else { return nil }
         let stamp = equirectSourceStamp(source)
         let size = UInt64(header[5]) | (UInt64(header[6]) << 32)
         guard size == stamp.size, header[7] == stamp.mtime else { return nil }

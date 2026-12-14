@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import ImageIO
 import Metal
+import os
 
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
@@ -46,6 +47,12 @@ public final class Image {
     /// The pixel dimensions as a `Vector2`, ready for the geometry helpers
     /// (`Rectangle(fitting: image.size, in: bounds)` letterboxes an image).
     public var size: Vector2 { Vector2(Double(width), Double(height)) }
+
+    /// The largest side, in pixels, of a picture made here: 16,384, which is
+    /// the largest texture the GPU holds. A picture authored or resized past it
+    /// is made at this size. A file can be larger: it keeps its own size and is
+    /// drawn through a smaller copy that fits.
+    public static let maxSide = 16_384
 
     /// The decoded source. The texture is built from this on first draw; also the
     /// interop seam for frameworks that take a `CGImage` (Core Image, Vision, …).
@@ -208,9 +215,13 @@ public final class Image {
     /// Create a blank `width`×`height` image filled with `color` (transparent by
     /// default), ready to author pixel by pixel via `image[x, y] = …`. The way to
     /// build an image from scratch: make it here, write its pixels, then
-    /// `drawImage` it. Dimensions are clamped to at least `1×1`.
+    /// `drawImage` it. Each side is clamped to `1...maxSide`, so no number asked
+    /// for here is more than a texture holds or overflows a count.
     public init(width: Int, height: Int, color: Color = .clear) {
-        let w = max(1, width), h = max(1, height)
+        let w = Image.clampedSide(width), h = Image.clampedSide(height)
+        if w < width || h < height {
+            Image.noteOnce("a picture of \(width) by \(height) pixels was asked for; the largest side is \(Image.maxSide), so it is \(w) by \(h)")
+        }
         self.width = w
         self.height = h
         let (r, g, b, a) = Image.premultipliedBytes(color)
@@ -235,9 +246,11 @@ public final class Image {
     /// stores. The image takes the buffer as its own pixels (no decode, no
     /// conversion), so this is the fast lane for pixels produced in bulk by
     /// other code: the GPU texture uploads straight from the buffer. Returns
-    /// `nil` when the count doesn't match the dimensions.
+    /// `nil` when the count doesn't match the dimensions. The bytes are already
+    /// there, so a side may be past `maxSide`: such a picture keeps its size and
+    /// is drawn through a copy that fits a texture, as a large file is.
     public init?(width: Int, height: Int, premultipliedRGBA bytes: [UInt8]) {
-        guard width > 0, height > 0, bytes.count == width * height * 4,
+        guard bytes.count == Image.byteCount(width: width, height: height),
               let cgImage = Image.makeCGImage(bytes, width: width, height: height) else {
             return nil
         }
@@ -304,6 +317,8 @@ public final class Image {
         let id = ObjectIdentifier(device)
         if let cachedTexture, cachedDeviceID == id { return cachedTexture }
 
+        noteFittedCopy()
+
         // Edited or authored pixels upload straight from the buffer: it's already
         // the texture's byte layout (premultiplied RGBA8, top-left rows), so the
         // loader's decode, the context redraw, and the sRGB self-heal below are
@@ -356,6 +371,8 @@ public final class Image {
         let id = ObjectIdentifier(device)
         if let cachedLinearTexture, cachedLinearDeviceID == id { return cachedLinearTexture }
 
+        noteFittedCopy()
+
         // Edited or authored pixels upload straight from the buffer, exactly like
         // the color path, but into the non-sRGB format so the bytes read back as
         // the values that were written.
@@ -396,6 +413,9 @@ public final class Image {
     /// carry the chain.
     private static func linearTexture(rgba bytes: [UInt8], width: Int,
                                       height: Int, on device: MTLDevice) -> MTLTexture? {
+        // Past the largest texture there is no verbatim upload: the caller goes
+        // on to the route that fits the picture to one.
+        guard width <= maxSide, height <= maxSide else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = .shaderRead
@@ -415,6 +435,9 @@ public final class Image {
     /// one level for the reason stated above.
     private static func sRGBTexture(premultipliedRGBA bytes: [UInt8], width: Int,
                                     height: Int, on device: MTLDevice) -> MTLTexture? {
+        // Past the largest texture there is no verbatim upload: the caller goes
+        // on to the route that fits the picture to one.
+        guard width <= maxSide, height <= maxSide else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm_srgb, width: width, height: height, mipmapped: false)
         descriptor.usage = .shaderRead
@@ -433,7 +456,9 @@ public final class Image {
     /// copy the rows in. The one way a color image reaches the GPU; see
     /// `texture(for:)` for why the MetalKit loader is not used.
     private static func sRGBTexture(from source: CGImage, on device: MTLDevice) -> MTLTexture? {
-        let width = source.width, height = source.height
+        // The picture's own size, or the size that fits a texture when a side
+        // is past the largest one: the draw below then scales it down.
+        let (width, height) = uploadSize(width: source.width, height: source.height)
         let bytesPerRow = width * 4
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height,
@@ -441,6 +466,7 @@ public final class Image {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                                           | CGBitmapInfo.byteOrder32Little.rawValue),
               let bytes = context.data else { return nil }
+        if width != source.width || height != source.height { context.interpolationQuality = .high }
         // The straight draw lands the image's top row in row 0, matching the
         // loader's (and the image quad's) orientation.
         context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -464,7 +490,7 @@ public final class Image {
     /// indexed) draws through device RGB instead, since a 32-bit RGBA context
     /// needs an RGB space to draw into.
     private static func linearTexture(from source: CGImage, on device: MTLDevice) -> MTLTexture? {
-        let width = source.width, height = source.height
+        let (width, height) = uploadSize(width: source.width, height: source.height)
         let bytesPerRow = width * 4
         let own = source.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
         let space = own ?? CGColorSpaceCreateDeviceRGB()
@@ -473,6 +499,7 @@ public final class Image {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
                                           | CGBitmapInfo.byteOrder32Big.rawValue),
               let bytes = context.data else { return nil }
+        if width != source.width || height != source.height { context.interpolationQuality = .high }
         context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
 
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -493,7 +520,7 @@ public final class Image {
     /// renderer blends in.
     private static func fillSmallerLevels(of texture: MTLTexture, on device: MTLDevice) {
         guard texture.mipmapLevelCount > 1,
-              let queue = device.makeCommandQueue(),
+              let queue = levelQueue(for: device),
               let buffer = queue.makeCommandBuffer(),
               let blit = buffer.namedBlitEncoder() else { return }
         blit.generateMipmaps(for: texture)
@@ -501,6 +528,68 @@ public final class Image {
         buffer.commit()
         buffer.waitUntilCompleted()
     }
+
+    /// The command queue the level builds share on `device`. A queue is made
+    /// once and kept: a picture's first draw used to make one of its own, and a
+    /// sketch that loads a few hundred pictures made a few hundred queues.
+    private static func levelQueue(for device: MTLDevice) -> MTLCommandQueue? {
+        levelQueues.withLockUnchecked { queues in
+            let id = ObjectIdentifier(device)
+            if let queue = queues[id], queue.device === device { return queue }
+            let queue = device.makeCommandQueue()
+            queue?.label = "Ollin picture levels"
+            queues[id] = queue
+            return queue
+        }
+    }
+
+    private static let levelQueues =
+        OSAllocatedUnfairLock<[ObjectIdentifier: MTLCommandQueue]>(uncheckedState: [:])
+
+    // MARK: Sizes
+
+    /// A file, or bytes handed over whole, can hold a picture larger than any
+    /// texture. It keeps its own size, so a box and a part of it mean what they
+    /// always did, and the GPU holds a copy that fits. Said once for each such
+    /// size, on either texture route, since the copy is a little softer than
+    /// the picture where it is drawn near its full size.
+    private func noteFittedCopy() {
+        let fitted = Image.uploadSize(width: width, height: height)
+        guard fitted.width != width || fitted.height != height else { return }
+        Image.noteOnce("a picture of \(width) by \(height) pixels is larger than a texture can be (\(Image.maxSide) a side), so it is drawn through a copy of \(fitted.width) by \(fitted.height)")
+    }
+
+    /// A side asked for by a sketch, held to what a picture made here can be.
+    static func clampedSide(_ side: Int) -> Int { min(maxSide, max(1, side)) }
+
+    /// The bytes of a `width` by `height` RGBA8 picture, or `nil` when either
+    /// side is not positive or the count is past what an `Int` holds.
+    static func byteCount(width: Int, height: Int) -> Int? {
+        guard width > 0, height > 0 else { return nil }
+        let (pixels, pastPixels) = width.multipliedReportingOverflow(by: height)
+        let (bytes, pastBytes) = pixels.multipliedReportingOverflow(by: 4)
+        return pastPixels || pastBytes ? nil : bytes
+    }
+
+    /// The size a picture of `width` by `height` reaches the GPU at: its own,
+    /// or, when a side is past the largest texture, the largest size of the same
+    /// shape that fits.
+    static func uploadSize(width: Int, height: Int) -> (width: Int, height: Int) {
+        let longest = max(width, height)
+        guard longest > maxSide else { return (width, height) }
+        let scale = Double(maxSide) / Double(longest)
+        return (max(1, min(maxSide, Int((Double(width) * scale).rounded()))),
+                max(1, min(maxSide, Int((Double(height) * scale).rounded()))))
+    }
+
+    /// Say `message` to the developer once a run, on standard error: a size
+    /// that was clamped, a picture drawn through a smaller copy.
+    static func noteOnce(_ message: String) {
+        let isNew = notes.withLock { $0.insert(message).inserted }
+        if isNew { FileHandle.standardError.write(Data("Ollin: \(message)\n".utf8)) }
+    }
+
+    private static let notes = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
     // MARK: Pixel access
 
@@ -598,7 +687,7 @@ public final class Image {
 
     /// Build a top-left-origin `CGImage` over RGBA8 premultiplied `buffer`.
     static func makeCGImage(_ buffer: [UInt8], width: Int, height: Int) -> CGImage? {
-        guard width > 0, height > 0, buffer.count == width * height * 4,
+        guard buffer.count == byteCount(width: width, height: height),
               let provider = CGDataProvider(data: Data(buffer) as CFData) else { return nil }
         return CGImage(width: width, height: height,
                        bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,

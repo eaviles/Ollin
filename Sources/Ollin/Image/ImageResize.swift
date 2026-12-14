@@ -10,9 +10,10 @@ public extension Image {
     ///
     /// Reads the CPU pixels, so it applies to a picture decoded from a file or
     /// authored pixel by pixel; an image wrapping a live texture or a layer has
-    /// no CPU pixels and comes back as a blank of the requested size.
+    /// no CPU pixels and comes back as a blank of the requested size. Each side
+    /// is clamped to `1...maxSide`.
     func resized(width newWidth: Int, height newHeight: Int) -> Image {
-        let w = max(1, newWidth), h = max(1, newHeight)
+        let w = Image.clampedSide(newWidth), h = Image.clampedSide(newHeight)
         guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
                                       bytesPerRow: w * 4,
                                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
@@ -32,31 +33,49 @@ public extension Image {
     /// stand in for a wide one, and what cutting a picture into tiles is made
     /// of.
     ///
-    /// The rectangle is clamped to the picture, so a crop that runs off an edge
-    /// comes back smaller rather than empty, and one entirely outside comes back
-    /// as a single pixel. Reads the CPU pixels, so an image wrapping a live
-    /// texture or a layer comes back blank.
+    /// What comes back is the part of that rectangle that is on the picture, so
+    /// a crop that runs off an edge is smaller rather than empty, and starts
+    /// where the picture does when it was asked to start before it. A rectangle
+    /// that misses the picture altogether, or has no size, comes back as one
+    /// clear pixel. Reads the CPU pixels, so an image wrapping a live texture or
+    /// a layer comes back blank.
     func cropped(x: Int, y: Int, width cropWidth: Int, height cropHeight: Int) -> Image {
-        let left = min(max(0, x), self.width - 1)
-        let top = min(max(0, y), self.height - 1)
-        let w = max(1, min(cropWidth, self.width - left))
-        let h = max(1, min(cropHeight, self.height - top))
-        guard let piece = currentCGImage().cropping(to: CGRect(x: left, y: top, width: w, height: h)) else {
-            return Image(width: w, height: h)
+        guard hasCPUPixels else {
+            return Image(width: Image.clampedSide(cropWidth), height: Image.clampedSide(cropHeight))
+        }
+        let left = max(0, x), top = max(0, y)
+        let right = Image.farEdge(from: x, length: cropWidth, limit: width)
+        let bottom = Image.farEdge(from: y, length: cropHeight, limit: height)
+        guard right > left, bottom > top,
+              let piece = currentCGImage().cropping(
+                  to: CGRect(x: left, y: top, width: right - left, height: bottom - top)) else {
+            return Image(width: 1, height: 1)
         }
         return Image(cgImage: piece)
+    }
+
+    /// Where a span that starts at `start` and runs `length` ends, held to
+    /// `limit`. The two are a caller's numbers and their sum can pass an `Int`,
+    /// which only happens far past any picture.
+    private static func farEdge(from start: Int, length: Int, limit: Int) -> Int {
+        guard length > 0 else { return 0 }
+        let (end, past) = start.addingReportingOverflow(length)
+        return past ? limit : min(limit, end)
     }
 
     /// The largest centered rectangle of this picture with the given shape, as a
     /// copy. `aspect` is width over height, so `16.0 / 9` takes a wide slice out
     /// of a square and `1` takes a square out of anything. Nothing is scaled:
     /// the picture keeps its own pixels, and only what falls outside the shape
-    /// is dropped.
+    /// is dropped. A shape that is no shape (zero, negative, not a number)
+    /// drops nothing: the whole picture comes back, as a copy like any other.
     func cropped(toAspect aspect: Double) -> Image {
-        guard aspect > 0 else { return self }
+        guard aspect > 0, aspect.isFinite else {
+            return cropped(x: 0, y: 0, width: width, height: height)
+        }
         let full = Double(width) / Double(height)
-        let w = full > aspect ? Int((Double(height) * aspect).rounded()) : width
-        let h = full > aspect ? height : Int((Double(width) / aspect).rounded())
+        let w = full > aspect ? max(1, Int((Double(height) * aspect).rounded())) : width
+        let h = full > aspect ? height : max(1, Int((Double(width) / aspect).rounded()))
         return cropped(x: (width - w) / 2, y: (height - h) / 2, width: w, height: h)
     }
 }

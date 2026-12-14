@@ -153,4 +153,28 @@ struct TempoTests {
         p.wrappedValue = NoteLength(beats: 1.1)
         #expect(control.read() == 0)
     }
+
+    /// A note length can be written as a number, and it has a `*` that takes a
+    /// number. Neither may make a plain product of two literals ambiguous: this
+    /// test is the lines compiling, with the framework imported, and each
+    /// reading as the `Double` it is.
+    @Test func aProductOfTwoPlainLiteralsIsStillADouble() {
+        let a = 21 * 40.0
+        let b = 2 * 0.5 * 3
+        let c = -2 * 0.5
+        let d = 40.0 * 21
+        #expect(a == 840)
+        #expect(b == 3)
+        #expect(c == -1)
+        #expect(d == 840)
+        #expect(type(of: a) == Double.self)
+        #expect(type(of: b) == Double.self)
+        #expect(type(of: c) == Double.self)
+        #expect(type(of: d) == Double.self)
+        // The operator still reads where a note length is asked for.
+        let three: NoteLength = .quarter * 3
+        #expect(three.beats == 3)
+        let literal: NoteLength = 2 * 1.5
+        #expect(literal.beats == 3)
+    }
 }
