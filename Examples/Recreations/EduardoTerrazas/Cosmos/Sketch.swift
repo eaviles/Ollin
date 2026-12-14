@@ -375,7 +375,7 @@ final class Cosmos: Sketch {
 
         // The bare board: wax, with the structure scored into it.
         float3 board = srgbToLinear(terrazasWool(param(info, 10)));
-        board *= 0.92 + 0.16 * fbm(p * 0.035);
+        board *= 0.92 + 0.16 * valueFbm(p * 0.035);
         board *= 1.0 - 0.45 * (1.0 - smoothstep(0.4, 1.3, dAll));
 
         // What is laid here, and when its turn comes: the lines first, then

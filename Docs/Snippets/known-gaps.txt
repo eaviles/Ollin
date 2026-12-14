@@ -16,21 +16,21 @@
 a5b3460feb06  Docs/3D/3D.md:1050  cannot find 'e' in scope
 59a8691ecc04  Docs/3D/3D.md:1116  overriding declaration requires an 'override' keyword
 76ba2c72194a  Docs/3D/3D.md:1494  cannot find 'ribbon' in scope
-344f7f4b3cc6  Docs/3D/3D.md:1704  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
-b315a31afeb9  Docs/3D/3D.md:1743  cannot find 'planks' in scope
-a7e4b3ba4197  Docs/3D/3D.md:1783  cannot find 'mesh' in scope
-32de5a744231  Docs/3D/3D.md:1792  cannot find 'mesh' in scope
-e0187f40506d  Docs/3D/3D.md:1812  cannot find 'rockColor' in scope
-677c77a8c73e  Docs/3D/3D.md:1830  cannot find 'h' in scope
-d51355214a9e  Docs/3D/3D.md:1857  cannot find 'paint' in scope
-e74d2eeb069f  Docs/3D/3D.md:1874  cannot find 'ribbon' in scope
-2a67d7fc8d2c  Docs/3D/3D.md:1896  cannot find 'brickColor' in scope
-5193d7f3850b  Docs/3D/3D.md:1912  cannot find 'reliefImage' in scope
-124899510ce1  Docs/3D/3D.md:1932  cannot find 'rock' in scope
-d1a6a8c0f0eb  Docs/3D/3D.md:1963  cannot find 'rock' in scope
+344f7f4b3cc6  Docs/3D/3D.md:1705  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
+b315a31afeb9  Docs/3D/3D.md:1744  cannot find 'planks' in scope
+a7e4b3ba4197  Docs/3D/3D.md:1784  cannot find 'mesh' in scope
+32de5a744231  Docs/3D/3D.md:1793  cannot find 'mesh' in scope
+e0187f40506d  Docs/3D/3D.md:1813  cannot find 'rockColor' in scope
+677c77a8c73e  Docs/3D/3D.md:1831  cannot find 'h' in scope
+d51355214a9e  Docs/3D/3D.md:1858  cannot find 'paint' in scope
+e74d2eeb069f  Docs/3D/3D.md:1875  cannot find 'ribbon' in scope
+2a67d7fc8d2c  Docs/3D/3D.md:1897  cannot find 'brickColor' in scope
+5193d7f3850b  Docs/3D/3D.md:1913  cannot find 'reliefImage' in scope
+124899510ce1  Docs/3D/3D.md:1933  cannot find 'rock' in scope
+d1a6a8c0f0eb  Docs/3D/3D.md:1964  cannot find 'rock' in scope
 f120c3e411c4  Docs/3D/3D.md:198  cannot find 'x' in scope
-b0d19a4efbe1  Docs/3D/3D.md:1987  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
-945a0d5a84a5  Docs/3D/3D.md:2033  cannot find 'blob' in scope
+b0d19a4efbe1  Docs/3D/3D.md:1988  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
+945a0d5a84a5  Docs/3D/3D.md:2034  cannot find 'blob' in scope
 7d5e1e905641  Docs/3D/3D.md:252  cannot find 'x' in scope
 f6d0fb32d6d9  Docs/3D/3D.md:291  cannot find 'block' in scope
 16f7145339d7  Docs/3D/3D.md:494  'module' is inaccessible due to 'internal' protection level
@@ -244,9 +244,9 @@ b37a8b2335f9  Docs/Drawing/Curves.md:53  expected type before '->'
 8971faf1bee4  Docs/Drawing/Curves.md:66  expected type before '->'
 793884e6c153  Docs/Drawing/Curves.md:78  expected type before '->'
 29396a5f03fe  Docs/Drawing/Curves.md:91  expected type before '->'
-b785ec4fb130  Docs/Drawing/DepthOfField.md:139  cannot convert value of type '@MainActor (Light) -> ()' to expected argument type 'Accumulator'
-92f7d6441007  Docs/Drawing/DepthOfField.md:159  value of type '@MainActor (Light) -> ()' has no member 'developed'
-f7f44d318221  Docs/Drawing/DepthOfField.md:99  'module' is inaccessible due to 'internal' protection level
+f7f44d318221  Docs/Drawing/DepthOfField.md:100  'module' is inaccessible due to 'internal' protection level
+b785ec4fb130  Docs/Drawing/DepthOfField.md:140  cannot convert value of type '@MainActor (Light) -> ()' to expected argument type 'Accumulator'
+92f7d6441007  Docs/Drawing/DepthOfField.md:160  value of type '@MainActor (Light) -> ()' has no member 'developed'
 671a77e4a4db  Docs/Drawing/DistanceFields.md:107  cannot find 'field' in scope
 f217cb6898e7  Docs/Drawing/DistanceFields.md:143  cannot find 'field' in scope
 20760d26b2ab  Docs/Drawing/DistanceFields.md:157  cannot find 'marks' in scope
@@ -649,34 +649,34 @@ ed99fde1bb0f  Docs/Generators/LSystem.md:97  cannot convert value of type 'Strin
 6ecea86ce5d1  Docs/Generators/Meander.md:68  cannot find 'river' in scope
 e0fc5d99186d  Docs/Generators/MedialAxis.md:26  expected ',' separator
 7d1a8c0e7ac4  Docs/Generators/MedialAxis.md:34  cannot find 'blob' in scope
-0c94eef9ade2  Docs/Generators/Noise.md:108  expected ',' separator
-77902ee69ccd  Docs/Generators/Noise.md:118  cannot find 'x' in scope
-5b03facb3694  Docs/Generators/Noise.md:126  cannot find 'angle' in scope
-91667d165def  Docs/Generators/Noise.md:149  expected ',' separator
-7b0056342e56  Docs/Generators/Noise.md:162  cannot find 'x' in scope
-70f63f323bc3  Docs/Generators/Noise.md:174  expected ',' separator
-70081d8ef017  Docs/Generators/Noise.md:185  cannot find 'x' in scope
-a2c382c85729  Docs/Generators/Noise.md:199  expected ',' separator
-72dd2efe43d8  Docs/Generators/Noise.md:219  cannot find 'p' in scope
-e7146dea4fe1  Docs/Generators/Noise.md:230  expected ',' separator
-16ff39be874f  Docs/Generators/Noise.md:237  cannot find 'x' in scope
-a64542220ed4  Docs/Generators/Noise.md:255  expected ',' separator
-be2607cb8267  Docs/Generators/Noise.md:275  cannot find 'x' in scope
-c871d96f961e  Docs/Generators/Noise.md:288  expected ',' separator
-88eb529b55b2  Docs/Generators/Noise.md:300  cannot find 'x' in scope
-5145b20174ad  Docs/Generators/Noise.md:312  expected ',' separator
-c2c8471ece96  Docs/Generators/Noise.md:320  cannot find 'x' in scope
-1b783e195485  Docs/Generators/Noise.md:331  expected ',' separator
-9967d3065c0c  Docs/Generators/Noise.md:357  cannot find 'x' in scope
+4669f0f04948  Docs/Generators/Noise.md:104  cannot find 'x' in scope
+0c94eef9ade2  Docs/Generators/Noise.md:114  expected ',' separator
+77902ee69ccd  Docs/Generators/Noise.md:124  cannot find 'x' in scope
+5b03facb3694  Docs/Generators/Noise.md:132  cannot find 'angle' in scope
+91667d165def  Docs/Generators/Noise.md:155  expected ',' separator
+7b0056342e56  Docs/Generators/Noise.md:168  cannot find 'x' in scope
+70f63f323bc3  Docs/Generators/Noise.md:188  expected ',' separator
+70081d8ef017  Docs/Generators/Noise.md:199  cannot find 'x' in scope
+a2c382c85729  Docs/Generators/Noise.md:213  expected ',' separator
+72dd2efe43d8  Docs/Generators/Noise.md:233  cannot find 'p' in scope
+e7146dea4fe1  Docs/Generators/Noise.md:246  expected ',' separator
+16ff39be874f  Docs/Generators/Noise.md:253  cannot find 'x' in scope
+a64542220ed4  Docs/Generators/Noise.md:271  expected ',' separator
+be2607cb8267  Docs/Generators/Noise.md:293  cannot find 'x' in scope
+c871d96f961e  Docs/Generators/Noise.md:306  expected ',' separator
+88eb529b55b2  Docs/Generators/Noise.md:318  cannot find 'x' in scope
+5145b20174ad  Docs/Generators/Noise.md:330  expected ',' separator
+c2c8471ece96  Docs/Generators/Noise.md:338  cannot find 'x' in scope
+1b783e195485  Docs/Generators/Noise.md:349  expected ',' separator
+9967d3065c0c  Docs/Generators/Noise.md:375  cannot find 'x' in scope
 fdeea8fbb768  Docs/Generators/Noise.md:39  expected ',' separator
-e13ed241945a  Docs/Generators/Noise.md:394  expected ',' separator
-5510c621a005  Docs/Generators/Noise.md:408  expected ',' separator
-6733df6ef143  Docs/Generators/Noise.md:422  expected type before '->'
-57934667130c  Docs/Generators/Noise.md:429  cannot find 'points' in scope
+e13ed241945a  Docs/Generators/Noise.md:412  expected ',' separator
+5510c621a005  Docs/Generators/Noise.md:426  expected ',' separator
+6733df6ef143  Docs/Generators/Noise.md:440  expected type before '->'
+57934667130c  Docs/Generators/Noise.md:447  cannot find 'points' in scope
 6836c883722c  Docs/Generators/Noise.md:45  cannot find 'x' in scope
-537a333e4b20  Docs/Generators/Noise.md:59  expected ',' separator
-07640f6705a5  Docs/Generators/Noise.md:74  expected ',' separator
-4669f0f04948  Docs/Generators/Noise.md:98  cannot find 'x' in scope
+537a333e4b20  Docs/Generators/Noise.md:65  expected ',' separator
+07640f6705a5  Docs/Generators/Noise.md:80  expected ',' separator
 3833f85db6a4  Docs/Generators/Packing.md:102  use of 'packCircles' refers to instance method rather than global function 'packCircles(in:count:minRadius:maxRadius:padding:attemptsPerCircle:using:)' in module 'Ollin'
 b932a2274c97  Docs/Generators/Packing.md:35  expected expression in list of expressions
 e647d5bfc0d7  Docs/Generators/Packing.md:59  expected ',' separator
@@ -690,19 +690,19 @@ b603758b765e  Docs/Generators/Polyominoes.md:24  cannot find type 'Cell' in scop
 d3fe3995c966  Docs/Generators/Polyominoes.md:67  expected '{' in body of function declaration
 ab7e012a71fa  Docs/Generators/Polyominoes.md:73  cannot find 'piece' in scope
 13b924352d3f  Docs/Generators/Polyominoes.md:85  expected ',' separator
-5e04a9b57049  Docs/Generators/Random.md:105  expected ',' separator
-2be403eae386  Docs/Generators/Random.md:117  cannot find 'palette' in scope
-fb4f62830a44  Docs/Generators/Random.md:127  expected ',' separator
-93267df2dfd9  Docs/Generators/Random.md:133  cannot find 'palette' in scope
-5b8434d1e1c9  Docs/Generators/Random.md:142  cannot find type 'Element' in scope
-d94faad4c27d  Docs/Generators/Random.md:170  expected ',' separator
-22af6d1a2ac4  Docs/Generators/Random.md:184  expected ',' separator
-2d014c6541ba  Docs/Generators/Random.md:214  cannot find 'palette' in scope
-76d77e8db9f4  Docs/Generators/Random.md:226  reference to member 'solve' cannot be resolved without a contextual type
+5e04a9b57049  Docs/Generators/Random.md:107  expected ',' separator
+2be403eae386  Docs/Generators/Random.md:119  cannot find 'palette' in scope
+fb4f62830a44  Docs/Generators/Random.md:129  expected ',' separator
+93267df2dfd9  Docs/Generators/Random.md:135  cannot find 'palette' in scope
+5b8434d1e1c9  Docs/Generators/Random.md:144  cannot find type 'Element' in scope
+d94faad4c27d  Docs/Generators/Random.md:172  expected ',' separator
+22af6d1a2ac4  Docs/Generators/Random.md:186  expected ',' separator
+2d014c6541ba  Docs/Generators/Random.md:216  cannot find 'palette' in scope
+76d77e8db9f4  Docs/Generators/Random.md:228  reference to member 'solve' cannot be resolved without a contextual type
 792947ff89bb  Docs/Generators/Random.md:28  expected ',' separator
-9d8d63608afc  Docs/Generators/Random.md:47  expected type before '->'
-1c51516556c8  Docs/Generators/Random.md:68  expected expression in list of expressions
-0661df9d7da2  Docs/Generators/Random.md:83  expected type before '->'
+9d8d63608afc  Docs/Generators/Random.md:49  expected type before '->'
+1c51516556c8  Docs/Generators/Random.md:70  expected expression in list of expressions
+0661df9d7da2  Docs/Generators/Random.md:85  expected type before '->'
 14e80d169850  Docs/Generators/RectanglePacking.md:27  expected ',' separator
 599bd5522d4b  Docs/Generators/RectanglePacking.md:73  cannot find 'photos' in scope
 fd24309c1943  Docs/Generators/ShadowArt.md:40  expected ',' separator
@@ -854,7 +854,7 @@ b87990929e7d  Docs/Helpers/Data.md:34  overriding non-open instance method outsi
 e0ad80b2704e  Docs/Helpers/Data.md:70  cannot find type 'Row' in scope
 d2e4dd12768b  Docs/Helpers/Data.md:85  cannot find 'row' in scope
 3497e1983058  Docs/Helpers/Data.md:99  cannot find 'row' in scope
-60a99bf62638  Docs/Helpers/Formula.md:183  cannot find '$radius' in scope
+60a99bf62638  Docs/Helpers/Formula.md:185  cannot find '$radius' in scope
 b06014a03f48  Docs/Helpers/Input.md:109  consecutive statements on a line must be separated by ';'
 08d010246bba  Docs/Helpers/Input.md:118  cannot find 'brush' in scope
 f92b38359663  Docs/Helpers/Input.md:130  consecutive statements on a line must be separated by ';'
@@ -1120,7 +1120,7 @@ ba1688758b15  Docs/Shaders/Compute.md:263  'module' is inaccessible due to 'inte
 17abb921a8d1  Docs/Shaders/Compute.md:307  cannot find type 'MyParticle' in scope
 d7d079ec7d87  Docs/Shaders/Compute.md:319  cannot find 'sim' in scope
 d7184a472a94  Docs/Shaders/Compute.md:346  cannot find 'steer' in scope
-3680ec45a561  Docs/Shaders/Compute.md:37  '@main' attribute cannot be applied to this declaration
+4371b1f8bb57  Docs/Shaders/Compute.md:37  '@main' attribute cannot be applied to this declaration
 01d73cff8aa9  Docs/Shaders/Compute.md:379  cannot find 'focalDistance' in scope
 e2eef799045a  Docs/Shaders/Compute.md:410  cannot use instance member 'makeSpatialHash' within property initializer; property initializers run before 'self' is available
 c9f48908e8ff  Docs/Shaders/ShaderLibrary.md:13  cannot find 'source' in scope

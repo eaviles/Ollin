@@ -1,4 +1,4 @@
-// figure: frame=200
+// figure: frame=1400
 //
 // Guide payoff (Chapter 18): an aurora over a ridge, one shader, no assets.
 // Curtains of light sway by warped noise, colored by a cosine palette, over
@@ -21,9 +21,9 @@ final class Aurora: Sketch {
         // The curtains: vertical bands whose x is bent by drifting noise, so
         // they ripple like fabric. y1 is height above the horizon.
         float y1 = 1.0 - uv.y;
-        float bend = fbm(float2(uv.x * 2.4 + t, uv.y * 1.2 - t * 0.7)) - 0.5;
+        float bend = fbm(float2(uv.x * 1.6 + t, uv.y * 0.8 - t * 0.7)) - 0.5;
         float x = uv.x + bend * sway;
-        float band = fbm(float2(x * 5.0, t * 1.6));
+        float band = fbm(float2(x * 3.4, t * 1.6));
         band = smoothstep(0.45, 0.85, band) * strength;
         float height = smoothstep(0.1, 0.38, y1) * smoothstep(1.15, 0.4, y1);
         float glow = band * height;
@@ -42,7 +42,7 @@ final class Aurora: Sketch {
         col += aurora * glow;
 
         // The ridge: a noise horizon, solid black below it.
-        float ridge = 0.82 + (fbm(float2(uv.x * 3.0, 4.7)) - 0.5) * 0.12;
+        float ridge = 0.82 + (fbm(float2(uv.x * 2.0, 4.7)) - 0.5) * 0.12;
         float ground = smoothstep(ridge, ridge + 0.003, uv.y);
         col = mix(col, float3(0.005, 0.008, 0.012), ground);
 

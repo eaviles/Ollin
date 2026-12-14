@@ -324,10 +324,10 @@ final class MansionDelAgua: Sketch {
 
         // Clouding at two sizes, a cool and a warm drift of the hue, fine
         // upright streaks, and pits that gather where the paint is darker.
-        float cloud = fbm(p / 190.0 + seed * 7.31) - 0.5;
-        float patch = fbm(p / 58.0 + seed * 2.17) - 0.5;
-        float cool = smoothstep(0.48, 0.74, fbm(p / 240.0 + seed * 11.9));
-        float warm = smoothstep(0.50, 0.78, fbm(p / 130.0 + seed * 4.63));
+        float cloud = valueFbm(p / 190.0 + seed * 7.31) - 0.5;
+        float patch = valueFbm(p / 58.0 + seed * 2.17) - 0.5;
+        float cool = smoothstep(0.48, 0.74, valueFbm(p / 240.0 + seed * 11.9));
+        float warm = smoothstep(0.50, 0.78, valueFbm(p / 130.0 + seed * 4.63));
         float streak = valueNoise(float2(p.x / 1.7 + seed * 3.1, p.y / 46.0)) - 0.5;
         float fine = hash12(floor(p) + seed * 17.0) - 0.5;
         color *= 1.0 + grain * (0.42 * cloud + 0.30 * patch + 0.10 * streak + 0.10 * fine);

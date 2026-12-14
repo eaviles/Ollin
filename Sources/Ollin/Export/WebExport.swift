@@ -1494,9 +1494,9 @@ struct WebShaders {
                 float t = uMaterial[8].y;
                 vec3 d1 = vec3(0.12 * t, -0.30 * t, 0.0);
                 vec3 d2 = vec3(-0.22 * t, -0.50 * t, 0.09 * t);
-                float wa = fbm(q * 1.2 + d1) * 2.0 - 1.0;
-                float wb = fbm(q * 1.2 + d1 + vec3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
-                float wm = fbm(q * 2.3 + d2 + vec3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
+                float wa = ollin_fbm(q * 1.2 + d1) * 2.0 - 1.0;
+                float wb = ollin_fbm(q * 1.2 + d1 + vec3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
+                float wm = ollin_fbm(q * 2.3 + d2 + vec3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
                 float head = 0.5 - 0.5 * clamp(n.y, -1.0, 1.0);
                 float d = iridescenceScale
                         * max(0.18 + 1.1 * head * head + flow * (0.35 * wa + 0.55 * wm), 0.0);

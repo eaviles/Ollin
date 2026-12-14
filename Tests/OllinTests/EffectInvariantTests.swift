@@ -2783,7 +2783,7 @@ struct EffectInvariantTests {
         let start = try #require(source.range(of: "fragment float4 ollin_fx_liquid_metal("))
         let body = source[start.lowerBound...].prefix(6000)
         #expect(body.contains("params[1].w"), "the fragment never reads the aspect it is handed")
-        #expect(body.contains("gradientNoise(2.0 * (float2(uv.x * aspect, uv.y) - t))"), "the wobble's noise is in the layer's own box")
+        #expect(body.contains("ollin_pat_noise(2.0 * (float2(uv.x * aspect, uv.y) - t))"), "the wobble's noise is in the layer's own box")
     }
 
     /// The middle pixel of a kaleidoscope, where the angle has no answer, reads

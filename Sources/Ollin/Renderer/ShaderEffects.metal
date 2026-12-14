@@ -4011,7 +4011,7 @@ fragment float4 ollin_gen_noise(PresentOut in [[stage_in]],
     float scale = params[0].x, sharpness = params[0].y, aspect = params[0].z;
     float warp = params[0].w;
     float2 p = float2(in.uv.x * aspect, in.uv.y) * scale;
-    float n = warp > 0.0 ? warpedFbm(p, warp) : ollin_fbm(p);
+    float n = warp > 0.0 ? ollin_warped_fbm(p, warp) : ollin_fbm(p);
     // sharpness widens the smoothstep from a full ramp (soft) to a hard edge at 0.5.
     float w = mix(0.5, 0.002, sharpness);
     float t = smoothstep(0.5 - w, 0.5 + w, n);

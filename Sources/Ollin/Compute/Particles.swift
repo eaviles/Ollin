@@ -41,7 +41,7 @@ public enum ParticleStyle: Sendable, Equatable {
 ///         position = random2(id, u.frameCount) * u.resolution;
 ///         life = 1.0;
 ///     }
-///     position += curlNoise(position * 0.003 + u.time * 0.1) * 60.0 * u.dt;
+///     position += curlNoise(position * 0.002 + u.time * 0.1) * 30.0 * u.dt;
 ///     life -= 0.25 * u.dt;
 ///     color = float4(0.6, 0.8, 1.0, 1.0); size = 1.5;
 /// """)

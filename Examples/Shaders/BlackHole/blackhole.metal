@@ -70,8 +70,8 @@ static float3 sky_band(float3 s) {
     float across = dot(s, n);
     float glow = exp(-across * across / (0.2 * 0.2));
     if (glow < 0.01) { return float3(0.0); }
-    float grain = fbm(s * 4.0 + 7.0);
-    float dust = smoothstep(0.35, 0.7, fbm(s * 9.0 + 3.0));
+    float grain = valueFbm(s * 4.0 + 7.0);
+    float dust = smoothstep(0.35, 0.7, valueFbm(s * 9.0 + 3.0));
     float3 warm = float3(1.0, 0.86, 0.72), cool = float3(0.7, 0.8, 1.0);
     return mix(cool, warm, grain) * glow * (0.25 + 0.75 * grain) * (1.0 - 0.8 * dust) * 0.06;
 }

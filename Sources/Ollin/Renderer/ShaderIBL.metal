@@ -352,12 +352,12 @@ static inline float ollin_cloud_density(float3 p, float ph, constant float4 *sky
     // so the procedural stand-in thresholds a billow fbm into blobs, the window sliding
     // down (and the blobs growing) as coverage rises; the fill field claims the space
     // between systems on the way to overcast.
-    float w = fbm(wuv * 3.0 + wind);
+    float w = ollin_fbm(wuv * 3.0 + wind);
     float t0 = 0.72 - coverage * 0.38;
     float wc0 = saturate(ollin_cloud_remap(w, t0, t0 + 0.07, 0.0, 1.0));
-    float wc1 = saturate(fbm(wuv * 6.0 + wind * 1.3 + 37.0) * 1.25);
+    float wc1 = saturate(ollin_fbm(wuv * 6.0 + wind * 1.3 + 37.0) * 1.25);
     float wmc = max(wc0, saturate(coverage - 0.5) * wc1 * 2.0);
-    float wh = max(tallness * saturate(0.35 + 0.9 * fbm(wuv * 2.0 - wind + 11.0)), 0.08);
+    float wh = max(tallness * saturate(0.35 + 0.9 * ollin_fbm(wuv * 2.0 - wind + 11.0)), 0.08);
     float srB = saturate(ollin_cloud_remap(ph, 0.0, 0.07, 0.0, 1.0));
     float srT = saturate(ollin_cloud_remap(ph, wh * 0.2, wh, 1.0, 0.0));
     float sa = srB * srT;

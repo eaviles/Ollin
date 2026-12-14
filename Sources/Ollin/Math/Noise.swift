@@ -730,11 +730,13 @@ public extension NoiseFields {
     /// each octave `lacunarity`× smaller in feature size and `gain`× lighter in
     /// weight, normalized so the sum stays in `0...1`. One call for the
     /// shape-plus-detail layering you'd otherwise sum by hand; `octaves: 1` is
-    /// exactly `noise(x)`. Matches the shader library's `fbm` vocabulary.
+    /// exactly `noise(x)`.
     func fbm(_ x: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
         fbmSum(octaves, gain, lacunarity) { f, at in perlin.value(x * f + at.x) }
     }
     /// 2D fractal noise at `(x, y)`, in `0...1` (see `fbm(_:octaves:gain:lacunarity:)`).
+    /// At its default settings this is the shader library's `fbm(float2)`, and
+    /// the 3D form its `fbm(float3)`.
     func fbm(_ x: Double, _ y: Double, octaves: Int = 4, gain: Double = 0.5, lacunarity: Double = 2) -> Double {
         fbmSum(octaves, gain, lacunarity) { f, at in perlin.value(x * f + at.x, y * f + at.y) }
     }
@@ -1012,7 +1014,7 @@ public extension NoiseFields {
     /// own scaled coordinates: layer `k` (the first is 0) sits `k` steps of
     /// `(31.416, 47.853, 12.679)` along.
     ///
-    /// A gradient field is level at every lattice point, and with each layer
+    /// A gradient field is zero at every lattice point, and with each layer
     /// twice as fine as the last a whole-number point is a lattice point of
     /// every layer at once. Unmoved, the sum is exactly its middle value at
     /// every whole-number point, and around the origin every layer leans on

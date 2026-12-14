@@ -259,10 +259,10 @@ struct NoiseBalanceTests {
         return (values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(values.count)).squareRoot()
     }
 
-    /// A gradient field is level at every lattice point, and with each layer
+    /// A gradient field is zero at every lattice point, and with each layer
     /// twice as fine as the last a whole-number point is a lattice point of
     /// every layer at once. Each layer past the first reads the field at a
-    /// place of its own, so only the first layer is level there.
+    /// place of its own, so only the first layer is zero there.
     @Test func aLayeredSumMovesAtTheWholeNumbers() {
         let fields = NoiseFields(seed: 7)
         var line: [Double] = [], plane: [Double] = [], space: [Double] = []
@@ -287,7 +287,7 @@ struct NoiseBalanceTests {
         #expect(Self.spread(ridges) > 0.03, "ridgedFbm spreads \(Self.spread(ridges))")
         #expect(Self.spread(billowsInSpace) > 0.03, "turbulence in space spreads \(Self.spread(billowsInSpace))")
         #expect(Self.spread(ridgesInSpace) > 0.03, "ridgedFbm in space spreads \(Self.spread(ridgesInSpace))")
-        // The first layer alone is still the field, level at every lattice point.
+        // The first layer alone is still the field, zero at every lattice point.
         #expect(fields.fbm(3, -8, octaves: 1) == 0.5)
         #expect(fields.turbulence(3, -8, octaves: 1) == 0)
         #expect(fields.ridgedFbm(3, -8, octaves: 1) == 1)

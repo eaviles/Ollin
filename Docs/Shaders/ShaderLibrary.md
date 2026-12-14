@@ -107,26 +107,30 @@ The hash has a few weak keys. About one value in 100,000 (4,069 is the first) le
 
 ## Noise
 
-`using: .noise`, which pulls in `.hash`. Value noise reads in about `[0, 1]`, and gradient noise in about `[-1, 1]`.
+`using: .noise`, which pulls in `.hash`. Value noise reads in `[0, 1]`, and gradient and simplex noise in `[-1, 1]`.
+
+The gradient family is the sketch's own noise, call for call. `gradientNoise` is `signedNoise`, and `fbm`, `ridgedFbm`, `turbulence`, `warpedFbm`, and `curlNoise` are the sketch's calls of the same names at their default settings. A shader has no seed, so its numbers are another draw of the same field. The range, the contrast, and the size of a feature at the same coordinates are the sketch's, so a look tuned in `draw()` carries into per-pixel code. One thing does not carry: the sketch's field repeats every 256 cells and a shader's never does, so a loop built on that period closes only in the sketch. [Noise](../Generators/Noise.md) has the sketch's side.
+
+Where a row below says a function mirrors the sketch's, it means that much: the same recipe and the same measures, on numbers of its own unless the row says otherwise.
 
 | Function | Description |
 | --- | --- |
 | `float valueNoise(float2 p)` | smoothed interpolation of per-cell hashes. |
 | `float valueNoise(float3 p)` | the 3D form (trilinear). Animate it by sliding `z`. |
-| `float fbm(float2 p)` | four-octave fractal sum of `valueNoise`. |
-| `float fbm(float3 p)` | the 3D form, over the 3D `valueNoise`. Animate it by sliding `z`. Mirrors the CPU `fbm(x, y, z)`. |
-| `float gradientNoise(float2 p)` | Perlin-style gradient noise (smoother, signed). |
-| `float simplexNoise(float2 p)` | simplex-lattice gradient noise in about `[-1, 1]`, with a rounder, more even grain and no axis-aligned bias. Mirrors the CPU `simplexNoise`. |
+| `float valueFbm(float2 p)`, `float valueFbm(float3 p)` | four layers of `valueNoise`, each twice as fine and half the weight, in `[0, 1]`. Softer than `fbm`, with less contrast and broader features. A sketch has no call like it. |
+| `float gradientNoise(float2 p)`, `float gradientNoise(float3 p)` | gradient noise in `[-1, 1]`, zero at every whole-number point, with features about a cell across. The sketch's `signedNoise(x, y)` and `signedNoise(x, y, z)`, and `0.5 + 0.5 * gradientNoise(p)` is its `noise`. About 4 readings in 100 sit exactly on `-1` or `1` (6 in 100 in space). |
+| `float fbm(float2 p)`, `float fbm(float3 p)` | fractal noise in `[0, 1]`: four layers of `gradientNoise`, each twice as fine and half the weight, each read at a place of its own. The sketch's `fbm(x, y)` and `fbm(x, y, z)` at their default settings. Animate the 3D form by sliding `z`. |
+| `float simplexNoise(float2 p)` | simplex-lattice gradient noise in `[-1, 1]`, with a rounder, more even grain and no axis-aligned bias. Mirrors the CPU `signedSimplexNoise`. |
 | `float simplexNoise(float3 p)` | the 3D form. Animate it by sliding `z`. |
 | `float worley(float2 p[, float jitter])` | cellular noise, the distance to the nearest hashed feature point, in about `[0, 1]`, with dark cell cores and bright walls. `jitter` runs the cells from grid (0) to organic (1, the default), and is held to that range. A cell's point is hashed from the cell's whole-number coordinates, so cells a thousand apart are unrelated. Mirrors the CPU `worley`. |
 | `float2 worley2(float2 p[, float jitter])` | the nearest *and* second-nearest distances. Their difference is zero on the borders between cells, so threshold it for cracks and veins. The search is exact, so the second distance has no seam where the cells it reads change. |
 | `float worley(float3 p[, float jitter])`, `float2 worley2(float3 p[, float jitter])` | the 3D forms. Slide `z` and the cells bubble and reform. |
-| `float gaborNoise(float2 p, float wavelength, float bandwidth[, float angle, float spread[, float impulses, float phase, uint seed]])` | Gabor noise in `[0, 1]`: sparse Gabor convolution, a field with one principal `wavelength` (in the units of `p`, pixels on a layer), a band `bandwidth` wide around it as a fraction, and one direction (`angle`, with `spread` 0) or every direction (`spread` π, the short form). `impulses` is the quality (32 in the short forms), `phase` slides the waves (periodic over 2π). Filtered for a one-pixel footprint. Mirrors the CPU `gaborNoise` and the `.gaborNoise` generator. |
-| `float ridgedFbm(float2 p)` | four octaves folded into creases, with detail gathering on the ridge lines. This is the basis for mountainous terrain, in `[0, 1]`. Mirrors the CPU `ridgedFbm`. |
-| `float turbulence(float2 p)` | four octaves of folded (absolute-value) noise, which gives billows with creased seams, in `[0, 1]`. This is the basis for clouds and marble. Mirrors the CPU `turbulence`. |
-| `float warpedFbm(float2 p, float warp)` | domain-warped fbm, where the field displaces its own coordinates twice over. A `warp` of 0 is exactly `fbm(p)`, and 1 is the classic strength. Mirrors the CPU `warpedFbm`. The `DomainWarp` example takes the recipe apart. |
-| `float2 curlNoise(float2 p)` | the divergence-free curl of a value-noise potential, a flow field whose streams swirl and never converge into sinks. |
-| `float3 curlNoise(float3 p)` | the same in space: the curl of three offset copies of the 3D value noise, a flow that swirls in every direction and never gathers. Mirrors the CPU `curlNoise(x, y, z)`. |
+| `float gaborNoise(float2 p, float wavelength, float bandwidth[, float angle, float spread[, float impulses, float phase, uint seed]])` | Gabor noise in `[0, 1]`: sparse Gabor convolution, a field with one principal `wavelength` (in the units of `p`, pixels on a layer), a band `bandwidth` wide around it as a fraction, and one direction (`angle`, with `spread` 0) or every direction (`spread` π, the short form). `impulses` is the quality (32 in the short forms), `phase` slides the waves (periodic over 2π). Filtered for a one-pixel footprint. Mirrors the CPU `gaborNoise` and the `.gaborNoise` generator number for number. Those two keep a seed's low 24 bits, so pass this one a `seed` under 16,777,216 for the same field. |
+| `float ridgedFbm(float2 p)` | four octaves folded into creases, with detail gathering on the ridge lines. This is the basis for mountainous terrain, in `[0, 1]`. The sketch's `ridgedFbm(x, y)`. |
+| `float turbulence(float2 p)` | four octaves of folded (absolute-value) noise, which gives billows with creased seams, in `[0, 1]`. This is the basis for clouds and marble. The sketch's `turbulence(x, y)`. |
+| `float warpedFbm(float2 p, float warp)` | domain-warped fbm, where the field displaces its own coordinates twice over. A `warp` of 0 is exactly `fbm(p)`, and 1 is the classic strength. The sketch's `warpedFbm(x, y, warp:)`. The `DomainWarp` example takes the recipe apart, over `valueFbm`. |
+| `float2 curlNoise(float2 p)` | the divergence-free curl of the gradient field, a flow whose streams swirl and never converge into sinks. The sketch's `curlNoise(x, y)`: the field's own slope turned a quarter, worked out exactly, about 0.94 long on average. |
+| `float3 curlNoise(float3 p)` | the same in space: the curl of three offset copies of the 3D gradient field, a flow that swirls in every direction and never gathers. The sketch's `curlNoise(x, y, z)`, about 1.6 long on average. |
 | `float chladni(float2 p, float m, float n)` | the Chladni standing-wave field of a square plate over plate coordinates `0…1`, in `[-1, 1]`. Sand gathers on the zero set. An `(a, b)` overload mixes the two mirrored modes unevenly. Mirrors the CPU `chladni`. See [Chladni figures](../Generators/Chladni.md). |
 
 ## Signed-distance functions

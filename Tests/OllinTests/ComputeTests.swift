@@ -181,13 +181,13 @@ struct ComputeTests {
     }
 
     /// The shader library's 3D `curlNoise` is a curl: its divergence vanishes
-    /// while the flow itself has real size. The probe takes its differences at
-    /// the curl's own step, where the two difference operators commute exactly
-    /// and the residual is float rounding; a sign slipped in any component, or
-    /// two partials paired wrongly, leaves a divergence of the flow's own order.
-    /// (The value noise under it is only once differentiable, so a finer step
-    /// reads its kinks at cell edges as divergence, which says nothing about
-    /// the wiring.)
+    /// while the flow itself has real size. The flow is worked out exactly from
+    /// fields that are smooth to their second derivative, so the probe reads
+    /// the divergence by differences a 512th of a cell to each side, and what
+    /// is left is the differences' own error (largest where a step crosses a
+    /// cell's face, and a float's rounding of the step). A sign slipped in any
+    /// component, or two partials paired wrongly, leaves a divergence several
+    /// times the flow's own size.
     @Test(.enabled(if: Snapshot.hasMetal))
     func shaderCurl3DIsDivergenceFree() throws {
         let sketch = CurlProbeSketch()
@@ -198,7 +198,9 @@ struct ComputeTests {
         let meanMagnitude = flows.map { simd_length($0) }.reduce(0, +) / Double(flows.count)
         let worst = divergence.max() ?? 0
         #expect(meanMagnitude > 0.1, "the flow has size: mean |curl| \(meanMagnitude)")
-        #expect(worst < meanMagnitude * 1e-3, "largest divergence \(worst) against mean |curl| \(meanMagnitude)")
+        let mean = divergence.reduce(0, +) / Double(divergence.count)
+        #expect(mean < meanMagnitude * 0.02, "mean divergence \(mean) against mean |curl| \(meanMagnitude)")
+        #expect(worst < meanMagnitude * 0.25, "largest divergence \(worst) against mean |curl| \(meanMagnitude)")
         let perAxis = flows.reduce(SIMD3<Double>.zero) { $0 + simd_abs($1) } / Double(flows.count)
         #expect(perAxis.x > 0.05 && perAxis.y > 0.05 && perAxis.z > 0.05, "every axis carries flow: \(perAxis)")
     }
@@ -276,9 +278,9 @@ private final class SimProbeSketch: Sketch {
     }
 }
 
-/// Reads the shader library's 3D curl at a spread of points: x is the flow's
-/// divergence by central differences at the curl's own step (0.1), and yzw
-/// the flow itself.
+/// Reads the shader library's 3D curl at a spread of points near the origin,
+/// where a float holds a small step: x is the flow's divergence by central
+/// differences a 512th of a cell to each side, and yzw the flow itself.
 @MainActor
 private final class CurlProbeSketch: Sketch {
     let out = ComputeBuffer<SIMD4<Float>>(count: 1024)
@@ -288,8 +290,8 @@ private final class CurlProbeSketch: Sketch {
                                constant OllinComputeUniforms &u [[buffer(10)]],
                                uint id [[thread_position_in_grid]]) {
             if (id >= u.particleCount) { return; }
-            float3 p = float3(float(id) * 0.37 + 0.13, float(id % 29) * 0.61 + 0.43, float(id % 17) * 0.29 + 0.77);
-            const float d = 0.1;   // the step curlNoise itself differences at
+            float3 p = float3(float(id % 31) * 0.237 + 0.13, float(id % 29) * 0.261 + 0.43, float(id % 17) * 0.429 + 0.77);
+            const float d = 0.001953125;
             float3 c = curlNoise(p);
             float dx = curlNoise(p + float3(d, 0, 0)).x - curlNoise(p - float3(d, 0, 0)).x;
             float dy = curlNoise(p + float3(0, d, 0)).y - curlNoise(p - float3(0, d, 0)).y;

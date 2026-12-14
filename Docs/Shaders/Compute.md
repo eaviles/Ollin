@@ -44,7 +44,7 @@ final class Flow: Sketch {
             position = random2(id, u.frameCount) * u.resolution;
             life = 1.0;
         }
-        position += curlNoise(position * 0.002 + u.time * 0.05) * 80.0 * u.dt;
+        position += curlNoise(position * 0.0014 + u.time * 0.05) * 40.0 * u.dt;
         life -= u.dt;
         color = float4(0.6, 0.8, 1.0, 0.4);
         size = 1.4;
@@ -95,7 +95,7 @@ Every kernel gets the [shader library](./ShaderLibrary.md) spliced in for free. 
 
 - `random(a, b[, c])` → `float`, `random2` → `float2`, and `random3` → `float3` are uniform draws in `[0, 1)` from whole numbers, such as the thread, the frame, and which draw of the frame it is. Every key is a draw of its own: `random2(id, u.frameCount)` gives a million particles a million places on each frame, give or take a pair that meets by chance. Use them wherever the key is a counter. `randomGaussian2` is two draws from the bell curve.
 - `hash11`/`hash12`/`hash13` → `float`, `hash22` → `float2`, and `hash33` → `float3` are fast hashes of a *place* (`hashNM` gives `N` output channels from an `M`-component seed). They are coarse, and they fold a counter into a few thousand values, so a particle's index or a frame goes to `random` instead.
-- `valueNoise(float2)` / `valueNoise(float3)` → `float` and `fbm(float2)` give smooth value noise.
+- `valueNoise(float2)` / `valueNoise(float3)` → `float` is smooth value noise, and `fbm(float2)` / `fbm(float3)` → `float` is the sketch's own layered noise.
 - `curlNoise(float2)` → `float2` is a divergence-free flow field, so particles carried by it swirl without clumping.
 - `discSample(float2 seed)` → `float2` is a point in the unit disc, uniform over its *area*, which is the right scatter for energy-conserving bokeh. `ballSample(float3 seed)` → `float3` is its three-dimensional counterpart, uniform over the unit ball's *volume*. That is the scatter a lens applies to a sample in camera space. `ballPoint(float3 u)` is the same point from three numbers you drew yourself, and `irisPoint(float3 u, uint blades, float turn)` → `float2` is a point in a bladed iris with the unit disc's area.
 - `ollin_project(camera, world, u.resolution)` projects a world point through a `Camera3D` the sketch packed into the params. See [Projecting through the camera](#camera).

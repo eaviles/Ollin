@@ -282,15 +282,22 @@ static inline float2 irisPoint(float3 u, uint blades, float turn) {
 // OLLIN_LIB_BEGIN noise
 // MARK: - Noise
 //
-// Value noise (smoothed interpolation of per-cell hashes, in 2D and 3D) and
-// gradient noise (interpolated dot products of per-corner gradients), each with
-// a multi-octave FBM, plus the divergence-free 2D curl of a value-noise
-// potential. Value noise reads in ~[0, 1]; gradient noise in ~[-1, 1].
-// Rounding out the family: simplex noise (2D/3D, ~[-1, 1]), Worley cellular
-// noise (2D/3D nearest/second-nearest distances), ridged and turbulence fbm
-// (both [0, 1]), and warped fbm (the field displacing its own coordinates).
-// Each mirrors the CPU helper of the same name, so a look tuned in draw()
-// carries into per-pixel code.
+// Value noise (smoothed interpolation of per-cell hashes, in 2D and 3D, with a
+// four-layer sum of its own, `valueFbm`), simplex noise (2D/3D, [-1, 1]),
+// Worley cellular noise (2D/3D nearest/second-nearest distances), and gradient
+// noise (2D/3D, [-1, 1]) with the family built on it: `fbm`, ridged and
+// turbulence fbm, warped fbm (all [0, 1]), and the curl of the field in the
+// plane and in space.
+//
+// The gradient family is the sketch's own, call for call: `gradientNoise` is
+// `signedNoise`, and `fbm`, `ridgedFbm`, `turbulence`, `warpedFbm`, and
+// `curlNoise` are the calls of the same names at their default settings. A
+// shader has no seed, so the numbers are another draw of the field. Every
+// measure of it is the sketch's: the range, the spread, the share that sits
+// on an end of the range, and the size of its features at the same
+// coordinates. A look tuned in draw() carries into per-pixel code. The one
+// difference is the period: a seed's field repeats every 256 cells, and this
+// one does not repeat.
 
 static inline float ollin_vnoise(float2 p) {
     float2 i = floor(p), f = fract(p);
@@ -305,16 +312,17 @@ static inline float ollin_fbm(float2 p) {
     return v / 0.9375;   // sum of amplitudes (0.5+0.25+0.125+0.0625)
 }
 static inline float valueNoise(float2 p) { return ollin_vnoise(p); }   // public-facing name
-static inline float fbm(float2 p) { return ollin_fbm(p); }             // public-facing name
+static inline float valueFbm(float2 p) { return ollin_fbm(p); }        // public-facing name
 
-// 3D FBM over the 3D value noise below: four octaves, normalized to [0, 1],
-// the volumetric sibling of fbm(float2) (and of the CPU fbm(x, y, z)).
+// The four-layer sum over the 3D value noise below, normalized to [0, 1]: the
+// volumetric sibling of the sum in the plane.
 static inline float valueNoise(float3 p);
-static inline float fbm(float3 p) {
+static inline float ollin_fbm(float3 p) {
     float v = 0.0, amp = 0.5;
     for (int i = 0; i < 4; i++) { v += amp * valueNoise(p); p *= 2.0; amp *= 0.5; }
     return v / 0.9375;   // sum of amplitudes (0.5+0.25+0.125+0.0625)
 }
+static inline float valueFbm(float3 p) { return ollin_fbm(p); }        // public-facing name
 
 // 3D value noise: trilinear interpolation of per-corner hashes.
 static inline float valueNoise(float3 p) {
@@ -333,25 +341,11 @@ static inline float valueNoise(float3 p) {
     return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
 }
 
-// 2D gradient noise in ~[-1, 1].
-static inline float gradientNoise(float2 p) {
-    float2 i = floor(p), f = fract(p);
-    float2 u = f * f * (3.0 - 2.0 * f);
-    float2 ga = hash22(i + float2(0, 0)) * 2.0 - 1.0;
-    float2 gb = hash22(i + float2(1, 0)) * 2.0 - 1.0;
-    float2 gc = hash22(i + float2(0, 1)) * 2.0 - 1.0;
-    float2 gd = hash22(i + float2(1, 1)) * 2.0 - 1.0;
-    float va = dot(ga, f - float2(0, 0));
-    float vb = dot(gb, f - float2(1, 0));
-    float vc = dot(gc, f - float2(0, 1));
-    float vd = dot(gd, f - float2(1, 1));
-    return mix(mix(va, vb, u.x), mix(vc, vd, u.x), u.y);
-}
-
 // Simplex noise: gradient noise on the triangular (2D) / tetrahedral (3D)
-// simplex lattice, in ~[-1, 1]. Rounder, more even grain than the square
-// lattices above, with no axis-aligned bias. The contrast gains are kept in
-// sync with the CPU field (NoiseVariants.swift), so both sides read alike.
+// simplex lattice, in [-1, 1]. Rounder, more even grain than a square
+// lattice's, with no axis-aligned bias. The sketch's `signedSimplexNoise`: the
+// contrast gains are kept in sync with the CPU field (NoiseVariants.swift), so
+// both sides read alike.
 
 // The 12 gradient directions (a cube's edge midpoints), picked by a cell hash.
 constant float3 ollin_grad3[12] = {
@@ -576,44 +570,205 @@ static inline float2 worley2(float3 p) { return worley2(p, 1.0); }
 static inline float worley(float3 p, float jitter) { return worley2(p, jitter).x; }
 static inline float worley(float3 p) { return worley2(p, 1.0).x; }
 
-// Ridged fbm: each octave folds the signed field into creases ((1 - |n|)
-// squared), and an octave only contributes where the one below was strong, so
+// MARK: Gradient noise
+//
+// A direction at every lattice corner, one of the twelve a cube's edges point
+// along, and between corners the pulls of the cell's corners faded into one
+// another by the quintic curve. The field is zero at every corner, and its
+// features are a cell across.
+
+// A corner's word, from its whole-number coordinates: one coordinate folded in
+// at a time, as a cell's word is above, with multipliers of its own. A corner's
+// direction and the feature point of the cell at the same coordinates are read
+// from two unrelated words.
+static inline uint ollin_lattice_column(int x) {
+    uint h = uint(x) * 0x27D4EB2Fu;
+    return h ^ (h >> 15u);
+}
+static inline uint ollin_lattice_row(uint column, int y) {
+    uint h = (column + uint(y)) * 0x165667B1u;
+    return h ^ (h >> 13u);
+}
+static inline uint ollin_lattice_word(uint row, int z) {
+    return ollin_mix_bits(row + uint(z) * 0x7FEB352Du);
+}
+
+// One of the twelve directions, named by the top half of a corner's word.
+static inline float3 ollin_lattice_direction(uint word) {
+    return ollin_grad3[int(((word >> 16u) * 12u) >> 16u)];
+}
+// The direction at one corner. The fields below walk a cell's corners with the
+// column and the row words shared; this is the same answer for a corner alone.
+static inline float3 ollin_lattice_corner(int3 corner) {
+    return ollin_lattice_direction(
+        ollin_lattice_word(ollin_lattice_row(ollin_lattice_column(corner.x), corner.y), corner.z));
+}
+
+// The fade between corners and its slope: 6t^5 - 15t^4 + 10t^3, level at both
+// ends to the second derivative, so the field has no crease along a cell's edge.
+static inline float2 ollin_fade(float2 t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+static inline float3 ollin_fade(float3 t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+static inline float2 ollin_fade_slope(float2 t) { return 30.0 * t * t * (t - 1.0) * (t - 1.0); }
+static inline float3 ollin_fade_slope(float3 t) { return 30.0 * t * t * (t - 1.0) * (t - 1.0); }
+
+// The field in the plane before its gain and its clamp, with its slope: the
+// value in x (between -1 and 1, and within 0.5 of zero over all but four
+// points in a hundred), the slope along x and y in yz, worked out in
+// closed form from the one walk of the cell's four corners. The plane is the
+// field in space at z = 0: a corner's word there is its word in space, and the
+// corners above the plane carry no weight.
+static inline float3 ollin_gradient_field(float2 p) {
+    float2 i = floor(p), f = p - i;
+    int2 c = int2(i);
+    float2 u = ollin_fade(f), du = ollin_fade_slope(f);
+    uint x0 = ollin_lattice_column(c.x), x1 = ollin_lattice_column(c.x + 1);
+    float2 g00 = ollin_lattice_direction(ollin_lattice_word(ollin_lattice_row(x0, c.y), 0)).xy;
+    float2 g10 = ollin_lattice_direction(ollin_lattice_word(ollin_lattice_row(x1, c.y), 0)).xy;
+    float2 g01 = ollin_lattice_direction(ollin_lattice_word(ollin_lattice_row(x0, c.y + 1), 0)).xy;
+    float2 g11 = ollin_lattice_direction(ollin_lattice_word(ollin_lattice_row(x1, c.y + 1), 0)).xy;
+    float n00 = dot(g00, f), n10 = dot(g10, f - float2(1.0, 0.0));
+    float n01 = dot(g01, f - float2(0.0, 1.0)), n11 = dot(g11, f - float2(1.0, 1.0));
+    float2 iu = 1.0 - u;
+    float value = (n00 * iu.x + n10 * u.x) * iu.y + (n01 * iu.x + n11 * u.x) * u.y;
+    float2 slope = (g00 * iu.x + g10 * u.x) * iu.y + (g01 * iu.x + g11 * u.x) * u.y;
+    slope.x += du.x * ((n10 - n00) * iu.y + (n11 - n01) * u.y);
+    slope.y += du.y * ((n01 - n00) * iu.x + (n11 - n10) * u.x);
+    return float3(value, slope);
+}
+
+// The same in space: the value in x, the slope along x, y, and z in yzw, from
+// one walk of the cell's eight corners.
+static inline float4 ollin_gradient_field(float3 p) {
+    float3 i = floor(p), f = p - i;
+    int3 c = int3(i);
+    float3 u = ollin_fade(f), du = ollin_fade_slope(f);
+    uint x0 = ollin_lattice_column(c.x), x1 = ollin_lattice_column(c.x + 1);
+    uint r00 = ollin_lattice_row(x0, c.y), r10 = ollin_lattice_row(x1, c.y);
+    uint r01 = ollin_lattice_row(x0, c.y + 1), r11 = ollin_lattice_row(x1, c.y + 1);
+    float3 g000 = ollin_lattice_direction(ollin_lattice_word(r00, c.z));
+    float3 g100 = ollin_lattice_direction(ollin_lattice_word(r10, c.z));
+    float3 g010 = ollin_lattice_direction(ollin_lattice_word(r01, c.z));
+    float3 g110 = ollin_lattice_direction(ollin_lattice_word(r11, c.z));
+    float3 g001 = ollin_lattice_direction(ollin_lattice_word(r00, c.z + 1));
+    float3 g101 = ollin_lattice_direction(ollin_lattice_word(r10, c.z + 1));
+    float3 g011 = ollin_lattice_direction(ollin_lattice_word(r01, c.z + 1));
+    float3 g111 = ollin_lattice_direction(ollin_lattice_word(r11, c.z + 1));
+    float n000 = dot(g000, f), n100 = dot(g100, f - float3(1.0, 0.0, 0.0));
+    float n010 = dot(g010, f - float3(0.0, 1.0, 0.0)), n110 = dot(g110, f - float3(1.0, 1.0, 0.0));
+    float n001 = dot(g001, f - float3(0.0, 0.0, 1.0)), n101 = dot(g101, f - float3(1.0, 0.0, 1.0));
+    float n011 = dot(g011, f - float3(0.0, 1.0, 1.0)), n111 = dot(g111, f - float3(1.0, 1.0, 1.0));
+    float3 iu = 1.0 - u;
+    // The four edges along x, then the two faces, then the cell.
+    float nx00 = n000 * iu.x + n100 * u.x, nx10 = n010 * iu.x + n110 * u.x;
+    float nx01 = n001 * iu.x + n101 * u.x, nx11 = n011 * iu.x + n111 * u.x;
+    float value = (nx00 * iu.y + nx10 * u.y) * iu.z + (nx01 * iu.y + nx11 * u.y) * u.z;
+    float3 gx00 = g000 * iu.x + g100 * u.x, gx10 = g010 * iu.x + g110 * u.x;
+    float3 gx01 = g001 * iu.x + g101 * u.x, gx11 = g011 * iu.x + g111 * u.x;
+    float3 slope = (gx00 * iu.y + gx10 * u.y) * iu.z + (gx01 * iu.y + gx11 * u.y) * u.z;
+    // The fade's own slope along each axis, weighted by the other two.
+    slope.x += du.x * (((n100 - n000) * iu.y + (n110 - n010) * u.y) * iu.z
+                     + ((n101 - n001) * iu.y + (n111 - n011) * u.y) * u.z);
+    slope.y += du.y * ((nx10 - nx00) * iu.z + (nx11 - nx01) * u.z);
+    slope.z += du.z * ((nx01 - nx00) * iu.y + (nx11 - nx10) * u.y);
+    return float4(value, slope);
+}
+
+// Gradient noise in [-1, 1]: the field at the sketch's gain, cut off at both
+// ends. The gain fills the range (the spread is a quarter of it, where the
+// bare field's is an eighth), and about four points in a hundred sit exactly
+// on an end in the plane, six in space. The sketch's `signedNoise(x, y)` and `signedNoise(x, y, z)`; map
+// it with 0.5 + 0.5 * n for the sketch's `noise`.
+static inline float gradientNoise(float2 p) {
+    return clamp(2.0 * ollin_gradient_field(p).x, -1.0, 1.0);
+}
+static inline float gradientNoise(float3 p) {
+    return clamp(2.0 * ollin_gradient_field(p).x, -1.0, 1.0);
+}
+
+// Where layer `k` of a layered sum reads the field: `k` steps of
+// (31.416, 47.853, 12.679) along, added after the layer's own scaling, the
+// first layer (k = 0) where it is. The field is zero at every lattice corner,
+// and with each layer twice as fine as the last a whole-number point is a
+// corner of every layer at once: unmoved, `fbm` is exactly its middle value
+// there, `turbulence` 0, and `ridgedFbm` 1. The step has a fraction on every axis, so a layer past the first is
+// off the lattice wherever the first is on it. The layers are moved and never
+// turned, so an axis that carries time, or one stretched on purpose, reads the
+// same way in every layer.
+static inline float2 ollin_layer_place(float2 p, int k) { return p + float(k) * float2(31.416, 47.853); }
+static inline float3 ollin_layer_place(float3 p, int k) { return p + float(k) * float3(31.416, 47.853, 12.679); }
+
+// Fractal noise in [0, 1]: four layers of the gradient noise, each twice as
+// fine as the last and half its weight, each at its own place. The sketch's
+// `fbm(x, y)` and `fbm(x, y, z)` at their default settings.
+static inline float fbm(float2 p) {
+    float sum = 0.0, amp = 1.0, frequency = 1.0;
+    for (int k = 0; k < 4; k++) {
+        sum += amp * (0.5 + 0.5 * gradientNoise(ollin_layer_place(p * frequency, k)));
+        amp *= 0.5;
+        frequency *= 2.0;
+    }
+    return sum / 1.875;   // the layers' weights: 1 + 0.5 + 0.25 + 0.125
+}
+static inline float fbm(float3 p) {
+    float sum = 0.0, amp = 1.0, frequency = 1.0;
+    for (int k = 0; k < 4; k++) {
+        sum += amp * (0.5 + 0.5 * gradientNoise(ollin_layer_place(p * frequency, k)));
+        amp *= 0.5;
+        frequency *= 2.0;
+    }
+    return sum / 1.875;
+}
+
+// Ridged fbm: each layer folds the signed field into creases ((1 - |n|)
+// squared), and a layer only contributes where the one below was strong, so
 // bright ridge lines gather over dark valleys (the mountainous-terrain look).
-// In [0, 1]; four octaves, like fbm.
+// In [0, 1]; four layers at their own places, like fbm. The sketch's
+// `ridgedFbm(x, y)`.
 static inline float ridgedFbm(float2 p) {
-    float sum = 0.0, amp = 0.5, norm = 0.0, feedback = 1.0;
-    for (int i = 0; i < 4; i++) {
-        float n = clamp(gradientNoise(p) * 2.0, -1.0, 1.0);   // fill the fold's input
-        float s = 1.0 - abs(n);
+    float sum = 0.0, amp = 1.0, frequency = 1.0, feedback = 1.0;
+    for (int k = 0; k < 4; k++) {
+        float s = 1.0 - abs(gradientNoise(ollin_layer_place(p * frequency, k)));
         s *= s;
         s *= feedback;
         sum += s * amp;
-        norm += amp;
         feedback = clamp(s * 2.0, 0.0, 1.0);
-        p *= 2.0;
         amp *= 0.5;
+        frequency *= 2.0;
     }
-    return sum / norm;
+    return sum / 1.875;
 }
 
-// Turbulence: fbm over the folded field (each octave takes |signed noise|), so
+// Turbulence: fbm over the folded field (each layer takes |signed noise|), so
 // the layers pile into billows with creased seams, the classic cloud and
-// marble basis. In [0, 1]; four octaves, like fbm.
+// marble basis. In [0, 1]; four layers at their own places, like fbm. The
+// sketch's `turbulence(x, y)`.
 static inline float turbulence(float2 p) {
-    float sum = 0.0, amp = 0.5, norm = 0.0;
-    for (int i = 0; i < 4; i++) {
-        sum += amp * abs(clamp(gradientNoise(p) * 2.0, -1.0, 1.0));
-        norm += amp;
-        p *= 2.0;
+    float sum = 0.0, amp = 1.0, frequency = 1.0;
+    for (int k = 0; k < 4; k++) {
+        sum += amp * abs(gradientNoise(ollin_layer_place(p * frequency, k)));
         amp *= 0.5;
+        frequency *= 2.0;
     }
-    return sum / norm;
+    return sum / 1.875;
 }
 
 // Warped fbm: the field displaces its own sampling coordinates, twice over,
 // smearing the layers into flowing marble and cloud forms. `warp` scales the
-// displacement: 0 is exactly fbm(p), 1 the classic strength. In [0, 1].
+// displacement: 0 is exactly fbm(p), 1 the classic strength. In [0, 1]. The
+// sketch's `warpedFbm(x, y, warp:)`.
 static inline float warpedFbm(float2 p, float warp) {
+    // No warp displaces nothing, so the four sums that would have displaced
+    // it are not read.
+    if (warp == 0.0) { return fbm(p); }
+    float k = 4.0 * warp;
+    float2 q = float2(fbm(p), fbm(p + float2(5.2, 1.3)));
+    float2 r = float2(fbm(p + k * q + float2(1.7, 9.2)),
+                      fbm(p + k * q + float2(8.3, 2.8)));
+    return fbm(p + k * r);
+}
+
+// The same recipe over the value sum.
+static inline float ollin_warped_fbm(float2 p, float warp) {
     float k = 4.0 * warp;
     float2 q = float2(ollin_fbm(p), ollin_fbm(p + float2(5.2, 1.3)));
     float2 r = float2(ollin_fbm(p + k * q + float2(1.7, 9.2)),
@@ -621,10 +776,20 @@ static inline float warpedFbm(float2 p, float warp) {
     return ollin_fbm(p + k * r);
 }
 
-// Curl noise: the divergence-free 2D flow that is the curl of a value-noise
-// scalar potential ψ, i.e. (∂ψ/∂y, −∂ψ/∂x). Particles advected by it swirl and
-// never converge to sinks, the classic flow-field look.
+// Curl noise: the divergence-free 2D flow that is the curl of the gradient
+// field ψ, i.e. (∂ψ/∂y, −∂ψ/∂x). Particles advected by it swirl and never
+// converge to sinks, the classic flow-field look. ψ is the sketch's `noise`
+// before its clamp, and the slope is its own, in closed form: the flow has no
+// patches where it stands still, and a step along it costs one walk of a cell.
+// The sketch's `curlNoise(x, y)`.
 static inline float2 curlNoise(float2 p) {
+    float2 slope = ollin_gradient_field(p).yz;
+    return float2(slope.y, -slope.x);
+}
+
+// The curl of a value-noise potential, by differences a tenth of a cell to
+// each side: a gentler flow with broader eddies.
+static inline float2 ollin_value_curl(float2 p) {
     const float e = 0.1;
     float n_yp = ollin_vnoise(p + float2(0.0, e));
     float n_ym = ollin_vnoise(p - float2(0.0, e));
@@ -635,23 +800,17 @@ static inline float2 curlNoise(float2 p) {
     return float2(dpsidy, -dpsidx);
 }
 
-// The 3D form: the curl of a vector potential made of three copies of the 3D
-// value noise, each read at its own offset, by the same central differences.
-// Divergence-free like the 2D one, so a particle it carries swirls and never
-// gathers, and geometry it bends bends as if a fluid had passed through.
-// Mirrors the CPU curlNoise(x, y, z).
-static inline float3 ollin_curl_potential(float3 p) {
-    return float3(valueNoise(p),
-                  valueNoise(p + float3(31.4, -47.2, 12.9)),
-                  valueNoise(p + float3(-71.1, 23.6, -58.3)));
-}
+// The 3D form: the curl of a vector potential made of three copies of the
+// gradient field, each read at its own offset. Divergence-free like the 2D
+// one, so a particle it carries swirls and never gathers, and geometry it
+// bends bends as if a fluid had passed through. The sketch's
+// `curlNoise(x, y, z)`.
 static inline float3 curlNoise(float3 p) {
-    const float e = 0.1;
-    float3 dx = (ollin_curl_potential(p + float3(e, 0.0, 0.0)) - ollin_curl_potential(p - float3(e, 0.0, 0.0))) / (2.0 * e);
-    float3 dy = (ollin_curl_potential(p + float3(0.0, e, 0.0)) - ollin_curl_potential(p - float3(0.0, e, 0.0))) / (2.0 * e);
-    float3 dz = (ollin_curl_potential(p + float3(0.0, 0.0, e)) - ollin_curl_potential(p - float3(0.0, 0.0, e))) / (2.0 * e);
-    // Each component is a difference of two partials: (dpsi3/dy - dpsi2/dz, ...).
-    return float3(dy.z - dz.y, dz.x - dx.z, dx.y - dy.x);
+    float3 a = ollin_gradient_field(p).yzw;
+    float3 b = ollin_gradient_field(p + float3(31.4, -47.2, 12.9)).yzw;
+    float3 c = ollin_gradient_field(p + float3(-71.1, 23.6, -58.3)).yzw;
+    // Each component is a difference of two partials: (dψc/dy - dψb/dz, ...).
+    return float3(c.y - b.z, a.z - c.x, b.x - a.y);
 }
 
 // The Chladni standing-wave field of a square plate: two mirrored plate modes

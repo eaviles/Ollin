@@ -18,7 +18,7 @@ lazy var sand = Particles(count: 1_000_000, step: """
         position = random2(id, u.frameCount) * u.resolution;
         life = 1.0;
     }
-    position += curlNoise(position * 0.002 + u.time * 0.05) * 80.0 * u.dt;
+    position += curlNoise(position * 0.0014 + u.time * 0.05) * 40.0 * u.dt;
     life -= u.dt;
     color = float4(0.6, 0.8, 1.0, 0.4);
     size = 1.4;
@@ -45,13 +45,13 @@ Each grain sheds the same faint light, and density does the drawing. At ten thou
 A parameter reaches the step through `custom`. `stepParticles` takes four floats beside the buffer, and the snippet reads them as `custom.x` through `custom.w`. So a `@Param` drives the GPU by being packed into that slot each frame:
 
 ```swift
-@Param("Speed", 40.0...260.0) var speed = 150.0
+@Param("Speed", 40.0...260.0) var speed = 75.0
 
 // in draw():
 stepParticles(sand, custom: SIMD4<Float>(Float(speed), 0, 0, 0))
 ```
 
-and inside the step, `custom.x` takes the place of the `80.0`. Everything a parameter changes has to arrive through those four floats. `SIMD4<Float>` is four floats packed together, and `Float(speed)` narrows the parameter's `Double` the way [Chapter 18](18-YourFirstShader.md) narrowed `sway`. The [compute reference](../Docs/Shaders/Compute.md) has the full snippet vocabulary, `.metal`-file loading, the multi-buffer dispatch, and the typed core underneath.
+and inside the step, `custom.x` takes the place of the `40.0`. Everything a parameter changes has to arrive through those four floats. `SIMD4<Float>` is four floats packed together, and `Float(speed)` narrows the parameter's `Double` the way [Chapter 18](18-YourFirstShader.md) narrowed `sway`. The [compute reference](../Docs/Shaders/Compute.md) has the full snippet vocabulary, `.metal`-file loading, the multi-buffer dispatch, and the typed core underneath.
 
 ### Grains as light: the light style and the running mean
 
@@ -77,8 +77,8 @@ Now you can build the sketch at the top. It composes the step above. A buffer of
 import Ollin
 
 final class Drift: Sketch {
-    @Param("Field scale", 0.0004...0.0030) var fieldScale = 0.0011
-    @Param("Speed", 40.0...260.0) var speed = 150.0
+    @Param("Field scale", 0.0004...0.0030) var fieldScale = 0.0008
+    @Param("Speed", 40.0...260.0) var speed = 75.0
     @Param("Lifespan", 1.0...12.0) var lifespan = 7.0
     @Param("Fade", 0.01...0.20) var fade = 0.13
 
@@ -138,7 +138,7 @@ Give it a few seconds to settle, then pull the fade down. What each part does:
 Before moving on, make it yours:
 
 - Give each kind its own speed as well as its own zoom, by folding `kind` into the `custom.y` multiplier. They stop looking like one system in three colors.
-- Replace `curlNoise` with `valueNoise`, the shader library's plain one-number noise, read as a height, and step along its slope instead. The character changes completely for a one-line edit.
+- Replace `curlNoise` with the slope of `valueNoise`, the shader library's plain one-number noise read as a height: the difference of two reads a little apart along x, and of two along y. The character changes completely for a small edit.
 - Push the count to a million and the alpha to 0.02. The picture gets quieter and much finer.
 - Seed the respawn on a circle rather than the whole canvas, and watch the field carry the ring apart.
 

@@ -1579,7 +1579,7 @@ fragment float4 ollin_wash_paper(PresentOut in [[stage_in]],
     float2 texel = params[0].xy;
     float seed = params[1].x, grain = max(params[1].y, 2.0);
     float2 p = (in.uv / texel) / grain + seed * float2(13.7, 7.31);
-    float fibers = fbm(p * 2.3);
+    float fibers = ollin_fbm(p * 2.3);
     float bumps  = worley(p);
     float h = 0.55 * fibers + 0.45 * bumps;
     return float4(mix(0.06, 0.94, clamp(h, 0.0, 1.0)), 0.0, 0.0, 1.0);

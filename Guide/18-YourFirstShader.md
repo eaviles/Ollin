@@ -130,7 +130,7 @@ Measured in texels, the same numbers draw four times as large on the quarter-siz
 
 ## The shader library: fbm, hash12, palette, and the distance functions
 
-A disc, a pulse, and a parameter are enough to draw with. The aurora needs three more things: noise, randomness per pixel, and a designed palette. Ollin splices its own shader library into every shader you write, so the helpers its built-in effects use are yours too, with no import. Several you already know by other names. `fbm` is [Chapter 5](05-Noise.md)'s layered noise as one call, the same idea over a simpler noise. The rest of that chapter's field family (`simplexNoise`, `worley`, `ridgedFbm`, `turbulence`, `warpedFbm`) is here under the same names. `hash12` is a random number that never changes between frames. Feed it a cell and it is [Chapter 4](04-Randomness.md)'s seeded random, per pixel. The `sd*` family measures distance to ellipses, stars, hearts, and Béziers the way `length` measured distance to a point. And `palette(t, a, b, c, d)` turns a `0...1` value into color along a designed gradient, where four `float3`s shape the ramp. It is [Chapter 2](02-Color.md)'s cosine palette: `a` is the middle color, `b` how far each channel swings from it, `c` how many times it swings along `t`, and `d` where each channel's swing starts. It is the formula behind [Chapter 2](02-Color.md#kits-you-carry-palette-and-ramp)'s `CosinePalette`, with its four numbers open to you. Take starting values from its documentation and nudge them.
+A disc, a pulse, and a parameter are enough to draw with. The aurora needs three more things: noise, randomness per pixel, and a designed palette. Ollin splices its own shader library into every shader you write, so the helpers its built-in effects use are yours too, with no import. Several you already know by other names. `fbm` is [Chapter 5](05-Noise.md)'s layered noise as one call, at that chapter's default settings. The rest of that chapter's field family (`simplexNoise`, `worley`, `ridgedFbm`, `turbulence`, `warpedFbm`) is here under the same names. `hash12` is a random number that never changes between frames. Feed it a cell and it is [Chapter 4](04-Randomness.md)'s seeded random, per pixel. The `sd*` family measures distance to ellipses, stars, hearts, and Béziers the way `length` measured distance to a point. And `palette(t, a, b, c, d)` turns a `0...1` value into color along a designed gradient, where four `float3`s shape the ramp. It is [Chapter 2](02-Color.md)'s cosine palette: `a` is the middle color, `b` how far each channel swings from it, `c` how many times it swings along `t`, and `d` where each channel's swing starts. It is the formula behind [Chapter 2](02-Color.md#kits-you-carry-palette-and-ramp)'s `CosinePalette`, with its four numbers open to you. Take starting values from its documentation and nudge them.
 
 The library is one source file. It is spliced into the framework's own effects, every shader you write, and every compute kernel of [Chapter 24](24-GridSimulations.md). So `fbm` means the same thing in all three places. A field you prototype in a shader behaves the same way when you move it into a kernel. The [shader library reference](../Docs/Shaders/ShaderLibrary.md) lists every function by section and says how to splice in only the sections you use. One section, `.complex`, reads a `float2` as a number you can multiply. [Chapter 23](23-IteratedForms.md#multiplying-turns-the-complex-plane) paints with it. One more helper is for light brighter than white, the light [Chapter 19](19-LayersAndEffects.md#brighter-than-the-screen-tonemap) rolls off. `shade` returns sRGB, and `linearToSrgb` stops at white. A shader that works out its color as light and wants more than white returns `float4(linearToExtendedSrgb(light), 1.0)`. It is the same curve, carried past 1.
 
@@ -157,9 +157,9 @@ final class Aurora: Sketch {
         // The curtains: vertical bands whose x is bent by drifting noise, so
         // they ripple like fabric. y1 is height above the horizon.
         float y1 = 1.0 - uv.y;
-        float bend = fbm(float2(uv.x * 2.4 + t, uv.y * 1.2 - t * 0.7)) - 0.5;
+        float bend = fbm(float2(uv.x * 1.6 + t, uv.y * 0.8 - t * 0.7)) - 0.5;
         float x = uv.x + bend * sway;
-        float band = fbm(float2(x * 5.0, t * 1.6));
+        float band = fbm(float2(x * 3.4, t * 1.6));
         band = smoothstep(0.45, 0.85, band) * strength;
         float height = smoothstep(0.1, 0.38, y1) * smoothstep(1.15, 0.4, y1);
         float glow = band * height;
@@ -178,7 +178,7 @@ final class Aurora: Sketch {
         col += aurora * glow;
 
         // The ridge: a noise horizon, solid black below it.
-        float ridge = 0.82 + (fbm(float2(uv.x * 3.0, 4.7)) - 0.5) * 0.12;
+        float ridge = 0.82 + (fbm(float2(uv.x * 2.0, 4.7)) - 0.5) * 0.12;
         float ground = smoothstep(ridge, ridge + 0.003, uv.y);
         col = mix(col, float3(0.005, 0.008, 0.012), ground);
 
@@ -204,7 +204,7 @@ Then make it yours:
 - Feed `info.mouse` into the palette so the colors follow your hand.
 - Chain it. `generate(sky).filtered(.bloom())` glows the curtains, with `.filtered` the filter call the anti-aliasing entry below explains. A `Visual` chain, the chains entry below, can read that layer with `.layer(generate(sky))` and kaleidoscope the night.
 
-An aurora is motion, so keep it as a loop. `swift run OllinLive MySketches/Aurora.swift --export-gif aurora.gif --seconds 6 --gif-width 480` keeps six seconds of it. Nothing here reads `random`, so a still is reproducible too, and `--export aurora.png --frame 200` writes the frame at the top of this chapter.
+An aurora is motion, so keep a clip of it. `swift run OllinLive MySketches/Aurora.swift --export-gif aurora.gif --seconds 6 --gif-width 480` writes six seconds as a GIF. Nothing here reads `random`, so a still is reproducible too, and `--export aurora.png --frame 1400` writes the frame at the top of this chapter.
 
 ## The shaders Ollin ships: the design generators, the pattern fields, and anti-aliasing
 

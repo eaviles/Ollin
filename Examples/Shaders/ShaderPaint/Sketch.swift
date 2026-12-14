@@ -64,7 +64,7 @@ final class ShaderPaint_Example: Sketch {
     private static let grainSource = """
     float4 shade(float2 uv, ShaderInfo info) {
         float2 p = info.position / 1080.0 * 8.0 * param(info, 0);
-        float n = fbm(float3(p, info.time * 0.1));
+        float n = valueFbm(float3(p, info.time * 0.1));
         float3 dark = float3(0.12, 0.10, 0.16);
         float3 pale = float3(0.58, 0.54, 0.52);
         return float4(mix(dark, pale, smoothstep(0.3, 0.75, n)), 1.0);

@@ -28,8 +28,8 @@ final class CurlField_Example: Sketch {
         }
 
         // Curl noise: a smooth, divergence-free flow field that slowly drifts.
-        float2 flow = curlNoise(position * 0.0016 + float2(0.0, u.time * 0.05));
-        position += flow * 95.0 * u.dt;
+        float2 flow = curlNoise(position * 0.0011 + float2(0.0, u.time * 0.05));
+        position += flow * 47.0 * u.dt;
         life -= u.dt;
 
         // Color by flow direction; faint, so crossing streams sum into bright veins.

@@ -9,12 +9,15 @@ import Ollin
 /// animating any hand-written shader from Swift: parameters and clocks go in
 /// `params`, math stays in the string.
 ///
-/// The vehicle is the classic domain-warp recipe, written out by hand instead
-/// of calling the one-line `warpedFbm(p, k)` helper because the intermediate
-/// displacements are worth keeping: `q` (the first warp) and `r` (the second)
-/// each tint the color. The same picture with no shader at all is
-/// `generate(.noise(scale: 3, warp: 1))`; the shader's reason to exist here is
-/// the parameter plumbing.
+/// The vehicle is the classic domain-warp recipe, written out by hand because
+/// the intermediate displacements are worth keeping: `q` (the first warp) and
+/// `r` (the second) each tint the color. It runs over `valueFbm`, the soft
+/// layered value noise, which gives the marble its broad fronts. A layer
+/// filled by the same recipe with no shader at all is
+/// `generate(.noise(scale: 3, warp: 1))`; the shader's reason to exist here
+/// is the parameter plumbing. The one-line `warpedFbm(p, warp)` helper is the
+/// recipe over `fbm`, a sharper field with finer veins; it takes the `warp`
+/// parameter itself and does the `4.0 *` inside.
 @main
 final class DomainWarp_Example: Sketch {
     @Param(0 ... 2, icon: "tornado") var warp = 1.0
@@ -26,10 +29,10 @@ final class DomainWarp_Example: Sketch {
 
         // The field warps its own coordinates: q displaces the lookup, then r
         // displaces it again. The fixed offsets just decorrelate the layers.
-        float2 q = float2(fbm(p), fbm(p + float2(5.2, 1.3)));
-        float2 r = float2(fbm(p + k * q + float2(1.7, 9.2)),
-                          fbm(p + k * q + float2(8.3, 2.8)));
-        float f = fbm(p + k * r);
+        float2 q = float2(valueFbm(p), valueFbm(p + float2(5.2, 1.3)));
+        float2 r = float2(valueFbm(p + k * q + float2(1.7, 9.2)),
+                          valueFbm(p + k * q + float2(8.3, 2.8)));
+        float f = valueFbm(p + k * r);
 
         // Ramp on the final value, then tint by how far each warp reached:
         // q picks out the broad weather fronts, r the fine veins. The last

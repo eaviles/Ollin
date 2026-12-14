@@ -4683,9 +4683,9 @@ static inline float4 meshLitColor(float3 base, float alpha, float3 normal,
             float t = mat.iridescencePhase;
             float3 d1 = float3(0.12 * t, -0.30 * t, 0.0);
             float3 d2 = float3(-0.22 * t, -0.50 * t, 0.09 * t);
-            float wa = fbm(q * 1.2 + d1) * 2.0 - 1.0;
-            float wb = fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
-            float wm = fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
+            float wa = ollin_fbm(q * 1.2 + d1) * 2.0 - 1.0;
+            float wb = ollin_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
+            float wm = ollin_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
             float head = 0.5 - 0.5 * clamp(n.y, -1.0, 1.0);      // 0 top ... 1 bottom
             float d = mat.iridescenceScale
                     * max(0.18 + 1.1 * head * head
@@ -5288,9 +5288,9 @@ static inline float4 meshLitColorMapped(float3 base, float alpha, float3 normal,
             float t = mat.iridescencePhase;
             float3 d1 = float3(0.12 * t, -0.30 * t, 0.0);
             float3 d2 = float3(-0.22 * t, -0.50 * t, 0.09 * t);
-            float wa = fbm(q * 1.2 + d1) * 2.0 - 1.0;
-            float wb = fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
-            float wm = fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
+            float wa = ollin_fbm(q * 1.2 + d1) * 2.0 - 1.0;
+            float wb = ollin_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
+            float wm = ollin_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
             float head = 0.5 - 0.5 * clamp(n.y, -1.0, 1.0);      // 0 top ... 1 bottom
             float d = mat.iridescenceScale
                     * max(0.18 + 1.1 * head * head

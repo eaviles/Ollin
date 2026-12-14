@@ -177,14 +177,14 @@ final class ChessmenOne: Sketch {
         float3 blue = float3(param(info, 1), param(info, 2), param(info, 3));
         float3 dark = float3(param(info, 4), param(info, 5), param(info, 6));
         // Where the brush ran dry, in soft patches, for threads each way.
-        float dryAcross = smoothstep(0.4, 0.8, fbm(p * 0.006 + seed));
-        float dryDown = smoothstep(0.4, 0.8, fbm(p * 0.006 + seed + 37.0));
+        float dryAcross = smoothstep(0.4, 0.8, valueFbm(p * 0.006 + seed));
+        float dryDown = smoothstep(0.4, 0.8, valueFbm(p * 0.006 + seed + 37.0));
         // A thread shows as a short dash, broken by the grain of the paint.
         float grain = smoothstep(0.3, 0.55, valueNoise(p * 0.7 + seed));
         float across = step(hash12(floor(p / float2(5.0, 1.5)) + seed), 0.015 + dryAcross * 0.32);
         float down = step(hash12(floor(p / float2(1.5, 5.0)) + seed + 91.0), 0.015 + dryDown * 0.32);
         float skipped = max(across, down) * grain;
-        float tone = 0.97 + 0.06 * fbm(p * 0.02 + seed);
+        float tone = 0.97 + 0.06 * valueFbm(p * 0.02 + seed);
         float3 color = mix(blue * tone, dark, skipped * 0.7);
         return float4(color, param(info, 7));
     }

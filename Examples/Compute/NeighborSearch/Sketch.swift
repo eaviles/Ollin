@@ -63,7 +63,7 @@ final class NeighborSearch_Example: Sketch {
 
         float2 vel = p.velocity;
         if (n > 0u) { vel += (toCenter / float(n)) * 0.008; }        // gentle cohesion
-        vel += curlNoise(p.position * 0.004 + u.time * 0.05) * 0.75; // wander (keeps density varying, not clumped)
+        vel += curlNoise(p.position * 0.0027 + u.time * 0.05) * 0.37; // wander (keeps density varying, not clumped)
         vel *= 0.9;                                                  // damping
         float2 pos = p.position + vel;
         float2 rel = pos - grid.origin;

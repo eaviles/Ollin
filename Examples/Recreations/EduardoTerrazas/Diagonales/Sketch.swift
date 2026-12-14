@@ -482,7 +482,7 @@ final class Diagonales: Sketch {
 
         // The bare board: wax, a little uneven.
         if (lay > 3.5) {
-            return float4(linearToSrgb(wool * (0.90 + 0.20 * fbm(p * 0.035))), 1.0);
+            return float4(linearToSrgb(wool * (0.90 + 0.20 * valueFbm(p * 0.035))), 1.0);
         }
 
         // `across` is the way the strands are counted and `run` the way

@@ -191,7 +191,7 @@ Ollin's shader library is spliced into every user shader, so you can call these 
 | **always there** | `srgbToLinear` / `linearToSrgb` / `linearToExtendedSrgb` / `unipolar` / `bipolar` / `perceptualCoverage`. These are spliced whatever you ask for. |
 | **color** | `luma`, `palette(t, a, b, c, d)` (cosine gradient), `linearToOklab` / `oklabToLinear` / `oklabToOklch` / `oklchToOklab` |
 | **hash** | `hash12`, `hash22`, `hash33`, and the whole-number draws `random`, `random2`, `random3` |
-| **noise** | `valueNoise`, `fbm`, `gradientNoise`, `simplexNoise`, `worley` / `worley2`, `ridgedFbm`, `turbulence`, `warpedFbm`, `curlNoise` |
+| **noise** | `valueNoise`, `valueFbm`, `gradientNoise`, `fbm`, `simplexNoise`, `worley` / `worley2`, `ridgedFbm`, `turbulence`, `warpedFbm`, `curlNoise` |
 | **sdf** | `smin(a, b, k)` (smooth minimum) plus the 2D distance catalog (`sdEllipse`, `sdRoundBox`, `sdSegment`, `sdStar`, `sdHeart`, `sdBezier`, …) |
 | **domain** | `rotate2D`, `pmod` / `pmod2` (repeat), `mirror`, `pmodPolar` (radial fold) |
 | **complex** | a `float2` as a complex number: `cmul`, `cdiv`, `cexp`, `clog`, `cpow`, `csqrt`, the trigonometric set, `complexPlane` to frame the layer as the plane, and `domainColor` to paint a value (pulls in **color**); the CPU twin is [`Complex`](../Helpers/Complex.md) |

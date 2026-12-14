@@ -25,6 +25,10 @@ static inline float2 ollin_pat_square(float2 uv, float aspect) {
 
 static inline float4 ollin_pat_premul(float4 c) { return float4(c.rgb * c.a, c.a); }
 
+// The gradient field at the contrast the patterns here are tuned on: nothing
+// cut off, and a spread of 0.17.
+static inline float ollin_pat_noise(float2 p) { return 0.7 * ollin_gradient_field(p).x; }
+
 // Premultiplied source-over: `src` in front of `dst`.
 static inline float4 ollin_pat_over(float4 src, float4 dst) {
     return src + dst * (1.0 - src.a);
@@ -364,7 +368,7 @@ fragment float4 ollin_gen_spiral(PresentOut in [[stage_in]],
     float l = pow(lRaw, density);                  // < 1 compresses outer turns
     float thetaN = (ollin_angle(uv) - phase) / 6.2831853;
     float nf = 16.0 * noiseScale * noiseScale * noiseScale;
-    thetaN += 0.125 * noiseAmt * gradientNoise(nf * uv * 0.25);
+    thetaN += 0.125 * noiseAmt * ollin_pat_noise(nf * uv * 0.25);
 
     float offset = l + thetaN
                  - distortion * sin(4.0 * l - 0.5 * phase) * cos(3.14159265 + l + 0.5 * phase);
@@ -563,12 +567,12 @@ fragment float4 ollin_gen_grain_gradient(PresentOut in [[stage_in]],
 
     // Screen-anchored grain, centered lanes so the bands don't bias.
     float2 g = in.uv * float2(aspect, 1.0) * heightPx;
-    float base = gradientNoise(0.5 * g);
+    float base = ollin_pat_noise(0.5 * g);
     float lane0 = ollin_fbm(0.002 * g + 10.0) - 0.5;
     float lane1 = ollin_fbm(0.003 * g) - 0.5;
     float lane2 = ollin_fbm(0.001 * g) - 0.5;
     float lane3 = ollin_fbm(ollin_rot2(0.4 * g, 2.0)) - 0.5;
-    float grainDist = base * gradientNoise(0.2 * g) - lane0 - lane1;
+    float grainDist = base * ollin_pat_noise(0.2 * g) - lane0 - lane1;
     // Thresholded so the sparkle collects at band edges instead of dusting the
     // whole field.
     float sparkle = clamp(0.75 * base - lane3 - lane2 - 0.35, 0.0, 1.0);
@@ -1022,7 +1026,7 @@ fragment float4 ollin_fx_water(PresentOut in [[stage_in]],
 
     float layering = params[1].w;
     float2 p = (in.uv - 0.5) * float2(aspect, 1.0) * 5.4 / (0.01 + 0.99 * scale);
-    float w = gradientNoise((0.3 + 0.1 * sin(t)) * 0.1 * p + float2(0.0, 0.4 * t));
+    float w = ollin_pat_noise((0.3 + 0.1 * sin(t)) * 0.1 * p + float2(0.0, 0.4 * t));
 
     // Two registered caustic layers on the wave-displaced domain.
     float2 wd = waves * float2(1.0, -1.0) * w;
@@ -1292,7 +1296,7 @@ fragment float4 ollin_fx_liquid_metal(PresentOut in [[stage_in]],
     float wideRatio = 1.0 - strip1Ratio - strip2Ratio;
 
     // In heights along both axes, so the wobble's cells are not stretched with the layer.
-    float noise = gradientNoise(2.0 * (float2(uv.x * aspect, uv.y) - t));
+    float noise = ollin_pat_noise(2.0 * (float2(uv.x * aspect, uv.y) - t));
     edge += (1.0 - edge) * distortion * noise;
 
     direction += diag1;

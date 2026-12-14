@@ -336,10 +336,10 @@ final class RojoAzulAmarillo: Sketch {
         float seed = param(info, 1);
         float3 ground = float3(param(info, 2), param(info, 3), param(info, 4));
         float2 p = info.position;
-        float spot = smoothstep(0.5, 0.14, worley(p / 15.0 + seed * 3.7) + 0.5 * (fbm(p / 5.0 + seed) - 0.5));
-        float blot = spot * smoothstep(0.24, 0.56, fbm(p / 44.0 + seed * 5.3));
-        float warm = smoothstep(0.46, 0.78, fbm(p / 34.0 + seed * 8.1));
-        float cool = smoothstep(0.50, 0.80, fbm(p / 90.0 + seed * 1.9));
+        float spot = smoothstep(0.5, 0.14, worley(p / 15.0 + seed * 3.7) + 0.5 * (valueFbm(p / 5.0 + seed) - 0.5));
+        float blot = spot * smoothstep(0.24, 0.56, valueFbm(p / 44.0 + seed * 5.3));
+        float warm = smoothstep(0.46, 0.78, valueFbm(p / 34.0 + seed * 8.1));
+        float cool = smoothstep(0.50, 0.80, valueFbm(p / 90.0 + seed * 1.9));
         float speck = hash12(floor(p) + seed * 17.0);
         float pale = grain * 0.26 * blot * (0.75 + 0.5 * speck);
         float deep = grain * (0.22 * warm + 0.12 * cool + 0.05 * speck) * (1.0 - blot);

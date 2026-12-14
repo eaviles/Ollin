@@ -13,7 +13,7 @@ final class MillionGrains: Sketch {
             position = float2(x0 + r.x * w, r.y * u.resolution.y);
             life = 0.6 + r.y * 2.4;
         }
-        position += curlNoise(position * 0.0022 + float2(0.0, u.time * 0.03)) * 60.0 * u.dt;
+        position += curlNoise(position * 0.0015 + float2(0.0, u.time * 0.03)) * 30.0 * u.dt;
         if (position.x < x0 || position.x > x0 + w) { life = 0.0; }
         life -= u.dt;
         color = float4(1.0, 0.72, 0.42, 0.3);

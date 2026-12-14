@@ -215,8 +215,8 @@ public final class Swarm {
     /// units and their weights are comparable; the weighted sum is truncated once at
     /// `maxForce`, which is the published way to combine steering behaviors. The three
     /// neighborhood behaviors share one pass over the grid's 3×3 block, since they read
-    /// the same neighbors. The neighbor macro, the toroidal helpers, `curlNoise`, and
-    /// `hash12` all come from the spliced shader library.
+    /// the same neighbors. The neighbor macro, the toroidal helpers, the flow
+    /// (`ollin_value_curl`), and `hash12` all come from the spliced shader library.
     private static func makeKernel() -> ComputeKernel {
         let source = """
         // The steering move every behavior below is built out of: aim at top speed
@@ -319,7 +319,7 @@ public final class Swarm {
                 // Read the field where the agent is going, not where it is, so it
                 // turns into an eddy rather than after it.
                 float2 ahead = p.position + fwd * s.flowLookAhead;
-                float2 dir = curlNoise(ahead * s.flowScale);
+                float2 dir = ollin_value_curl(ahead * s.flowScale);
                 steering += ollin_swarm_steer(dir, vel, s.maxSpeed) * s.flow;
             }
 

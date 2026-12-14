@@ -10,8 +10,8 @@
 import Ollin
 
 final class Drift: Sketch {
-    @Param("Field scale", 0.0004...0.0030) var fieldScale = 0.0011
-    @Param("Speed", 40.0...260.0) var speed = 150.0
+    @Param("Field scale", 0.0004...0.0030) var fieldScale = 0.0008
+    @Param("Speed", 40.0...260.0) var speed = 75.0
     @Param("Lifespan", 1.0...12.0) var lifespan = 7.0
     @Param("Fade", 0.01...0.20) var fade = 0.13
 

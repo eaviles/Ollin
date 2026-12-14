@@ -349,15 +349,15 @@ final class Simbiosis: Sketch {
             float along = clamp(dot(p - a, ab) / max(dot(ab, ab), 1.0e-6), 0.0, 1.0);
             edge = min(edge, length(p - a - ab * along));
         }
-        float broken = 0.46 * fbm(p / 2.6 + seed * 3.7) + 0.30 * fbm(p / 13.0 + seed * 8.9)
-            + 0.24 * fbm(p / 120.0 + seed * 1.3);
+        float broken = 0.46 * valueFbm(p / 2.6 + seed * 3.7) + 0.30 * valueFbm(p / 13.0 + seed * 8.9)
+            + 0.24 * valueFbm(p / 120.0 + seed * 1.3);
         float3 color = mix(inner, second, grain * smoothstep(0.36, 0.66, broken));
-        float uneven = 1.0 + 0.9 * (fbm(p / 24.0 + seed * 5.1) - 0.5);
+        float uneven = 1.0 + 0.9 * (valueFbm(p / 24.0 + seed * 5.1) - 0.5);
         color = mix(color, rim, clamp(rimAmount * exp(-edge / max(rimWidth * uneven, 1.0)), 0.0, 1.0));
         float run = clamp((p.y - top) / max(bottom - top, 1.0), 0.0, 1.0);
         color *= mix(1.0 - shadeAmount, 1.0, smoothstep(0.0, 0.8, run));
         float streak = valueNoise(float2(p.x / 1.9 + seed * 3.1, p.y / 60.0)) - 0.5;
-        float drag = fbm(float2(p.x / 9.0, p.y / 210.0) + seed * 6.3) - 0.5;
+        float drag = valueFbm(float2(p.x / 9.0, p.y / 210.0) + seed * 6.3) - 0.5;
         float fine = hash12(floor(p) + seed * 17.0) - 0.5;
         color *= 1.0 + grain * (0.12 * streak + 0.16 * drag + 0.11 * fine);
         return float4(color, coat);
