@@ -85,8 +85,11 @@ package enum SegmentationImages {
     /// model tracker's value queries, the phone's raw matte plane) and shouldn't
     /// pay the extraction twice.
     package static func matteImage(fromGray gray: [UInt8], width: Int, height: Int) -> Image? {
+        // A map of numbers, not a picture of white: both of its textures take
+        // these bytes as they are, so every reader finds the value it was
+        // given (see `Image.holdsNumbers`).
         try? Image(width: width, height: height,
-              premultipliedRGBA: expandGrayToRGBA(gray, width: width, height: height))
+              numbersRGBA: expandGrayToRGBA(gray, width: width, height: height))
     }
 
     /// `frame`'s own pixels as premultiplied RGBA8 bytes at its native size —

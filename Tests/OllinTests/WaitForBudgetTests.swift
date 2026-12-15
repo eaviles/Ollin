@@ -61,6 +61,8 @@ struct WaitForBudgetTests {
     /// The sentence a failed wait leaves names the budget, and the looks and
     /// the wall-clock time when it has them.
     @Test func theTimeoutSaysWhatItSpent() {
+        #expect(Timeout(seconds: 3, looks: 61, elapsed: 3.02, subject: "the port").description
+                    == "nothing arrived in 3.0 s of looking (61 looks over 3.0 s), waiting for the port")
         #expect(Timeout(seconds: 10).description == "nothing arrived in 10.0 s")
         #expect(Timeout(seconds: 10, looks: 212, elapsed: 43.07).description
                     == "nothing arrived in 10.0 s of looking (212 looks over 43.1 s)")

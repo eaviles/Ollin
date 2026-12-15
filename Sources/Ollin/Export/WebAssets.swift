@@ -12,6 +12,21 @@ struct WebPicture: Equatable {
     var mime: String
     var width: Int
     var height: Int
+    /// How the page makes the picture's texture, the way the Mac made it.
+    var upload: Upload
+
+    enum Upload: Int, Equatable {
+        /// A translucent picture: read as stored, then weighed in one pass.
+        case weighed = 0
+        /// A picture with no translucent pixel: its bytes are the texture's.
+        case asStored = 1
+        /// A map of numbers: multiplied by its coverage on upload, which
+        /// gives the page the bitmap's bytes the Mac's texture holds.
+        case multiplied = 2
+    }
+
+    /// Whether no pixel is translucent.
+    var isOpaque: Bool { upload == .asStored }
 }
 
 /// A glyph atlas page the page carries for `textMode(.atlas)`: the rows down
@@ -30,14 +45,21 @@ enum WebAssetEncoder {
     /// The picture for `image`, or `nil` for one that has no pixels on the CPU
     /// (a live texture, a compute texture; a layer's image crosses another way).
     static func picture(of image: Image) -> WebPicture? {
+        // A file crosses as it is, and whether it is opaque is asked without
+        // keeping its pixels: a photograph forwarded as its own bytes holds no
+        // buffer for having been exported.
+        let upload: WebPicture.Upload = image.isOpaquePicture ? .asStored
+            : image.holdsNumbers ? .multiplied : .weighed
         if image.drawsSourceFile, let url = image.sourceURL,
            let data = try? Data(contentsOf: url), let mime = browserFormat(of: data) {
-            return WebPicture(data: data, mime: mime, width: image.width, height: image.height)
+            return WebPicture(data: data, mime: mime, width: image.width, height: image.height, upload: upload)
         }
-        guard let bytes = image.premultipliedPixels(),
+        // The picture's own bytes, straight, so the PNG stores each color as
+        // the picture holds it at every coverage.
+        guard let bytes = image.straightPixels(),
               let cg = Image.makeCGImage(bytes, width: image.width, height: image.height),
               let png = png(of: cg) else { return nil }
-        return WebPicture(data: png, mime: "image/png", width: image.width, height: image.height)
+        return WebPicture(data: png, mime: "image/png", width: image.width, height: image.height, upload: upload)
     }
 
     /// The atlas asset for `page`, `size` texels wide and `rows` tall.

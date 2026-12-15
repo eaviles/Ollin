@@ -275,6 +275,57 @@ import OllinWebGate
 
     // MARK: The recorder
 
+    /// A painted picture crosses as a PNG of its own bytes: every color as the
+    /// picture holds it, down to the lowest coverage, and said to be opaque
+    /// only when it is.
+    @Test func aPaintedPictureCrossesWithItsColorsAtEveryCoverage() throws {
+        var bytes: [UInt8] = []
+        for coverage in [0, 1, 2, 3, 26, 128, 254, 255] {
+            for value in stride(from: 0, through: 255, by: 17) {
+                bytes += [UInt8(value), UInt8(255 - value), UInt8((value * 7) % 256), UInt8(coverage)]
+            }
+        }
+        func crossed(_ picture: Image) throws -> [UInt8]? {
+            let asset = try #require(WebAssetEncoder.picture(of: picture))
+            #expect(asset.mime == "image/png" && !asset.isOpaque)
+            let source = try #require(CGImageSourceCreateWithData(asset.data as CFData, nil))
+            return Image.straightBytes(of: try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)))
+        }
+        // Handed over as bytes: every color as handed over, the ones under no
+        // coverage included.
+        #expect(try crossed(Image(width: 16, height: 8, straightRGBA: bytes)) == bytes)
+        // Painted through the subscript: the same, with no color kept where
+        // there is no coverage.
+        let painted = Image(width: 16, height: 8)
+        for i in 0 ..< 16 * 8 {
+            painted[i % 16, i / 16] = Color(red: Double(bytes[i * 4]) / 255, green: Double(bytes[i * 4 + 1]) / 255,
+                                            blue: Double(bytes[i * 4 + 2]) / 255, alpha: Double(bytes[i * 4 + 3]) / 255)
+        }
+        var cleared = bytes
+        for i in 0 ..< 16 * 4 { cleared[i] = 0 }
+        #expect(try crossed(painted) == cleared)
+
+        let solid = try #require(WebAssetEncoder.picture(of: Image(width: 4, height: 4, color: .red)))
+        #expect(solid.isOpaque)
+    }
+
+    /// A file that crosses as its own bytes is asked whether it is opaque
+    /// without its pixels being kept: an exported photograph holds no buffer
+    /// for having been exported.
+    @Test func aFileCrossesWithoutItsPixelsBeingKept() throws {
+        let photo = try Self.write(Image(width: 64, height: 48, color: .orange), as: "public.jpeg", name: "kept-jpeg")
+        let veil = ollinTempURL("kept-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: photo); try? FileManager.default.removeItem(at: veil) }
+        try TranslucentPictureTests.writePNG(red: 255, green: 255, blue: 255, alpha: 128, side: 8, to: veil)
+        for (url, opaque) in [(photo, true), (veil, false)] {
+            let picture = try Image(contentsOf: url)
+            let asset = try #require(WebAssetEncoder.picture(of: picture))
+            #expect(asset.isOpaque == opaque, "\(url.lastPathComponent)")
+            #expect(asset.data == (try Data(contentsOf: url)))
+            #expect(!picture.holdsPixelBuffer, "\(url.lastPathComponent): the export left a pixel buffer behind")
+        }
+    }
+
     @Test func aPictureCrossesOnceHoweverOftenItIsDrawn() throws {
         let sketch = Pictured()
         let recording = try OllinApp.recordWebFrames(of: sketch, frames: 4, fps: 30)
@@ -613,6 +664,115 @@ import OllinWebGate
                 #expect(far < WebTriangleTests.farTolerance, "\(c.name) frame \(c.probe): \(far * 100)% of the pixels past 32 levels")
             }
         }
+    }
+
+    /// Translucent pictures over white, black, and gray, each made a different
+    /// way: filled at creation, a soft disc handed over as bytes, a
+    /// straight-alpha PNG that crosses as its own file, and a map of numbers
+    /// the way a tracker publishes one (one half throughout).
+    final class Veiled: Sketch {
+        static var url: URL?
+        let half = Image(width: 40, height: 40, color: Color(red: 1, green: 1, blue: 1, alpha: 0.5))
+        let soft = WebAssetTests.softDisc()
+        let numbers = SegmentationImages.matteImage(fromGray: [UInt8](repeating: 128, count: 20 * 20), width: 20, height: 20)!
+        let loaded: Image
+        required init() { loaded = try! Image(contentsOf: Veiled.url!); super.init() }
+        override var canvasSize: CanvasSize { .size(240, 180) }
+        override func draw() {
+            background(.white)
+            noStroke()
+            fill(.black)
+            drawRect(0, 60, 240, 60)
+            fill(Color(red: 0.5, green: 0.5, blue: 0.5))
+            drawRect(0, 120, 240, 60)
+            for row in 0 ..< 3 {
+                let y = Double(row) * 60 + 10
+                drawImage(half, 20, y)
+                drawImage(numbers, 70, y + 10)
+                drawImage(soft, 100, y)
+                drawImage(loaded, 180, y)
+            }
+        }
+    }
+
+    /// A white disc of 40 pixels whose coverage falls off over its outer half.
+    static func softDisc() -> Image {
+        var bytes = [UInt8](repeating: 255, count: 40 * 40 * 4)
+        for y in 0 ..< 40 {
+            for x in 0 ..< 40 {
+                let d = (pow(Double(x) - 19.5, 2) + pow(Double(y) - 19.5, 2)).squareRoot()
+                bytes[(y * 40 + x) * 4 + 3] = UInt8((min(max((19 - d) / 9, 0), 1) * 255).rounded())
+            }
+        }
+        return try! Image(width: 40, height: 40, straightRGBA: bytes)
+    }
+
+    /// The page holds a translucent picture's light as the Mac does: white at
+    /// half coverage over black is the middle of the light, 188, on the page
+    /// itself and not only next to the Mac's frame. Multiplied on upload, as
+    /// the page once did it, the same patch read 128.
+    @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
+    func thePageShowsATranslucentPictureAsTheMacDoes() async throws {
+        let file = ollinTempURL("veiled-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try TranslucentPictureTests.writePNG(red: 255, green: 128, blue: 0, alpha: 64, side: 40, to: file)
+        Veiled.url = file
+        let recording = try OllinApp.recordWebFrames(of: Veiled(), frames: 1, fps: 30)
+        // Three pictures cross to be weighed, the file as its own bytes, and
+        // the map to be multiplied on upload.
+        #expect(recording.pictures.count == 4)
+        #expect(recording.pictures.filter { $0.upload == .weighed }.count == 3)
+        #expect(recording.pictures.filter { $0.upload == .multiplied }.count == 1)
+        let page = try OllinApp.webPage(of: recording, form: .inline)
+        let played = try await WebExportTests.pagePixels(page, frame: 0)
+        let reference = try OllinApp.image(of: Veiled(), frame: 0, fps: 30)
+        if let dump = ProcessInfo.processInfo.environment["OLLIN_WEB_DUMP"] {
+            Self.dump(played, to: "\(dump)/veiled-page.png")
+            Self.dump(reference, to: "\(dump)/veiled-mac.png")
+        }
+        let difference = try WebExportTests.meanDifference(played, reference)
+        let far = WebTriangleTests.farFraction(played, reference)
+        #expect(difference < Snapshot.tolerance, "mean difference \(difference)")
+        #expect(far < WebTriangleTests.farTolerance, "\(far * 100)% of the pixels past 32 levels")
+
+        // The page's own numbers, against the equations.
+        let web = Pixels(played), mac = Pixels(reference)
+        func mean(_ frame: Pixels, x0: Int, y0: Int, channel: Int) -> Double {
+            var sum = 0
+            for y in y0 ..< y0 + 20 { for x in x0 ..< x0 + 20 { sum += frame.channel(channel, x, y) } }
+            return Double(sum) / 400
+        }
+        let grounds = [1.0, 0.0, 0.5]
+        for (row, ground) in grounds.enumerated() {
+            let y = row * 60 + 20
+            // White at half coverage.
+            let white = TranslucentPictureTests.reference(1, coverage: 128.0 / 255, over: ground, .normal)
+            #expect(abs(mean(web, x0: 30, y0: y, channel: 0) - white) <= 1.5,
+                    "the page, white at half over \(ground): \(mean(web, x0: 30, y0: y, channel: 0)) against \(white)")
+            #expect(abs(mean(mac, x0: 30, y0: y, channel: 0) - white) <= 1.5)
+            // The file: orange at a quarter coverage, red, green, blue.
+            for (channel, value) in [1.0, 128.0 / 255, 0].enumerated() {
+                let want = TranslucentPictureTests.reference(value, coverage: 64.0 / 255, over: ground, .normal)
+                let got = mean(web, x0: 190, y0: y, channel: channel)
+                #expect(abs(got - want) <= 1.5, "the page, the file over \(ground), channel \(channel): \(got) against \(want)")
+            }
+        }
+        // The map of numbers draws as its number over black on both: one half
+        // is the middle gray, where a picture of white at half coverage is 188.
+        #expect(abs(mean(web, x0: 70, y0: 80, channel: 0) - 128) <= 2,
+                "the page draws one half as \(mean(web, x0: 70, y0: 80, channel: 0))")
+        #expect(abs(mean(mac, x0: 70, y0: 80, channel: 0) - 128) <= 2,
+                "the Mac draws one half as \(mean(mac, x0: 70, y0: 80, channel: 0))")
+        // The soft disc over white leaves no ring, on the page as on the Mac,
+        // in any channel; and over black it is there (white in the middle).
+        var darkest = 255
+        for y in 10 ..< 50 {
+            for x in 100 ..< 140 {
+                for c in 0 ..< 3 { darkest = min(darkest, web.channel(c, x, y)) }
+            }
+        }
+        #expect(darkest >= 252, "the page's soft white edge over white reads down to \(darkest)")
+        #expect(web.gray(120, 90) >= 252, "the page's disc over black reads \(web.gray(120, 90)) at its middle")
     }
 
     /// A layer's picture enlarged under `.nearest` keeps its hard pixels on the

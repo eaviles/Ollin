@@ -306,9 +306,10 @@ vertex RibbonVertexOut ollin_ribbon_vertex(uint vertexID [[vertex_id]],
 //
 // One pipeline samples a 2D texture over a quad whose four corners arrive already
 // transformed into sketch space (the CTM is applied on the CPU, like the solid
-// path). The texture is uploaded by hand from a premultiplied bitmap (see
-// Image.texture(for:)), so the image pipeline blends premultiplied (source
-// factor .one); see makePipeline in MetalRenderer.
+// path). The texture holds each texel's light times its coverage under the sRGB
+// curve (see Image.texture(for:) and ImageStorage.swift), which the sampler
+// decodes, so the image pipeline blends premultiplied (source factor .one); see
+// makePipeline in MetalRenderer.
 
 struct ImageOut {
     float4 position [[position]];

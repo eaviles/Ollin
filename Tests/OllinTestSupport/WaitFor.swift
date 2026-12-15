@@ -9,17 +9,22 @@ package struct Timeout: Error, CustomStringConvertible {
     /// The wall-clock time from the first look to the last, which is longer
     /// than `seconds` by however long the waiter's own actor kept it waiting.
     package var elapsed: Double
+    /// What the wait was for, when its caller said: a test with several waits
+    /// in a row names each, so a timeout says which one ran out.
+    package var subject: String?
 
-    package init(seconds: Double, looks: Int = 0, elapsed: Double = 0) {
+    package init(seconds: Double, looks: Int = 0, elapsed: Double = 0, subject: String? = nil) {
         self.seconds = seconds
         self.looks = looks
         self.elapsed = elapsed
+        self.subject = subject
     }
 
     package var description: String {
-        guard looks > 0 else { return "nothing arrived in \(seconds) s" }
+        let what = subject.map { ", waiting for \($0)" } ?? ""
+        guard looks > 0 else { return "nothing arrived in \(seconds) s" + what }
         let wall = (elapsed * 10).rounded() / 10
-        return "nothing arrived in \(seconds) s of looking (\(looks) looks over \(wall) s)"
+        return "nothing arrived in \(seconds) s of looking (\(looks) looks over \(wall) s)" + what
     }
 }
 
@@ -63,7 +68,14 @@ package let waitForSlice = 0.05
 /// The wait runs on the caller's actor (`#isolation`), so a main-actor suite
 /// can hand it a probe that reads main-actor state, and nothing crosses an
 /// isolation boundary.
-package func waitFor<T>(timeout: Double = 3.0, isolation: isolated (any Actor)? = #isolation,
+///
+/// `for:` names what is waited for, and the `Timeout` carries it. A test that
+/// waits several times in a row names each: its failure is one caught error at
+/// the test's own line, and without the name nothing says which wait it was.
+/// The name is read when the wait runs out, so it can carry the state as it
+/// stood then.
+package func waitFor<T>(timeout: Double = 3.0, for subject: @autoclosure () -> String? = nil,
+                        isolation: isolated (any Actor)? = #isolation,
                         _ probe: () -> T?) async throws -> T {
     let began = Date()
     var last = began
@@ -76,7 +88,7 @@ package func waitFor<T>(timeout: Double = 3.0, isolation: isolated (any Actor)? 
         spent += min(max(now.timeIntervalSince(last), 0), waitForSlice)
         last = now
         if spent >= timeout {
-            throw Timeout(seconds: timeout, looks: looks, elapsed: now.timeIntervalSince(began))
+            throw Timeout(seconds: timeout, looks: looks, elapsed: now.timeIntervalSince(began), subject: subject())
         }
         try await Task.sleep(nanoseconds: 5_000_000)
     }

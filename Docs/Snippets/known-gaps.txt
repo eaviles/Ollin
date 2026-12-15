@@ -413,11 +413,11 @@ f94ff80acb61  Docs/Drawing/Images.md:141  cannot find 'photo' in scope
 d90bc5345e62  Docs/Drawing/Images.md:197  cannot find 'photo' in scope
 b21ad741863f  Docs/Drawing/Images.md:209  cannot find 'photo' in scope
 114bf415811f  Docs/Drawing/Images.md:220  expected ',' separator
-c3532adfaa85  Docs/Drawing/Images.md:248  expected ',' separator
-99267671422d  Docs/Drawing/Images.md:270  'module' is inaccessible due to 'internal' protection level
-1efdc2a60c83  Docs/Drawing/Images.md:278  cannot find 'SamplePhoto' in scope
-640f69da89f7  Docs/Drawing/Images.md:284  cannot find 'SamplePhoto' in scope
-44ba9ded0b5e  Docs/Drawing/Images.md:299  cannot find 'image' in scope
+ff1a03e210dc  Docs/Drawing/Images.md:248  expected ',' separator
+99267671422d  Docs/Drawing/Images.md:273  'module' is inaccessible due to 'internal' protection level
+1efdc2a60c83  Docs/Drawing/Images.md:281  cannot find 'SamplePhoto' in scope
+640f69da89f7  Docs/Drawing/Images.md:287  cannot find 'SamplePhoto' in scope
+44ba9ded0b5e  Docs/Drawing/Images.md:304  cannot find 'image' in scope
 e4cc1dafef1e  Docs/Drawing/Images.md:44  expected ',' separator
 f103bfdcb835  Docs/Drawing/Images.md:53  cannot find 'photo' in scope
 65d96406a7f0  Docs/Drawing/Images.md:59  cannot find 'photo' in scope

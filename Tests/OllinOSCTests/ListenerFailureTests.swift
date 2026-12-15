@@ -64,10 +64,16 @@ struct ListenerFailureTests {
         server.setup(sketch)
         defer { server.stop() }
 
-        let reason = try await waitFor { server.unavailableReason }
+        // Each wait says what it is for: this test failed once on the runner
+        // (2026-12-15, 102 looks over 45 s inside a test that took 574 s),
+        // passed on the rerun and alone, and its one caught error could not
+        // say which of the four had run out.
+        let reason = try await waitFor(for: "the reason the OSC port did not open") { server.unavailableReason }
         #expect(reason.contains("\(held.port)"), Comment(rawValue: reason))
         // The namespace is served over TCP, which is free...
-        _ = try await waitFor { server.boundPort }
+        _ = try await waitFor(for: "the namespace's TCP port (\(server.unavailableReason ?? "no reason said"))") {
+            server.boundPort
+        }
         #expect(server.isRunning)
         // ...and the OSC port's failure is still said after it comes up.
         try await Task.sleep(nanoseconds: 200_000_000)
@@ -76,7 +82,11 @@ struct ListenerFailureTests {
 
         held.close()
         server.start()
-        _ = try await waitFor { server.receiver.boundPort }
-        _ = try await waitFor { server.unavailableReason == nil ? true : nil }
+        _ = try await waitFor(for: "the OSC port once it is free (\(server.receiver.lastError ?? "no error said"))") {
+            server.receiver.boundPort
+        }
+        _ = try await waitFor(for: "no reason left (\(server.unavailableReason ?? "none"))") {
+            server.unavailableReason == nil ? true : nil
+        }
     }
 }

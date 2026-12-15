@@ -1146,6 +1146,23 @@ struct WebShaders {
     }
     """
 
+    /// The pass that turns a translucent picture, read as its file stores it,
+    /// into what the frame's texture holds: the light each color stands for,
+    /// times its coverage. The target is an sRGB texture, which encodes what
+    /// is written to it, so the texel stored is that product under the curve
+    /// again: the byte the Mac's table gives (`Image.weightedByte`).
+    static let weighFragment = """
+    #version 300 es
+    precision highp float;
+    uniform sampler2D src;
+    out vec4 fragColor;
+    void main() {
+        vec4 c = texelFetch(src, ivec2(gl_FragCoord.xy), 0);
+        vec3 light = mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb));
+        fragColor = vec4(light * c.a, c.a);
+    }
+    """
+
     /// The tail of `ollin_image_fragment`: the premultiplied linear texel (a
     /// layer's read with the row turned over, since the page keeps its layers
     /// bottom-up; a picture's as uploaded, its first row at the top, the way
@@ -2148,6 +2165,7 @@ extension OllinApp {
         slots["FRINGE_FS"] = jsString(shaders.fringeFragment)
         slots["FX_VS"] = jsString(shaders.effectVertex)
         slots["BLUR_FS"] = jsString(WebShaders.blurFragment)
+        slots["WEIGH_FS"] = jsString(WebShaders.weighFragment)
         let effectEntries = shaders.effects.keys.sorted().map { "\(jsString($0)): \(jsString(shaders.effects[$0]!))" }
         slots["FX"] = "{" + effectEntries.joined(separator: ",\n") + "}"
         slots["USERS"] = "[" + shaders.users.map(jsString).joined(separator: ",\n") + "]"
@@ -2156,10 +2174,14 @@ extension OllinApp {
             return "[\(table.count), \"\(WebTrack.base64(flat))\"]"
         }
         slots["TABLES"] = "[" + tables.joined(separator: ",") + "]"
-        // The assets: each picture as its file's bytes or a PNG, each atlas page
-        // as a gray PNG with the page size and the rows it holds, and the
-        // gradient strip's rows as raw texels (a few kilobytes at most).
-        let pictures = recording.pictures.map { "[\(jsString($0.mime)), \"\($0.data.base64EncodedString())\"]" }
+        // The assets: each picture as its file's bytes or a PNG, with how its
+        // texture is made (`WebPicture.Upload`: weighed, as stored, or
+        // multiplied on upload), each atlas page as a gray PNG with the page
+        // size and the rows it holds, and the gradient strip's rows as raw
+        // texels (a few kilobytes at most).
+        let pictures = recording.pictures.map {
+            "[\(jsString($0.mime)), \"\($0.data.base64EncodedString())\", \($0.upload.rawValue)]"
+        }
         slots["PICTURES"] = "[" + pictures.joined(separator: ",\n") + "]"
         let atlases = recording.atlases.map { "[\"\($0.png.base64EncodedString())\", \($0.size), \($0.rows)]" }
         slots["ATLASES"] = "[" + atlases.joined(separator: ",\n") + "]"
@@ -2331,6 +2353,7 @@ enum WebPlayer {
       var MEDIUM_FS = @MEDIUM_FS@;
       var FX_VS = @FX_VS@;
       var BLUR_FS = @BLUR_FS@;
+      var WEIGH_FS = @WEIGH_FS@;
       var FX = @FX@;
       var USERS = @USERS@;
       var TABLES = @TABLES@;
@@ -2807,10 +2830,12 @@ enum WebPlayer {
       // for (a bitmap decode holds nothing, and the dump beat it one time in
       // three), and the upload flags apply to an image element where a bitmap
       // ignores them. A picture is read raw (no color conversion, no
-      // orientation) and premultiplied on upload into an sRGB texture with its
-      // smaller levels, the way the Mac holds it; an atlas page lands at the
-      // top of a page-sized texture, since the glyph quads address the whole
-      // page.
+      // orientation) into an sRGB texture with its smaller levels, the way
+      // the Mac holds it: an opaque one as its file stores it, a translucent
+      // one weighed first (`weighInto`), and a map of numbers multiplied by
+      // its coverage on upload, which is the bitmap's bytes; an atlas page
+      // lands at the top of a page-sized texture, since the glyph quads
+      // address the whole page.
       function decode(b64, mime) {
         return new Promise(function (resolve, reject) {
           var img = new Image();
@@ -2819,6 +2844,45 @@ enum WebPlayer {
           img.onerror = function () { reject(new Error('Ollin page: a picture did not decode')); };
           img.src = 'data:' + mime + ';base64,' + b64;
         });
+      }
+      // A translucent picture is not multiplied on upload: that multiplies the
+      // number the file stores, and the sRGB texture then decodes the product
+      // to too little light (white at half coverage comes back a fifth of
+      // white). Its file is read as stored into a plain texture and drawn once
+      // into the sRGB one as the light each color stands for times its
+      // coverage, which the attachment encodes as it is written.
+      var weigher = null, wSrc;
+      function weighInto(tex, img) {
+        if (!weigher) {
+          weigher = program(FX_VS, WEIGH_FS);
+          wSrc = gl.getUniformLocation(weigher, 'src');
+        }
+        var w = img.naturalWidth, h = img.naturalHeight;
+        var raw = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, raw);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        var fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        gl.viewport(0, 0, w, h);
+        gl.disable(gl.BLEND);
+        // The texel written is the texel kept: no dither on the way in.
+        var dithers = gl.isEnabled(gl.DITHER);
+        gl.disable(gl.DITHER);
+        gl.useProgram(weigher);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, raw);
+        gl.uniform1i(wSrc, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (dithers) gl.enable(gl.DITHER);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(raw);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
       }
       var pictures = [], atlases = [], pending = [];
       PICTURES.forEach(function (p, i) {
@@ -2830,8 +2894,9 @@ enum WebPlayer {
         pending.push(decode(p[1], p[0]).then(function (img) {
           gl.bindTexture(gl.TEXTURE_2D, tex);
           gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, p[2] === 2);
+          if (p[2]) gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          else weighInto(tex, img);
           gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
           gl.generateMipmap(gl.TEXTURE_2D);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);

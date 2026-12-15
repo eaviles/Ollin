@@ -1344,6 +1344,7 @@ final class Image
   init(texture: any Metal.MTLTexture, flippedVertically: Bool = default)
   init(width: Int, height: Int, color: Color = default)
   init(width: Int, height: Int, premultipliedRGBA: [UInt8]) throws
+  init(width: Int, height: Int, straightRGBA: [UInt8]) throws
   let cgImage: CoreGraphics.CGImage
   let height: Int
   let width: Int

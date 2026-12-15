@@ -254,6 +254,7 @@ Image(data: Data, maxSide: Int) throws
 Image(resource name: String, withExtension ext: String?, in bundle: Bundle, maxSide: Int) throws
 Image(cgImage: CGImage)
 Image(width: Int, height: Int, color: Color = .clear)
+Image(width: Int, height: Int, straightRGBA: [UInt8]) throws
 Image(width: Int, height: Int, premultipliedRGBA: [UInt8]) throws
 ```
 
@@ -263,7 +264,9 @@ Image(width: Int, height: Int, premultipliedRGBA: [UInt8]) throws
 
 A picture can be longer than 16,384 pixels on one side: a blank one of 40,000 by 2, a wide file, or bytes you hand over whole. It keeps its own `width` and `height`, and reads through the subscript at full size. The GPU draws it through a copy that fits a texture, so a box and a part of the picture mean what they always did, and Ollin says so once on standard error. The copy is a little softer than the picture where it is drawn near its full size, so a part of it is no longer exact to the pixel.
 
-`Image(width:height:premultipliedRGBA:)` wraps pixels you have already produced in bulk: `width × height × 4` RGBA bytes with premultiplied alpha, rows top to bottom. The buffer becomes the image's own pixels with no decode or conversion, because the GPU texture uploads straight from it. That makes it the fast path for images you generate every frame. It throws an `unreadable` `FileError` when the bytes are not a picture of that size. For a count that does not match, the sentence names the count the size needs and the count it was given. Write `try!` where the two match by construction.
+`Image(width:height:straightRGBA:)` wraps pixels you have already produced in bulk: `width × height × 4` RGBA bytes, rows top to bottom. Each pixel is its color followed by its alpha, with neither multiplied into the other. That is what a PNG stores and what the [subscript](#pixels) reads and writes. The buffer becomes the image's own pixels with no decode or conversion, which makes it the fast path for images you generate every frame. It throws an `unreadable` `FileError` when the bytes are not a picture of that size. For a count that does not match, the sentence names the count the size needs and the count it was given. Write `try!` where the two match by construction.
+
+`Image(width:height:premultipliedRGBA:)` takes bytes whose color is already multiplied by the alpha, which is how a Core Graphics bitmap context holds them. The bytes are kept as you hand them over, so a picture made this way every frame and only drawn costs nothing extra. The alpha is divided back out the first time a pixel is read, since the picture keeps color and alpha apart. Eight premultiplied bits name a color coarsely where alpha is low. They are good to a step or two of `1/255` at half alpha, and to several at a tenth. When your bytes are not multiplied, hand them to `straightRGBA:`, which loses nothing.
 
 Load a bundled asset with the `resource:` initializer. `in:` has no default on purpose, because a default argument would resolve to *Ollin's* bundle and never yours. So pass `.module` from the target that bundles the file:
 
@@ -288,7 +291,9 @@ let corner = photo.cropped(x: 0, y: 0, width: 512, height: 512)
 
 For a picture to try any of this on, `import OllinSamplePhotos` bundles [twenty pictures](./SamplePhotos.md) with their credits.
 
-**Transparency works.** Ollin honors a PNG's alpha channel, so transparent regions show what is behind them. A soft edge or a half-clear region of a light color comes out darker than the same color drawn as a shape at that alpha. A file's color is multiplied by its coverage as the numbers the file stores, not as light.
+**Transparency works.** Ollin honors a PNG's alpha channel, so transparent regions show what is behind them. A soft edge or a half-clear region leaves the light its color would leave as a shape at that alpha, under every [blend mode](Drawing.md#blendMode). White at half alpha over black is the middle of the light, 188 on screen, and a soft white edge over white does not show. The same holds for a picture you paint through the subscript or hand over as bytes. A picture keeps that light and its alpha at eight bits each, where a shape's are exact. The difference is under half a level in most pictures. It can reach a few levels where a result is very dark, as under `.subtract`, or at an alpha near zero.
+
+**A picture read as numbers.** Some calls read a picture as a map of values and do not draw it. A depth map for `drawDepthScene` is one, and so are a height map and a slit scan's delay map. An opaque gray picture is the map to make, and it reads as its gray everywhere. The maps the [Vision](../Vision/Vision.md) trackers publish are numbers too, with the value in the alpha as well. They read as their values wherever a map is read. They draw as they always have: one half is the middle gray, at half alpha. A translucent picture of your own reads differently from one call to the next, so give a map full alpha.
 
 <a name="pixels"></a>
 
@@ -334,7 +339,7 @@ final class PixelArt: Sketch {
 
 A write shows wherever the picture is drawn in the frame it is made in, draws recorded before the write included: the frame is drawn after `draw()` returns, from the pixels as they stand then. The GPU texture rebuilds from the edited pixels at that point. That rebuild is why you should author in `setup()` when you can, rather than rewriting the whole image every frame. Reading is cheap once the first access has decoded the pixels.
 
-Colors pass through the image's premultiplied storage at eight bits, so a translucent color that is written and then read back can shift. The shift is at most a step of `1/255` near full alpha and can grow as alpha falls, since a channel multiplied by a small alpha has few levels left to hold it. Reading ignores [`tint`](#tint), so a get returns the stored color, never the tinted one.
+A picture holds each color beside its alpha at eight bits a channel. A color you write reads back as written at every alpha, to the nearest step of `1/255`. An sRGB file's translucent pixels read back as the file stores them, and a file in another color space is converted to sRGB first. A pixel with no alpha has no color: it reads `.clear` whatever was written there. Reading ignores [`tint`](#tint), so a get returns the stored color, never the tinted one.
 
 Only a picture held in memory has pixels to read. An image the GPU fills, such as a layer's `image` or a compute texture's, reads `.clear` at every point. A write to one is ignored, because what gets drawn is its texture.
 

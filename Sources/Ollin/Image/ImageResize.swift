@@ -31,7 +31,7 @@ public extension Image {
         context.interpolationQuality = .high
         context.draw(currentCGImage(), in: CGRect(x: 0, y: 0, width: w, height: h))
         guard let scaled = context.makeImage() else { return Image(width: w, height: h) }
-        return Image(cgImage: scaled)
+        return Image(cgImage: scaled).keepingKind(of: self)
     }
 
     /// A copy of the `width` by `height` pixels starting at `x`, `y`, measured
@@ -61,7 +61,7 @@ public extension Image {
                   to: CGRect(x: left, y: top, width: right - left, height: bottom - top)) else {
             return Image(width: 1, height: 1)
         }
-        return Image(cgImage: piece)
+        return Image(cgImage: piece).keepingKind(of: self)
     }
 
     /// Where a span that starts at `start` and runs `length` ends, held to
