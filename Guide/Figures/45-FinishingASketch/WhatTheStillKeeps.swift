@@ -99,8 +99,8 @@ final class WhatTheStillKeeps: Sketch {
             mapBytes[p * 4 + 1] = v
             mapBytes[p * 4 + 2] = v
         }
-        base = Image(width: w, height: h, premultipliedRGBA: baseBytes)
-        map = Image(width: w, height: h, premultipliedRGBA: mapBytes)
+        base = try? Image(width: w, height: h, premultipliedRGBA: baseBytes)
+        map = try? Image(width: w, height: h, premultipliedRGBA: mapBytes)
     }
 
     /// The sRGB transfer curve, which Display P3 shares.

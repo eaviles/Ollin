@@ -30,7 +30,7 @@ final class Stamped: Sketch {
                     bytes[i + 2] = UInt8(Double(b) * k); bytes[i + 3] = a
                 }
             }
-            return Decal(Image(width: side, height: side, premultipliedRGBA: bytes)!)!
+            return Decal(try! Image(width: side, height: side, premultipliedRGBA: bytes))!
         }
         roundel = authored { u, v in
             let r = (u * u + v * v).squareRoot()

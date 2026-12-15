@@ -92,6 +92,32 @@ import OllinWebGate
         }
     }
 
+    /// A small layer of four stripes drawn fifteen times its size under
+    /// `.nearest`, then drawn again beside it under the linear default: the
+    /// first copy's stripes meet at hard edges, the second's run into each
+    /// other.
+    final class EnlargedLayer: Sketch {
+        override var canvasSize: CanvasSize { .size(240, 120) }
+        /// The stripes as a picture, drawn into the layer a pixel to a pixel,
+        /// so each of the layer's pixels is one color or the other.
+        let stripes: Image = {
+            let picture = Image(width: 8, height: 8)
+            for y in 0 ..< 8 {
+                for x in 0 ..< 8 { picture[x, y] = (x / 2) % 2 == 0 ? Color(hex: 0x1B2A49) : Color(hex: 0xF2B544) }
+            }
+            return picture
+        }()
+        override func draw() {
+            background(Color(hex: 0xF0EEE8))
+            let layer = makeRenderTarget(width: 8, height: 8)
+            withTarget(layer) { drawImage(stripes, 0, 0) }
+            imageSampling(.nearest)
+            drawImage(layer.image, 0, 0, 120, 120)
+            imageSampling(.linear)
+            drawImage(layer.image, 120, 0, 120, 120)
+        }
+    }
+
     /// Two images with the same pixels, one of them edited on the third frame.
     final class Repainted: Sketch {
         override var canvasSize: CanvasSize { .square(120) }
@@ -311,7 +337,7 @@ import OllinWebGate
     /// its row on the page carries the whole picture's box and a 1 after it,
     /// where a plain draw keeps the five fields it always had.
     final class Crisp: Sketch {
-        let cells = Image(width: 2, height: 2, premultipliedRGBA: [0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 0, 255, 255])!
+        let cells = try! Image(width: 2, height: 2, premultipliedRGBA: [0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 0, 255, 255])
         override var canvasSize: CanvasSize { .size(64, 64) }
         override func draw() {
             background(.white)
@@ -587,6 +613,35 @@ import OllinWebGate
                 #expect(far < WebTriangleTests.farTolerance, "\(c.name) frame \(c.probe): \(far * 100)% of the pixels past 32 levels")
             }
         }
+    }
+
+    /// A layer's picture enlarged under `.nearest` keeps its hard pixels on the
+    /// page, and the same layer drawn again under the default is smooth again:
+    /// the page sets a layer's filter for the one draw and puts it back.
+    @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
+    func thePageKeepsALayersHardPixelsUnderNearestSampling() async throws {
+        let recording = try OllinApp.recordWebFrames(of: EnlargedLayer(), frames: 1, fps: 30)
+        let page = try OllinApp.webPage(of: recording, form: .inline)
+        let played = try await WebExportTests.pagePixels(page, frame: 0)
+        let reference = try OllinApp.image(of: EnlargedLayer(), frame: 0, fps: 30)
+        if let dump = ProcessInfo.processInfo.environment["OLLIN_WEB_DUMP"] {
+            Self.dump(played, to: "\(dump)/layer-nearest-page.png")
+            Self.dump(reference, to: "\(dump)/layer-nearest-mac.png")
+        }
+        let difference = try WebExportTests.meanDifference(played, reference)
+        let far = WebTriangleTests.farFraction(played, reference)
+        #expect(difference < Snapshot.tolerance, "mean difference \(difference)")
+        #expect(far < WebTriangleTests.farTolerance, "\(far * 100)% of the pixels past 32 levels")
+        // The Mac's own picture has the two looks, or the comparison proves
+        // nothing. The stripes' red is 27 and 242: a row across the hard copy
+        // holds no pixel well between the two, and a row across the smooth
+        // copy holds many.
+        let mac = pixels(of: reference)
+        func between(from x0: Int, to x1: Int) -> Int {
+            (x0 ..< x1).filter { (60 ... 200).contains(mac[(60 * reference.width + $0) * 4]) }.count
+        }
+        #expect(between(from: 2, to: 118) == 0, "the hard copy holds \(between(from: 2, to: 118)) pixels between its two colors")
+        #expect(between(from: 122, to: 238) > 20, "the smooth copy holds \(between(from: 122, to: 238)) pixels between its two colors")
     }
 
     @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })

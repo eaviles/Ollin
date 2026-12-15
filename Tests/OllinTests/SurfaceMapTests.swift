@@ -25,7 +25,7 @@ struct SurfaceMapTests {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     /// Left half one set of channels, right half another.
@@ -38,7 +38,7 @@ struct SurfaceMapTests {
                 bytes[i] = c.0; bytes[i + 1] = c.1; bytes[i + 2] = c.2
             }
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     private func temporaryDirectory() throws -> URL {
@@ -577,7 +577,7 @@ private final class SurfaceMapProbe: Sketch {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     private func split(left: (UInt8, UInt8, UInt8), right: (UInt8, UInt8, UInt8)) -> Image {
@@ -589,7 +589,7 @@ private final class SurfaceMapProbe: Sketch {
                 bytes[i] = c.0; bytes[i + 1] = c.1; bytes[i + 2] = c.2
             }
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     private func quad() -> Mesh {

@@ -64,7 +64,7 @@ struct TextureFilteringTests {
 
     /// Bytes the sketch owns: the per-frame upload, one level by design.
     static func authored(size: Int = 64, cell: Int = 4) -> Image {
-        Image(width: size, height: size, premultipliedRGBA: checkerBytes(size: size, cell: cell))!
+        try! Image(width: size, height: size, premultipliedRGBA: checkerBytes(size: size, cell: cell))
     }
 
     // MARK: Two scenes

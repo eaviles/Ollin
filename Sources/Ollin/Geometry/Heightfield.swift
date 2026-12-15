@@ -475,7 +475,7 @@ public extension Heightfield {
             pixels.append(UInt8((c.blue * 255).rounded()))
             pixels.append(255)
         }
-        return Image(width: columns, height: rows, premultipliedRGBA: pixels)
+        return try? Image(width: columns, height: rows, premultipliedRGBA: pixels)
     }
 
     /// The terrain mesh already carrying its height coloring: `mesh(...)` with
@@ -547,7 +547,7 @@ public extension Heightfield {
             let gray = UInt8((min(max(value, 0), 1) * 255).rounded())
             pixels.append(contentsOf: [gray, gray, gray, 255])
         }
-        return Image(width: columns, height: rows, premultipliedRGBA: pixels)
+        return (try? Image(width: columns, height: rows, premultipliedRGBA: pixels))
             ?? Image(width: columns, height: rows, color: .black)
     }
 }

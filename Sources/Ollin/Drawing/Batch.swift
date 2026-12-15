@@ -62,6 +62,10 @@ public final class Batch {
     let sdfNodes: [SDFNode]
     let gradientRows: [[UInt8]]
     let innerBatches: [GeometryBatch]
+    /// The layers the recorded runs read as pictures, in recorded order. A
+    /// replay reads them as the draws themselves would have, so the frame
+    /// fills them before the surface the batch is drawn into.
+    let layerPictures: [RenderTarget]
     /// The strokes and fills as the points they were expanded from, when the
     /// batch was made while a web recording was on (`Drawer.recordsWebSources`);
     /// empty otherwise.
@@ -94,6 +98,7 @@ public final class Batch {
         self.sdfNodes = sdfNodes
         self.gradientRows = gradientRows
         self.innerBatches = innerBatches
+        self.layerPictures = innerBatches.flatMap(\.layerPictures)
         self.webSources = webSources
         self.svgCommands = svgCommands
     }

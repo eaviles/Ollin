@@ -88,6 +88,7 @@ for tile in mosaic.tiles {
 
 - **The target needs range.** A target that is mostly one flat dark color takes the one nearest picture and repeats it everywhere. A target whose colors vary across the frame uses more of the library. `uses(of:)` returns one use count per picture, so counting its non-zero entries tells you how many of the library got used.
 - **The library needs range too**, across the same colors the target has. Spread the pictures over those colors, rather than over colors that look good together.
+- **A grid has a size limit.** A mosaic keeps the grid you ask for while its tiles fit 4 GiB, which is about 76 million cells. Past that it keeps its shape with fewer cells, and says so once on standard error. `uses(of:)` returns a count for each of the pictures you name, and never more of them than the mosaic was made from.
 - **Cell count against library size** decides how the mosaic reads. More cells means a better likeness and more repeats. Fewer cells means every cell is legible.
 - `fit: .cover` crops each picture to its cell, which keeps proportions. `.stretch` uses every pixel and squashes the picture to fit the cell.
 - Everything here is CPU work at the pictures' own resolution. Build the mosaic in `setup()` unless the target is small.

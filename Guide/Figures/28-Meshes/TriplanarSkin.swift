@@ -48,7 +48,7 @@ final class TriplanarSkin: Sketch {
                 normal[i + 2] = UInt8((1 / len * 0.5 + 0.5) * 255)
             }
         }
-        relief = Image(width: size, height: size, premultipliedRGBA: normal)!
+        relief = try! Image(width: size, height: size, premultipliedRGBA: normal)
     }
 
     override func setup() {

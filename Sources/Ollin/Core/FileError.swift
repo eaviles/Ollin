@@ -10,10 +10,10 @@ import Foundation
 /// `ComputeKernel`, with their `load…` calls on the sketch. The mesh and scene
 /// writers throw one too.
 ///
-/// `setup()` does not throw, so a sketch picks one of two answers there:
+/// `setup()` may throw, so a sketch picks one of two answers there:
 ///
 /// ```swift
-/// photo = try! loadImage("photo.jpg")      // stop, naming the file and why
+/// photo = try loadImage("photo.jpg")       // stop, naming the file and why
 /// logo = try? loadSVG("logo.svg")          // carry on without it
 /// ```
 public struct FileError: Error, Equatable, Sendable, CustomStringConvertible, LocalizedError {

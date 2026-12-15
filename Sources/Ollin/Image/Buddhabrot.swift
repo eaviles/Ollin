@@ -58,7 +58,8 @@ public struct Buddhabrot: Sendable {
         let renderer = Renderer(self, width: width, height: height,
                                 seed: Int(truncatingIfNeeded: UInt64.random(in: .min ... .max,
                                                                             using: &rng)))
-        renderer.accumulate(samples: Int(quality * Double(max(1, width)) * Double(max(1, height))))
+        renderer.accumulate(samples: Image.sampleBudget(quality: quality, width: renderer.width,
+                                                        height: renderer.height))
         return renderer.image()
     }
 
@@ -125,8 +126,9 @@ public struct Buddhabrot: Sendable {
                     height: Int,
                     seed: Int = 1) {
             self.buddhabrot = buddhabrot
-            self.width = max(1, width)
-            self.height = max(1, height)
+            // The plates become a picture, and are held as one made from
+            // numbers is: the size asked for, or the same shape, smaller.
+            (self.width, self.height) = Image.heldSize(of: "a Buddhabrot", width: width, height: height)
             caps = buddhabrot.channelCaps
             maxCap = caps.max() ?? 1
             plates = [[Float]](repeating: [Float](repeating: 0,
@@ -145,6 +147,7 @@ public struct Buddhabrot: Sendable {
             guard window.width > 0, window.height > 0 else { return }
             let scaleX = Double(width) / window.width
             let scaleY = Double(height) / window.height
+            let columns = Double(width), rows = Double(height)
             var localRng = rng
 
             for _ in 0 ..< count {
@@ -166,19 +169,25 @@ public struct Buddhabrot: Sendable {
                             let zx = orbit[i], zy = orbit[i + 1]
                             i += 2
                             // The upright framing: imaginary across, real down.
-                            let py = Int((zx - window.y) * scaleY)
-                            guard py >= 0, py < height else { continue }
-                            let px = Int((zy - window.x) * scaleX)
-                            if px >= 0, px < width { plate[py * width + px] += 1 }
-                            let mx = Int((-zy - window.x) * scaleX)
-                            if mx >= 0, mx < width { plate[py * width + mx] += 1 }
+                            // A place is tested as a number before it is a
+                            // whole one: a window that is not a number, or one
+                            // so small its scale is past any count, puts a
+                            // point nowhere, where the conversion would trap.
+                            let fy = (zx - window.y) * scaleY
+                            guard fy > -1, fy < rows else { continue }
+                            let py = Int(fy)
+                            let fx = (zy - window.x) * scaleX
+                            if fx > -1, fx < columns { plate[py * width + Int(fx)] += 1 }
+                            let fm = (-zy - window.x) * scaleX
+                            if fm > -1, fm < columns { plate[py * width + Int(fm)] += 1 }
                         }
                     }
                     if buddhabrot.isGrayscale { break }
                 }
             }
             rng = localRng
-            samples += count
+            let (total, past) = samples.addingReportingOverflow(count)
+            samples = past ? .max : total
         }
 
         /// Develop the current plates: each channel normalizes to a robust
@@ -187,8 +196,9 @@ public struct Buddhabrot: Sendable {
         /// through the gamma curve.
         public func image() -> Image {
             var bytes = [UInt8](repeating: 0, count: width * height * 4)
-            let invGamma = 1 / max(buddhabrot.gamma, 0.1)
-            let brightness = max(buddhabrot.brightness, 0)
+            // A gamma or a brightness that is not a number takes its floor.
+            let invGamma = 1 / (buddhabrot.gamma >= 0.1 ? buddhabrot.gamma : 0.1)
+            let brightness = buddhabrot.brightness >= 0 ? buddhabrot.brightness : 0
             let gray = buddhabrot.isGrayscale
 
             var developed = [[UInt8]?](repeating: nil, count: 3)
@@ -210,7 +220,7 @@ public struct Buddhabrot: Sendable {
                 }
                 bytes[i + 3] = 255
             }
-            return Image(width: width, height: height, premultipliedRGBA: bytes)
+            return (try? Image(width: width, height: height, premultipliedRGBA: bytes))
                 ?? Image(width: width, height: height, color: .black)
         }
 
@@ -245,7 +255,7 @@ public struct Buddhabrot: Sendable {
                 let n = Double(plate[slot])
                 guard n > 0 else { continue }
                 let v = min(n / ceiling * brightness, 1)
-                out[slot] = UInt8((pow(v, invGamma) * 255).rounded())
+                out[slot] = Image.byte(ofUnit: pow(v, invGamma))
             }
             return out
         }

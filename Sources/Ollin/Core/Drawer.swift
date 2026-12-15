@@ -1960,6 +1960,7 @@ final class Drawer {
         if batch.innerBatches.contains(where: { $0.medium != nil }) {
             if let target = currentTarget { target.needsStencil = true } else { usesCoatStencil = true }
         }
+        if !batch.layerPictures.isEmpty { readsLayerPictures = true }
         batches.append(GeometryBatch(kind: .retained, vertexStart: vertices.count,
                                      instanceStart: sdfInstances.count,
                                      imageStart: imageVertices.count,

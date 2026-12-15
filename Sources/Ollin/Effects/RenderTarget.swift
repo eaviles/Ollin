@@ -234,15 +234,55 @@ public final class RenderTarget {
     /// `nil` on any other layer.
     var depthReconstruction: DepthReconstruction?
 
-    /// Pixel dimensions of the backing texture (logical size × `scale`, ≥ 1).
-    var pixelWidth: Int { max(1, Int((Double(width) * scale).rounded())) }
-    var pixelHeight: Int { max(1, Int((Double(height) * scale).rounded())) }
+    /// Pixel dimensions of the backing texture (logical size × `scale`, at
+    /// least 1 and at most `Image.maxSide`, which `fittedScale` holds the
+    /// scale to).
+    var pixelWidth: Int { RenderTarget.pixels(width, at: scale) }
+    var pixelHeight: Int { RenderTarget.pixels(height, at: scale) }
+
+    /// A layer's side in pixels at `scale`.
+    static func pixels(_ side: Int, at scale: Double) -> Int {
+        min(Image.maxSide, max(1, Int((Double(side) * scale).rounded())))
+    }
+
+    /// The scale a layer of `width` by `height` is kept at when `asked` is the
+    /// scale it wants: `asked`, unless that puts the longer side past the
+    /// largest texture once rounded to pixels, and then the scale that puts it
+    /// exactly there. One scale for both axes, so what is drawn keeps its
+    /// shape. A layer's own width and height are its coordinates and are never
+    /// changed for this.
+    static func fittedScale(_ asked: Double, width: Int, height: Int) -> Double {
+        let longest = Double(max(1, width, height))
+        guard (longest * asked).rounded() > Double(Image.maxSide) else { return asked }
+        let fitted = Double(Image.maxSide) / longest
+        Image.noteOnce("a layer of \(width) by \(height) at scale \(asked) is larger than a texture can be (\(Image.maxSide) pixels a side), so it is kept at scale \(fitted)",
+                       key: "a layer past the largest texture")
+        return fitted
+    }
+
+    /// The longest a layer's own side can be: what the largest texture holds
+    /// at 0.05, the lowest scale a layer is kept at. Under it a fitted scale is
+    /// never below that floor, and nothing that multiplies a layer's sides
+    /// meets a number near the end of an `Int`.
+    static let maxLogicalSide = Image.maxSide * 20
+
+    /// The width and height a layer of the size asked for has: its own, each
+    /// at least one, and when the longer is past `maxLogicalSide`, both made
+    /// smaller in proportion until it is not.
+    static func heldLogical(width: Int, height: Int) -> (width: Int, height: Int) {
+        let w = max(1, width), h = max(1, height), longest = max(w, h)
+        guard longest > maxLogicalSide else { return (w, h) }
+        let scale = Double(maxLogicalSide) / Double(longest)
+        Image.noteOnce("a layer of \(width) by \(height) is larger than a layer can be (\(maxLogicalSide) a side), so it is made smaller in the same shape",
+                       key: "a layer past the largest texture")
+        return (max(1, min(maxLogicalSide, Int((Double(w) * scale).rounded()))),
+                max(1, min(maxLogicalSide, Int((Double(h) * scale).rounded()))))
+    }
 
     init(width: Int, height: Int, scale: Double, drawer: Drawer?, origin: Origin = .geometry,
          precision: LayerPrecision = .float16) {
-        self.width = max(1, width)
-        self.height = max(1, height)
-        self.scale = min(4, max(0.05, scale))
+        (self.width, self.height) = RenderTarget.heldLogical(width: width, height: height)
+        self.scale = RenderTarget.fittedScale(min(4, max(0.05, scale)), width: self.width, height: self.height)
         self.drawer = drawer
         self.origin = origin
         self.precision = precision

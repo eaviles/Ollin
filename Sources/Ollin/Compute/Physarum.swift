@@ -77,6 +77,10 @@ public final class Physarum {
         precondition(agents > 0, "Physarum needs a positive agent count")
         precondition(width > 0 && height > 0, "Physarum needs a positive resolution")
         self.agents = agents
+        // The trail map is a texture, and a size past the largest one is
+        // fitted to it: everything below runs over the grid the map has.
+        let trail = PingPongTexture(width: width, height: height, format: .r32Float)
+        let width = trail.read.width, height = trail.read.height
         self.width = width
         self.height = height
 
@@ -99,7 +103,7 @@ public final class Physarum {
                 size: 1, life: 1, seedA: Float(heading), seedB: 0))
         }
         self.agentBuffer = ComputeBuffer(seeds)
-        self.trail = PingPongTexture(width: width, height: height, format: .r32Float)
+        self.trail = trail
         self.deposit = ComputeBuffer(count: width * height)
         self.display = ComputeTexture(width: width, height: height, format: .rgba16Float)
 

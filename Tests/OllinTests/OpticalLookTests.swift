@@ -128,7 +128,7 @@ struct OpticalLookTests {
                 bytes[i] = color.0; bytes[i + 1] = color.1; bytes[i + 2] = color.2
             }
         }
-        return Image(width: side, height: side, premultipliedRGBA: bytes)!
+        return try! Image(width: side, height: side, premultipliedRGBA: bytes)
     }
 
     private func masterByte(_ master: Image, _ x: Int, _ y: Int) -> Int {

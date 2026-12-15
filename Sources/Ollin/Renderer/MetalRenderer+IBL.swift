@@ -1040,7 +1040,8 @@ extension MetalRenderer {
         // since that is the space of the bitmap it lands in.
         let (w, h) = Image.uploadSize(width: cg.width, height: cg.height)
         if w != cg.width || h != cg.height {
-            Image.noteOnce("an environment map of \(cg.width) by \(cg.height) pixels is larger than a texture can be (\(Image.maxSide) a side), so it is read at \(w) by \(h)")
+            Image.noteOnce("an environment map of \(cg.width) by \(cg.height) pixels is larger than a texture can be (\(Image.maxSide) a side), so it is read at \(w) by \(h)",
+                           key: "an environment map past the largest texture")
         }
         let bpr = w * 16
         let info = CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue

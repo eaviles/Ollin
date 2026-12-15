@@ -58,7 +58,7 @@ struct ImageTests {
             255, 0, 0, 255,   0, 255, 0, 255,
             0, 0, 255, 255,   128, 128, 128, 128,
         ]
-        let image = try #require(Image(width: 2, height: 2, premultipliedRGBA: bytes))
+        let image = try Image(width: 2, height: 2, premultipliedRGBA: bytes)
         expectColor(image[0, 0], red: 1, green: 0, blue: 0)   // top-left
         expectColor(image[1, 0], red: 0, green: 1, blue: 0)
         expectColor(image[0, 1], red: 0, green: 0, blue: 1)
@@ -67,8 +67,8 @@ struct ImageTests {
         expectColor(translucent, red: 1, green: 1, blue: 1)
         #expect(abs(translucent.alpha - 0.5) < 0.01)
 
-        #expect(Image(width: 2, height: 2, premultipliedRGBA: [0, 0, 0]) == nil)
-        #expect(Image(width: 0, height: 2, premultipliedRGBA: []) == nil)
+        #expect(throws: FileError.self) { try Image(width: 2, height: 2, premultipliedRGBA: [0, 0, 0]) }
+        #expect(throws: FileError.self) { try Image(width: 0, height: 2, premultipliedRGBA: []) }
     }
 
     /// Out-of-range access is forgiving: reads return `.clear`, writes are ignored.
@@ -180,7 +180,7 @@ private final class BytesImageSketch: Sketch {
     private lazy var image: Image = {
         let pixel: [UInt8] = [18, 20, 28, 255]   // 0.07, 0.08, 0.11 in bytes
         let bytes = [[UInt8]](repeating: pixel, count: 64 * 64).flatMap { $0 }
-        return Image(width: 64, height: 64, premultipliedRGBA: bytes)!
+        return try! Image(width: 64, height: 64, premultipliedRGBA: bytes)
     }()
 
     override func draw() {

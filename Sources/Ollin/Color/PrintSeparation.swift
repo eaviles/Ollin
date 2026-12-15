@@ -98,7 +98,7 @@ public struct PrintSeparation {
             out[i + 1] = UInt8((Color.linearToSrgb(min(max(linear.y, 0), 1)) * 255).rounded())
             out[i + 2] = UInt8((Color.linearToSrgb(min(max(linear.z, 0), 1)) * 255).rounded())
         }
-        return Image(width: width, height: height, premultipliedRGBA: out) ?? blank
+        return (try? Image(width: width, height: height, premultipliedRGBA: out)) ?? blank
     }
 
     /// The masters reduced to pure black and white by dithering, the grain
@@ -221,7 +221,7 @@ public struct PrintSeparation {
                 out[p * 4 + 1] = byte
                 out[p * 4 + 2] = byte
             }
-            guard let master = Image(width: width, height: height, premultipliedRGBA: out) else {
+            guard let master = try? Image(width: width, height: height, premultipliedRGBA: out) else {
                 return layer
             }
             return Layer(ink: layer.ink, master: master)
@@ -386,7 +386,7 @@ public extension Image {
         }
 
         let layers = inkSet.indices.compactMap { l -> PrintSeparation.Layer? in
-            guard let master = Image(width: width, height: height,
+            guard let master = try? Image(width: width, height: height,
                                      premultipliedRGBA: planes[l]) else { return nil }
             return PrintSeparation.Layer(ink: inkSet[l], master: master)
         }

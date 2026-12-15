@@ -23,7 +23,7 @@ final class HeightRelief: Sketch {
                 bytes[i + 2] = UInt8(max(0, min(255, b * 255)))
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// The crater field: 1 at the surface, dipping toward 0 inside each bowl,

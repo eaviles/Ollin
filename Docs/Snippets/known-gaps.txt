@@ -319,21 +319,21 @@ b19cb6e95c72  Docs/Drawing/Drawing.md:875  expected ',' separator
 1f3d372da7f1  Docs/Drawing/Drawing.md:942  expected ',' separator
 b774992b6378  Docs/Drawing/Drawing.md:962  expected ',' separator
 1545ca2f9764  Docs/Drawing/Drawing.md:982  expected ',' separator
-a8f0d552b0f0  Docs/Drawing/Effects.md:1017  cannot find 'marks' in scope
-09c8e57cb7b7  Docs/Drawing/Effects.md:131  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'image'
-b75c82ed9f5c  Docs/Drawing/Effects.md:1439  cannot find 'photo' in scope
-f9dd3d125f11  Docs/Drawing/Effects.md:165  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-8528c8e05574  Docs/Drawing/Effects.md:191  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-de01af674fc3  Docs/Drawing/Effects.md:202  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-287a7fa55e41  Docs/Drawing/Effects.md:229  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-5aa234bd9c13  Docs/Drawing/Effects.md:292  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-cfebd0c142fa  Docs/Drawing/Effects.md:311  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-664b1351cb25  Docs/Drawing/Effects.md:453  cannot find 'scene' in scope
-0cf1d8be56d4  Docs/Drawing/Effects.md:476  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-69cf570bc684  Docs/Drawing/Effects.md:652  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-314af6ac5659  Docs/Drawing/Effects.md:951  cannot find 'horizon' in scope
-1c1c7cea776b  Docs/Drawing/Effects.md:973  cannot find 'glow' in scope
-e4e4b523e2b8  Docs/Drawing/Effects.md:985  cannot find 'solved' in scope
+a8f0d552b0f0  Docs/Drawing/Effects.md:1019  cannot find 'marks' in scope
+09c8e57cb7b7  Docs/Drawing/Effects.md:133  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'image'
+b75c82ed9f5c  Docs/Drawing/Effects.md:1441  cannot find 'photo' in scope
+f9dd3d125f11  Docs/Drawing/Effects.md:167  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+8528c8e05574  Docs/Drawing/Effects.md:193  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+de01af674fc3  Docs/Drawing/Effects.md:204  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+287a7fa55e41  Docs/Drawing/Effects.md:231  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+5aa234bd9c13  Docs/Drawing/Effects.md:294  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+cfebd0c142fa  Docs/Drawing/Effects.md:313  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+664b1351cb25  Docs/Drawing/Effects.md:455  cannot find 'scene' in scope
+0cf1d8be56d4  Docs/Drawing/Effects.md:478  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+69cf570bc684  Docs/Drawing/Effects.md:654  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+314af6ac5659  Docs/Drawing/Effects.md:953  cannot find 'horizon' in scope
+1c1c7cea776b  Docs/Drawing/Effects.md:975  cannot find 'glow' in scope
+e4e4b523e2b8  Docs/Drawing/Effects.md:987  cannot find 'solved' in scope
 eb9d4c173b18  Docs/Drawing/Envelopes.md:105  expected ',' separator
 3ba94f2cae8b  Docs/Drawing/Envelopes.md:112  cannot find 'shore' in scope
 6959c47ac423  Docs/Drawing/Envelopes.md:41  expected ',' separator
@@ -404,24 +404,25 @@ dc15f6dcd5a0  Docs/Drawing/Hitomezashi.md:27  expected expression in list of exp
 c71f36a28e16  Docs/Drawing/Hitomezashi.md:58  cannot find 'design' in scope
 1ac5bada7447  Docs/Drawing/Hitomezashi.md:81  cannot convert value of type 'Grid.Type' to expected argument type 'Grid'
 c08f2809d334  Docs/Drawing/HyperbolicTiling.md:28  expected expression in list of expressions
-f94ff80acb61  Docs/Drawing/Images.md:111  cannot find 'photo' in scope
-900071b8f7fc  Docs/Drawing/Images.md:130  expected ',' separator
-873aa380af2f  Docs/Drawing/Images.md:138  cannot find 'walk' in scope
-4507491660ae  Docs/Drawing/Images.md:160  expected ',' separator
-d90bc5345e62  Docs/Drawing/Images.md:167  cannot find 'photo' in scope
-b21ad741863f  Docs/Drawing/Images.md:179  cannot find 'photo' in scope
-114bf415811f  Docs/Drawing/Images.md:190  expected ',' separator
-bc2ff2e9c0e7  Docs/Drawing/Images.md:218  expected ',' separator
-99267671422d  Docs/Drawing/Images.md:235  'module' is inaccessible due to 'internal' protection level
-1efdc2a60c83  Docs/Drawing/Images.md:243  cannot find 'SamplePhoto' in scope
-640f69da89f7  Docs/Drawing/Images.md:249  cannot find 'SamplePhoto' in scope
-44ba9ded0b5e  Docs/Drawing/Images.md:264  cannot find 'image' in scope
-fe26816299c3  Docs/Drawing/Images.md:43  expected ',' separator
-f103bfdcb835  Docs/Drawing/Images.md:50  cannot find 'photo' in scope
-2b3ebe4e45eb  Docs/Drawing/Images.md:60  expected ',' separator
-bc8a508250af  Docs/Drawing/Images.md:69  cannot find 'logo' in scope
-89be05f65157  Docs/Drawing/Images.md:77  cannot find 'logo' in scope
-4f5c3328c770  Docs/Drawing/Images.md:93  expected ',' separator
+239b97efcb05  Docs/Drawing/Images.md:103  cannot find 'logo' in scope
+4f5c3328c770  Docs/Drawing/Images.md:123  expected ',' separator
+f94ff80acb61  Docs/Drawing/Images.md:141  cannot find 'photo' in scope
+900071b8f7fc  Docs/Drawing/Images.md:160  expected ',' separator
+873aa380af2f  Docs/Drawing/Images.md:168  cannot find 'walk' in scope
+4507491660ae  Docs/Drawing/Images.md:190  expected ',' separator
+d90bc5345e62  Docs/Drawing/Images.md:197  cannot find 'photo' in scope
+b21ad741863f  Docs/Drawing/Images.md:209  cannot find 'photo' in scope
+114bf415811f  Docs/Drawing/Images.md:220  expected ',' separator
+c3532adfaa85  Docs/Drawing/Images.md:248  expected ',' separator
+99267671422d  Docs/Drawing/Images.md:270  'module' is inaccessible due to 'internal' protection level
+1efdc2a60c83  Docs/Drawing/Images.md:278  cannot find 'SamplePhoto' in scope
+640f69da89f7  Docs/Drawing/Images.md:284  cannot find 'SamplePhoto' in scope
+44ba9ded0b5e  Docs/Drawing/Images.md:299  cannot find 'image' in scope
+e4cc1dafef1e  Docs/Drawing/Images.md:44  expected ',' separator
+f103bfdcb835  Docs/Drawing/Images.md:53  cannot find 'photo' in scope
+65d96406a7f0  Docs/Drawing/Images.md:59  cannot find 'photo' in scope
+d64a3c44185f  Docs/Drawing/Images.md:82  expected ',' separator
+30c40e64d5ec  Docs/Drawing/Images.md:94  cannot find 'logo' in scope
 89c6089e7cbf  Docs/Drawing/Knotwork.md:36  expected expression in list of expressions
 0fd5f0a6fe8a  Docs/Drawing/Knotwork.md:64  expected expression in list of expressions
 3228d64e7e10  Docs/Drawing/Kolam.md:31  expected expression in list of expressions
@@ -593,12 +594,12 @@ f334f810e61f  Docs/Generators/ForceLayout.md:74  cannot find 'layout' in scope
 4de533022985  Docs/Generators/FordCircles.md:29  expected expression in list of expressions
 9be79d149c12  Docs/Generators/FordCircles.md:61  expected type before '->'
 966661644c44  Docs/Generators/FordCircles.md:83  type 'Fraction' does not conform to protocol 'Comparable'
-0b3b6e02934b  Docs/Generators/Fractals.md:119  expected ',' separator
-d58667f8117e  Docs/Generators/Fractals.md:128  cannot convert value of type '()' to expected argument type '[Circle]'
-ce284138e97b  Docs/Generators/Fractals.md:140  expected ',' separator
-50db1064b0ae  Docs/Generators/Fractals.md:160  expected ',' separator
-4a8764dbc8cc  Docs/Generators/Fractals.md:181  expected type before '->'
-f5c4eca197f7  Docs/Generators/Fractals.md:213  expected ',' separator
+0b3b6e02934b  Docs/Generators/Fractals.md:127  expected ',' separator
+d58667f8117e  Docs/Generators/Fractals.md:136  cannot convert value of type '()' to expected argument type '[Circle]'
+ce284138e97b  Docs/Generators/Fractals.md:148  expected ',' separator
+50db1064b0ae  Docs/Generators/Fractals.md:168  expected ',' separator
+4a8764dbc8cc  Docs/Generators/Fractals.md:189  expected type before '->'
+f5c4eca197f7  Docs/Generators/Fractals.md:221  expected ',' separator
 2e01f7e33802  Docs/Generators/Fractals.md:32  expected ',' separator
 c8c08a7d89af  Docs/Generators/Fractals.md:59  cannot convert value of type '[FractalFlame.Transform].Type' to expected argument type '[FractalFlame.Transform]'
 6dc729f6fdaa  Docs/Generators/Fractals.md:76  cannot find 'flame' in scope
@@ -1115,14 +1116,14 @@ f0c1976a3bd8  Docs/Output/ScreenSaver.md:35  cannot find 'Ripple' in scope
 04f155b00209  Docs/Shaders/Compute.md:111  cannot find 'sand' in scope
 918225fecec8  Docs/Shaders/Compute.md:126  cannot find 'crowd' in scope
 0c5eda7debcd  Docs/Shaders/Compute.md:160  '@main' attribute cannot be applied to this declaration
-b1d2e70e3760  Docs/Shaders/Compute.md:224  cannot find 'generator' in scope
-ba1688758b15  Docs/Shaders/Compute.md:263  'module' is inaccessible due to 'internal' protection level
-17abb921a8d1  Docs/Shaders/Compute.md:307  cannot find type 'MyParticle' in scope
-d7d079ec7d87  Docs/Shaders/Compute.md:319  cannot find 'sim' in scope
-d7184a472a94  Docs/Shaders/Compute.md:346  cannot find 'steer' in scope
+b1d2e70e3760  Docs/Shaders/Compute.md:226  cannot find 'generator' in scope
+ba1688758b15  Docs/Shaders/Compute.md:265  'module' is inaccessible due to 'internal' protection level
+17abb921a8d1  Docs/Shaders/Compute.md:309  cannot find type 'MyParticle' in scope
+d7d079ec7d87  Docs/Shaders/Compute.md:321  cannot find 'sim' in scope
+d7184a472a94  Docs/Shaders/Compute.md:348  cannot find 'steer' in scope
 4371b1f8bb57  Docs/Shaders/Compute.md:37  '@main' attribute cannot be applied to this declaration
-01d73cff8aa9  Docs/Shaders/Compute.md:379  cannot find 'focalDistance' in scope
-e2eef799045a  Docs/Shaders/Compute.md:410  cannot use instance member 'makeSpatialHash' within property initializer; property initializers run before 'self' is available
+01d73cff8aa9  Docs/Shaders/Compute.md:381  cannot find 'focalDistance' in scope
+e2eef799045a  Docs/Shaders/Compute.md:412  cannot use instance member 'makeSpatialHash' within property initializer; property initializers run before 'self' is available
 c9f48908e8ff  Docs/Shaders/ShaderLibrary.md:13  cannot find 'source' in scope
 fb6fa9118c0f  Docs/Shaders/Shaders.md:122  cannot find 'metalSource' in scope
 a938ccb90b53  Docs/Shaders/Shaders.md:203  cannot find 'metalSource' in scope

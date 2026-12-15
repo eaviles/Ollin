@@ -42,7 +42,7 @@ final class SurfaceGrain: Sketch {
                 normal[i + 2] = UInt8((1 / len * 0.5 + 0.5) * 255)
             }
         }
-        return (small, Image(width: size, height: size, premultipliedRGBA: normal)!)
+        return (small, try! Image(width: size, height: size, premultipliedRGBA: normal))
     }
 
     override func setup() {
@@ -76,7 +76,7 @@ final class SurfaceGrain: Sketch {
                 bytes[i + 2] = UInt8(min(max(color.blue, 0), 1) * 255)
             }
         }
-        return Image(width: n, height: n, premultipliedRGBA: bytes)!
+        return try! Image(width: n, height: n, premultipliedRGBA: bytes)
     }
 
     /// A color map taken to gray and pulled toward the middle, the form a
@@ -100,7 +100,7 @@ final class SurfaceGrain: Sketch {
                 bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v
             }
         }
-        return Image(width: n, height: n, premultipliedRGBA: bytes)!
+        return try! Image(width: n, height: n, premultipliedRGBA: bytes)
     }
 
     override func draw() {

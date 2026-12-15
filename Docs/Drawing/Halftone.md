@@ -85,6 +85,7 @@ Cells lighter than the printable minimum are left out, so highlights stay clean 
 
 - **The dots are real geometry.** They draw as circles through the analytic SDF path, and they carry through to the vector exports. `--export-svg` and `--export-pdf` write each dot as a true circle, which is what a pen plotter needs.
 - **CPU work at the image's resolution.** The binning pass reads every source pixel once. A source a few hundred pixels across screens comfortably every frame, and the dot pass itself draws a few thousand circles.
+- **A screen has a size limit.** Its cells are held in memory, 48 bytes each, and a screen past 4 GiB of them makes no dots and says so once on standard error. That is 89 million cells. At the default angle a square box at a `pitch` of 2 reaches it near 13,000 on a side, since a turned screen covers the box's corners too. An `angle` or a box position that is not a number makes no dots either.
 - **Deterministic.** The screen is a pure function of the image, pitch, angle, and bounds. It consumes no rng, so a screen is safe in snapshots and in recipes.
 - **Tone is measured in linear light.** Coverage is 1 minus linear luminance, times alpha. Stippling uses the same rule, because a dot's ink area maps physically to reflectance. Transparency carries no ink.
 - **Texture-backed images return no dots**, because they hold no CPU pixels. To screen a video frame, read it through its `snapshot()` first.

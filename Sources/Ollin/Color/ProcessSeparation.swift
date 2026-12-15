@@ -98,7 +98,7 @@ public struct ProcessSeparation {
             out[i + 1] = UInt8((min(max(Double(rgb[p * 3 + 1]), 0), 1) * 255).rounded())
             out[i + 2] = UInt8((min(max(Double(rgb[p * 3 + 2]), 0), 1) * 255).rounded())
         }
-        return Image(width: width, height: height, premultipliedRGBA: out) ?? blank
+        return (try? Image(width: width, height: height, premultipliedRGBA: out)) ?? blank
     }
 
     /// The plates reduced to pure black and white by dithering, the same
@@ -180,7 +180,7 @@ public struct ProcessSeparation {
                 out[p * 4 + 1] = byte
                 out[p * 4 + 2] = byte
             }
-            guard let master = Image(width: width, height: height, premultipliedRGBA: out) else {
+            guard let master = try? Image(width: width, height: height, premultipliedRGBA: out) else {
                 rebuilt.append(plate)
                 continue
             }
@@ -267,7 +267,7 @@ public extension Image {
                 out[p * 4 + 1] = byte
                 out[p * 4 + 2] = byte
             }
-            guard let master = Image(width: width, height: height, premultipliedRGBA: out) else {
+            guard let master = try? Image(width: width, height: height, premultipliedRGBA: out) else {
                 continue
             }
             plates.append(ProcessSeparation.Plate(

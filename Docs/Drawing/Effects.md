@@ -72,6 +72,8 @@ There is also an explicit-size form for a layer that is not full-canvas:
 let badge = makeRenderTarget(width: 256, height: 256)
 ```
 
+A layer is kept in a texture, and a texture is at most 16,384 pixels a side (`Image.maxSide`). A layer's `width` and `height` are its own coordinates and stay as you gave them. When they and the `scale` together ask for a texture past the limit, the `scale` is lowered for both axes alike, so what is drawn into the layer keeps its shape. Ollin says so once on standard error. A layer's own side is at most 327,680, which is what the largest texture holds at the lowest scale a layer is kept at. One asked for past that is made smaller in the same shape. A [feedback layer](#feedback), an accumulator, and a [simulation field](#simfield) are held the same way.
+
 Make a target inside `draw()`. It is a per-frame handle. Ollin pools the GPU texture behind it and reuses it across frames, so making one each frame does not allocate.
 
 `makeRenderTarget(scale:precision:)` also takes a `precision`. The default is `.float16`, which is `rgba16Float`. Use `.float32` (`rgba32Float`) for a layer whose values are sums or measurements rather than a picture. Half float stops moving once a step falls under about one part in a thousand of the value. Single precision costs twice the memory.

@@ -59,8 +59,8 @@ final class Detail: Sketch {
                 normal[i + 2] = UInt8((1 / len * 0.5 + 0.5) * 255)
             }
         }
-        return (Image(width: size, height: size, premultipliedRGBA: color)!,
-                Image(width: size, height: size, premultipliedRGBA: normal)!)
+        return (try! Image(width: size, height: size, premultipliedRGBA: color),
+                try! Image(width: size, height: size, premultipliedRGBA: normal))
     }
 
     override func setup() {

@@ -63,7 +63,7 @@ struct TracedHitMapTests {
                     bytes.append(contentsOf: [c.0, c.1, c.2, 255])
                 }
             }
-            return Image(width: size, height: size, premultipliedRGBA: bytes)!
+            return try! Image(width: size, height: size, premultipliedRGBA: bytes)
         }
 
         /// One-texel checks: the finest picture a texture holds, and the mid gray of

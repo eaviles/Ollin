@@ -260,7 +260,7 @@ final class Stroll: Sketch {
             pixels.append(255)
         }
         let mesh = field.mesh(width: landWidth, depth: landDepth, height: landHeight)
-        guard let texture = Image(width: field.columns, height: field.rows,
+        guard let texture = try? Image(width: field.columns, height: field.rows,
                                   premultipliedRGBA: pixels) else { return mesh }
         return mesh.textured(texture)
     }

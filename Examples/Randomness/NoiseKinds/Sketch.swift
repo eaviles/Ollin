@@ -94,7 +94,7 @@ final class NoiseKinds: Sketch {
                 bytes[i + 2] = byte(b)
             }
         }
-        return Image(width: tile, height: tile, premultipliedRGBA: bytes)!
+        return try! Image(width: tile, height: tile, premultipliedRGBA: bytes)
     }
 
     func byte(_ v: Double) -> UInt8 { UInt8((clamp(v, 0, 1) * 255).rounded()) }

@@ -72,11 +72,13 @@ public final class Simulation {
                 format: ComputeTextureFormat = .rgba16Float, kernel: ComputeKernel) {
         precondition(width > 0 && height > 0, "Simulation needs a positive size")
         precondition(substeps > 0, "Simulation needs at least one sub-step")
-        self.width = width
-        self.height = height
         self.substeps = substeps
         self.kernel = kernel
         self.pingpong = PingPongTexture(width: width, height: height, format: format)
+        // The grid a step runs over is the one the textures have: a size past
+        // the largest texture is fitted to it.
+        self.width = pingpong.read.width
+        self.height = pingpong.read.height
     }
 
     /// The texture holding the current field — what `image` wraps, and what to seed

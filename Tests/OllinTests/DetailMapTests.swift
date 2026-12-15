@@ -24,7 +24,7 @@ struct DetailMapTests {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     // MARK: - The convenience
@@ -219,7 +219,7 @@ private final class DetailProbe: Sketch {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     /// Half dark, half light down the image: one stripe pair per tile.
@@ -233,7 +233,7 @@ private final class DetailProbe: Sketch {
                 bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     private func quad() -> Mesh {

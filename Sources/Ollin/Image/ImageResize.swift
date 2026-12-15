@@ -9,11 +9,19 @@ public extension Image {
     /// keep the result rather than resizing in `draw()`.
     ///
     /// Reads the CPU pixels, so it applies to a picture decoded from a file or
-    /// authored pixel by pixel; an image wrapping a live texture or a layer has
-    /// no CPU pixels and comes back as a blank of the requested size. Each side
-    /// is clamped to `1...maxSide`.
+    /// authored pixel by pixel. A picture the GPU holds (a layer's `image`, a
+    /// compute texture, a live feed) has no pixels here, the way its subscript
+    /// reads `.clear`: it comes back as a blank of the requested size, and a
+    /// note on stderr says so once. Read such a picture through its
+    /// `snapshot()` first, which is a picture with pixels. The size asked for
+    /// is held as a blank picture's is: its own while it has no more pixels
+    /// than the largest texture, the same shape and smaller past that.
     func resized(width newWidth: Int, height newHeight: Int) -> Image {
-        let w = Image.clampedSide(newWidth), h = Image.clampedSide(newHeight)
+        let (w, h) = Image.heldSize(of: "a resized picture", width: newWidth, height: newHeight)
+        guard hasCPUPixels else {
+            Image.noteHeldOnTheGPU("resized(width:height:)")
+            return Image(width: w, height: h)
+        }
         guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
                                       bytesPerRow: w * 4,
                                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
@@ -37,11 +45,13 @@ public extension Image {
     /// a crop that runs off an edge is smaller rather than empty, and starts
     /// where the picture does when it was asked to start before it. A rectangle
     /// that misses the picture altogether, or has no size, comes back as one
-    /// clear pixel. Reads the CPU pixels, so an image wrapping a live texture or
-    /// a layer comes back blank.
+    /// clear pixel. Reads the CPU pixels, so a picture the GPU holds comes back
+    /// blank at the size asked for, with a note on stderr once: read it through
+    /// its `snapshot()` first.
     func cropped(x: Int, y: Int, width cropWidth: Int, height cropHeight: Int) -> Image {
         guard hasCPUPixels else {
-            return Image(width: Image.clampedSide(cropWidth), height: Image.clampedSide(cropHeight))
+            Image.noteHeldOnTheGPU("cropped(x:y:width:height:)")
+            return Image(width: cropWidth, height: cropHeight)
         }
         let left = max(0, x), top = max(0, y)
         let right = Image.farEdge(from: x, length: cropWidth, limit: width)

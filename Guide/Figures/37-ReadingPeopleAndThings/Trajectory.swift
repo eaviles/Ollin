@@ -163,7 +163,7 @@ final class Trajectory: Sketch {
             }
         }
         for index in indices { stamp(ball(at: index), into: &bytes, size: n) }
-        return Image(width: n, height: n, premultipliedRGBA: bytes)!
+        return try! Image(width: n, height: n, premultipliedRGBA: bytes)
     }
 
     /// Paint one soft-edged ball into a pixel buffer.

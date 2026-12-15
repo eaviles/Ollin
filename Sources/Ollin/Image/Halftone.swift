@@ -90,6 +90,16 @@ private let srgbByteToLinear: [Double] = (0 ... 255).map {
     Color.srgbToLinear(Double($0) / 255)
 }
 
+/// Whether a screen of `columns` by `rows` cells can be held: its six tallies
+/// fit `Image.gridBudget`. A screen is counted by its cells, never by a side,
+/// so a long strip of a print is a screen and a square of a quarter billion
+/// cells is not.
+func halftoneCellsFit(columns: Int, rows: Int) -> Bool {
+    guard columns > 0, rows > 0 else { return false }
+    let (cells, past) = columns.multipliedReportingOverflow(by: rows)
+    return !past && cells <= Image.gridBudget / (6 * MemoryLayout<Double>.stride)
+}
+
 @MainActor
 func halftoneDots(of image: Image,
                   pitch: Double,
@@ -127,8 +137,33 @@ func halftoneDots(of image: Image,
         minU = Swift.min(minU, u); maxU = Swift.max(maxU, u)
         minV = Swift.min(minV, v); maxV = Swift.max(maxV, v)
     }
-    let columnLow = Int(minU.rounded()) - 1, columnHigh = Int(maxU.rounded()) + 1
-    let rowLow = Int(minV.rounded()) - 1, rowHigh = Int(maxV.rounded()) + 1
+    // An angle or a box that is not a number puts the lattice nowhere.
+    guard minU.isFinite, maxU.isFinite, minV.isFinite, maxV.isFinite else {
+        Image.noteOnce("a halftone at an angle or in a box that is not a number makes no dots",
+                       key: "a halftone that is not a number")
+        return []
+    }
+    /// The cells from `low` through `high`, with one more at each end, or
+    /// `nil` when that is past a count.
+    func span(_ low: Int, _ high: Int) -> Int? {
+        let (wide, past) = high.subtractingReportingOverflow(low)
+        let (count, pastCount) = wide.addingReportingOverflow(3)
+        return past || pastCount ? nil : count
+    }
+    // A screen is a grid held in memory, so its cells are counted before
+    // anything sets them aside.
+    guard let lowU = minU.int(rounded: .toNearestOrAwayFromZero),
+          let highU = maxU.int(rounded: .toNearestOrAwayFromZero),
+          let lowV = minV.int(rounded: .toNearestOrAwayFromZero),
+          let highV = maxV.int(rounded: .toNearestOrAwayFromZero),
+          let across = span(lowU, highU), let down = span(lowV, highV),
+          halftoneCellsFit(columns: across, rows: down) else {
+        Image.noteOnce("a halftone over a box of \(bounds.width) by \(bounds.height) at a pitch of \(cell) is more cells than can be held, so it makes no dots",
+                       key: "a halftone past its cells")
+        return []
+    }
+    let columnLow = lowU - 1, columnHigh = highU + 1
+    let rowLow = lowV - 1, rowHigh = highV + 1
     let columns = columnHigh - columnLow + 1
     let rows = rowHigh - rowLow + 1
     guard columns > 0, rows > 0 else { return [] }
@@ -145,6 +180,8 @@ func halftoneDots(of image: Image,
     var blueSum = [Double](repeating: 0, count: cellCount)
 
     let width = image.width, height = image.height
+    let columnBase = Double(columnLow), rowBase = Double(rowLow)
+    let columnCount = Double(columns), rowCount = Double(rows)
     let uStepX = scale * cosA / cell
     let vStepX = -scale * sinA / cell
     for py in 0 ..< height {
@@ -155,8 +192,18 @@ func halftoneDots(of image: Image,
         var v = (-(x0 - centerX) * sinA + dy * cosA) / cell
         var i = py * width * 4
         for _ in 0 ..< width {
-            let column = Int(u.rounded()) - columnLow
-            let row = Int(v.rounded()) - rowLow
+            // The cell is asked for before it is read, as a number before it is
+            // a whole one. A box so far from the origin that its corners are
+            // one number gives a lattice a few cells wide, and the picture's
+            // pixels walk off it, by steps that can pass any count.
+            let across = u.rounded() - columnBase, down = v.rounded() - rowBase
+            guard across >= 0, across < columnCount, down >= 0, down < rowCount else {
+                u += uStepX
+                v += vStepX
+                i += 4
+                continue
+            }
+            let column = Int(across), row = Int(down)
             let slot = row * columns + column
             let alphaByte = Int(pixels[i + 3])
             counts[slot] += 1

@@ -253,7 +253,7 @@ public extension Image {
             out[i + 2] = premultipliedByte(b, a)
             out[i + 3] = UInt8((min(max(a, 0), 1) * 255).rounded())
         }
-        return Image(width: width, height: height, premultipliedRGBA: out) ?? self
+        return (try? Image(width: width, height: height, premultipliedRGBA: out)) ?? self
     }
 
     /// Where this image asks for colors the printing condition cannot make:
@@ -281,7 +281,7 @@ public extension Image {
             let i = p * 4
             out[i] = value; out[i + 1] = value; out[i + 2] = value
         }
-        return Image(width: width, height: height, premultipliedRGBA: out) ?? blank
+        return (try? Image(width: width, height: height, premultipliedRGBA: out)) ?? blank
     }
 
     /// How much of the picture asks for colors the press cannot make, `0...1`,

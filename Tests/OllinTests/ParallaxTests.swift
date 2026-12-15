@@ -24,7 +24,7 @@ struct ParallaxTests {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     /// A horizontal 0…255 gradient in every channel, for seam tests.
@@ -37,7 +37,7 @@ struct ParallaxTests {
                 bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     // MARK: - The convenience
@@ -305,7 +305,7 @@ private final class ParallaxProbe: Sketch {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     /// A bright dot centered on a dark field.
@@ -321,7 +321,7 @@ private final class ParallaxProbe: Sketch {
                 bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// Concentric height rings, for the silhouette probe's strong relief.
@@ -337,7 +337,7 @@ private final class ParallaxProbe: Sketch {
                 bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     private func quad() -> Mesh {

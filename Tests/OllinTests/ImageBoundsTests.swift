@@ -110,28 +110,35 @@ struct ImageBoundsTests {
 
     // MARK: Sizes
 
-    /// An authored picture is at most the largest side a texture holds, and a
-    /// size past any memory is that same clamp, not an overflow.
-    @Test func anAuthoredPictureIsClampedToTheLargestSide() {
-        #expect(Image(width: 40_000, height: 2).width == Image.maxSide)
-        let absurd = Image(width: Int.max, height: 2)
-        #expect(absurd.width == Image.maxSide)
-        #expect(absurd.height == 2)
-        #expect(Image(width: 2, height: Int.max / 2).height == Image.maxSide)
-        #expect(Image(width: -4, height: 0).width == 1)
-    }
-
     /// Bytes that cannot be the size named are refused, and the arithmetic that
     /// finds that out cannot overflow. Bytes that are the size named are a
     /// picture at any size: they already exist, so nothing here sets memory
     /// aside for a number.
-    @Test func bytesForAnImpossibleSizeAreRefused() {
-        #expect(Image(width: Int.max, height: 2, premultipliedRGBA: []) == nil)
-        #expect(Image(width: Int.max / 2, height: Int.max / 2, premultipliedRGBA: [0, 0, 0, 0]) == nil)
-        #expect(Image(width: 0, height: 4, premultipliedRGBA: []) == nil)
-        #expect(Image(width: 2, height: 1, premultipliedRGBA: [UInt8](repeating: 255, count: 8)) != nil)
-        let wide = Image(width: 40_000, height: 1, premultipliedRGBA: [UInt8](repeating: 0, count: 160_000))
-        #expect(wide?.width == 40_000)
+    @Test func bytesForAnImpossibleSizeAreRefused() throws {
+        #expect(throws: FileError.self) { try Image(width: Int.max, height: 2, premultipliedRGBA: []) }
+        #expect(throws: FileError.self) {
+            try Image(width: Int.max / 2, height: Int.max / 2, premultipliedRGBA: [0, 0, 0, 0])
+        }
+        #expect(throws: FileError.self) { try Image(width: 0, height: 4, premultipliedRGBA: []) }
+        _ = try Image(width: 2, height: 1, premultipliedRGBA: [UInt8](repeating: 255, count: 8))
+        let wide = try Image(width: 40_000, height: 1, premultipliedRGBA: [UInt8](repeating: 0, count: 160_000))
+        #expect(wide.width == 40_000)
+    }
+
+    /// Bytes that are not the picture named are refused the way a file that is
+    /// not a picture is: by a thrown `FileError` with no path, whose sentence
+    /// names the count the size needs and the count that arrived.
+    @Test func bytesOfTheWrongCountSayBothCounts() {
+        do {
+            _ = try Image(width: 20, height: 20, premultipliedRGBA: [UInt8](repeating: 0, count: 1000))
+            Issue.record("a thousand bytes were taken as a 20 by 20 picture")
+        } catch let error as FileError {
+            #expect(error.kind == .unreadable)
+            #expect(error.path == nil)
+            #expect(error.problem.contains("1600") && error.problem.contains("1000"))
+        } catch {
+            Issue.record("threw \(error), not a FileError")
+        }
     }
 
     /// The count of a picture's bytes is checked arithmetic: a product past an
@@ -176,14 +183,6 @@ struct ImageBoundsTests {
         #expect(source.pixelSpan(of: Rectangle(x: 0, y: 0, width: .nan, height: 4)) == nil)
         #expect(source.pixelSpan(of: Rectangle(x: -.infinity, y: 0, width: .infinity, height: 4)) == nil)
         #expect(source.averageColor(in: Rectangle(x: 0, y: 0, width: 1e30, height: 1)).blue > 0.99)
-    }
-
-    /// A resize is clamped the same way.
-    @Test func aResizeIsClampedToTheLargestSide() {
-        let small = Image(width: 4, height: 4, color: .red)
-        let wide = small.resized(width: Int.max / 2, height: 8)
-        #expect(wide.width == Image.maxSide)
-        #expect(wide.height == 8)
     }
 
     // MARK: A picture wider than a texture
@@ -320,7 +319,7 @@ private final class WideStripSketch: Sketch {
         case .decoded:
             return WideStrip.decoded()
         case .bytes:
-            return Image(width: WideStrip.width, height: WideStrip.height, premultipliedRGBA: WideStrip.bytes())!
+            return try! Image(width: WideStrip.width, height: WideStrip.height, premultipliedRGBA: WideStrip.bytes())
         case .edited:
             let strip = WideStrip.decoded()
             for y in 0 ..< strip.height {

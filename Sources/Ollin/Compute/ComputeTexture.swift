@@ -140,10 +140,11 @@ public final class ComputeTexture: ComputeTextureBindable, @unchecked Sendable {
 
     /// A `width`×`height` texture in `format` (default `.rgba16Float`). Its texels
     /// start at zero; seed any initial state with a kernel on the first frame.
-    /// Dimensions are clamped to at least `1×1`.
+    /// A side of zero or less is one. A size past the largest texture
+    /// (`Image.maxSide` a side) is fitted to it with its shape kept, so read
+    /// `width` and `height` back rather than the numbers asked for.
     public init(width: Int, height: Int, format: ComputeTextureFormat = .rgba16Float) {
-        self.width = max(1, width)
-        self.height = max(1, height)
+        (self.width, self.height) = Image.uploadSize(width: max(1, width), height: max(1, height))
         self.format = format
     }
 
@@ -157,11 +158,19 @@ public final class ComputeTexture: ComputeTextureBindable, @unchecked Sendable {
         // makeTexture leaves contents undefined; zero them so a fresh texture is a
         // deterministic blank (matching ComputeBuffer's zeroed start), and a kernel
         // that reads a not-yet-seeded cell sees 0 rather than garbage.
+        // The zeros go in by bands of rows, a few megabytes at a time: one
+        // buffer the size of the texture would double what the largest takes.
         let bytesPerRow = width * format.bytesPerPixel
-        let zeros = [UInt8](repeating: 0, count: bytesPerRow * height)
-        zeros.withUnsafeBytes {
-            t.replace(region: MTLRegionMake2D(0, 0, width, height),
-                      mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: bytesPerRow)
+        let band = max(1, min(height, (4 << 20) / bytesPerRow))
+        let zeros = [UInt8](repeating: 0, count: bytesPerRow * band)
+        zeros.withUnsafeBytes { bytes in
+            var row = 0
+            while row < height {
+                let rows = min(band, height - row)
+                t.replace(region: MTLRegionMake2D(0, row, width, rows),
+                          mipmapLevel: 0, withBytes: bytes.baseAddress!, bytesPerRow: bytesPerRow)
+                row += rows
+            }
         }
         texture = t
         return t

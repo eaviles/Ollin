@@ -24,7 +24,7 @@ final class SurfaceMaps: Sketch {
                 bytes[i + 2] = UInt8(max(0, min(255, b * 255)))
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// A height function turned into a green-up normal map by its slopes.
@@ -44,7 +44,7 @@ final class SurfaceMaps: Sketch {
                 bytes[i + 3] = 255
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     var spheres: [(String, Mesh, Material)] = []

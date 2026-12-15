@@ -35,6 +35,8 @@ public struct PhotoMosaic: Sendable {
     public let rows: Int
     /// One entry per cell, in reading order.
     public let tiles: [MosaicTile]
+    /// How many pictures the mosaic was made from. No tile names one past it.
+    let pictureCount: Int
 
     /// Where a tile goes inside `bounds`.
     public func frame(of tile: MosaicTile, in bounds: Rectangle) -> Rectangle {
@@ -45,10 +47,23 @@ public struct PhotoMosaic: Sendable {
                          width: width, height: height)
     }
 
-    /// How many times each of the pictures was used, by index.
+    /// The grid a mosaic of `columns` by `rows` is held to: its own while its
+    /// tiles fit `Image.gridBudget`, whatever its sides, and the same shape,
+    /// smaller, past that.
+    static func grid(columns: Int, rows: Int) -> (columns: Int, rows: Int) {
+        let held = Image.heldSize(of: "a mosaic", width: columns, height: rows,
+                                  maxCells: Image.gridBudget / MemoryLayout<MosaicTile>.stride)
+        return (held.width, held.height)
+    }
+
+    /// How many times each of the pictures was used, by index. `pictures` is
+    /// how many there were. A number past the count the mosaic was made from
+    /// is held to it, since no tile names a picture beyond that, and a number
+    /// under zero is none.
     public func uses(of pictures: Int) -> [Int] {
-        var counts = [Int](repeating: 0, count: pictures)
-        for tile in tiles where tile.picture < pictures { counts[tile.picture] += 1 }
+        let count = Swift.min(Swift.max(0, pictures), pictureCount)
+        var counts = [Int](repeating: 0, count: count)
+        for tile in tiles where tile.picture < count { counts[tile.picture] += 1 }
         return counts
     }
 }
@@ -101,9 +116,9 @@ public extension Image {
     /// the grid, leave `maxUses` alone and let the repeats happen.
     func mosaic(of pictures: [Image], columns: Int, rows: Int,
                 maxUses: Int? = nil) -> PhotoMosaic {
-        let columns = Swift.max(1, columns), rows = Swift.max(1, rows)
+        let (columns, rows) = PhotoMosaic.grid(columns: columns, rows: rows)
         guard !pictures.isEmpty else {
-            return PhotoMosaic(columns: columns, rows: rows, tiles: [])
+            return PhotoMosaic(columns: columns, rows: rows, tiles: [], pictureCount: 0)
         }
         let library = pictures.map { $0.averageColor().linearParts }
         var spent = [Int](repeating: 0, count: pictures.count)
@@ -135,7 +150,7 @@ public extension Image {
                 tiles.append(MosaicTile(column: column, row: row, picture: picked, target: wanted))
             }
         }
-        return PhotoMosaic(columns: columns, rows: rows, tiles: tiles)
+        return PhotoMosaic(columns: columns, rows: rows, tiles: tiles, pictureCount: pictures.count)
     }
 }
 

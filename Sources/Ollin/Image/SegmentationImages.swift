@@ -85,7 +85,7 @@ package enum SegmentationImages {
     /// model tracker's value queries, the phone's raw matte plane) and shouldn't
     /// pay the extraction twice.
     package static func matteImage(fromGray gray: [UInt8], width: Int, height: Int) -> Image? {
-        Image(width: width, height: height,
+        try? Image(width: width, height: height,
               premultipliedRGBA: expandGrayToRGBA(gray, width: width, height: height))
     }
 
@@ -112,7 +112,7 @@ package enum SegmentationImages {
     /// over the bytes like `matteImage`.
     package static func colorImage(from frame: CGImage) -> Image? {
         guard let bytes = colorRGBABytes(from: frame) else { return nil }
-        return Image(width: frame.width, height: frame.height, premultipliedRGBA: bytes)
+        return try? Image(width: frame.width, height: frame.height, premultipliedRGBA: bytes)
     }
 
     /// The cutout as premultiplied RGBA8 bytes: `frame`'s pixels scaled by the
@@ -147,7 +147,7 @@ package enum SegmentationImages {
     /// `matteImage`.
     package static func cutoutImage(frame: CGImage, matte: CGImage) -> Image? {
         guard let bytes = cutoutRGBABytes(frame: frame, matte: matte) else { return nil }
-        return Image(width: frame.width, height: frame.height, premultipliedRGBA: bytes)
+        return try? Image(width: frame.width, height: frame.height, premultipliedRGBA: bytes)
     }
 
     /// A grayscale `CGImage` from a mask `CVPixelBuffer` — the soft masks Vision's

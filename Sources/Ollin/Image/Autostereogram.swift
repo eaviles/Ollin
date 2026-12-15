@@ -129,7 +129,7 @@ public extension Image {
                 }
             }
         }
-        return Image(width: width, height: height, premultipliedRGBA: out)
+        return try? Image(width: width, height: height, premultipliedRGBA: out)
     }
 }
 

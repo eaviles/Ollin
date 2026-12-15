@@ -269,7 +269,7 @@ private final class TriplanarProbe: Sketch {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     /// Quadrants: red top-left, green top-right, blue bottom-left, gray
@@ -287,7 +287,7 @@ private final class TriplanarProbe: Sketch {
                 bytes[i] = c.0; bytes[i + 1] = c.1; bytes[i + 2] = c.2
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// Left half red, right half green, full height (the seam probe's split).
@@ -301,7 +301,7 @@ private final class TriplanarProbe: Sketch {
                 else { bytes[i] = 255; bytes[i + 1] = 0; bytes[i + 2] = 0 }
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// A z-facing wall covered by exactly one tile at scale 2: x, y in

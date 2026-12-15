@@ -118,7 +118,7 @@ public final class SlitScan {
                 output[i + 3] = frame[i + 3]
             }
         }
-        return Image(width: width, height: height, premultipliedRGBA: output)
+        return try? Image(width: width, height: height, premultipliedRGBA: output)
     }
 
     private func note(_ message: String) {

@@ -48,10 +48,12 @@ public final class Image {
     /// (`Rectangle(fitting: image.size, in: bounds)` letterboxes an image).
     public var size: Vector2 { Vector2(Double(width), Double(height)) }
 
-    /// The largest side, in pixels, of a picture made here: 16,384, which is
-    /// the largest texture the GPU holds. A picture authored or resized past it
-    /// is made at this size. A file can be larger: it keeps its own size and is
-    /// drawn through a smaller copy that fits.
+    /// The largest side, in pixels, of a texture the GPU holds: 16,384. A
+    /// picture can be longer than this on a side (a wide file, a blank strip of
+    /// 40,000 by 2): it keeps its own size and is drawn through a smaller copy
+    /// that fits. A blank or a resized picture with more pixels than a texture
+    /// of this side squared is made smaller, in the shape asked for, with its
+    /// longer side this long.
     public static let maxSide = 16_384
 
     /// The decoded source. The texture is built from this on first draw; also the
@@ -216,13 +218,14 @@ public final class Image {
     /// Create a blank `width`×`height` image filled with `color` (transparent by
     /// default), ready to author pixel by pixel via `image[x, y] = …`. The way to
     /// build an image from scratch: make it here, write its pixels, then
-    /// `drawImage` it. Each side is clamped to `1...maxSide`, so no number asked
-    /// for here is more than a texture holds or overflows a count.
+    /// `drawImage` it. The picture is the size asked for while it has no more
+    /// pixels than the largest texture, `maxSide` by `maxSide`, whatever its
+    /// sides: one wider than a texture is drawn through a copy that fits, as a
+    /// wide file is. Past that many pixels it keeps its shape and is smaller,
+    /// its longer side `maxSide`, said once on stderr. A side of zero or less
+    /// is one pixel.
     public init(width: Int, height: Int, color: Color = .clear) {
-        let w = Image.clampedSide(width), h = Image.clampedSide(height)
-        if w < width || h < height {
-            Image.noteOnce("a picture of \(width) by \(height) pixels was asked for; the largest side is \(Image.maxSide), so it is \(w) by \(h)")
-        }
+        let (w, h) = Image.heldSize(of: "a picture", width: width, height: height)
         self.width = w
         self.height = h
         let (r, g, b, a) = Image.premultipliedBytes(color)
@@ -246,14 +249,23 @@ public final class Image {
     /// alpha, row-major from the top-left — the layout the pixel `subscript`
     /// stores. The image takes the buffer as its own pixels (no decode, no
     /// conversion), so this is the fast lane for pixels produced in bulk by
-    /// other code: the GPU texture uploads straight from the buffer. Returns
-    /// `nil` when the count doesn't match the dimensions. The bytes are already
-    /// there, so a side may be past `maxSide`: such a picture keeps its size and
-    /// is drawn through a copy that fits a texture, as a large file is.
-    public init?(width: Int, height: Int, premultipliedRGBA bytes: [UInt8]) {
-        guard bytes.count == Image.byteCount(width: width, height: height),
-              let cgImage = Image.makeCGImage(bytes, width: width, height: height) else {
-            return nil
+    /// other code: the GPU texture uploads straight from the buffer.
+    ///
+    /// Throws a `FileError` of kind `unreadable`, with no path, when the bytes
+    /// are not a picture of that size: a side of zero or less, or a count that
+    /// is not `width × height × 4`. The sentence names both numbers. The bytes
+    /// are already there, so a side may be past `maxSide`: such a picture keeps
+    /// its size and is drawn through a copy that fits a texture, as a large
+    /// file is.
+    public init(width: Int, height: Int, premultipliedRGBA bytes: [UInt8]) throws {
+        guard let count = Image.byteCount(width: width, height: height) else {
+            throw FileError.unreadable(nil, "\(width) by \(height) pixels is not a size a picture has")
+        }
+        guard bytes.count == count else {
+            throw FileError.unreadable(nil, "a picture of \(width) by \(height) pixels is \(count) bytes of RGBA, and \(bytes.count) were handed over")
+        }
+        guard let cgImage = Image.makeCGImage(bytes, width: width, height: height) else {
+            throw FileError.unreadable(nil, "the bytes of a \(width) by \(height) picture could not be wrapped as one")
         }
         self.width = width
         self.height = height
@@ -266,23 +278,49 @@ public final class Image {
     /// ImageIO reads). Throws a `FileError`: `missing` when no file is there,
     /// `unreadable` when its bytes are not a picture.
     public convenience init(contentsOf url: URL) throws {
+        try self.init(contentsOf: url, limit: nil)
+    }
+
+    /// Decode an image file at `url` as a picture whose longer side is at most
+    /// `maxSide` pixels, in the file's own proportions. The smaller picture is
+    /// made by the system as it decodes, and it is what is kept: a
+    /// 48-megapixel photograph loaded at `maxSide: 2048` holds 3 megapixels.
+    /// A file already that small loads as it is, and nothing is ever enlarged.
+    /// Throws as `init(contentsOf:)` does.
+    public convenience init(contentsOf url: URL, maxSide: Int) throws {
+        try self.init(contentsOf: url, limit: maxSide)
+    }
+
+    private convenience init(contentsOf url: URL, limit: Int?) throws {
         try FileError.requireFile(url)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let decoded = Image.decode(source, maxSide: limit) else {
             throw FileError.unreadable(url, "is not a picture ImageIO can decode")
         }
-        self.init(cgImage: image)
-        self.sourceURL = url
+        self.init(cgImage: decoded.image)
+        // A smaller decode is not the file, so nothing that carries the
+        // file's own bytes in the picture's place may reach for it.
+        self.sourceURL = decoded.isWhole ? url : nil
     }
 
     /// Decode image file `data` (the bytes of a PNG, JPEG, and so on). Throws
     /// an `unreadable` `FileError` when the bytes are not a picture.
     public convenience init(data: Data) throws {
+        try self.init(data: data, limit: nil)
+    }
+
+    /// Decode image file `data` as a picture whose longer side is at most
+    /// `maxSide` pixels, as `init(contentsOf:maxSide:)` does for a file.
+    public convenience init(data: Data, maxSide: Int) throws {
+        try self.init(data: data, limit: maxSide)
+    }
+
+    private convenience init(data: Data, limit: Int?) throws {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let decoded = Image.decode(source, maxSide: limit) else {
             throw FileError.unreadable(nil, "these bytes are not a picture ImageIO can decode")
         }
-        self.init(cgImage: image)
+        self.init(cgImage: decoded.image)
     }
 
     /// Decode a bundled image resource. `in:` has no default on purpose: a
@@ -290,7 +328,38 @@ public final class Image {
     /// so pass `.module` from the sketch that bundles the asset. Throws a
     /// `FileError`, `missing` when the bundle holds no such resource.
     public convenience init(resource name: String, withExtension ext: String?, in bundle: Bundle) throws {
-        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle))
+        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: nil)
+    }
+
+    /// Decode a bundled image resource as a picture whose longer side is at
+    /// most `maxSide` pixels, as `init(contentsOf:maxSide:)` does for a file.
+    public convenience init(resource name: String, withExtension ext: String?, in bundle: Bundle,
+                            maxSide: Int) throws {
+        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: maxSide)
+    }
+
+    /// The first picture `source` holds: whole, or at a longer side of at most
+    /// `maxSide` when one is given and the picture is larger. The picture's own
+    /// size decides, read off the picture and never off the file's properties,
+    /// which a file may leave out. The smaller picture is made by ImageIO from
+    /// the full one (never from a preview the file carries), with its rows in
+    /// the order the file stores them, as the whole decode has them. `nil`
+    /// when the bytes are not a picture.
+    private static func decode(_ source: CGImageSource, maxSide: Int?) -> (image: CGImage, isWhole: Bool)? {
+        // This does not decode the pixels: they are read when first drawn.
+        guard let whole = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        guard let maxSide else { return (whole, true) }
+        let limit = max(1, maxSide)
+        if max(whole.width, whole.height) <= limit { return (whole, true) }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: limit,
+            kCGImageSourceCreateThumbnailWithTransform: false,
+        ]
+        guard let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return (small, false)
     }
 
     /// The current pixels as a `CGImage`, reflecting edits made through the
@@ -551,17 +620,64 @@ public final class Image {
 
     /// A file, or bytes handed over whole, can hold a picture larger than any
     /// texture. It keeps its own size, so a box and a part of it mean what they
-    /// always did, and the GPU holds a copy that fits. Said once for each such
-    /// size, on either texture route, since the copy is a little softer than
-    /// the picture where it is drawn near its full size.
+    /// always did, and the GPU holds a copy that fits. Said once, on either
+    /// texture route, since the copy is a little softer than the picture where
+    /// it is drawn near its full size.
     private func noteFittedCopy() {
         let fitted = Image.uploadSize(width: width, height: height)
         guard fitted.width != width || fitted.height != height else { return }
-        Image.noteOnce("a picture of \(width) by \(height) pixels is larger than a texture can be (\(Image.maxSide) a side), so it is drawn through a copy of \(fitted.width) by \(fitted.height)")
+        Image.noteOnce("a picture of \(width) by \(height) pixels is larger than a texture can be (\(Image.maxSide) a side), so it is drawn through a copy of \(fitted.width) by \(fitted.height)",
+                       key: "a picture drawn through a fitted copy")
     }
 
-    /// A side asked for by a sketch, held to what a picture made here can be.
-    static func clampedSide(_ side: Int) -> Int { min(maxSide, max(1, side)) }
+    /// The most pixels a picture made from numbers holds: as many as the
+    /// largest texture has.
+    static let maxPixels = maxSide * maxSide
+
+    /// The most bytes a grid made from a sketch's numbers sets aside, 4 GiB:
+    /// what the histograms of the largest flame take, and the bound a mosaic's
+    /// tiles and a halftone's cells are counted against.
+    static let gridBudget = 1 << 32
+
+    /// The size a `width` by `height` grid is held to. It keeps its own size,
+    /// whatever its sides, while it has no more than `maxCells` cells. Past
+    /// that it keeps its shape and is the size it would be drawn at, its longer
+    /// side `maxSide`, and smaller again in proportion when `maxCells` is fewer
+    /// than that holds. A side of zero or less is one. Holding each side on its
+    /// own would change the shape, and with it the picture.
+    static func heldSize(width: Int, height: Int, maxCells: Int = maxPixels) -> (width: Int, height: Int) {
+        let w = max(1, width), h = max(1, height), limit = max(1, maxCells)
+        let (cells, past) = w.multipliedReportingOverflow(by: h)
+        if !past, cells <= limit { return (w, h) }
+        var (fw, fh) = uploadSize(width: w, height: h)
+        if fw * fh > limit {
+            let scale = (Double(limit) / Double(fw * fh)).squareRoot()
+            fw = max(1, Int(Double(fw) * scale))
+            fh = max(1, Int(Double(fh) * scale))
+            // A side that was raised to one pixel leaves the other to give way.
+            if fw * fh > limit {
+                if fw >= fh { fw = max(1, limit / fh) } else { fh = max(1, limit / fw) }
+            }
+        }
+        return (fw, fh)
+    }
+
+    /// `heldSize`, saying once for each `what` when the size asked for was not
+    /// the size kept (a side raised to one is not said).
+    static func heldSize(of what: String, width: Int, height: Int,
+                         maxCells: Int = maxPixels) -> (width: Int, height: Int) {
+        let held = heldSize(width: width, height: height, maxCells: maxCells)
+        if held.width < width || held.height < height {
+            noteOnce("\(what) of \(width) by \(height) is more than can be held, so it is \(held.width) by \(held.height), the same shape", key: "held size: \(what)")
+        }
+        return held
+    }
+
+    /// A value in 0...1 as a byte. A value that is not a number is 0, where a
+    /// bare conversion would stop the sketch.
+    static func byte(ofUnit value: Double) -> UInt8 {
+        value > 0 ? UInt8((min(value, 1) * 255).rounded()) : 0
+    }
 
     /// The bytes of a `width` by `height` RGBA8 picture, or `nil` when either
     /// side is not positive or the count is past what an `Int` holds.
@@ -570,6 +686,28 @@ public final class Image {
         let (pixels, pastPixels) = width.multipliedReportingOverflow(by: height)
         let (bytes, pastBytes) = pixels.multipliedReportingOverflow(by: 4)
         return pastPixels || pastBytes ? nil : bytes
+    }
+
+    /// The samples a render of `width` by `height` takes at `quality` samples a
+    /// pixel, or none when that is not a count: a quality that is not a number,
+    /// is not above zero, or asks for more samples than an `Int` holds.
+    static func sampleBudget(quality: Double, width: Int, height: Int) -> Int {
+        guard quality > 0 else { return 0 }
+        let samples = quality * Double(max(1, width)) * Double(max(1, height))
+        guard let count = samples.int(rounded: .towardZero) else {
+            noteOnce("a render at \(quality) samples a pixel is more samples than can be counted, so it draws none",
+                     key: "a render's samples past a count")
+            return 0
+        }
+        return count
+    }
+
+    /// Say once, on stderr, that `call` was asked of a picture the GPU holds,
+    /// which has no pixels for it to read, and where such a picture's pixels
+    /// are read.
+    static func noteHeldOnTheGPU(_ call: String) {
+        noteOnce("\(call) reads a picture's pixels, and a picture the GPU holds (a layer's image, a compute texture, a live feed) has none here, so the result is blank. A layer and a video are read through their snapshot() first, which is a picture with pixels; a compute texture's snapshot() is its numbers, and a texture wrapped as a picture has no pixels to read.",
+                 key: "held on the GPU: \(call)")
     }
 
     /// The size a picture of `width` by `height` reaches the GPU at: its own,
@@ -585,10 +723,20 @@ public final class Image {
 
     /// Say `message` to the developer once a run, on standard error: a size
     /// that was clamped, a picture drawn through a smaller copy.
-    static func noteOnce(_ message: String) {
-        let isNew = notes.withLock { $0.insert(message).inserted }
+    ///
+    /// A message that carries a number a sketch can change every frame names a
+    /// `key` for its kind: it is then said once for the kind, and the set of
+    /// what was said stays small.
+    static func noteOnce(_ message: String, key: String? = nil) {
+        let isNew = notes.withLock { $0.insert(key ?? message).inserted }
         if isNew { FileHandle.standardError.write(Data("Ollin: \(message)\n".utf8)) }
     }
+
+    /// Whether a note of this key, or with this text, was said.
+    static func hasNoted(_ key: String) -> Bool { notes.withLock { $0.contains(key) } }
+
+    /// How many notes were said, each kind or text once.
+    static var notedCount: Int { notes.withLock { $0.count } }
 
     private static let notes = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
@@ -598,10 +746,14 @@ public final class Image {
     /// to `(width - 1, height - 1)`. Reading out of range returns `.clear`; writing
     /// out of range does nothing — so a loop that strays off the edge is harmless.
     ///
-    /// A write shows on the next `drawImage` (the GPU texture rebuilds from the
-    /// edited pixels), so author in `setup()` when you can rather than every frame.
-    /// Colors pass through the image's premultiplied storage, so round-tripping a
-    /// translucent color can shift it by a step of `1/255`. An image the GPU
+    /// A write shows wherever the picture is drawn in the frame it is made in,
+    /// draws recorded before the write included: the frame is drawn after
+    /// `draw()` returns, from the pixels as they stand then. The GPU texture
+    /// rebuilds from the edited pixels, so author in `setup()` when you can
+    /// rather than every frame. Colors pass through the image's premultiplied
+    /// storage at eight bits, so a translucent color written and read back can
+    /// shift: by a step of `1/255` near full alpha, and by more as alpha falls,
+    /// since a channel multiplied by a small alpha has few levels left. An image the GPU
     /// holds (a layer's `image`, a compute texture, a live feed) has no pixels
     /// here: it reads `.clear` and ignores a write.
     public subscript(x: Int, y: Int) -> Color {
@@ -702,14 +854,27 @@ extension Sketch {
     /// Load an image from a file path, for `drawImage`. Throws a `FileError`
     /// when the file is not there or is not a picture. Call it in `setup()` and
     /// keep the result in a property, since decoding every frame is wasteful:
-    /// `photo = try! loadImage("photo.jpg")`. Sugar over `Image(contentsOf:)`.
+    /// `photo = try loadImage("photo.jpg")`. Sugar over `Image(contentsOf:)`.
     public func loadImage(_ path: String) throws -> Image {
         try Image(contentsOf: URL(fileURLWithPath: path))
+    }
+
+    /// Load an image from a file path as a picture whose longer side is at
+    /// most `maxSide` pixels: the way to bring in a photograph far larger than
+    /// the canvas. Sugar over `Image(contentsOf:maxSide:)`.
+    public func loadImage(_ path: String, maxSide: Int) throws -> Image {
+        try Image(contentsOf: URL(fileURLWithPath: path), maxSide: maxSide)
     }
 
     /// Load an image from a file `url`. Sugar over `Image(contentsOf:)`.
     public func loadImage(_ url: URL) throws -> Image {
         try Image(contentsOf: url)
+    }
+
+    /// Load an image from a file `url` as a picture whose longer side is at
+    /// most `maxSide` pixels. Sugar over `Image(contentsOf:maxSide:)`.
+    public func loadImage(_ url: URL, maxSide: Int) throws -> Image {
+        try Image(contentsOf: url, maxSide: maxSide)
     }
 }
 

@@ -64,7 +64,7 @@ final class Triplanar: Sketch {
                 normal[i + 2] = UInt8((1 / len * 0.5 + 0.5) * 255)
             }
         }
-        veins = Image(width: size, height: size, premultipliedRGBA: normal)!
+        veins = try! Image(width: size, height: size, premultipliedRGBA: normal)
     }
 
     override func setup() {

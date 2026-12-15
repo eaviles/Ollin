@@ -1655,10 +1655,12 @@ extension MetalRenderer {
                              params: [], into: cb)
 
         let aspect = Double(width) / Double(max(1, height))
+        // The longer side follows the layer's shape, and is held to a texture:
+        // a layer a hundred times wider than tall would ask for more.
         func dims(_ minSide: Int) -> (Int, Int) {
             width >= height
-                ? (max(1, Int((Double(minSide) * aspect).rounded())), minSide)
-                : (minSide, max(1, Int((Double(minSide) / aspect).rounded())))
+                ? (min(Image.maxSide, max(1, Int((Double(minSide) * aspect).rounded()))), minSide)
+                : (minSide, min(Image.maxSide, max(1, Int((Double(minSide) / aspect).rounded()))))
         }
 
         var solved: MTLTexture? = nil
@@ -3643,6 +3645,9 @@ extension MetalRenderer {
 
     /// A two-channel 32-bit float texture: the seed position a jump flood carries.
     func makeFieldTexture(width: Int, height: Int) -> MTLTexture? {
+        // A descriptor past the largest texture ends the process, so a size no
+        // texture has is no texture, and the pass that asked for it is skipped.
+        guard (1 ... Image.maxSide).contains(width), (1 ... Image.maxSide).contains(height) else { return nil }
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rg32Float, width: width, height: height, mipmapped: false)
         desc.usage = [.shaderRead, .renderTarget]
@@ -3653,6 +3658,8 @@ extension MetalRenderer {
     /// A single-sample linear-float texture for an intermediate filter result:
     /// sampled, MPS-written, and fragment-rendered, so it carries all three usages.
     func makeFilterTexture(width: Int, height: Int, format: MTLPixelFormat? = nil) -> MTLTexture? {
+        // As for a field texture: a size no texture has is no texture.
+        guard (1 ... Image.maxSide).contains(width), (1 ... Image.maxSide).contains(height) else { return nil }
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: format ?? linearFormat, width: width, height: height, mipmapped: false)
         desc.usage = [.shaderRead, .shaderWrite, .renderTarget]

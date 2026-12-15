@@ -29,7 +29,7 @@ final class Photo: Sketch {
 }
 ```
 
-`loadImage` reads anything the system can decode (PNG, JPEG, HEIC, and friends). It throws when the path is wrong or the file is not a picture, and `try?` turns that into `nil`. The line `if let photo {` is the short form of [Chapter 2](02-Color.md)'s `if let`. It unwraps the optional under the same name, and it skips the block when there is nothing. `drawImage` places the image by its top-left corner, at native size or scaled into a box. It composites in draw order with everything else and follows the transform stack like a shape. For an image that travels with your sketch, drop the file in the same folder. Load it with `try? Image(resource: "leaf", withExtension: "jpg", in: .module)`, where `.module` names the folder the sketch's own files are read from.
+`loadImage` reads anything the system can decode (PNG, JPEG, HEIC, and friends). It throws when the path is wrong or the file is not a picture, and `try?` turns that into `nil`. The line `if let photo {` is the short form of [Chapter 2](02-Color.md)'s `if let`. It unwraps the optional under the same name, and it skips the block when there is nothing. `drawImage` places the image by its top-left corner, at native size or scaled into a box. `drawImage(photo, center: point)` places it by its middle instead. It composites in draw order with everything else and follows the transform stack like a shape. For an image that travels with your sketch, drop the file in the same folder. Load it with `try? Image(resource: "leaf", withExtension: "jpg", in: .module)`, where `.module` names the folder the sketch's own files are read from.
 
 One piece of state changes how images land: `tint`. It multiplies every pixel by a color as the image draws, so the RGB washes the image and the alpha fades it:
 
@@ -52,7 +52,7 @@ A picture arrives at one size, and the size you work at is the next choice:
   <img src="Images/09-Pictures/WorkingCopy.jpg" alt="Three panels of the same photograph of a colonial street. Left, the picture as loaded at 1600 by 1600. Middle, its 300 by 300 working copy shown at the same scale as a small square and then up close, with the note that it has 28 times fewer pixels to read. Right, the picture faded to a ghost with its widest 3:2 piece drawn at full strength inside an orange frame, at 1600 by 1067. The credit the picture carries runs along the foot" width="680">
 </picture>
 
-A 1600-pixel square is more than a stipple, a dither, or a mosaic needs. Those are three ways of redrawing a picture, and this chapter teaches them after the sketch. Each of those reads every pixel, and they were tuned on a copy a few hundred pixels a side. `resized(width:height:)` makes that copy. `SamplePhoto.city.load().resized(width: 300, height: 300)` is the call, and the copy has twenty-eight times fewer pixels to read. Keep the small copy for the reading and the full picture for the drawing. `cropped(toAspect:)` is the other kind of change. The call `SamplePhoto.city.load().cropped(toAspect: 3.0 / 2)` takes the largest 3:2 piece out of the square and scales nothing. So a square photograph can stand in for a wide one.
+A 1600-pixel square is more than a stipple, a dither, or a mosaic needs. Those are three ways of redrawing a picture, and this chapter teaches them after the sketch. A dither and a mosaic read every pixel, and a stipple reads a grid of its own. All three were tuned on a copy a few hundred pixels a side. `resized(width:height:)` makes that copy. `SamplePhoto.city.load().resized(width: 300, height: 300)` is the call, and the copy has twenty-eight times fewer pixels to read. Keep the small copy for the reading and the full picture for the drawing. A photograph straight off a phone is larger again, 48 million pixels or more, and far past what a canvas shows. `try loadImage(path, maxSide: 2048)` loads it at 2,048 pixels on its longer side. What is kept is that smaller picture. For an 8,000 by 6,000 photograph it has a fifteenth as many pixels. `cropped(toAspect:)` is the other kind of change. The call `SamplePhoto.city.load().cropped(toAspect: 3.0 / 2)` takes the largest 3:2 piece out of the square and scales nothing. So a square photograph can stand in for a wide one.
 
 `SamplePhoto` is where that street came from. Ollin bundles twenty photographs to try, and `import OllinSamplePhotos` makes them available. The call `SamplePhoto.portrait.load()` hands you a young woman in a lace headdress at 1600 pixels square. The [Sample photographs](../Docs/Drawing/SamplePhotos.md) reference shows all twenty on one page, each under its name, with what it is for. Each one carries its `credit`: the photographer, the place, the page it came from, and the terms it is used under. `SamplePhoto.city.credit.line` is the sentence at the foot of the figure, ready to draw. The terms do not ask for it. The Guide gives it anyway.
 
@@ -65,7 +65,7 @@ Drawing a picture is the smaller half of what `Image` does for generative work. 
   <img src="Images/09-Pictures/PixelSampling.jpg" alt="Left, a photograph of a woman in profile on a plain tan ground; right, the same picture redrawn as a grid of dots on a dark ground, each dot taking its pixel's color and sized by its brightness, so the ground is large tan dots and the face is small dark ones" width="680">
 </picture>
 
-The right panel asks the image one question per grid cell and draws the answer as a dot. The recipe has two small pieces. First, a cell's position maps to a pixel index by fractions. A cell at fraction `u` across the grid reads column `Int(u * Double(image.width - 1))`. Rows work the same way, so any grid samples any image size. Second, call the color a pixel answers with `c`. Its red, green, and blue read back as `c.red`, `c.green`, and `c.blue`, and those are its three channels. Asking "how bright is this pixel" takes one more line than the three suggest, because your eye does not weigh them equally. Green counts most and blue least, and the standard weights are
+The right panel asks the image one question per grid cell and draws the answer as a dot. The recipe has two small pieces. First, a cell's position maps to a pixel index by fractions. A cell whose center is at fraction `u` across the grid reads column `Int(u * Double(image.width))`, the pixel under that center. Rows work the same way, so any grid samples any image size. Second, call the color a pixel answers with `c`. Its red, green, and blue read back as `c.red`, `c.green`, and `c.blue`, and those are its three channels. Asking "how bright is this pixel" takes one more line than the three suggest, because your eye does not weigh them equally. Green counts most and blue least, and the standard weights are
 
 ```swift
 let brightness = c.red * 0.2126 + c.green * 0.7152 + c.blue * 0.0722
@@ -113,8 +113,8 @@ final class TypeMosaic: Sketch {
             for col in 0..<columns {
                 let u = (Double(col) + 0.5) / Double(columns)
                 let v = (Double(row) + 0.5) / Double(rows)
-                let c = source[Int(u * Double(source.width - 1)),
-                               Int(v * Double(source.height - 1))]
+                let c = source[Int(u * Double(source.width)),
+                               Int(v * Double(source.height))]
                 let brightness = c.red * 0.2126 + c.green * 0.7152 + c.blue * 0.0722
 
                 // Bright pixels get big letters; a slow noise field makes the

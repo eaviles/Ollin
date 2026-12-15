@@ -411,7 +411,7 @@ public final class LineSpray {
     /// What the quads read while the spray has no picture: one white texel, so
     /// a quad that names a patch stands on its own light.
     private static let noPicture: ImageComputeTexture? =
-        Image(width: 1, height: 1, premultipliedRGBA: [255, 255, 255, 255]).map { ImageComputeTexture($0) }
+        (try? Image(width: 1, height: 1, premultipliedRGBA: [255, 255, 255, 255])).map { ImageComputeTexture($0) }
 
     /// The aperture's mask, bound the same way. Rebuilt when the lens changes
     /// to an aperture drawn or loaded rather than described by a blade count.

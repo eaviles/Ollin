@@ -766,6 +766,30 @@ extension Scene {
         return repackedChannels(r: nil, g: roughness, b: metallic)
     }
 
+    /// The size of a picture packed from maps of `sizes`: the size of the map
+    /// with the most pixels, the first of them when two tie. The other maps are
+    /// read at their nearest texel. The widest width with the tallest height
+    /// would be a size no map has, and for a wide map beside a tall one it is
+    /// the product of the two.
+    static func repackSize(of sizes: [(width: Int, height: Int)]) -> (width: Int, height: Int) {
+        var best = (width: 1, height: 1), most = 0
+        for size in sizes where size.width > 0 && size.height > 0 {
+            let (pixels, past) = size.width.multipliedReportingOverflow(by: size.height)
+            if !past, pixels > most { most = pixels; best = size }
+        }
+        return best
+    }
+
+    /// The texel of a map `source` texels long that cell `i` of `count` reads.
+    /// A map as long as the packed picture, or shorter, is read texel by texel,
+    /// each one repeated. A longer one is read at the texel under the cell's
+    /// center: the first texel of every run would lean the map toward its
+    /// start.
+    static func repackSource(_ i: Int, of count: Int, from source: Int) -> Int {
+        guard source > count else { return min(source - 1, i * source / count) }
+        return min(source - 1, (2 * i + 1) * source / (2 * count))
+    }
+
     /// An RGBA image built channel-by-channel from optional texture taps
     /// (nearest-sampled when sizes differ; a channel with no source reads
     /// white, the multiply identity). Nil when no source has CPU pixels.
@@ -777,19 +801,18 @@ extension Scene {
             return (t, px)
         }
         guard !sources.isEmpty, sources.count == taps.count else { return nil }
-        let width = sources.map(\.tap.image.width).max() ?? 1
-        let height = sources.map(\.tap.image.height).max() ?? 1
-        guard width > 0, height > 0 else { return nil }
-        var out = [UInt8](repeating: 255, count: width * height * 4)
+        let (width, height) = repackSize(of: sources.map { ($0.tap.image.width, $0.tap.image.height) })
+        guard let count = Image.byteCount(width: width, height: height) else { return nil }
+        var out = [UInt8](repeating: 255, count: count)
         func write(_ tap: USDTextureTap?, into slot: Int) {
             guard let tap,
                   let source = sources.first(where: { $0.tap.image === tap.image }) else { return }
             let sw = tap.image.width, sh = tap.image.height
             let channel = max(0, min(tap.channel, 3))
             for y in 0..<height {
-                let sy = sh == height ? y : min(sh - 1, y * sh / height)
+                let sy = repackSource(y, of: height, from: sh)
                 for x in 0..<width {
-                    let sx = sw == width ? x : min(sw - 1, x * sw / width)
+                    let sx = repackSource(x, of: width, from: sw)
                     out[(y * width + x) * 4 + slot] = source.pixels[(sy * sw + sx) * 4 + channel]
                 }
             }
@@ -797,7 +820,7 @@ extension Scene {
         write(r, into: 0)
         write(g, into: 1)
         write(b, into: 2)
-        return Image(width: width, height: height, premultipliedRGBA: out)
+        return try? Image(width: width, height: height, premultipliedRGBA: out)
     }
 
     private static func firstPreviewSurface(in prim: USDPrim) -> USDPrim? {

@@ -55,8 +55,8 @@ final class Anatomy: Sketch {
             let v = UInt8(t * 255)
             rgba.append(contentsOf: [v, v, v, 255])
         }
-        return Image(width: frame.depthWidth, height: frame.depthHeight,
-                     premultipliedRGBA: rgba)!
+        return try! Image(width: frame.depthWidth, height: frame.depthHeight,
+                     premultipliedRGBA: rgba)
     }
 }
 
@@ -104,7 +104,7 @@ enum StageCamera {
                 }
             }
         }
-        let color = Image(width: w, height: h, premultipliedRGBA: rgba)!
+        let color = try! Image(width: w, height: h, premultipliedRGBA: rgba)
         return RGBDFrame(color: color, depth: depths, confidence: nil,
                          depthWidth: w, depthHeight: h, intrinsics: intrinsics)
     }

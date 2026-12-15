@@ -159,15 +159,15 @@ public class SimField {
     var reader: ((SimField) -> FieldSnapshot?)?
 
     /// Pixel dimensions of the backing field (logical size × `scale`, ≥ 1).
-    var pixelWidth: Int { max(1, Int((Double(width) * scale).rounded())) }
-    var pixelHeight: Int { max(1, Int((Double(height) * scale).rounded())) }
+    var pixelWidth: Int { RenderTarget.pixels(width, at: scale) }
+    var pixelHeight: Int { RenderTarget.pixels(height, at: scale) }
 
     init(sim: Sim, width: Int, height: Int, scale: Double, drawer: Drawer?,
          edge: FieldEdge = .wrapping, precision: LayerPrecision = .float16) {
         self.sim = sim
-        self.width = max(1, width)
-        self.height = max(1, height)
-        self.scale = min(4, max(0.02, scale))
+        // The size and the scale its layers are kept at, so each pair is one.
+        (self.width, self.height) = RenderTarget.heldLogical(width: width, height: height)
+        self.scale = RenderTarget.fittedScale(min(4, max(0.02, scale)), width: self.width, height: self.height)
         self.edge = edge
         self.precision = precision
         self.drawer = drawer

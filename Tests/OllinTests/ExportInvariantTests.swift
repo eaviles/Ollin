@@ -884,7 +884,7 @@ struct ExportInvariantTests {
     /// it makes over white paper, in light.
     @Test func aSeeThroughPixelMeansTheSameToBothSeparations() throws {
         func image(_ value: UInt8, alpha: UInt8) throws -> Image {
-            try #require(Image(width: 4, height: 4, premultipliedRGBA: (0..<64).map { $0 % 4 == 3 ? alpha : value }))
+            try Image(width: 4, height: 4, premultipliedRGBA: (0..<64).map { $0 % 4 == 3 ? alpha : value })
         }
         // Half-clear black over white is half the light: the gray an opaque 188 is.
         let half = try image(0, alpha: 128), same = try image(188, alpha: 255)
@@ -901,10 +901,10 @@ struct ExportInvariantTests {
     @Test func anInksOwnColorIsOnItsPlateAlone() throws {
         let inks: [Ink] = [.blue, .brightRed]
         func masters(_ color: Color) throws -> [Int] {
-            let image = try #require(Image(width: 4, height: 4, premultipliedRGBA: (0..<64).map { i -> UInt8 in
+            let image = try Image(width: 4, height: 4, premultipliedRGBA: (0..<64).map { i -> UInt8 in
                 let c = [color.red, color.green, color.blue, 1.0][i % 4]
                 return UInt8((c * 255).rounded())
-            }))
+            })
             return image.separated(into: inks).layers.map { byte(of: $0.master) }
         }
         #expect(try masters(.white) == [255, 255])

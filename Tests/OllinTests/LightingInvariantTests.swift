@@ -1901,7 +1901,7 @@ private final class EmitterInvariantProbe: Sketch {
                 px[i] = 0; px[i + 1] = 0; px[i + 2] = 0
             }
         }
-        return Image(width: w, height: h, premultipliedRGBA: px)!
+        return try! Image(width: w, height: h, premultipliedRGBA: px)
     }()
 
     override var canvasSize: CanvasSize { .square(192) }

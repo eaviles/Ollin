@@ -30,7 +30,7 @@ final class Bench: Sketch {
                 bytes[i + 3] = 255
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// A color picture from a function of the tile's own coordinates.
@@ -46,7 +46,7 @@ final class Bench: Sketch {
                 bytes[i + 3] = UInt8((c.alpha * 255).rounded())
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// The crystal: a model that ships in the LoadedMesh example's folder, found by

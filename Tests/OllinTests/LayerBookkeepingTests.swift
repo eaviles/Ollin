@@ -540,6 +540,69 @@ struct LayerBookkeepingTests {
         #expect(schedule.early.isEmpty)
     }
 
+    /// A kept batch is read for the layers its own runs draw: a layer it is
+    /// replayed into is filled after the layer the batch pictures, whichever
+    /// block was opened first, as it would be had the draws been made there.
+    @Test func aLayerIsFilledAfterTheLayersAKeptBatchInItReads() {
+        var want: [RenderTarget] = []
+        let schedule = scheduled { s, d in
+            let a = s.makeRenderTarget(), b = s.makeRenderTarget()
+            let kept = s.makeBatch { s.drawImage(b.image, 0, 0) }
+            d.withTarget(a) { s.drawBatch(kept) }
+            d.withTarget(b) {}
+            want = [b, a]
+        }
+        #expect(same(schedule.order, want))
+        #expect(schedule.early.isEmpty)
+    }
+
+    /// A batch kept from an earlier frame is read for its layer on the frame
+    /// that replays it, where nothing else names the layer: the frame fills the
+    /// layer empty, as it does for a direct draw of a layer no block opened,
+    /// and the batch does not show what the layer last held.
+    @Test func aBatchKeptFromAnEarlierFrameBringsItsLayerIntoTheFrameThatReplaysIt() {
+        let sketch = Probe(), drawer = sketch.drawer
+        drawer.beginFrame()
+        let layer = sketch.makeRenderTarget()
+        let kept = sketch.makeBatch { sketch.drawImage(layer.image, 0, 0) }
+        drawer.endFrame()
+        drawer.beginFrame()
+        sketch.drawBatch(kept)
+        drawer.endFrame()
+        let schedule = drawer.layerSchedule()
+        #expect(same(schedule.unopened, [layer]))
+        #expect(same(schedule.order, [layer]))
+    }
+
+    /// The same in pixels: a kept batch that pictures a layer opened later,
+    /// replayed into a layer opened first, shows that layer's picture of this
+    /// frame beside the first layer's own square.
+    @Test func aKeptBatchShowsTheLayerItPicturesAsThisFrameDrewIt() throws {
+        let f = try render { s in
+            s.background(.clear)
+            let a = s.makeRenderTarget(), b = s.makeRenderTarget()
+            let kept = s.makeBatch { s.drawImage(b.image, 0, 0) }
+            s.withTarget(a) { s.drawBatch(kept); self.square(s, 0) }
+            s.withTarget(b) { self.square(s, 1) }
+            s.drawImage(a.image, 0, 0)
+        }
+        #expect(cell(f, 0) > 0.99 && cell(f, 1) > 0.99, "the two squares read \(cell(f, 0)), \(cell(f, 1))")
+    }
+
+    /// A kept batch that pictures a layer the frame never opened puts that
+    /// layer in the frame, to be filled empty, as a direct draw of it does.
+    @Test func aKeptBatchOnTheCanvasBringsInTheLayerItPictures() {
+        var read: [RenderTarget] = []
+        let schedule = scheduled { s, _ in
+            let b = s.makeRenderTarget()
+            let kept = s.makeBatch { s.drawImage(b.image, 0, 0) }
+            s.drawBatch(kept)
+            read = [b]
+        }
+        #expect(same(schedule.unopened, read))
+        #expect(same(schedule.order, read))
+    }
+
     /// Two layers that read each other: the one that comes first by kind and
     /// record order goes early, and the note names it.
     @Test func layersThatReadEachOtherPutOneEarlyAndSayWhich() {

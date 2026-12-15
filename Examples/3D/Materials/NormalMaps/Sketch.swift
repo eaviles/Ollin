@@ -46,7 +46,7 @@ final class NormalMaps: Sketch {
                 bytes[i + 3] = 255
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     override func setup() {

@@ -102,7 +102,9 @@ public struct FractalFlame: Sendable {
                                         .horseshoe, .disc, .spiral, .julia],
         using rng: inout R
     ) -> FractalFlame {
-        let count = max(2, transformCount)
+        // The palette strip has 256 entries, so more transforms than that
+        // could not each have a color of their own.
+        let count = min(max(2, transformCount), 256)
         let choices = pool.isEmpty ? [.linear] : pool
         var transforms: [Transform] = []
         for index in 0 ..< count {
@@ -147,7 +149,8 @@ public struct FractalFlame: Sendable {
                                 supersample: supersample,
                                 seed: Int(truncatingIfNeeded: UInt64.random(in: .min ... .max,
                                                                             using: &rng)))
-        renderer.accumulate(samples: Int(quality * Double(max(1, width)) * Double(max(1, height))))
+        renderer.accumulate(samples: Image.sampleBudget(quality: quality, width: renderer.width,
+                                                        height: renderer.height))
         return renderer.image()
     }
 
@@ -178,6 +181,27 @@ public struct FractalFlame: Sendable {
         private var y: Double
         private var c: Double
         private var fuseRemaining = 20
+        /// Points in a row that came out not a number, carried from one slice
+        /// to the next so slices compose.
+        private var lostInARow = 0
+
+        /// The picture and the supersample a render is held to. The picture
+        /// is held as any picture made from numbers is (`Image.heldSize`).
+        /// The histogram has `supersample` buckets a pixel side, and it is
+        /// four arrays: the supersample gives way, 3 to 2 to 1, until the
+        /// histogram has no more buckets than the largest picture has pixels.
+        static func grid(width: Int, height: Int, supersample: Int)
+            -> (width: Int, height: Int, supersample: Int) {
+            let size = Image.heldSize(of: "a flame", width: width, height: height)
+            let asked = min(max(supersample, 1), 3)
+            var ss = asked
+            while ss > 1, size.width * ss * size.height * ss > Image.maxPixels { ss -= 1 }
+            if ss < asked {
+                Image.noteOnce("a flame of \(size.width) by \(size.height) at supersample \(asked) is more histogram than can be held, so it is rendered at supersample \(ss)",
+                               key: "a flame's supersample lowered")
+            }
+            return (size.width, size.height, ss)
+        }
 
         public init(_ flame: FractalFlame,
                     width: Int,
@@ -185,9 +209,8 @@ public struct FractalFlame: Sendable {
                     supersample: Int = 1,
                     seed: Int = 1) {
             self.flame = flame
-            self.width = max(1, width)
-            self.height = max(1, height)
-            ss = min(max(supersample, 1), 3)
+            (self.width, self.height, ss) = Renderer.grid(width: width, height: height,
+                                                          supersample: supersample)
             gridW = self.width * ss
             gridH = self.height * ss
             sumR = [Float](repeating: 0, count: gridW * gridH)
@@ -205,17 +228,27 @@ public struct FractalFlame: Sendable {
         /// Take `count` more chaos-game samples into the histogram. The
         /// orbit carries over between calls, so slices compose exactly.
         public func accumulate(samples count: Int) {
-            guard count > 0, totalWeight > 0, !flame.transforms.isEmpty,
+            guard count > 0, totalWeight > 0, totalWeight.isFinite, !flame.transforms.isEmpty,
                   flame.window.width > 0, flame.window.height > 0 else { return }
             let transforms = flame.transforms
             let window = flame.window
             let scaleX = Double(gridW) / window.width
             let scaleY = Double(gridH) / window.height
             let paletteCount = strip.count / 3
+            let columns = Double(gridW), rows = Double(gridH), entries = Double(paletteCount)
             var localX = x, localY = y, localC = c
             var localRng = rng
             var fuse = fuseRemaining
             var remaining = count
+            // Points in a row that came out not a number. A flame that flings
+            // one now and then starts the orbit again and goes on, and the
+            // point takes nothing from the samples asked for. A flame whose
+            // every point is lost would then start again for ever. So past
+            // this many in a row, each lost point takes a sample, until one
+            // lands: the slice always ends, and two slices of n take what one
+            // of 2n takes, since the count is carried between them.
+            var lost = lostInARow
+            let lostLimit = 10_000
 
             strip.withUnsafeBufferPointer { palette in
                 sumR.withUnsafeMutableBufferPointer { red in
@@ -247,24 +280,36 @@ public struct FractalFlame: Sendable {
                                         vx = px; vy = py
                                     }
                                     localX = vx; localY = vy
-                                    localC = (localC + chosen.color) / 2
+                                    // A transform's color is a place on the
+                                    // palette, 0 to 1. One set past that, or
+                                    // to no number, reads the nearer end.
+                                    let color = chosen.color
+                                    localC = (localC + (color >= 0 ? min(color, 1) : 0)) / 2
 
                                     // A degenerate roll can fling the orbit to
                                     // infinity; restart it in the bi-unit square.
                                     if !localX.isFinite || !localY.isFinite {
                                         localX = Double.random(in: -1 ... 1, using: &localRng)
                                         localY = Double.random(in: -1 ... 1, using: &localRng)
+                                        if lost < lostLimit { lost += 1 } else { remaining -= 1 }
                                         continue
                                     }
+                                    lost = 0
                                     if fuse > 0 { fuse -= 1; continue }
                                     remaining -= 1
 
-                                    let px = Int((localX - window.x) * scaleX)
-                                    let py = Int((localY - window.y) * scaleY)
-                                    guard px >= 0, px < gridW, py >= 0, py < gridH else { continue }
-                                    let slot = py * gridW + px
-                                    let paletteIndex = min(Int(localC * Double(paletteCount)),
-                                                           paletteCount - 1)
+                                    // A place is tested as a number before it
+                                    // is a whole one: a point thrown far past
+                                    // the window, or a window that is not a
+                                    // number, lands nowhere, where the
+                                    // conversion would trap.
+                                    let fx = (localX - window.x) * scaleX
+                                    let fy = (localY - window.y) * scaleY
+                                    guard fx > -1, fx < columns, fy > -1, fy < rows else { continue }
+                                    let slot = Int(fy) * gridW + Int(fx)
+                                    let place = localC * entries
+                                    let paletteIndex = place >= 1
+                                        ? (place < entries ? Int(place) : paletteCount - 1) : 0
                                     red[slot] += palette[paletteIndex * 3]
                                     green[slot] += palette[paletteIndex * 3 + 1]
                                     blue[slot] += palette[paletteIndex * 3 + 2]
@@ -278,7 +323,9 @@ public struct FractalFlame: Sendable {
             x = localX; y = localY; c = localC
             rng = localRng
             fuseRemaining = fuse
-            samples += count
+            lostInARow = lost
+            let (total, past) = samples.addingReportingOverflow(count)
+            samples = past ? .max : total
         }
 
         /// Develop the current histogram: one log factor per bucket derived
@@ -293,9 +340,11 @@ public struct FractalFlame: Sendable {
             let logMax = Double(log(maxHits + 1))
 
             var bytes = [UInt8](repeating: 0, count: width * height * 4)
-            let invGamma = 1 / flame.gamma
-            let vibrancy = flame.vibrancy
-            let brightness = flame.brightness
+            // The three are set once at the start and can be set again to
+            // anything: one that is not a number takes its floor.
+            let invGamma = 1 / (flame.gamma >= 0.1 ? flame.gamma : 0.1)
+            let vibrancy = flame.vibrancy >= 0 ? min(flame.vibrancy, 1) : 0
+            let brightness = flame.brightness >= 0 ? flame.brightness : 0
             let boxScale = 1 / Double(ss * ss)
 
             for py in 0 ..< height {
@@ -320,8 +369,7 @@ public struct FractalFlame: Sendable {
                     func developChannel(_ value: Double) -> UInt8 {
                         let shared = value * factor
                         let independent = pow(value, invGamma)
-                        let mixed = min(max(vibrancy * shared + (1 - vibrancy) * independent, 0), 1)
-                        return UInt8((mixed * 255).rounded())
+                        return Image.byte(ofUnit: vibrancy * shared + (1 - vibrancy) * independent)
                     }
                     let i = (py * width + px) * 4
                     bytes[i] = developChannel(r)
@@ -330,7 +378,7 @@ public struct FractalFlame: Sendable {
                     bytes[i + 3] = 255
                 }
             }
-            return Image(width: width, height: height, premultipliedRGBA: bytes)
+            return (try? Image(width: width, height: height, premultipliedRGBA: bytes))
                 ?? Image(width: width, height: height, color: .black)
         }
     }
@@ -338,6 +386,9 @@ public struct FractalFlame: Sendable {
     /// The palette stops resolved to a 256-entry strip of straight channel
     /// values, blended between adjacent stops.
     private func paletteStrip() -> [Float] {
+        // A palette emptied after the flame was made is the white one an
+        // empty palette is at the start.
+        let colors = self.colors.isEmpty ? [Color.white] : self.colors
         var strip = [Float](repeating: 0, count: 256 * 3)
         for i in 0 ..< 256 {
             let t = Double(i) / 255 * Double(colors.count - 1)

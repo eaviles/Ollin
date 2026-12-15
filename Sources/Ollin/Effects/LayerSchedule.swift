@@ -123,9 +123,10 @@ extension MeshMaterial {
 
 extension GeometryBatch {
     /// The layers this run reads as pictures: the image it draws, the depth it
-    /// is placed by, a mesh's picture, matcap, and maps.
+    /// is placed by, a mesh's picture, matcap, and maps, and for the replay of
+    /// a kept batch, what the batch's own runs read.
     var layerPictures: [RenderTarget] {
-        var found: [RenderTarget] = []
+        var found: [RenderTarget] = retained?.layerPictures ?? []
         if let layer = image?.layerTarget { found.append(layer) }
         if let layer = depthImage?.layerTarget { found.append(layer) }
         if let layer = matcap?.layerTarget { found.append(layer) }

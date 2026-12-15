@@ -184,7 +184,7 @@ public struct IteratedMap: Sendable {
                 bytes[i * 4 + 2] = gray
             }
         }
-        return Image(width: width, height: height, premultipliedRGBA: bytes)
+        return try? Image(width: width, height: height, premultipliedRGBA: bytes)
     }
 
     /// The largest Lyapunov exponent at parameter `r`: the average of

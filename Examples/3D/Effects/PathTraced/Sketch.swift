@@ -75,8 +75,8 @@ final class PathTraced: Sketch {
                 mrBytes.append(255)
             }
         }
-        return (Image(width: size, height: size, premultipliedRGBA: nBytes)!,
-                Image(width: size, height: size, premultipliedRGBA: mrBytes)!)
+        return (try! Image(width: size, height: size, premultipliedRGBA: nBytes),
+                try! Image(width: size, height: size, premultipliedRGBA: mrBytes))
     }()
 
     override func setup() {

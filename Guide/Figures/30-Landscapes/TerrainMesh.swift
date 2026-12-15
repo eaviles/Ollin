@@ -28,7 +28,7 @@ final class TerrainMesh: Sketch {
             pixels.append(255)
         }
         let mesh = field.mesh(width: 10, depth: 10, height: 2.2)
-        if let texture = Image(width: field.columns, height: field.rows,
+        if let texture = try? Image(width: field.columns, height: field.rows,
                                premultipliedRGBA: pixels) {
             land = mesh.textured(texture)
         } else {

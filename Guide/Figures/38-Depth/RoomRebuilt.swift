@@ -117,7 +117,7 @@ enum StageCamera {
                 }
             }
         }
-        let color = Image(width: w, height: h, premultipliedRGBA: rgba)!
+        let color = try! Image(width: w, height: h, premultipliedRGBA: rgba)
         return RGBDFrame(color: color, depth: depths, confidence: nil,
                         depthWidth: w, depthHeight: h, intrinsics: intrinsics)
     }

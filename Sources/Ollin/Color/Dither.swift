@@ -338,7 +338,7 @@ extension Dither {
             for x in 0..<width { error[slot(y, x)] = .zero }
         }
 
-        return Image(width: width, height: height, premultipliedRGBA: output) ?? image
+        return (try? Image(width: width, height: height, premultipliedRGBA: output)) ?? image
     }
 
     private static func premultipliedByte(_ component: Double, _ alpha: Double) -> UInt8 {

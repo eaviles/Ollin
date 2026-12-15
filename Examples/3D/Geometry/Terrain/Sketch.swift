@@ -59,7 +59,7 @@ final class Terrain3D: Sketch {
             pixels.append(UInt8((c.blue * 255).rounded()))
             pixels.append(255)
         }
-        let texture = Image(width: field.columns, height: field.rows,
+        let texture = try? Image(width: field.columns, height: field.rows,
                             premultipliedRGBA: pixels)
         let mesh = field.mesh(width: 10, depth: 10, height: 2.2)
         guard let texture else { return mesh }

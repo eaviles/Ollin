@@ -32,7 +32,7 @@ struct PhotoMosaicTests {
                 pixels.append(contentsOf: [level, level, level, 255])
             }
         }
-        guard let picture = Image(width: 8, height: 8, premultipliedRGBA: pixels) else {
+        guard let picture = try? Image(width: 8, height: 8, premultipliedRGBA: pixels) else {
             Issue.record("could not build the picture")
             return
         }
@@ -53,7 +53,7 @@ struct PhotoMosaicTests {
                 else { pixels.append(contentsOf: [0, 0, 0, 0]) }
             }
         }
-        guard let picture = Image(width: 4, height: 4, premultipliedRGBA: pixels) else {
+        guard let picture = try? Image(width: 4, height: 4, premultipliedRGBA: pixels) else {
             Issue.record("could not build the picture")
             return
         }
@@ -153,7 +153,7 @@ struct PhotoMosaicTests {
                 pixels.append(255)
             }
         }
-        return Image(width: width, height: height, premultipliedRGBA: pixels)
+        return (try? Image(width: width, height: height, premultipliedRGBA: pixels))
             ?? Image(width: width, height: height, color: .black)
     }
 

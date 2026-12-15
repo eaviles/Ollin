@@ -27,8 +27,9 @@ final class Photo: Sketch {
 
 ### Contents
 
-- [loadImage](#loadimage) - load from a path or URL
-- [drawImage](#drawimage) - draw at native size, scaled, or into a rectangle
+- [loadImage](#loadimage) - load from a path or URL, whole or smaller than the file
+- [What a file becomes](#file) - which picture, its colors, its orientation, its size
+- [drawImage](#drawimage) - draw at native size, scaled, or into a rectangle, by a corner or the center
 - [Fitting a picture to a box](#fit) - `.stretch`, `.contain`, `.cover`
 - [Part of a picture](#part) - one cell of a sprite sheet, a tile, or a frame of a strip
 - [tint](#tint) - recolor and fade images as you draw them
@@ -43,6 +44,8 @@ final class Photo: Sketch {
 ```swift
 loadImage(_ path: String) throws -> Image
 loadImage(_ url: URL) throws -> Image
+loadImage(_ path: String, maxSide: Int) throws -> Image
+loadImage(_ url: URL, maxSide: Int) throws -> Image
 ```
 
 Decode an image file. The call throws a [`FileError`](../Core/Sketch.md#fileerror) when the file is not there (`missing`) or is not a picture (`unreadable`). Call it in `setup()` with a bare `try`: `setup()` may throw, so the sketch stops there naming the file and the reason, or write `try?` to carry on with `nil`.
@@ -51,7 +54,26 @@ Decode an image file. The call throws a [`FileError`](../Core/Sketch.md#fileerro
 photo = try? loadImage("/Users/me/Pictures/leaf.png")
 ```
 
-`loadImage` is a shorthand for [`Image(contentsOf:)`](#image). Use the initializer directly when you have a `URL`, raw `Data`, or a bundled resource.
+**A picture smaller than its file.** `maxSide` loads a picture whose longer side is at most that many pixels, in the file's own proportions. The system makes the smaller picture as it decodes the file, and the smaller picture is what is kept. An 8,000 by 6,000 photograph loaded at `maxSide: 2048` is 2,048 by 1,536, a fifteenth as many pixels. Use it for any photograph much larger than the canvas it is drawn on. A file already that small loads as it is, and nothing is ever enlarged. A `maxSide` under 1 is 1.
+
+```swift
+photo = try loadImage("/Users/me/Pictures/harbor.heic", maxSide: 2048)
+```
+
+`loadImage` is a shorthand for [`Image(contentsOf:)` and `Image(contentsOf:maxSide:)`](#image). Use the initializer directly when you have a `URL`, raw `Data`, or a bundled resource.
+
+<a name="file"></a>
+
+### What a file becomes
+
+Four things are decided when a file is decoded.
+
+- **Which picture.** A file that holds several pictures (an animated GIF, a TIFF with pages) gives its first.
+- **Its colors.** The picture is drawn as sRGB at eight bits a channel, and the subscript reads it at eight bits too. A file in a wider space such as Display P3, a 16-bit file, or an HDR file loses what that cannot hold.
+- **Its orientation.** The rows are taken as the file stores them. A photograph the camera marked as turned, which a viewer would stand upright, arrives on its side. Turn it in an editor first, or draw it under a `rotate`. A file marked as mirrored needs a flip as well.
+- **Its size.** A picture keeps the file's `width` and `height` unless you pass `maxSide`. One larger than `Image.maxSide` on a side is [drawn through a smaller copy](#image).
+
+A whole picture's pixels are decoded the first time something needs them, which is the first draw or the first read through the subscript. So the first frame that shows a large photograph can take longer than the ones after it. A load that makes a smaller picture decodes when it is called.
 
 <a name="drawimage"></a>
 
@@ -60,33 +82,39 @@ photo = try? loadImage("/Users/me/Pictures/leaf.png")
 ```swift
 drawImage(_ image: Image, _ x: Double, _ y: Double)
 drawImage(_ image: Image, corner: Vector2)
+drawImage(_ image: Image, center: Vector2)
 drawImage(_ image: Image, _ x: Double, _ y: Double, _ width: Double, _ height: Double)
+drawImage(_ image: Image, corner: Vector2, width: Double, height: Double)
+drawImage(_ image: Image, center: Vector2, width: Double, height: Double)
 drawImage(_ image: Image, in rect: Rectangle)
 ```
 
-Draw `image` with its top-left corner at `(x, y)`. You can also pass a `Vector2` you already hold as `corner:`, the same anchor label `drawRect` uses. The first two forms draw the image at its native pixel size. The scalar box form stretches it to fill a `width`×`height` box, and the [`Rectangle`](../Drawing/Geometry.md#rectangle) form does the same with a value you can pass around.
+Draw `image` with its top-left corner at `(x, y)`. You can also pass a `Vector2` you already hold, as `corner:` or as `center:`, the same anchor labels `drawRect` uses. The first three forms draw the image at its native pixel size. The box forms stretch it to fill a `width`×`height` box, and the [`Rectangle`](../Drawing/Geometry.md#rectangle) form does the same with a value you can pass around.
 
 ```swift
 drawImage(logo, 40, 40)                       // native size, top-left at (40, 40)
 drawImage(logo, 40, 40, 200, 200)             // scaled into a 200×200 box
-drawImage(logo, in: Rectangle(center: c, width: 200, height: 200))
+drawImage(sprite, center: position)           // native size, its middle on the point
+drawImage(logo, center: c, width: 200, height: 200)
 ```
 
-The image follows the transform stack, so `translate` / `rotate` / `scale` move and warp it. The pivot is wherever you have set the origin:
+The image follows the transform stack, so `translate` / `rotate` / `scale` move and warp it. The pivot is wherever you have set the origin, so a picture drawn by its center turns about its own middle:
 
 ```swift
 withState {
     translate(width / 2, height / 2)
     rotate(time * 0.2)
-    drawImage(logo, in: Rectangle(center: Vector2(0, 0), width: 300, height: 300))
+    drawImage(logo, center: .zero, width: 300, height: 300)
 }
 ```
+
+**At its own size, on whole pixels.** Draw a picture at its native size, with no transform set and its corner on a whole number. On the canvas, or on a layer kept at full scale, each of its pixels then lands on one pixel and shows what it holds. At a fractional position, or under a turn or a scale, each pixel blends the picture's pixels around it, or takes the nearest one under [`imageSampling(.nearest)`](#imagesampling). A picture with an odd side drawn by its `center:` on a whole number sits half a pixel off along that side. Add a half to the center on that axis only, or draw the picture by its corner. A picture [larger than a texture](#image) is drawn through a smaller copy, so it never shows its own pixels one for one.
 
 The image is recorded in call order with everything else. So a shape drawn after `drawImage` paints over it, and one drawn before sits behind it.
 
 **Many draws of one picture.** Draws of the same image one after another reach the GPU as a single draw call. A field of ten thousand sprites cut from one sheet is one call, where ten thousand pictures of their own are ten thousand. The run ends when something else is drawn or the image changes. A change of blend mode, [`imageSampling`](#imagesampling), or `depth` ends it too, and so does a layer, clip, or overlay block opening or closing. A draw that names [a source rectangle](#part-of-a-picture) and one that does not are separate runs: cells join cells, and whole pictures join whole pictures. A tint and a transform ride with each draw and end nothing. So draw the sprites of one sheet together, and keep the things drawn between them for before or after.
 
-**Drawn smaller than its own size.** A loaded image keeps a set of smaller copies of itself, called a mip chain. When you draw the image smaller than its own size, Ollin samples those copies. So a photograph drawn at a quarter of its size still shows the whole photograph, not one pixel in four picked out of the original. The copies are averaged in linear light, so the tone does not shift. When you draw the image at its own size or larger, nothing changes. Pixels the sketch wrote itself through [`image[x, y]`](#pixels) keep the single level they uploaded with. The details are under [textures](../3D/3D.md#texture-filtering).
+**Drawn smaller than its own size.** A loaded image keeps a set of smaller copies of itself, called a mip chain. When you draw the image smaller than its own size, Ollin samples those copies. So a photograph drawn at a quarter of its size still shows the whole photograph, not one pixel in four picked out of the original. The copies are averaged in linear light, so the tone holds where a side halves evenly. A side that does not (an odd one, at any step down) can lose part of a fine pattern there, and its tone with it. When you draw the image at its own size or larger, nothing changes. Pixels the sketch wrote itself through [`image[x, y]`](#pixels) keep the single level they uploaded with. The details are under [textures](../3D/3D.md#texture-filtering).
 
 <a name="fit"></a>
 
@@ -145,7 +173,7 @@ let tile = Rectangle(x: Double(column) * 16, y: Double(row) * 16, width: 16, hei
 drawImage(tiles, in: Rectangle(x: x, y: y, width: 48, height: 48), source: tile)
 ```
 
-**The draw reads only inside the part.** Drawing a picture larger than itself blends neighboring pixels to fill the space between them. At the edge of a cell, the neighbor belongs to the next frame, so a magnified sprite would pick up a thin line of the cell beside it. The source rectangle holds the read half a pixel inside its own edges, the way a picture's own edge is held, so a cell drawn at its own size or larger looks exactly like the same cell cropped out with [`cropped(x:y:width:height:)`](#image) and drawn whole. Drawn smaller than itself, a picture reads its [smaller copies](#drawimage), and those average across the edges between cells. A sheet that leaves a few pixels of space around each cell keeps those clean too.
+**The draw reads only inside the part.** Drawing a picture larger than itself blends neighboring pixels to fill the space between them. At the edge of a cell, the neighbor belongs to the next frame, so a magnified sprite would pick up a thin line of the cell beside it. The source rectangle holds the read half a pixel inside its own edges, the way a picture's own edge is held, so a cell drawn at its own size or larger never shows its neighbors, and looks like the same cell cropped out with [`cropped(x:y:width:height:)`](#image) and drawn whole. Drawn smaller than itself, a picture reads its [smaller copies](#drawimage), and those average across the edges between cells. Space around each cell keeps those cleaner, for about as many halvings as the space allows: two pixels for half size, four for a quarter.
 
 The part of the rectangle that runs off the picture draws nothing, as if the picture were surrounded by empty space. The part that is on it lands where it would have, so a source rectangle half past the right edge fills the left half of the box.
 
@@ -221,18 +249,21 @@ It is drawing state beside `tint`, so `withState { }` saves and restores it, and
 Image(contentsOf url: URL) throws
 Image(data: Data) throws
 Image(resource name: String, withExtension ext: String?, in bundle: Bundle) throws
+Image(contentsOf url: URL, maxSide: Int) throws
+Image(data: Data, maxSide: Int) throws
+Image(resource name: String, withExtension ext: String?, in bundle: Bundle, maxSide: Int) throws
 Image(cgImage: CGImage)
 Image(width: Int, height: Int, color: Color = .clear)
-Image(width: Int, height: Int, premultipliedRGBA: [UInt8])
+Image(width: Int, height: Int, premultipliedRGBA: [UInt8]) throws
 ```
 
-`Image` is the typed value `drawImage` takes. It is a reference type that owns a GPU texture, so it is identified by the object itself, not by its contents. The three loading initializers throw a `FileError`: `missing` when the file or resource is not there, `unreadable` when the bytes are not a decodable image. Every image reports its pixel `width` / `height` as `Int`s, and its `size` as the same pair in a `Vector2`. The `Vector2` form works with the geometry helpers, so `Rectangle(fitting: image.size, in: bounds)` letterboxes the image.
+`Image` is the type `drawImage` takes. It is a class that owns its pixels and a GPU texture, so two variables can name one picture, and an edit made through either shows through both. The three loading initializers throw a `FileError`: `missing` when the file or resource is not there, `unreadable` when the bytes are not a decodable image. Each has a twin that takes [`maxSide`](#loadimage) for a smaller picture, and [what a file becomes](#file) holds for all of them. Every image reports its pixel `width` / `height` as `Int`s, and its `size` as the same pair in a `Vector2`. The `Vector2` form works with the geometry helpers, so `Rectangle(fitting: image.size, in: bounds)` letterboxes the image.
 
-`Image(width:height:color:)` makes a blank `width`×`height` image filled with `color`, which is transparent by default. You can then [author it from scratch](#pixels) pixel by pixel instead of loading a file. Each side is held to `Image.maxSide`, 16,384 pixels, which is the largest texture the GPU holds; `resized` holds its sides the same way.
+`Image(width:height:color:)` makes a blank `width`×`height` image filled with `color`, which is transparent by default. You can then [author it from scratch](#pixels) pixel by pixel instead of loading a file. The image is the size you ask for while it has no more pixels than the largest texture the GPU holds, which is `Image.maxSide` on a side, 16,384 by 16,384. Past that many pixels it keeps its shape and is smaller, its longer side 16,384, and Ollin says so once on standard error. A side of zero or less is one pixel. `resized` holds the size it is asked for the same way.
 
-A file can hold a picture larger than that, and so can bytes you hand over whole. It loads, keeps its own `width` and `height`, and reads through the subscript at full size. The GPU draws it through a copy that fits a texture, so a box and a part of the picture mean what they always did, and Ollin says so once on standard error. The copy is a little softer than the picture where it is drawn near its full size, so a part of it is no longer exact to the pixel.
+A picture can be longer than 16,384 pixels on one side: a blank one of 40,000 by 2, a wide file, or bytes you hand over whole. It keeps its own `width` and `height`, and reads through the subscript at full size. The GPU draws it through a copy that fits a texture, so a box and a part of the picture mean what they always did, and Ollin says so once on standard error. The copy is a little softer than the picture where it is drawn near its full size, so a part of it is no longer exact to the pixel.
 
-`Image(width:height:premultipliedRGBA:)` wraps pixels you have already produced in bulk: `width × height × 4` RGBA bytes with premultiplied alpha, rows top to bottom. The buffer becomes the image's own pixels with no decode or conversion, because the GPU texture uploads straight from it. That makes it the fast path for images you generate every frame. The initializer returns `nil` when the byte count does not match the dimensions.
+`Image(width:height:premultipliedRGBA:)` wraps pixels you have already produced in bulk: `width × height × 4` RGBA bytes with premultiplied alpha, rows top to bottom. The buffer becomes the image's own pixels with no decode or conversion, because the GPU texture uploads straight from it. That makes it the fast path for images you generate every frame. It throws an `unreadable` `FileError` when the bytes are not a picture of that size. For a count that does not match, the sentence names the count the size needs and the count it was given. Write `try!` where the two match by construction.
 
 Load a bundled asset with the `resource:` initializer. `in:` has no default on purpose, because a default argument would resolve to *Ollin's* bundle and never yours. So pass `.module` from the target that bundles the file:
 
@@ -242,7 +273,7 @@ let texture = try? Image(resource: "paper", withExtension: "png", in: .module)
 
 `currentCGImage()` is the pixels as they stand now, edits through the `[x, y]` subscript included, where `cgImage` is always the original decode. It is what interop that must see the live pixels (Vision, Core Image) should ask for. `Image(cgImage:)` goes the other way and wraps a `CGImage` you already have in memory. It can be one you rendered yourself, decoded elsewhere, or built procedurally, so anything that produces a `CGImage` becomes drawable.
 
-`resized(width:height:)` hands back a copy at another pixel size, resampled with high-quality interpolation. It is the call to make before handing a large picture to something that reads every pixel, such as a stipple, a dither, a mosaic, or a string-art winding, which want a copy of a few hundred pixels a side. It reads the CPU pixels, so it applies to a picture decoded from a file or authored pixel by pixel; an image wrapping a live texture comes back as a blank of the requested size, and a layer is read first through its [`snapshot()`](Effects.md#snapshot). Setup-time work, so keep the result.
+`resized(width:height:)` hands back a copy at another pixel size, resampled with high-quality interpolation. It is the call to make before handing a large picture to something that reads every pixel, such as a stipple, a dither, a mosaic, or a string-art winding, which want a copy of a few hundred pixels a side. It reads the CPU pixels, so it applies to a picture decoded from a file or authored pixel by pixel. A picture the GPU holds (a layer's `image`, a compute texture, a live feed) has none, so it comes back as a blank, and Ollin says so once on standard error. Read a layer first through its [`snapshot()`](Effects.md#snapshot), which is a picture with pixels. The same holds for `cropped`. Setup-time work, so keep the result.
 
 ```swift
 let small = SamplePhoto.scarf.load().resized(width: 300, height: 300)
@@ -257,7 +288,7 @@ let corner = photo.cropped(x: 0, y: 0, width: 512, height: 512)
 
 For a picture to try any of this on, `import OllinSamplePhotos` bundles [twenty pictures](./SamplePhotos.md) with their credits.
 
-**Transparency works.** Ollin honors a PNG's alpha channel, so transparent regions show what is behind them, and the edges composite cleanly.
+**Transparency works.** Ollin honors a PNG's alpha channel, so transparent regions show what is behind them. A soft edge or a half-clear region of a light color comes out darker than the same color drawn as a shape at that alpha. A file's color is multiplied by its coverage as the numbers the file stores, not as light.
 
 <a name="pixels"></a>
 
@@ -301,9 +332,9 @@ final class PixelArt: Sketch {
 }
 ```
 
-A write shows on the next `drawImage`, because the GPU texture rebuilds from the edited pixels at that point. That rebuild is why you should author in `setup()` when you can, rather than rewriting the whole image every frame. Reading is cheap once the first access has decoded the pixels.
+A write shows wherever the picture is drawn in the frame it is made in, draws recorded before the write included: the frame is drawn after `draw()` returns, from the pixels as they stand then. The GPU texture rebuilds from the edited pixels at that point. That rebuild is why you should author in `setup()` when you can, rather than rewriting the whole image every frame. Reading is cheap once the first access has decoded the pixels.
 
-Colors pass through the image's premultiplied storage, so a translucent color that is written and then read back can shift by a step of `1/255`. Reading ignores [`tint`](#tint), so a get returns the stored color, never the tinted one.
+Colors pass through the image's premultiplied storage at eight bits, so a translucent color that is written and then read back can shift. The shift is at most a step of `1/255` near full alpha and can grow as alpha falls, since a channel multiplied by a small alpha has few levels left to hold it. Reading ignores [`tint`](#tint), so a get returns the stored color, never the tinted one.
 
 Only a picture held in memory has pixels to read. An image the GPU fills, such as a layer's `image` or a compute texture's, reads `.clear` at every point. A write to one is ignored, because what gets drawn is its texture.
 

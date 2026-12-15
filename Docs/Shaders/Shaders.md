@@ -91,7 +91,7 @@ for phase in sync.phases {
 }
 let data = makeRenderTarget(width: 30, height: 38)
 withTarget(data) {
-    if let cells = Image(width: 30, height: 38, premultipliedRGBA: bytes) { drawImage(cells, 0, 0) }
+    if let cells = try? Image(width: 30, height: 38, premultipliedRGBA: bytes) { drawImage(cells, 0, 0) }
 }
 ```
 

@@ -43,7 +43,7 @@ final class SurfaceMaps: Sketch {
                 bytes[i + 2] = UInt8(max(0, min(255, b * 255)))
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// A green-up normal map from a height function (the NormalMaps recipe).
@@ -63,7 +63,7 @@ final class SurfaceMaps: Sketch {
                 bytes[i + 3] = 255
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// A tiling patch mask: 1 inside soft blobs seeded at low-discrepancy

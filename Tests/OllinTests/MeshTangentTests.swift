@@ -225,7 +225,7 @@ private final class TangentProbe: Sketch {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b; bytes[i + 3] = 255
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     /// Left half tilts -x (red 25), right half +x (red 230), z at 204.
@@ -240,7 +240,7 @@ private final class TangentProbe: Sketch {
                 bytes[i + 3] = 255
             }
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     private func quad() -> Mesh {

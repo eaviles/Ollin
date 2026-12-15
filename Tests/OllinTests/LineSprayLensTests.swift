@@ -674,7 +674,7 @@ struct LineSprayLensTests {
                 bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v; bytes[i + 3] = 255
             }
         }
-        return Image(width: width, height: height, premultipliedRGBA: bytes)!
+        return try! Image(width: width, height: height, premultipliedRGBA: bytes)
     }
 }
 

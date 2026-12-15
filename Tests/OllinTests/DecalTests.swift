@@ -26,7 +26,7 @@ struct DecalTests {
             bytes[i] = UInt8(Double(r) * a); bytes[i + 1] = UInt8(Double(g) * a)
             bytes[i + 2] = UInt8(Double(b) * a); bytes[i + 3] = alpha
         }
-        return Image(width: width, height: height, premultipliedRGBA: bytes)!
+        return try! Image(width: width, height: height, premultipliedRGBA: bytes)
     }
 
     // MARK: - The value type and the frame list
@@ -231,7 +231,7 @@ private final class DecalProbe: Sketch {
         for i in stride(from: 0, to: bytes.count, by: 4) {
             bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b
         }
-        return Image(width: 8, height: 8, premultipliedRGBA: bytes)!
+        return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
     /// A red disc on a fully transparent field.
@@ -246,13 +246,13 @@ private final class DecalProbe: Sketch {
                 bytes[i] = 255; bytes[i + 3] = 255
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// A fully transparent image.
     private static func clearImage() -> Image {
-        Image(width: 8, height: 8,
-              premultipliedRGBA: [UInt8](repeating: 0, count: 8 * 8 * 4))!
+        try! Image(width: 8, height: 8,
+              premultipliedRGBA: [UInt8](repeating: 0, count: 8 * 8 * 4))
     }
 
     private func floor() -> Mesh {

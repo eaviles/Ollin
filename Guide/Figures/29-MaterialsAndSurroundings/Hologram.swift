@@ -26,7 +26,7 @@ final class Hologram: Sketch {
                 bytes[i + 2] = UInt8((n.z * 0.5 + 0.5) * 255)
             }
         }
-        crumple = Image(width: size, height: size, premultipliedRGBA: bytes)
+        crumple = try? Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     override func draw() {

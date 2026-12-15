@@ -4289,9 +4289,27 @@ open class Sketch {
         drawer.drawImage(image, in: Rectangle(x: corner.x, y: corner.y,
                                               width: Double(image.width), height: Double(image.height)))
     }
+    /// Draw `image` at its native pixel size, centered on `center`: the anchor a
+    /// sprite is placed by, and the point it turns about once the origin is
+    /// moved there. A picture with an odd side centered on a whole number lands
+    /// half a pixel off the pixel grid along that side and reads a little soft;
+    /// add a half to the center on that axis only, or draw it by its corner.
+    public func drawImage(_ image: Image, center: Vector2) {
+        drawer.drawImage(image, in: Rectangle(center: center, width: Double(image.width),
+                                              height: Double(image.height)))
+    }
     /// Draw `image` scaled to fill a `width`×`height` box with its top-left at `(x, y)`.
     public func drawImage(_ image: Image, _ x: Double, _ y: Double, _ width: Double, _ height: Double) {
         drawer.drawImage(image, in: Rectangle(x: x, y: y, width: width, height: height))
+    }
+    /// Draw `image` scaled to fill a `width`×`height` box with its top-left at
+    /// `corner`, the `Vector2` twin of ``Sketch/drawImage(_:_:_:_:_:)``.
+    public func drawImage(_ image: Image, corner: Vector2, width: Double, height: Double) {
+        drawer.drawImage(image, in: Rectangle(x: corner.x, y: corner.y, width: width, height: height))
+    }
+    /// Draw `image` scaled to fill a `width`×`height` box centered on `center`.
+    public func drawImage(_ image: Image, center: Vector2, width: Double, height: Double) {
+        drawer.drawImage(image, in: Rectangle(center: center, width: width, height: height))
     }
     /// Draw `image` into `rect`, choosing what happens when the two do not have
     /// the same shape: `.stretch` squashes it, `.contain` puts the whole picture

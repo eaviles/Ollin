@@ -3365,14 +3365,18 @@ enum WebPlayer {
       function drawQuads(quad, count, tex, blend, kind, w, h, quadOffset, flip, item) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
-        // A picture drawn under imageSampling(.nearest) carries a 1 after its
-        // bounds: its enlarged pixels read as hard squares, as the Mac's pixel
-        // sampler reads them, and the next draw of the same picture sets the
-        // filter back for itself. Reduction stays linear through the levels.
+        // A picture or a layer drawn under imageSampling(.nearest) carries a 1
+        // after its bounds: its enlarged pixels read as hard squares, as the
+        // Mac's pixel sampler reads them. The next draw of a picture sets the
+        // filter for itself. A layer's texture is read by other passes as
+        // well, so its filter goes back to linear as soon as the draw is made.
+        // Reduction stays linear either way.
+        var nearest = kind !== 'glyph' && item && item.length >= 10 && item[9];
         if (kind === 'picture') {
-          var nearest = item && item.length >= 10 && item[9];
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
         }
+        var hardLayer = kind === 'layer' && nearest;
+        if (hardLayer) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         if (kind === 'glyph') {
           gl.useProgram(glyphProgram());
           gl.uniform2f(gViewport, w, h);
@@ -3396,6 +3400,7 @@ enum WebPlayer {
         gl.bufferData(gl.ARRAY_BUFFER, scratch.subarray(at, at + count * Q), gl.DYNAMIC_DRAW);
         gl.drawArrays(gl.TRIANGLES, 0, count * 6);
         gl.bindVertexArray(null);
+        if (hardLayer) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       }
       // The composed fields at group `start`, `count` of them, each its own draw:
       // the group's rows as uniforms, its program in the node block.

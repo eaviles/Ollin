@@ -47,8 +47,8 @@ final class PixelSampling: Sketch {
             for col in 0..<cells {
                 let u = (Double(col) + 0.5) / Double(cells)
                 let v = (Double(row) + 0.5) / Double(cells)
-                let c = source[Int(u * Double(source.width - 1)),
-                               Int(v * Double(source.height - 1))]
+                let c = source[Int(u * Double(source.width)),
+                               Int(v * Double(source.height))]
                 let brightness = c.red * 0.2126 + c.green * 0.7152 + c.blue * 0.0722
                 fill(c)
                 drawCircle(right.x + (Double(col) + 0.5) * cell,

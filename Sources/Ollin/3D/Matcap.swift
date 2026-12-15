@@ -200,7 +200,7 @@ public struct Matcap {
                 bytes[i + 2] = encode(b); bytes[i + 3] = 255
             }
         }
-        let image = Image(width: n, height: n, premultipliedRGBA: bytes)
+        let image = (try? Image(width: n, height: n, premultipliedRGBA: bytes))
             ?? Image(width: 1, height: 1, color: baseColor)
         return Matcap(image)
     }

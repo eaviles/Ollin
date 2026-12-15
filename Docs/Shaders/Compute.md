@@ -219,6 +219,8 @@ let single = ComputeTexture(width: 256, height: 256, format: .r32Float)
 // the other formats: .r16Float, .rgba8Unorm, .rgba32Float
 ```
 
+A size past the largest texture the GPU makes (`Image.maxSide`, 16,384 on a side) is fitted to it with its shape kept. Read `width` and `height` back from the texture when the numbers you asked for could be that large. A `Simulation` and a `Physarum` take their grid from their textures the same way.
+
 You can run a kernel that **writes** a texture, one thread per texel, with the write texture bound at `texture(0)`. You can also run one that **reads one texture and writes another**. That is the ping-pong form, where `texture(0)` is the source and `texture(1)` is the destination:
 
 ```swift

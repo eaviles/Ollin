@@ -9,7 +9,7 @@ enum StageCamera {
 }
 
 // A frame's three parts, a frame, and where the captures stand and look.
-let color = Image(width: 240, height: 180, premultipliedRGBA: [UInt8](repeating: 0, count: 240 * 180 * 4))!
+let color = try! Image(width: 240, height: 180, premultipliedRGBA: [UInt8](repeating: 0, count: 240 * 180 * 4))
 let depths = [Float](repeating: 0, count: 240 * 180)
 let intrinsics = CameraIntrinsics(fx: 210, fy: 210, cx: 120, cy: 90, width: 240, height: 180)
 let room = Vector3(-0.1, 0.4, -1.2)

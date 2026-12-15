@@ -35,8 +35,8 @@ final class TypeMosaic: Sketch {
             for col in 0..<columns {
                 let u = (Double(col) + 0.5) / Double(columns)
                 let v = (Double(row) + 0.5) / Double(rows)
-                let c = source[Int(u * Double(source.width - 1)),
-                               Int(v * Double(source.height - 1))]
+                let c = source[Int(u * Double(source.width)),
+                               Int(v * Double(source.height))]
                 let brightness = c.red * 0.2126 + c.green * 0.7152 + c.blue * 0.0722
 
                 // Bright pixels get big letters; a slow noise field makes the

@@ -36,7 +36,7 @@ struct DataLayerReadTests {
                         let b = marks[i] ? UInt8((v * 255).rounded()) : 0
                         bytes += [b, b, b, 255]
                     }
-                    if let strip = Image(width: 4, height: 1, premultipliedRGBA: bytes) {
+                    if let strip = try? Image(width: 4, height: 1, premultipliedRGBA: bytes) {
                         drawImage(strip, 0, 0)
                     }
                 } else {

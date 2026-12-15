@@ -629,8 +629,8 @@ struct LightAccumulationTests {
     /// A drawn or loaded aperture is the same aperture only while it is the
     /// same picture, which is what a lens compares to know it changed.
     @Test func anApertureIsThePictureItWasGiven() throws {
-        let one = try #require(Image(width: 4, height: 4, premultipliedRGBA: [UInt8](repeating: 255, count: 64)))
-        let two = try #require(Image(width: 4, height: 4, premultipliedRGBA: [UInt8](repeating: 255, count: 64)))
+        let one = try Image(width: 4, height: 4, premultipliedRGBA: [UInt8](repeating: 255, count: 64))
+        let two = try Image(width: 4, height: 4, premultipliedRGBA: [UInt8](repeating: 255, count: 64))
         #expect(Aperture.picture(one) == Aperture.picture(one))
         #expect(Aperture.picture(one) != Aperture.picture(two), "same pixels, different picture")
         #expect(Aperture.picture(one) != .round)
@@ -710,7 +710,7 @@ struct LightAccumulationTests {
                     bytes[i] = 255; bytes[i + 1] = 255; bytes[i + 2] = 255; bytes[i + 3] = 255
                 }
             }
-            return try #require(Image(width: side, height: side, premultipliedRGBA: bytes))
+            return try Image(width: side, height: side, premultipliedRGBA: bytes)
         }
         func ink(_ aperture: Aperture) throws -> Double {
             let sketch = AperturePointSketch()
@@ -2131,7 +2131,7 @@ final class DrawnInputSpraySketch: Sketch {
         if halfOpen {
             for y in 0 ..< 32 { for x in 16 ..< 32 { for c in 0 ..< 3 { bytes[(y * 32 + x) * 4 + c] = 0 } } }
         }
-        loaded = Image(width: 32, height: 32, premultipliedRGBA: bytes)
+        loaded = try? Image(width: 32, height: 32, premultipliedRGBA: bytes)
         switch input {
         case .drawnOpening, .loadedOpening:
             let dot = Vector3(0, 0, 0)

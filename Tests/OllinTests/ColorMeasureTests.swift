@@ -175,7 +175,7 @@ struct ColorMeasureTests {
     @Test func everyByteLandsInItsOwnBin() throws {
         var bytes: [UInt8] = []
         for v in 0 ..< 256 { bytes += [UInt8(v), UInt8(255 - v), UInt8(v / 2), 255] }
-        let image = try #require(Image(width: 16, height: 16, premultipliedRGBA: bytes))
+        let image = try Image(width: 16, height: 16, premultipliedRGBA: bytes)
         let red = image.histogram(of: .red)
         #expect(red.total == 256)
         #expect(red.counts == [Int](repeating: 1, count: 256))
@@ -211,7 +211,7 @@ struct ColorMeasureTests {
     @Test func alphaIsDividedOut() throws {
         // Opaque white, half-covered white (premultiplied 128), and clear.
         let bytes: [UInt8] = [255, 255, 255, 255, 128, 128, 128, 128, 0, 0, 0, 0]
-        let image = try #require(Image(width: 3, height: 1, premultipliedRGBA: bytes))
+        let image = try Image(width: 3, height: 1, premultipliedRGBA: bytes)
         let red = image.histogram(of: .red, bins: 4)
         #expect(red.counts == [1, 0, 0, 2])
         let light = image.histogram(of: .lightness, bins: 4)
@@ -224,7 +224,7 @@ struct ColorMeasureTests {
     @Test func percentilesReadTheCumulativeCount() throws {
         var bytes: [UInt8] = []
         for v in 0 ..< 256 { bytes += [UInt8(v), UInt8(v), UInt8(v), 255] }
-        let ramp = try #require(Image(width: 256, height: 1, premultipliedRGBA: bytes))
+        let ramp = try Image(width: 256, height: 1, premultipliedRGBA: bytes)
         let h = ramp.histogram(of: .red)
         #expect(abs(h.percentile(0.5) - 0.5) < 1e-12)
         #expect(h.percentile(0) == 0)

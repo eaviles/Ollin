@@ -96,7 +96,7 @@ final class Rockslide: Sketch {
             pixels.append(UInt8((c.blue * 255).rounded()))
             pixels.append(255)
         }
-        let texture = Image(width: field.columns, height: field.rows,
+        let texture = try? Image(width: field.columns, height: field.rows,
                             premultipliedRGBA: pixels)
         let mesh = field.mesh(width: landWidth, depth: landDepth, height: landHeight)
         guard let texture else { return mesh }

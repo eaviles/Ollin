@@ -10,9 +10,9 @@ import Ollin
 ///
 /// A cell reads only inside its rectangle, so the coin drawn twice its size never
 /// picks up the edge of the coin beside it on the sheet. The coins also keep a
-/// margin inside their cells, which is what keeps the half-size one clean: drawn
-/// smaller than itself, a picture reads its smaller levels, and those average
-/// across the edges between cells.
+/// margin inside their cells, which is the habit to keep for any sheet: a
+/// picture that carries smaller levels reads them when it is drawn smaller than
+/// itself, and those average across the edges between cells.
 ///
 /// See Docs/Drawing/Images.md.
 @main

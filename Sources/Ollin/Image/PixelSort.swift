@@ -134,7 +134,7 @@ public extension Image {
         pixels.withUnsafeBytes { raw in
             output.withUnsafeMutableBytes { $0.copyMemory(from: raw) }
         }
-        return Image(width: width, height: height, premultipliedRGBA: output) ?? self
+        return (try? Image(width: width, height: height, premultipliedRGBA: output)) ?? self
     }
 }
 

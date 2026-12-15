@@ -148,8 +148,8 @@ private final class SeededField: Sketch {
 @MainActor
 private final class FlatKinds: Sketch {
     var order = DrawOrder.layersOnly
-    private let swatch = Image(width: 4, height: 4,
-                               premultipliedRGBA: (0 ..< 16).flatMap { [UInt8($0 * 16), 80, 200, 255] })!
+    private let swatch = try! Image(width: 4, height: 4,
+                               premultipliedRGBA: (0 ..< 16).flatMap { [UInt8($0 * 16), 80, 200, 255] })
 
     static func make(_ order: DrawOrder) -> FlatKinds {
         let sketch = FlatKinds()

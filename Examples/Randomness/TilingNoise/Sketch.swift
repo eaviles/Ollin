@@ -18,8 +18,8 @@ import Ollin
 final class TilingNoise: Sketch {
 
     let side = 150.0
-    var plain = Image(width: 1, height: 1, premultipliedRGBA: [0, 0, 0, 255])!
-    var tiled = Image(width: 1, height: 1, premultipliedRGBA: [0, 0, 0, 255])!
+    var plain = try! Image(width: 1, height: 1, premultipliedRGBA: [0, 0, 0, 255])
+    var tiled = try! Image(width: 1, height: 1, premultipliedRGBA: [0, 0, 0, 255])
 
     /// A grayscale picture from a function of the tile's own coordinates.
     func picture(size: Int, _ shade: (Double, Double) -> Double) -> Image {
@@ -32,7 +32,7 @@ final class TilingNoise: Sketch {
                 bytes[i] = g; bytes[i + 1] = g; bytes[i + 2] = g
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     override func setup() {

@@ -58,7 +58,7 @@ override func setup() {
 
 ##### A file that will not load
 
-`setup()` is where a sketch loads what it draws, and every loader that reads a file, a bundled resource, or bytes throws a `FileError` when it cannot: `loadImage`, `loadMesh`, `loadScene`, `loadSVG`, `loadPalette`, `loadTable`, `loadJSON`, and the initializers under them, the fonts, IES and ICC profiles, and `ComputeKernel`. The mesh and scene writers throw one too. `setup()` does not throw, so choose one of two answers for each file:
+`setup()` is where a sketch loads what it draws, and every loader that reads a file, a bundled resource, or bytes throws a `FileError` when it cannot: `loadImage`, `loadMesh`, `loadScene`, `loadSVG`, `loadPalette`, `loadTable`, `loadJSON`, and the initializers under them, the fonts, IES and ICC profiles, and `ComputeKernel`. The mesh and scene writers throw one too. `setup()` may throw, so choose one of two answers for each file:
 
 ```swift
 final class Poster: Sketch {

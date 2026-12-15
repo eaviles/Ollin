@@ -306,7 +306,7 @@ struct PathTraceTests {
                     bytes.append(255)
                 }
             }
-            return Image(width: 64, height: 64, premultipliedRGBA: bytes)!
+            return try! Image(width: 64, height: 64, premultipliedRGBA: bytes)
         }()
 
         private func shadowSet(pane: (Color, Material)) {
@@ -603,7 +603,7 @@ struct PathTraceTests {
             var bytes = [UInt8]()
             bytes.reserveCapacity(16 * 16 * 4)
             for _ in 0..<(16 * 16) { bytes.append(contentsOf: [r, g, b, 255]) }
-            return Image(width: 16, height: 16, premultipliedRGBA: bytes)!
+            return try! Image(width: 16, height: 16, premultipliedRGBA: bytes)
         }
 
         /// A normal map whose left half leans 45° one way along u and whose right
@@ -620,7 +620,7 @@ struct PathTraceTests {
                     bytes.append(255)
                 }
             }
-            return Image(width: 64, height: 64, premultipliedRGBA: bytes)!
+            return try! Image(width: 64, height: 64, premultipliedRGBA: bytes)
         }()
 
         /// Metallic-roughness, glTF packing: roughness 102/255 = 0.4 in g,
@@ -892,7 +892,7 @@ struct PathTraceTests {
                     bytes.append(contentsOf: [v, v, v, 255])
                 }
             }
-            return Image(width: 64, height: 64, premultipliedRGBA: bytes)!
+            return try! Image(width: 64, height: 64, premultipliedRGBA: bytes)
         }()
 
         /// The one light: small, bright, and off to the side, which is the shape

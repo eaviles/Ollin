@@ -19,9 +19,9 @@ struct ImageSamplingTests {
         [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255],
     ]
     static func cellColor(_ x: Int, _ y: Int) -> [UInt8] { corners[(x + y * 3) % 8] }
-    static let picture = Image(width: 4, height: 4, premultipliedRGBA: (0 ..< 16).flatMap { i in
+    static let picture = try! Image(width: 4, height: 4, premultipliedRGBA: (0 ..< 16).flatMap { i in
         cellColor(i % 4, i / 4) + [255]
-    })!
+    })
 
     /// Draws the picture at `scale` times its size, under one sampling, and
     /// gives the second draw its own state block to show the block puts the

@@ -319,7 +319,7 @@ public struct OverlappingWFC: Sendable {
             bytes[i * 4 + 2] = UInt8((word >> 8) & 0xFF)
             bytes[i * 4 + 3] = UInt8(word & 0xFF)
         }
-        return Image(width: n, height: n, premultipliedRGBA: bytes) ?? Image(width: n, height: n)
+        return (try? Image(width: n, height: n, premultipliedRGBA: bytes)) ?? Image(width: n, height: n)
     }
 
     /// How often pattern `index` occurred in the sample, which is how likely it
@@ -393,7 +393,7 @@ public struct OverlappingWFC: Sendable {
                 bytes[i + 3] = UInt8(word & 0xFF)
             }
         }
-        return Image(width: width, height: height, premultipliedRGBA: bytes)
+        return try? Image(width: width, height: height, premultipliedRGBA: bytes)
     }
 
     // MARK: - The solver

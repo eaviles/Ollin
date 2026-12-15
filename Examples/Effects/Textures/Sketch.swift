@@ -152,7 +152,7 @@ final class Textures: Sketch {
                                            UInt8((c.blue * 255).rounded()), 255])
             }
         }
-        return Image(width: field.columns, height: field.rows, premultipliedRGBA: pixels)
+        return (try? Image(width: field.columns, height: field.rows, premultipliedRGBA: pixels))
             ?? Image(width: field.columns, height: field.rows, color: .white)
     }
 }

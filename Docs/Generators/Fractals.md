@@ -112,6 +112,14 @@ drawImage(renderer.image(), in: canvasRectangle)
 
 A plate this deep is meant to be watched as it builds up, and the `Renderer` is the live form, holding the `buddhabrot` it is developing. `quality` on the one-shot `render` is orbit samples per output pixel, sized for small stills and tests. `gamma` at its default 2 lifts the faint structure. Developing the plate normalizes each channel to a percentile ceiling, so a few hot pixels near the antenna cannot dim the plate. Both forms are deterministic for a fixed seed and sample count.
 
+<a name="sizes"></a>
+
+**Sizes, and numbers that are not numbers.** A flame or a Buddhabrot is the size you ask for while it has no more pixels than the largest texture, 16,384 by 16,384. Past that it keeps its shape and is smaller, as a [blank picture](../Drawing/Images.md#image) is. A flame's `supersample` drops to 2 or 1 when its histogram would pass that count, said once on standard error.
+
+Neither one stops the sketch over a number. A `quality` that is not a number takes no samples, and a window that is not one catches no points. A `gamma`, a `vibrancy`, or a `brightness` that is not a number takes its lowest value. A transform's `color` is held to 0 to 1, and one that is not a number is 0.
+
+A point a flame's maps throw past any number is lost: the orbit starts again, and the point takes nothing from the samples asked for. After ten thousand lost in a row, each further lost point takes one sample, until a point lands. So a flame that loses every point ends its slice, and slices still add up: two of `n` samples draw what one of `2n` draws.
+
 <a name="inversion"></a>
 
 #### inversionLimitSet

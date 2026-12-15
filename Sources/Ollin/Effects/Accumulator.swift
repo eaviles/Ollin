@@ -116,14 +116,14 @@ public final class Accumulator {
     private var passesNotYetAdded = 0
 
     /// Pixel dimensions of the backing textures (logical size × `scale`, ≥ 1).
-    var pixelWidth: Int { max(1, Int((Double(width) * scale).rounded())) }
-    var pixelHeight: Int { max(1, Int((Double(height) * scale).rounded())) }
+    var pixelWidth: Int { RenderTarget.pixels(width, at: scale) }
+    var pixelHeight: Int { RenderTarget.pixels(height, at: scale) }
 
     init(width: Int, height: Int, scale: Double, drawer: Drawer?,
          precision: LayerPrecision = .float16) {
-        self.width = max(1, width)
-        self.height = max(1, height)
-        self.scale = min(4, max(0.05, scale))
+        // The size and the scale its layers are kept at, so each pair is one.
+        (self.width, self.height) = RenderTarget.heldLogical(width: width, height: height)
+        self.scale = RenderTarget.fittedScale(min(4, max(0.05, scale)), width: self.width, height: self.height)
         self.precision = precision
         self.drawer = drawer
         self.writeLayer = RenderTarget(width: self.width, height: self.height,

@@ -108,8 +108,8 @@ public extension Image {
             currentHeight = targetHeight
         }
 
-        return Image(width: currentWidth, height: currentHeight,
-                     premultipliedRGBA: unpackWords(words)) ?? self
+        return (try? Image(width: currentWidth, height: currentHeight,
+                           premultipliedRGBA: unpackWords(words))) ?? self
     }
 
     /// The first `count` seams this picture would give up, cheapest first, as
@@ -236,7 +236,7 @@ public extension Image {
                 bytes[target + 2] = level
             }
         }
-        return Image(width: width, height: height, premultipliedRGBA: bytes)
+        return try? Image(width: width, height: height, premultipliedRGBA: bytes)
     }
 }
 
@@ -286,10 +286,11 @@ public struct SeamMap: Sendable {
             ? words
             : resizedWords(words, order: order, width: across, height: along,
                            steps: steps, growing: target > across)
-        return direction == .vertical
-            ? Image(width: target, height: along, premultipliedRGBA: unpackWords(resized))
-            : Image(width: along, height: target,
-                    premultipliedRGBA: unpackWords(transposedWords(resized, width: target, height: along)))
+        if direction == .vertical {
+            return try? Image(width: target, height: along, premultipliedRGBA: unpackWords(resized))
+        }
+        return try? Image(width: along, height: target,
+                          premultipliedRGBA: unpackWords(transposedWords(resized, width: target, height: along)))
     }
 
     /// Seam number `index`, counting from the cheapest, as an open contour in

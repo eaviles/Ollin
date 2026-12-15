@@ -2552,7 +2552,7 @@ private final class HologramScene: Sketch {
                 bytes[i + 2] = UInt8((n.z * 0.5 + 0.5) * 255)
             }
         }
-        crumple = Image(width: size, height: size, premultipliedRGBA: bytes)
+        crumple = try? Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     override func draw() {
@@ -2702,7 +2702,7 @@ private final class NormalMapScene: Sketch {
                 bytes[i + 3] = 255
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     override func draw() {
@@ -2748,7 +2748,7 @@ private final class SurfaceMapScene: Sketch {
                 bytes[i + 2] = UInt8(max(0, min(255, b * 255)))
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     private func normalMap(amount: Double, height: @escaping (Double, Double) -> Double) -> Image {
@@ -2846,7 +2846,7 @@ private final class ParallaxScene: Sketch {
                 bytes[i + 2] = UInt8(max(0, min(255, b * 255)))
             }
         }
-        return Image(width: size, height: size, premultipliedRGBA: bytes)!
+        return try! Image(width: size, height: size, premultipliedRGBA: bytes)
     }
 
     /// A wrapping crater field: 1 at the surface, dipping toward 0 in bowls.
@@ -2928,8 +2928,8 @@ private final class TriplanarScene: Sketch {
                 normal[i + 2] = UInt8((1 / len * 0.5 + 0.5) * 255)
             }
         }
-        stone = Image(width: size, height: size, premultipliedRGBA: color)!
-        veins = Image(width: size, height: size, premultipliedRGBA: normal)!
+        stone = try! Image(width: size, height: size, premultipliedRGBA: color)
+        veins = try! Image(width: size, height: size, premultipliedRGBA: normal)
     }
 
     override func draw() {
@@ -3003,8 +3003,8 @@ private final class DetailMapScene: Sketch {
                 normal[i + 2] = UInt8((1 / len * 0.5 + 0.5) * 255)
             }
         }
-        return (Image(width: size, height: size, premultipliedRGBA: color)!,
-                Image(width: size, height: size, premultipliedRGBA: normal)!)
+        return (try! Image(width: size, height: size, premultipliedRGBA: color),
+                try! Image(width: size, height: size, premultipliedRGBA: normal))
     }
 
     override func setup() {
@@ -3062,7 +3062,7 @@ private final class DecalScene: Sketch {
                     bytes[i + 2] = UInt8(Double(b) * k); bytes[i + 3] = a
                 }
             }
-            return Decal(Image(width: size, height: size, premultipliedRGBA: bytes)!)!
+            return Decal(try! Image(width: size, height: size, premultipliedRGBA: bytes))!
         }
         roundel = authored { u, v in
             let r = (u * u + v * v).squareRoot()
@@ -6091,7 +6091,7 @@ private final class DepthSceneScene: Sketch {
                 px[i] = UInt8(40 + t * 200); px[i + 1] = 60; px[i + 2] = UInt8(220 - t * 180)
             }
         }
-        return Image(width: n, height: n, premultipliedRGBA: px)!
+        return try! Image(width: n, height: n, premultipliedRGBA: px)
     }
 
     private func makeDepthMap() -> Image {
@@ -6103,7 +6103,7 @@ private final class DepthSceneScene: Sketch {
                 px[i] = v; px[i + 1] = v; px[i + 2] = v
             }
         }
-        return Image(width: n, height: n, premultipliedRGBA: px)!
+        return try! Image(width: n, height: n, premultipliedRGBA: px)
     }
 
     override func draw() {
@@ -6137,7 +6137,7 @@ private final class MetricDepthSceneScene: Sketch {
                 depth[y * n + x] = x < n / 2 ? 0.5 : 3.0   // left near, right far (meters)
             }
         }
-        let color = Image(width: n, height: n, premultipliedRGBA: px)!
+        let color = try! Image(width: n, height: n, premultipliedRGBA: px)
         let k = CameraIntrinsics(fx: 60, fy: 60, cx: Double(n) / 2, cy: Double(n) / 2,
                                  width: n, height: n)
         return RGBDFrame(color: color, depth: depth, confidence: nil,
@@ -9257,7 +9257,7 @@ private final class TerrainScene: Sketch {
                                        UInt8((c.blue * 255).rounded()), 255])
         }
         var mesh = land.mesh(width: 10, depth: 10, height: 2.2)
-        if let texture = Image(width: land.columns, height: land.rows,
+        if let texture = try? Image(width: land.columns, height: land.rows,
                                premultipliedRGBA: pixels) {
             mesh = mesh.textured(texture)
         }
