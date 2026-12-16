@@ -23,7 +23,9 @@ final class PictureAsLines: Sketch {
     var tree: [Contour] = []
 
     override func setup() {
-        seed(5)
+        // A tour is a short one, not the shortest, and on many seeds it crosses
+        // the open ground once or twice. This seed's stays inside the profile.
+        seed(9)
         let source = SamplePhoto.profile.load().resized(width: 160, height: 160)
         let first = Rectangle(x: 25, y: 66, width: 262, height: 262)
         // The tour visits every dot once, so its points are the stipple

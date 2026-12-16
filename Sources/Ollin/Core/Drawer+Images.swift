@@ -56,9 +56,20 @@ extension Drawer {
         // the third its opposite corners (see `heldPart(of:)`).
         let quad = [tl, tr, br, tl, br, bl]
         beginImageBatch(image, part: keepsToSource ? Drawer.heldPart(of: quad[...]) : nil,
-                        nearest: imageSamplingMode == .nearest)
+                        nearest: imageSamplingMode == .nearest,
+                        texelRate: Drawer.texelRate(of: quad[...], width: image.width, height: image.height))
         // Symmetry replicas extend this same batch (one texture, many quads).
+        let first = imageVertices.count
         replicated { imageVertices.append(contentsOf: quad) }
+        // A fold is the turn carried through the transform in force, so under
+        // a transform that stretches one way a copy can be squeezed more than
+        // the quad it copies: each copy is measured for itself.
+        var copy = first + 6
+        while copy + 6 <= imageVertices.count {
+            let rate = Drawer.texelRate(of: imageVertices[copy ..< copy + 6], width: image.width, height: image.height)
+            if rate > batches[batches.count - 1].imageTexelRate { batches[batches.count - 1].imageTexelRate = rate }
+            copy += 6
+        }
     }
 
     /// The part of the texture one quad of an image run reads, as
@@ -69,6 +80,37 @@ extension Drawer {
     static func heldPart(of quad: ArraySlice<OllinImageVertex>) -> SIMD4<Float> {
         let a = quad[quad.startIndex].uv, b = quad[quad.startIndex + 2].uv
         return SIMD4(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+    }
+
+    /// The most texels of a `width` by `height` picture one quad of an image
+    /// run lands on a canvas unit, along the direction it is most squeezed in.
+    ///
+    /// The quad's corners are already in canvas units and its uvs say what part
+    /// of the picture it reads, so the two give the map from a step on the
+    /// canvas to a step in texels. A step can be taken in any direction, and the
+    /// most texels any of them crosses is the larger of the map's two
+    /// stretches (its larger singular value): the picture is read small
+    /// wherever that is more than one texel to a pixel. A quad squeezed along
+    /// one side only, or sheared flat, is read small along that direction
+    /// however large it is along the other, and the measure does not change
+    /// when the quad is turned or mirrored. A quad with no area draws nothing
+    /// and asks for nothing.
+    static func texelRate(of quad: ArraySlice<OllinImageVertex>, width: Int, height: Int) -> Float {
+        let tl = quad[quad.startIndex], tr = quad[quad.startIndex + 1], bl = quad[quad.startIndex + 5]
+        // The canvas vectors the picture's two sides lie along, and the texels
+        // each of them spans.
+        let a = tr.position - tl.position, b = bl.position - tl.position
+        let across = abs(tr.uv.x - tl.uv.x) * Float(width)
+        let down = abs(bl.uv.y - tl.uv.y) * Float(height)
+        let area = a.x * b.y - a.y * b.x
+        guard abs(area) > 1e-12, across.isFinite, down.isFinite else { return 0 }
+        // Texels per canvas unit: the texel spans times the inverse of [a b].
+        let m00 = across * b.y / area, m01 = -across * b.x / area
+        let m10 = -down * a.y / area, m11 = down * a.x / area
+        let sum = m00 * m00 + m01 * m01 + m10 * m10 + m11 * m11
+        let det = m00 * m11 - m01 * m10
+        let rate = ((sum + max(0, sum * sum - 4 * det * det).squareRoot()) / 2).squareRoot()
+        return rate.isFinite ? rate : .infinity
     }
 
     /// The layer whose own drawing stands for `target`'s picture in a vector

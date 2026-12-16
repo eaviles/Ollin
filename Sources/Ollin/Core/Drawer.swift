@@ -198,6 +198,13 @@ struct GeometryBatch {
     /// picture drawn smaller than its pixels is blended as it always was. A
     /// change ends the batch.
     var imageSamplesNearest = false
+    /// The most texels of its picture any quad of an `.image` batch lands on one
+    /// canvas unit, along the direction it is most squeezed in
+    /// (`Drawer.texelRate(of:width:height:)`). Divided by the pixels a canvas
+    /// unit takes in the pass that draws the batch, it says whether the picture
+    /// is read on fewer pixels than it has texels, which is when a picture
+    /// whose pixels were written needs its smaller levels made.
+    var imageTexelRate: Float = 0
     /// The SDF atlas page a `.glyphAtlas` batch samples, `nil` otherwise. A run of
     /// `drawText` calls with nothing drawn between them and the same page and pass
     /// state is one batch (every glyph samples the same page, and each quad
@@ -2081,10 +2088,13 @@ final class Drawer {
     /// open one when it already draws this picture the same way. Sets
     /// `currentKind` so a following triangle/SDF primitive reopens its own batch.
     /// `part` is the part of the texture the draw holds its reads inside
-    /// (`GeometryBatch.imageHold`), nil for a draw that reads all of it, and
+    /// (`GeometryBatch.imageHold`), nil for a draw that reads all of it,
     /// `nearest` whether it reads its enlarged pixels as hard squares
-    /// (`GeometryBatch.imageSamplesNearest`).
-    func beginImageBatch(_ image: Image, part: SIMD4<Float>? = nil, nearest: Bool = false) {
+    /// (`GeometryBatch.imageSamplesNearest`), and `texelRate` how many texels
+    /// the quad about to be recorded lands on a canvas unit
+    /// (`GeometryBatch.imageTexelRate`): a run keeps the most of its quads.
+    func beginImageBatch(_ image: Image, part: SIMD4<Float>? = nil, nearest: Bool = false,
+                         texelRate: Float = .infinity) {
         if image.isLayer { readsLayerPictures = true }
         // Draws of one picture in a row share one draw call: each quad carries
         // its own place, tint, and part of the picture, so only what the call
@@ -2097,6 +2107,7 @@ final class Drawer {
            last.target === currentTarget {
             // A second part in a held run: from here each quad reads its own.
             if let part, last.imageHold != .one(part) { batches[batches.count - 1].imageHold = .each }
+            if texelRate > last.imageTexelRate { batches[batches.count - 1].imageTexelRate = texelRate }
             return
         }
         currentKind = .image
@@ -2114,6 +2125,7 @@ final class Drawer {
                                      blendMode: currentBlend, image: image,
                                      imageHold: part.map { .one($0) } ?? .none,
                                      imageSamplesNearest: nearest,
+                                     imageTexelRate: texelRate,
                                      depth: currentDepth,
                                      target: currentTarget, clipLevel: activeClipLevel))
     }

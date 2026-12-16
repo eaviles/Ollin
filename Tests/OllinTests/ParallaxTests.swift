@@ -238,24 +238,59 @@ struct ParallaxTests {
                 "camera above: the recessed dot must shift up the canvas, got \(u0) vs \(u1)")
     }
 
-    @Test(.enabled(if: Snapshot.hasMetal))
-    func parallaxNeverMovesTheSilhouette() throws {
-        // The whole envelope in one probe: a strongly parallax-mapped sphere
-        // and its flat control cover exactly the same pixels. Parallax shifts
-        // shading only; the outline is the geometry's, and only
-        // displaced(by:scale:) changes that.
-        let mapped = try OllinApp.image(of: ParallaxProbe.make(.sphereMapped), frame: 1)
-        let control = try OllinApp.image(of: ParallaxProbe.make(.sphereControl), frame: 1)
+    /// How the frames of a probe with its relief and without it compare: the
+    /// pixels only one of them covers, the pixels both cover, and how many of
+    /// those differ in tone by more than 16 codes. Background pixels are exact
+    /// (nothing drew there), so a pixel is covered when it is not black.
+    private func outlines(_ mapped: CGImage, _ control: CGImage) -> (maskDiffers: Int, covered: Int, tonesDiffer: Int) {
         let a = imageBytes(mapped), b = imageBytes(control)
-        var maskDiffers = 0
+        var maskDiffers = 0, covered = 0, tonesDiffer = 0
         for i in stride(from: 0, to: min(a.count, b.count), by: 4) {
-            // Background pixels are exact (nothing drew there); a pixel is
-            // "covered" when it differs from the black background.
             let coveredA = a[i] > 8 || a[i + 1] > 8 || a[i + 2] > 8
             let coveredB = b[i] > 8 || b[i + 1] > 8 || b[i + 2] > 8
             if coveredA != coveredB { maskDiffers += 1 }
+            if coveredA && coveredB {
+                covered += 1
+                if abs(Int(a[i]) - Int(b[i])) > 16 { tonesDiffer += 1 }
+            }
         }
-        #expect(maskDiffers == 0, "the silhouette must not move, \(maskDiffers) pixels changed sides")
+        return (maskDiffers, covered, tonesDiffer)
+    }
+
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func parallaxNeverMovesTheSilhouette() throws {
+        // The whole envelope: a strongly parallax-mapped surface and its flat
+        // control cover exactly the same pixels. Parallax shifts shading
+        // only; the outline is the geometry's, and only displaced(by:scale:)
+        // changes that.
+        //
+        // Each probe is bright all over and lit from every side, so a pixel
+        // it covers at all is far from black whatever texel it reads, and the
+        // mask is the geometry's. A dark field under one light left pixels at
+        // the mask's threshold, where a read the relief had moved crossed it:
+        // a tone taken for an outline, at one pixel by the sphere's pole, on
+        // any picture that has its smaller levels.
+        let sphere = outlines(try OllinApp.image(of: ParallaxProbe.make(.sphereMapped), frame: 1),
+                              try OllinApp.image(of: ParallaxProbe.make(.sphereControl), frame: 1))
+        #expect(sphere.maskDiffers == 0, "the silhouette must not move, \(sphere.maskDiffers) pixels changed sides")
+        // And the relief is there: inside one outline the two are different
+        // pictures, or the probe compared a sphere with itself.
+        #expect(sphere.covered > 10_000 && sphere.covered < 30_000,
+                "the sphere covers \(sphere.covered) of the canvas's 65,536 pixels")
+        #expect(sphere.tonesDiffer > 100, "the relief moved the tone of \(sphere.tonesDiffer) pixels, which shows no relief")
+
+        // A closed sphere hardly shows a fragment that was thrown away: its
+        // far side is drawn behind the hole, so the pixel stays covered. An
+        // open patch seen from the side has only the background behind it. A
+        // relief that gave itself an outline, by discarding where the marched
+        // uv leaves the picture, takes 1,870 pixels off this patch's edge and
+        // 24 off the sphere's.
+        let patch = outlines(try OllinApp.image(of: ParallaxProbe.make(.patchMapped), frame: 1),
+                             try OllinApp.image(of: ParallaxProbe.make(.patchControl), frame: 1))
+        #expect(patch.maskDiffers == 0, "the patch's outline must not move, \(patch.maskDiffers) pixels changed sides")
+        #expect(patch.covered > 10_000 && patch.covered < 40_000,
+                "the patch covers \(patch.covered) of the canvas's 65,536 pixels")
+        #expect(patch.tonesDiffer > 100, "the relief moved the tone of \(patch.tonesDiffer) pixels, which shows no relief")
     }
 
     @Test(.enabled(if: Snapshot.hasMetal))
@@ -287,6 +322,7 @@ private final class ParallaxProbe: Sketch {
     enum Mode {
         case dotFlatSide, dotDeepSide, dotFlatAbove, dotDeepAbove
         case sphereMapped, sphereControl
+        case patchMapped, patchControl
         case whiteHeight, whiteHeightScaleZero
         case scaleZero, texturedOnly
     }
@@ -308,15 +344,15 @@ private final class ParallaxProbe: Sketch {
         return try! Image(width: 8, height: 8, premultipliedRGBA: bytes)
     }
 
-    /// A bright dot centered on a dark field.
-    private func dotTexture() -> Image {
+    /// A bright dot centered on a field of `field`, dark unless said.
+    private func dotTexture(field: UInt8 = 20) -> Image {
         let size = 64
         var bytes = [UInt8](repeating: 255, count: size * size * 4)
         for y in 0..<size {
             for x in 0..<size {
                 let dx = Double(x) - 31.5, dy = Double(y) - 31.5
                 let inside = dx * dx + dy * dy < 36
-                let v: UInt8 = inside ? 255 : 20
+                let v: UInt8 = inside ? 255 : field
                 let i = (y * size + x) * 4
                 bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v
             }
@@ -368,10 +404,23 @@ private final class ParallaxProbe: Sketch {
             }
             drawMesh(mesh)
         case .sphereMapped, .sphereControl:
+            // Light from every side and a field of middle gray: the sphere's
+            // far side and its thinnest edge pixel are both well clear of
+            // black.
+            ambientLight(Color(white: 0.5))
             camera(.orbiting(radius: 4, azimuth: 0.4))
             var mesh = Mesh.sphere(radius: 1.2, segments: 32, rings: 16)
-                .textured(dotTexture())
+                .textured(dotTexture(field: 128))
             if mode == .sphereMapped {
+                mesh = mesh.parallaxMapped(ringHeight(), scale: 0.25)
+            }
+            drawMesh(mesh)
+        case .patchMapped, .patchControl:
+            // The same light and field on an open quad seen from the side.
+            ambientLight(Color(white: 0.5))
+            camera(.orbiting(radius: 3, azimuth: 0.6))
+            var mesh = quad().textured(dotTexture(field: 128))
+            if mode == .patchMapped {
                 mesh = mesh.parallaxMapped(ringHeight(), scale: 0.25)
             }
             drawMesh(mesh)

@@ -88,12 +88,20 @@ struct ImageSamplingTests {
 
     /// Drawn smaller than its pixels, a picture is blended under either: the
     /// reduction stays linear, so `.nearest` is byte-identical to the default
-    /// there.
-    @Test(.enabled(if: Snapshot.hasMetal))
-    func aReducedPictureIsBlendedUnderEither() throws {
-        let linear = try render(.linear, factor: 0.5)
-        let nearest = try render(.nearest, factor: 0.5)
+    /// there. At half size each pixel lands on the center of a texel of the
+    /// picture's second level, where a nearest read and a linear one agree
+    /// whatever the sampler does, so the proof is the three-quarter size: its
+    /// pixels fall between texels, and the middle one is a mix of the four
+    /// round it, never the color of one.
+    @Test(.enabled(if: Snapshot.hasMetal), arguments: [0.5, 0.75])
+    func aReducedPictureIsBlendedUnderEither(factor: Double) throws {
+        let linear = try render(.linear, factor: factor)
+        let nearest = try render(.nearest, factor: factor)
         #expect(linear.bytes == nearest.bytes)
+        if factor == 0.75 {
+            let middle = pixel(nearest, 1, 1)
+            #expect(!Self.corners.contains(middle), "the middle pixel is \(middle), one texel's color and no mix")
+        }
     }
 
     /// `withState { }` puts the choice back: a picture drawn after the block is

@@ -666,6 +666,110 @@ import OllinWebGate
         }
     }
 
+    /// A one-pixel checker of an odd size, three ways (bytes a sketch owns, the
+    /// same at half coverage, and a file), each drawn at about a quarter: the
+    /// draw reads the picture's second and third levels, which come from sides
+    /// of 255, 127, and 63, odd every time.
+    final class Shrunk: Sketch {
+        static var url: URL?
+        static let side = 255
+        let painted = WebAssetTests.checker(alpha: 255)
+        let veiled = WebAssetTests.checker(alpha: 128)
+        let loaded: Image
+        required init() { loaded = try! Image(contentsOf: Shrunk.url!); super.init() }
+        override var canvasSize: CanvasSize { .size(240, 80) }
+        override func draw() {
+            background(.black)
+            drawImage(painted, 8, 8, 64, 64)
+            drawImage(veiled, 88, 8, 64, 64)
+            drawImage(loaded, 168, 8, 64, 64)
+        }
+    }
+
+    static func checkerBytes(alpha: UInt8) -> [UInt8] {
+        let side = Shrunk.side
+        var bytes = [UInt8](repeating: 255, count: side * side * 4)
+        for y in 0 ..< side {
+            for x in 0 ..< side {
+                let i = (y * side + x) * 4
+                if (x + y) % 2 == 1 { bytes[i] = 0; bytes[i + 1] = 0; bytes[i + 2] = 0 }
+                bytes[i + 3] = alpha
+            }
+        }
+        return bytes
+    }
+
+    static func checker(alpha: UInt8) -> Image {
+        try! Image(width: Shrunk.side, height: Shrunk.side, straightRGBA: checkerBytes(alpha: alpha))
+    }
+
+    /// The page's pass for a smaller level is the Mac's, written again: the
+    /// same weights, the mean kept apart from what is stored, and the stored
+    /// color held to its stored coverage. The page's own pixels cannot show
+    /// the last (it is a code or two at a coverage of nothing), so it is read
+    /// in the source, as the other fragments written twice are.
+    @Test func thePagesLevelPassIsTheMacsWrittenAgain() throws {
+        let fragment = WebShaders.levelFragment
+        #expect(fragment.contains("weight = vec3(float(half_size - at), float(half_size), float(at + 1)) / float(size);"))
+        #expect(fragment.contains("float coverage = floor(clamp(mean.a, 0.0, 1.0) * 255.0 + 0.5) / 255.0;"))
+        #expect(fragment.contains("stored = vec4(min(mean.rgb, vec3(coverage)), coverage);"))
+        #expect(fragment.contains("kept = mean;"))
+        // The Mac's own fragment says the same of what it stores.
+        #expect(PictureLevels.source.contains("out.stored = float4(min(mean.rgb, float3(coverage)), coverage);"))
+        #expect(PictureLevels.source.contains("taps.weight = float3(float(half_size - at), float(half_size), float(at + 1)) / float(size);"))
+        let recording = try OllinApp.recordWebFrames(of: Pictured(), frames: 1, fps: 30)
+        let page = try OllinApp.webPage(of: recording, form: .inline)
+        // And the page carries that fragment, not another.
+        #expect(page.contains("stored = vec4(min(mean.rgb, vec3(coverage)), coverage);"))
+        // A picture's texture is made whole, so a level can be drawn into from
+        // the one above, and the browser's own level maker is only what a
+        // refused pass falls back on.
+        #expect(page.contains("gl.texStorage2D(gl.TEXTURE_2D, levelCount(w, h), gl.SRGB8_ALPHA8, w, h);"))
+        #expect(page.contains("fillLevels(whole, w, h);"))
+        #expect(page.contains("if (!made) gl.generateMipmap(gl.TEXTURE_2D);"))
+    }
+
+    /// The page makes a picture's smaller levels as the Mac does, each texel
+    /// the mean of the area it covers: a checker of an odd size drawn small is
+    /// the flat gray a checker is, on the page itself and next to the Mac's
+    /// frame. The browser's own level maker reads two texels a side at every
+    /// size, and left the same patches banded.
+    @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
+    func thePageMakesAPicturesSmallerLevelsAsTheMacDoes() async throws {
+        let file = ollinTempURL("shrunk-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try TranslucentPictureTests.writePNG(straight: Self.checkerBytes(alpha: 255), width: Shrunk.side,
+                                             height: Shrunk.side, to: file)
+        Shrunk.url = file
+        let recording = try OllinApp.recordWebFrames(of: Shrunk(), frames: 1, fps: 30)
+        let page = try OllinApp.webPage(of: recording, form: .inline)
+        let played = try await WebExportTests.pagePixels(page, frame: 0)
+        let reference = try OllinApp.image(of: Shrunk(), frame: 0, fps: 30)
+        if let dump = ProcessInfo.processInfo.environment["OLLIN_WEB_DUMP"] {
+            Self.dump(played, to: "\(dump)/shrunk-page.png")
+            Self.dump(reference, to: "\(dump)/shrunk-mac.png")
+        }
+        let web = Pixels(played), mac = Pixels(reference)
+        // Half the light of white, and half of that again at half coverage.
+        let wants = [(x: 8, tone: 188.0, name: "bytes"), (x: 88, tone: 137.0, name: "bytes at half coverage"),
+                     (x: 168, tone: 188.0, name: "a file")]
+        for want in wants {
+            for (frame, place) in [(web, "the page"), (mac, "the Mac")] {
+                var low = 255, high = 0, sum = 0, count = 0
+                for y in stride(from: 16, to: 64, by: 2) {
+                    for x in stride(from: want.x + 8, to: want.x + 56, by: 2) {
+                        let v = frame.channel(1, x, y)
+                        low = min(low, v); high = max(high, v); sum += v; count += 1
+                    }
+                }
+                let mean = Double(sum) / Double(count)
+                #expect(abs(mean - want.tone) < 3, "\(place), \(want.name): \(mean) where the checker is \(want.tone)")
+                #expect(high - low <= 6, "\(place), \(want.name): it runs \(low) to \(high)")
+            }
+        }
+        #expect(try WebExportTests.meanDifference(played, reference) < Snapshot.tolerance)
+    }
+
     /// Translucent pictures over white, black, and gray, each made a different
     /// way: filled at creation, a soft disc handed over as bytes, a
     /// straight-alpha PNG that crosses as its own file, and a map of numbers

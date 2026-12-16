@@ -133,7 +133,7 @@ final class TypeMosaic: Sketch {
 
 Run it with `swift run OllinLive MySketches/TypeMosaic.swift` and take it apart:
 
-- `resized(width:height:)` makes the 160-pixel working copy the grid reads, the habit from [A working copy](#a-working-copy-resized-and-cropped). Each pixel of the copy is roughly the average of a ten-by-ten patch of the original. So a letter reads the whole of its cell, not whichever single pixel happens to sit under its center.
+- `resized(width:height:)` makes the 160-pixel working copy the grid reads, the habit from [A working copy](#a-working-copy-resized-and-cropped). Each pixel of the copy is the average of a ten-by-ten patch of the original, taken of its light. So a letter reads a patch of its cell, not whichever single pixel happens to sit under its center.
 - The double loop is [Chapter 6](06-GridsAndRepetition.md)'s grid chore done by hand, because what it loops over is the *message*. The index `k % chars.count` deals the letters out in reading order, so the rows spell the message over and over. The `u`/`v` fractions map each cell onto its pixel.
 - `brightness * brightness` is contrast shaping, since squaring pushes mid grays down so the lace pops. The `fill` mixes each pixel's color a step toward white in the brightest cells, which makes the lit lace read as light rather than paint.
 - Setting `textMode(.atlas)` matters here, because sixty-four columns is a few thousand glyphs per frame. The atlas mode draws each as one cheap textured quad instead of re-tessellating outlines. It is the volume switch for text, one line.

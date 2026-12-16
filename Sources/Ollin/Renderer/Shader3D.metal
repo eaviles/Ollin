@@ -7791,7 +7791,7 @@ static inline float2 ollin_parallax_uv(float2 uv, float3 worldPos, float3 rawNor
     float layer = 1.0 / layers;
     float2 delta = stepUV * layer;
     // Explicit lod: the loop's exit varies per pixel, where implicit
-    // derivatives are undefined (the map carries no mips anyway).
+    // derivatives are undefined. The march reads the map at its full size.
     float2 cur = uv;
     float surf = 1.0 - ollin_sample_wrapped_level0(heightTex, cur, wrap).r;
     if (surf <= 0.0) { return uv; }   // the plane itself: nothing carved here

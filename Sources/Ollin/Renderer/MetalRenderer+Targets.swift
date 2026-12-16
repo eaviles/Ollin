@@ -4554,7 +4554,7 @@ extension MetalRenderer {
                         // through the picture's linear view, the raster encode's own split.
                         func resident(_ image: Image?) -> UInt64? {
                             guard let image, image.layerTarget == nil,
-                                  let texture = image.linearTexture(for: device) else { return nil }
+                                  let texture = image.linearTexture(for: device, minified: true) else { return nil }
                             mapTextures.append(texture)
                             return unsafeBitCast(texture.gpuResourceID, to: UInt64.self)
                         }
@@ -4578,7 +4578,7 @@ extension MetalRenderer {
                     // its factor in the bounce, as a copy does.
                     if wantGlowMaps, i < geoTextures.count, geoFinishes[i].triplanar == 0,
                        let image = geoTextures[i].emissive, image.layerTarget == nil,
-                       let glow = image.texture(for: device) {
+                       let glow = image.texture(for: device, minified: true) {
                         finishes[i].emissive = unsafeBitCast(glow.gpuResourceID, to: UInt64.self)
                         finishes[i].coat.z = geoFinishes[i].uvWrap + 1
                         mapTextures.append(glow)
@@ -4590,7 +4590,7 @@ extension MetalRenderer {
                                                                 gate: geoFinishes[i].uvWrap + 1))
                         continue
                     }
-                    guard let picture = image.texture(for: device) else { continue }
+                    guard let picture = image.texture(for: device, minified: true) else { continue }
                     finishes[i].base = unsafeBitCast(picture.gpuResourceID, to: UInt64.self)
                     finishes[i].cool.w = geoFinishes[i].uvWrap + 1
                     mapTextures.append(picture)
@@ -4721,11 +4721,13 @@ extension MetalRenderer {
             }
         }
         for maps in geoTextures {
-            slot(maps.base?.texture(for: device))
-            slot(maps.normal?.linearTexture(for: device))
-            slot(maps.metallicRoughness?.linearTexture(for: device))
-            slot(maps.occlusion?.linearTexture(for: device))
-            slot(maps.emissive?.texture(for: device))
+            // A traced surface reads its maps small where it stands away, as a
+            // drawn one does, so each is asked for with its smaller levels.
+            slot(maps.base?.texture(for: device, minified: true))
+            slot(maps.normal?.linearTexture(for: device, minified: true))
+            slot(maps.metallicRoughness?.linearTexture(for: device, minified: true))
+            slot(maps.occlusion?.linearTexture(for: device, minified: true))
+            slot(maps.emissive?.texture(for: device, minified: true))
         }
         guard let texBuffer = ids.withUnsafeBytes({ raw in
             device.makeBuffer(bytes: raw.baseAddress!, length: max(raw.count, 8),
@@ -4825,7 +4827,7 @@ extension MetalRenderer {
         let recordBase = pending.finishBase * MemoryLayout<UInt32>.stride
         var records: [(offset: Int, record: OllinRTFinish)] = []
         for entry in pending.entries {
-            guard let picture = entry.image.texture(for: device) else { continue }
+            guard let picture = entry.image.texture(for: device, minified: true) else { continue }
             let offset = recordBase + entry.record * stride
             var record = table.contents().advanced(by: offset).load(as: OllinRTFinish.self)
             record.base = unsafeBitCast(picture.gpuResourceID, to: UInt64.self)

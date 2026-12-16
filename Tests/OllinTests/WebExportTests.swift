@@ -489,7 +489,9 @@ import OllinWebGate
     }
 
     /// The same kind of line, still and denser: one recorded frame, its
-    /// points stored once.
+    /// points stored once. Dense enough that its points weigh about twice
+    /// what the shaders and the player do, so the player may grow by a
+    /// function or two without the page's heaviest part changing its name.
     final class Etching: Sketch {
         override var canvasSize: CanvasSize { .square(240) }
         override func draw() {
@@ -497,9 +499,9 @@ import OllinWebGate
             stroke(.black)
             strokeWeight(2)
             var points: [Vector2] = []
-            for i in 0 ..< 20000 {
-                let t = Double(i) * 0.002
-                points.append(Vector2(20 + Double(i) * 0.01, 120 + sin(t * 7) * 80))
+            for i in 0 ..< 40000 {
+                let t = Double(i) * 0.001
+                points.append(Vector2(20 + Double(i) * 0.005, 120 + sin(t * 7) * 80))
             }
             drawPolyline(points)
         }
@@ -531,7 +533,8 @@ import OllinWebGate
         let still = try #require(throws: WebWeightRefusal.self) {
             try OllinApp.webPage(of: etching, form: .inline, maxBytes: 4096)
         }
-        #expect(still.heaviest == "strokes and fills as points")
+        #expect(still.heaviest == "strokes and fills as points",
+                "the heaviest part is \(still.heaviest), \(still.heaviestBytes) bytes of \(still.bytes)")
         #expect(!still.growsWithFrames)
         #expect(still.description.contains("would not help"))
         #expect(!still.description.contains("--fps 10"))
@@ -559,8 +562,8 @@ import OllinWebGate
         // column that has moved, so it is refused within its first frames
         // with the columns counted; the same line as a lap may fit those
         // columns, so it is weighed once assembled, with the exact weight.
-        // (The first frame with the expander is about 140 KB; each frame
-        // after it adds the samples of its 4,000 moving columns.)
+        // (The expander alone is about 150 KB; each frame after the first
+        // adds the samples of its 4,000 moving columns.)
         let soon = try #require(throws: WebWeightRefusal.self) {
             try OllinApp.recordWebFrames(of: Scribble(), frames: 40, fps: 30, controls: false, maxBytes: 400_000)
         }

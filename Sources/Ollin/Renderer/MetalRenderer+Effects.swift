@@ -733,7 +733,11 @@ extension MetalRenderer {
                     map = layer.texture
                     mapIsLinear = true
                 } else {
-                    map = image.linearTexture(for: device)
+                    // The map is stretched over the layer and read with the
+                    // level the stretch asks for, so one larger than the layer
+                    // is read small.
+                    map = image.linearTexture(for: device, minified: image.width > width || image.height > height,
+                                              ordering: commandQueue)
                 }
             }
             encodeEffectFragment("ollin_fx_slitscan", inputs: [input, slot.array, map ?? blankInput()],
@@ -3877,6 +3881,13 @@ extension MetalRenderer {
         } ?? (attachment ?? viewport)
         let pixelScale = SIMD2<Float>(viewport.x > 0 ? attachmentSize.x / viewport.x : 1,
                                       viewport.y > 0 ? attachmentSize.y / viewport.y : 1)
+        // The fewest pixels a canvas unit takes along either side in this pass,
+        // counted on the smaller size the geometry is really drawn at when
+        // there is one: an image run that lands more texels than this on a
+        // canvas unit reads its picture small (`GeometryBatch.imageTexelRate`).
+        let drawnSize = renderSize ?? attachmentSize
+        let pixelsPerUnit = min(viewport.x > 0 ? drawnSize.x / viewport.x : 1,
+                                viewport.y > 0 ? drawnSize.y / viewport.y : 1)
         // A single-precision layer (or accumulation surface) builds every pipeline
         // drawn into it against its own format; the canvas and half-float layers
         // leave the key untouched.
@@ -4720,8 +4731,16 @@ extension MetalRenderer {
             case .image:
                 let end = next?.imageStart ?? imageVertices.count
                 let count = end - batch.imageStart
+                // A run that lands its picture on fewer pixels than it has
+                // texels reads the picture's smaller levels, which a picture
+                // whose pixels were written gets made here, in front of this
+                // frame on its own queue (`Image.texture(for:minified:ordering:)`).
+                // The margin is for a draw at the picture's own size, whose
+                // rate is one but for the arithmetic.
                 guard count > 0, let imageBuffer, let source = batch.image,
-                      let texture = source.texture(for: device) else { continue }
+                      let texture = source.texture(for: device,
+                                                   minified: batch.imageTexelRate > pixelsPerUnit * 1.0005,
+                                                   ordering: commandQueue) else { continue }
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(imageBuffer, offset: batch.imageStart * imageStride, index: 0)
                 encoder.setFragmentTexture(texture, index: 0)
@@ -4890,8 +4909,12 @@ extension MetalRenderer {
                     // the multiply identity); the normal map, sampled as raw
                     // data (no sRGB decode), at 17 on the normal-mapped twin. Like
                     // the base texture, a map that can't build skips the batch
-                    // rather than drawing against the wrong pipeline.
-                    let base = batch.material?.texture?.texture(for: device) ?? whiteStandIn()
+                    // rather than drawing against the wrong pipeline. Every map
+                    // is asked for with its smaller levels: a surface is read
+                    // small wherever it stands away from the camera, and the
+                    // draw cannot say where that is before it is shaded.
+                    let base = batch.material?.texture?.texture(for: device, minified: true, ordering: commandQueue)
+                        ?? whiteStandIn()
                     guard let texture = base else { continue }
                     encoder.setFragmentTexture(texture, index: 0)
                     // The one place a picture lies on a surface, so the one place a
@@ -4900,7 +4923,8 @@ extension MetalRenderer {
                     // frame through the plain one.
                     encoder.setFragmentSamplerState(surfaceSampler, index: 0)
                     if meshNormalMapped {
-                        guard let nm = batch.material?.normalTexture?.linearTexture(for: device)
+                        guard let nm = batch.material?.normalTexture?.linearTexture(for: device, minified: true,
+                                                                                     ordering: commandQueue)
                         else { continue }
                         encoder.setFragmentTexture(nm, index: 17)
                     }
@@ -4914,34 +4938,42 @@ extension MetalRenderer {
                         // texture view); emissive is color (sRGB).
                         var normal: MTLTexture? = whiteStandIn()
                         if batch.finish.normalScale > 0 {
-                            normal = batch.material?.normalTexture?.linearTexture(for: device)
+                            normal = batch.material?.normalTexture?.linearTexture(for: device, minified: true,
+                                                                                 ordering: commandQueue)
                         }
                         var mr: MTLTexture? = whiteStandIn()
                         if batch.finish.mrGate > 0 {
-                            mr = batch.material?.metallicRoughnessTexture?.linearTexture(for: device)
+                            mr = batch.material?.metallicRoughnessTexture?.linearTexture(for: device, minified: true,
+                                                                                        ordering: commandQueue)
                         }
                         var occ: MTLTexture? = whiteStandIn()
                         if batch.finish.occlusionStrength > 0 {
-                            occ = batch.material?.occlusionTexture?.linearTexture(for: device)
+                            occ = batch.material?.occlusionTexture?.linearTexture(for: device, minified: true,
+                                                                                 ordering: commandQueue)
                         }
                         var emit: MTLTexture? = whiteStandIn()
                         if batch.finish.emissive.w > 0 {
-                            emit = batch.material?.emissiveTexture?.texture(for: device)
+                            emit = batch.material?.emissiveTexture?.texture(for: device, minified: true,
+                                                                            ordering: commandQueue)
                         }
                         var height: MTLTexture? = whiteStandIn()
                         if batch.finish.parallax > 0 {
-                            height = batch.material?.heightTexture?.linearTexture(for: device)
+                            // The march reads its first level by name, so a
+                            // height map is never asked for more.
+                            height = batch.material?.heightTexture?.linearTexture(for: device, ordering: commandQueue)
                         }
                         // The detail pair (both data: the color map's 128-gray
                         // neutral must reach the shader as stored values, and a
                         // normal map never decodes as color).
                         var detailColor: MTLTexture? = whiteStandIn()
                         if batch.finish.detailScale > 0, batch.finish.detailGates.x > 0 {
-                            detailColor = batch.material?.detailTexture?.linearTexture(for: device)
+                            detailColor = batch.material?.detailTexture?.linearTexture(for: device, minified: true,
+                                                                                      ordering: commandQueue)
                         }
                         var detailNormal: MTLTexture? = whiteStandIn()
                         if batch.finish.detailScale > 0, batch.finish.detailGates.y > 0 {
-                            detailNormal = batch.material?.detailNormalTexture?.linearTexture(for: device)
+                            detailNormal = batch.material?.detailNormalTexture?.linearTexture(for: device, minified: true,
+                                                                                             ordering: commandQueue)
                         }
                         guard let normal, let mr, let occ, let emit, let height,
                               let detailColor, let detailNormal else { continue }
@@ -4968,14 +5000,16 @@ extension MetalRenderer {
                         encoder.setFragmentTexture(decalArray, index: 24)
                     }
                 } else if meshMatcap {
-                    guard let texture = batch.matcap?.texture(for: device) else { continue }
+                    guard let texture = batch.matcap?.texture(for: device, minified: true,
+                                                               ordering: commandQueue) else { continue }
                     encoder.setFragmentTexture(texture, index: 0)
                     encoder.setFragmentSamplerState(imageSampler, index: 0)
                 } else if meshPicture {
                     // The picture through the plain sampler, the one a picture drawn
                     // flat on the canvas reads through: a mesh painted with the
                     // picture and left where it was has to come out as that picture.
-                    guard let texture = batch.picture?.texture(for: device) else { continue }
+                    guard let texture = batch.picture?.texture(for: device, minified: true,
+                                                                ordering: commandQueue) else { continue }
                     encoder.setFragmentTexture(texture, index: 0)
                     encoder.setFragmentSamplerState(imageSampler, index: 0)
                 }
@@ -5177,10 +5211,19 @@ extension MetalRenderer {
                 let count = end - batch.imageStart
                 // Depth comes from either a metric float map (meters) or the
                 // normalized gray map; the fragment branches on the quad's tint.a.
+                // Both pictures are read over the backdrop's quad with the
+                // level its size asks for, so each is asked for its smaller
+                // levels when the quad lands it small, as an image run is.
+                func readsSmall(_ picture: Image) -> Bool {
+                    guard count >= 6 else { return false }
+                    let quad = imageVertices[batch.imageStart ..< batch.imageStart + 6]
+                    return Drawer.texelRate(of: quad, width: picture.width, height: picture.height) > pixelsPerUnit * 1.0005
+                }
                 let depthTex = batch.metricDepth?.texture(for: device)
-                    ?? batch.depthImage?.texture(for: device)
+                    ?? batch.depthImage.flatMap { $0.texture(for: device, minified: readsSmall($0), ordering: commandQueue) }
                 guard count > 0, let imageBuffer, let color = batch.image,
-                      let colorTex = color.texture(for: device), let depthTex
+                      let colorTex = color.texture(for: device, minified: readsSmall(color), ordering: commandQueue),
+                      let depthTex
                 else { continue }
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(imageBuffer, offset: batch.imageStart * imageStride, index: 0)
@@ -5347,8 +5390,11 @@ extension MetalRenderer {
             case .image:
                 let end = next?.imageStart ?? handle.imageVertices.count
                 let count = end - run.imageStart
+                // A kept batch is replayed under a transform of its own, at
+                // any size, so its pictures always have their smaller levels.
                 guard count > 0, let buffer = resources.image, let source = run.image,
-                      let texture = source.texture(for: device) else { continue }
+                      let texture = source.texture(for: device, minified: true,
+                                                   ordering: commandQueue) else { continue }
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(buffer, offset: run.imageStart * imageStride, index: 0)
                 encoder.setFragmentTexture(texture, index: 0)

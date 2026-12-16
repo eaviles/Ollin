@@ -350,7 +350,7 @@ private final class RunProbe: Sketch {
 
     /// A 200 by 152 picture of seeded noise over a ramp, made from a `CGImage`,
     /// so it is uploaded with its smaller levels (a picture written through the
-    /// subscript, like the sheet, has one).
+    /// subscript, like the sheet, has one until something reads it small).
     static func makePhoto() -> Image {
         let width = 200, height = 152
         var bytes = [UInt8](repeating: 255, count: width * height * 4)

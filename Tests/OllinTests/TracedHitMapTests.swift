@@ -69,7 +69,8 @@ struct TracedHitMapTests {
         /// One-texel checks: the finest picture a texture holds, and the mid gray of
         /// its two tones at every coarser level. Made the way a loaded picture is,
         /// from a decoded image, since that is the kind of picture that carries its
-        /// smaller levels (one authored pixel by pixel is uploaded at full size alone).
+        /// smaller levels from the start (one authored pixel by pixel is uploaded at
+        /// full size alone, and given the rest when a surface wears it).
         static let checks: Image = {
             let size = 512
             var bytes = [UInt8]()

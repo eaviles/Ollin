@@ -1163,6 +1163,48 @@ struct WebShaders {
     }
     """
 
+    /// The pass that makes one smaller level of a picture from the level above:
+    /// `ollin_level_fragment` as written (`ImageLevels.swift`), each texel the
+    /// mean of the area it covers on the level above, in the light the sRGB
+    /// texture hands back. The page pins the texture's base and last level to
+    /// the level read, so a fetch at level 0 is a fetch of that level. The
+    /// first output is the picture's own level, its light held to its coverage;
+    /// the second is the mean as it is, for the next level to read, when the
+    /// page has a float target to keep it in.
+    static let levelFragment = """
+    #version 300 es
+    precision highp float;
+    uniform highp sampler2D above;
+    layout(location = 0) out vec4 stored;
+    layout(location = 1) out vec4 kept;
+    void taps(int at, int size, out int first, out vec3 weight) {
+        first = at * 2;
+        if (size <= 1) { first = 0; weight = vec3(1.0, 0.0, 0.0); return; }
+        if ((size & 1) == 0) { weight = vec3(0.5, 0.5, 0.0); return; }
+        int half_size = size / 2;
+        weight = vec3(float(half_size - at), float(half_size), float(at + 1)) / float(size);
+    }
+    void main() {
+        ivec2 at = ivec2(gl_FragCoord.xy);
+        ivec2 size = textureSize(above, 0);
+        int firstX, firstY;
+        vec3 across, down;
+        taps(at.x, size.x, firstX, across);
+        taps(at.y, size.y, firstY, down);
+        vec4 mean = vec4(0.0);
+        for (int j = 0; j < 3; j++) {
+            if (down[j] == 0.0) continue;
+            for (int i = 0; i < 3; i++) {
+                if (across[i] == 0.0) continue;
+                mean += texelFetch(above, ivec2(firstX + i, firstY + j), 0) * (across[i] * down[j]);
+            }
+        }
+        kept = mean;
+        float coverage = floor(clamp(mean.a, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+        stored = vec4(min(mean.rgb, vec3(coverage)), coverage);
+    }
+    """
+
     /// The tail of `ollin_image_fragment`: the premultiplied linear texel (a
     /// layer's read with the row turned over, since the page keeps its layers
     /// bottom-up; a picture's as uploaded, its first row at the top, the way
@@ -2166,6 +2208,7 @@ extension OllinApp {
         slots["FX_VS"] = jsString(shaders.effectVertex)
         slots["BLUR_FS"] = jsString(WebShaders.blurFragment)
         slots["WEIGH_FS"] = jsString(WebShaders.weighFragment)
+        slots["LEVEL_FS"] = jsString(WebShaders.levelFragment)
         let effectEntries = shaders.effects.keys.sorted().map { "\(jsString($0)): \(jsString(shaders.effects[$0]!))" }
         slots["FX"] = "{" + effectEntries.joined(separator: ",\n") + "}"
         slots["USERS"] = "[" + shaders.users.map(jsString).joined(separator: ",\n") + "]"
@@ -2354,6 +2397,7 @@ enum WebPlayer {
       var FX_VS = @FX_VS@;
       var BLUR_FS = @BLUR_FS@;
       var WEIGH_FS = @WEIGH_FS@;
+      var LEVEL_FS = @LEVEL_FS@;
       var FX = @FX@;
       var USERS = @USERS@;
       var TABLES = @TABLES@;
@@ -2863,8 +2907,6 @@ enum WebPlayer {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
         var fbo = gl.createFramebuffer();
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -2884,6 +2926,87 @@ enum WebPlayer {
         gl.deleteTexture(raw);
         gl.bindTexture(gl.TEXTURE_2D, tex);
       }
+      // A picture's smaller levels, each the mean of the area it covers on the
+      // level above, a pass a level, as the Mac makes them: the browser's own
+      // generateMipmap reads two texels a side at every size, which on an odd
+      // side leaves texels out of the mean. A pass reads one level
+      // of the texture and draws into the next, which a texture allows when
+      // its storage was made whole (texStorage2D) and its base and last level
+      // are pinned to the level read. With a float target to draw into, each
+      // mean is kept unrounded for the next level to read. A browser that
+      // refuses a pass gets its own generateMipmap over the same texture.
+      var leveler = null, lAbove = null;
+      var levelFloat = !!gl.getExtension('EXT_color_buffer_float');
+      function levelCount(w, h) {
+        var n = 1;
+        while ((w >> n) > 0 || (h >> n) > 0) n++;
+        return n;
+      }
+      function fillLevels(tex, w, h) {
+        var levels = levelCount(w, h);
+        if (levels < 2) return;
+        if (leveler === null) {
+          // A browser that will not take the program gets its own levels.
+          try {
+            leveler = program(FX_VS, LEVEL_FS);
+            lAbove = gl.getUniformLocation(leveler, 'above');
+          } catch (e) {
+            leveler = false;
+          }
+        }
+        if (!leveler) {
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          return;
+        }
+        var scratch = null;
+        if (levelFloat && levels > 2) {
+          scratch = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, scratch);
+          gl.texStorage2D(gl.TEXTURE_2D, levels - 1, gl.RGBA16F, Math.max(1, w >> 1), Math.max(1, h >> 1));
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        }
+        var fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.disable(gl.BLEND);
+        var dithers = gl.isEnabled(gl.DITHER);
+        gl.disable(gl.DITHER);
+        gl.useProgram(leveler);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform1i(lAbove, 0);
+        while (gl.getError() !== gl.NO_ERROR) {}
+        var made = true;
+        for (var level = 1; level < levels && made; level++) {
+          var read = scratch && level > 1 ? scratch : tex, readLevel = scratch && level > 1 ? level - 2 : level - 1;
+          gl.bindTexture(gl.TEXTURE_2D, read);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, readLevel);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, readLevel);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, level);
+          if (scratch) {
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, scratch, level - 1);
+            gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+          }
+          made = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+          if (!made) break;
+          gl.viewport(0, 0, Math.max(1, w >> level), Math.max(1, h >> level));
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        if (gl.getError() !== gl.NO_ERROR) made = false;
+        if (scratch) {
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, null, 0);
+          gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+          gl.deleteTexture(scratch);
+        }
+        if (dithers) gl.enable(gl.DITHER);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.deleteFramebuffer(fbo);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels - 1);
+        if (!made) gl.generateMipmap(gl.TEXTURE_2D);
+      }
       var pictures = [], atlases = [], pending = [];
       PICTURES.forEach(function (p, i) {
         var tex = gl.createTexture();
@@ -2892,14 +3015,32 @@ enum WebPlayer {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
         clampLinear(tex);
         pending.push(decode(p[1], p[0]).then(function (img) {
-          gl.bindTexture(gl.TEXTURE_2D, tex);
+          // The picture's own texture, its storage made whole at once so a
+          // level can be drawn into from the one above; the stand-in goes
+          // once the picture is in. A picture the browser cannot hold (one
+          // past its largest texture) leaves the clear stand-in where it is.
+          var w = img.naturalWidth, h = img.naturalHeight;
+          var most = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+          if (w < 1 || h < 1 || w > most || h > most) return;
+          while (gl.getError() !== gl.NO_ERROR) {}
+          var whole = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, whole);
+          gl.texStorage2D(gl.TEXTURE_2D, levelCount(w, h), gl.SRGB8_ALPHA8, w, h);
+          clampLinear(whole);
           gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
           gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, p[2] === 2);
-          if (p[2]) gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
-          else weighInto(tex, img);
+          if (p[2]) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          else weighInto(whole, img);
           gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-          gl.generateMipmap(gl.TEXTURE_2D);
+          if (gl.getError() !== gl.NO_ERROR) {
+            gl.deleteTexture(whole);
+            return;
+          }
+          fillLevels(whole, w, h);
+          gl.bindTexture(gl.TEXTURE_2D, whole);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.deleteTexture(tex);
+          pictures[i] = whole;
         }));
       });
       ATLASES.forEach(function (a, i) {

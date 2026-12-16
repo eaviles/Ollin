@@ -17,9 +17,12 @@ import Testing
 ///
 /// The probes stage a checker, which is the unfair case: it has the highest
 /// contrast a texture can have at the smallest size it can have it. The picture
-/// arrives two ways, and the difference between them is the whole test. A
-/// decoded picture carries the chain. A picture whose bytes the sketch wrote
-/// takes the per-frame upload path, which stays at one level on purpose.
+/// arrives three ways. A decoded picture carries the chain. A picture whose
+/// bytes the sketch wrote is uploaded with one level, and is given the rest
+/// the first time something reads it small, which a mesh always may. A texture
+/// the sketch made itself and wrapped is the framework's to read and never to
+/// fill, so it stays at one level: it is the reading every probe here is held
+/// against, the noise the chain takes away.
 @Suite(.serialized)
 @MainActor
 struct TextureFilteringTests {
@@ -62,9 +65,25 @@ struct TextureFilteringTests {
         Image(cgImage: cgChecker(size: size, cell: cell))
     }
 
-    /// Bytes the sketch owns: the per-frame upload, one level by design.
+    /// Bytes the sketch owns: the per-frame upload, one level until it is read
+    /// small.
     static func authored(size: Int = 64, cell: Int = 4) -> Image {
         try! Image(width: size, height: size, premultipliedRGBA: checkerBytes(size: size, cell: cell))
+    }
+
+    /// A texture of one level, wrapped: what a picture with no smaller levels
+    /// reads as, since a wrapped texture is drawn as it stands.
+    static func oneLevel(size: Int = 64, cell: Int = 4) -> Image {
+        let device = MTLCreateSystemDefaultDevice()!
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm_srgb, width: size, height: size, mipmapped: false)
+        descriptor.usage = .shaderRead
+        let texture = device.makeTexture(descriptor: descriptor)!
+        checkerBytes(size: size, cell: cell).withUnsafeBytes { raw in
+            texture.replace(region: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0,
+                            withBytes: raw.baseAddress!, bytesPerRow: size * 4)
+        }
+        return Image(texture: texture)
     }
 
     // MARK: Two scenes
@@ -190,15 +209,21 @@ struct TextureFilteringTests {
     // MARK: The chain itself
 
     /// A decoded picture arrives with its smaller levels, however it was decoded.
-    /// The bytes a sketch writes do not: that upload runs again every frame a
-    /// pixel changes, and it costs about 0.7 ms at canvas size to average levels
-    /// a full-size picture never reads.
+    /// The bytes a sketch writes do not, until a reader lands them small: that
+    /// upload runs again every frame a pixel changes, and a picture drawn at its
+    /// own size never reads the levels it would cost a little GPU to average.
     @Test(.enabled(if: Snapshot.hasMetal))
     func aDecodedPictureCarriesSmallerLevels() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         #expect(try #require(Self.loaded().texture(for: device)).mipmapLevelCount == 7)
         #expect(try #require(Self.drawn().texture(for: device)).mipmapLevelCount == 7)
-        #expect(try #require(Self.authored().texture(for: device)).mipmapLevelCount == 1)
+        let authored = Self.authored()
+        #expect(try #require(authored.texture(for: device)).mipmapLevelCount == 1)
+        #expect(try #require(authored.texture(for: device, minified: true)).mipmapLevelCount == 7)
+        // Once made, the levels stay for every later reader.
+        #expect(try #require(authored.texture(for: device)).mipmapLevelCount == 7)
+        #expect(try #require(authored.linearTexture(for: device)).mipmapLevelCount == 1)
+        #expect(try #require(authored.linearTexture(for: device, minified: true)).mipmapLevelCount == 7)
     }
 
     /// Each level averages in linear light, which is the light the renderer
@@ -232,10 +257,15 @@ struct TextureFilteringTests {
     @Test(.enabled(if: Snapshot.hasMetal))
     func aTiledPlaneStopsBoiling() throws {
         let smooth = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.loaded(); return s }(), frame: 1))
-        let noisy = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.authored(); return s }(), frame: 1))
+        let noisy = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.oneLevel(); return s }(), frame: 1))
         #expect(smooth.sd < 2, "the filtered plane should be flat: \(smooth)")
         #expect(abs(smooth.mean - 188) < 3, "and hold the checker's own tone: \(smooth)")
         #expect(noisy.sd > 100, "one level is noise, or this probe proves nothing: \(noisy)")
+        // Bytes a sketch wrote are given their levels by the mesh that wears
+        // them, and read as the decoded picture does.
+        let written = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.authored(); return s }(), frame: 1))
+        #expect(written.sd < 2, "a written picture on a surface should be flat too: \(written)")
+        #expect(abs(written.mean - 188) < 3, "and hold the checker's tone: \(written)")
     }
 
     /// Made *larger* nothing changes, byte for byte. There is no level above the
@@ -248,6 +278,7 @@ struct TextureFilteringTests {
             let s = Wall(); s.texture = picture; s.tiles = 0.5   // one texel over eight pixels
             return pixels(of: try OllinApp.image(of: s, frame: 1))
         }
+        #expect(try render(Self.loaded()) == render(Self.oneLevel()))
         #expect(try render(Self.loaded()) == render(Self.authored()))
     }
 
@@ -274,7 +305,7 @@ struct TextureFilteringTests {
             }
             return sum / n
         }
-        let filtered = try crawl(Self.loaded()), raw = try crawl(Self.authored())
+        let filtered = try crawl(Self.loaded()), raw = try crawl(Self.oneLevel())
         #expect(filtered < raw * 0.8, "the far floor still crawls: \(filtered) against \(raw)")
     }
 
@@ -333,9 +364,13 @@ struct TextureFilteringTests {
         OllinApp.pathTracedExport = PathTracing(samplesPerPixel: 16, denoises: false)
         defer { OllinApp.pathTracedExport = nil }
         let smooth = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.loaded(); return s }(), frame: 1))
-        let noisy = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.authored(); return s }(), frame: 1))
+        let noisy = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.oneLevel(); return s }(), frame: 1))
         #expect(smooth.sd < 2, "the traced plane should be flat: \(smooth)")
         #expect(noisy.sd > 10, "sixteen samples hide some of it, never all: \(noisy)")
+        // Bytes a sketch wrote reach the tracer with their levels too.
+        let written = spread(try OllinApp.image(of: { let s = Wall(); s.texture = Self.authored(); return s }(), frame: 1))
+        #expect(written.sd < 2, "a written picture's traced plane should be flat: \(written)")
+        #expect(abs(written.mean - smooth.mean) < 3, "and the tone the file's is: \(written) against \(smooth)")
     }
     /// A picture *projected* on a surface reads the same way. The projection has
     /// its own sampler written into the mesh fragment, and a surface with no uvs
@@ -351,10 +386,12 @@ struct TextureFilteringTests {
             let s = TriplanarFloor(); s.texture = picture
             return spread(try OllinApp.image(of: s, frame: 1), y0: 0.52, y1: 0.62)
         }
-        let smooth = try band(Self.loaded()), noisy = try band(Self.authored())
+        let smooth = try band(Self.loaded()), noisy = try band(Self.oneLevel())
         #expect(smooth.sd < 3, "the projected floor should be flat: \(smooth)")
         #expect(abs(smooth.mean - 188) < 3, "and hold the checker's tone: \(smooth)")
         #expect(noisy.sd > 8, "one level keeps some of the noise, or this proves nothing: \(noisy)")
+        let written = try band(Self.authored())
+        #expect(written.sd < 3 && abs(written.mean - 188) < 3, "a written picture projected should read the same: \(written)")
     }
     /// And so does a detail map, the third sampler written into that fragment.
     /// A detail pair is tiled many times over the base uv on purpose, so it is
@@ -369,10 +406,12 @@ struct TextureFilteringTests {
             let s = DetailFloor(); s.texture = picture
             return spread(try OllinApp.image(of: s, frame: 1), y0: 0.52, y1: 0.62)
         }
-        let smooth = try band(Self.loaded()), noisy = try band(Self.authored())
+        let smooth = try band(Self.loaded()), noisy = try band(Self.oneLevel())
         #expect(smooth.sd < 5, "the detail has broken up: \(smooth)")
         #expect(abs(smooth.mean - 76.4) < 3, "and it must hold its tone: \(smooth)")
         #expect(noisy.sd > smooth.sd * 1.2,
                 "one level must keep more of it: \(noisy) against \(smooth)")
+        let written = try band(Self.authored())
+        #expect(written.sd < 5 && abs(written.mean - 76.4) < 3, "a written detail map should read the same: \(written)")
     }
 }

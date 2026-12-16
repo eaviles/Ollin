@@ -1,12 +1,32 @@
 import CoreGraphics
 import Foundation
 
+extension Image {
+    /// This picture's pixels at `width` by `height`, straight RGBA8, as
+    /// `resized(width:height:)` makes them (`ImageResample.swift`), or `nil`
+    /// for a picture with no pixels here or when a pass refused.
+    func resampledBytes(width newWidth: Int, height newHeight: Int) -> [UInt8]? {
+        guard let pixels = straightPixelsOnce() else { return nil }
+        return Image.resampled(pixels, width: width, height: height, to: newWidth, newHeight, numbers: false)
+    }
+}
+
 public extension Image {
-    /// A copy of this image at `width` by `height` pixels, resampled with
-    /// high-quality interpolation. The way to make a small working copy of a
-    /// large picture before handing it to something that reads every pixel: a
-    /// stipple, a dither, a mosaic, a string-art winding. Setup-time work, so
-    /// keep the result rather than resizing in `draw()`.
+    /// A copy of this image at `width` by `height` pixels. The way to make a
+    /// small working copy of a large picture before handing it to something
+    /// that reads every pixel: a stipple, a dither, a mosaic, a string-art
+    /// winding. Setup-time work, so keep the result rather than resizing in
+    /// `draw()`.
+    ///
+    /// A smaller copy holds, in each pixel, the light of the pixels under it:
+    /// their mean by area, taken of light and weighted by coverage, so fine
+    /// detail keeps its tone and a clear pixel's color counts for nothing. It
+    /// is what the picture drawn that small on the canvas shows, and a copy of
+    /// one pixel is the picture's mean color. A larger copy reads between the
+    /// picture's pixel centers, as the picture drawn that large does. Neither
+    /// sharpens, so a copy has no edge or tone the picture did not. The same
+    /// size is the same pixels, in a picture of its own. A map of numbers
+    /// stays one, its values averaged as values.
     ///
     /// Reads the CPU pixels, so it applies to a picture decoded from a file or
     /// authored pixel by pixel. A picture the GPU holds (a layer's `image`, a
@@ -22,16 +42,19 @@ public extension Image {
             Image.noteHeldOnTheGPU("resized(width:height:)")
             return Image(width: w, height: h)
         }
-        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
-                                      bytesPerRow: w * 4,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return Image(width: w, height: h)
+        if holdsNumbers {
+            // A map's bytes are its numbers in the layout a bitmap holds, and
+            // the copy goes back through the door a map came in by.
+            if let numbers = premultipliedPixels(),
+               let bytes = Image.resampled(numbers, width: width, height: height, to: w, h, numbers: true),
+               let map = try? Image(width: w, height: h, numbersRGBA: bytes) {
+                return map
+            }
+        } else if let bytes = resampledBytes(width: w, height: h),
+                  let copy = Image(width: w, height: h, ownStraightRGBA: bytes) {
+            return copy
         }
-        context.interpolationQuality = .high
-        context.draw(currentCGImage(), in: CGRect(x: 0, y: 0, width: w, height: h))
-        guard let scaled = context.makeImage() else { return Image(width: w, height: h) }
-        return Image(cgImage: scaled).keepingKind(of: self)
+        return Image(width: w, height: h)
     }
 
     /// A copy of the `width` by `height` pixels starting at `x`, `y`, measured

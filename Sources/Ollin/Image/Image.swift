@@ -72,6 +72,21 @@ public final class Image {
     // no sRGB decode on read. Kept separate so one image can serve both reads.
     private var cachedLinearTexture: MTLTexture?
     private var cachedLinearDeviceID: ObjectIdentifier?
+    /// The build of each cached texture's smaller levels while it may still be
+    /// running: one committed on a reader's own queue and not waited for (see
+    /// `settle`). `nil` once it is known done, and for a texture of one level.
+    private var colorLevels: PendingLevels?
+    private var dataLevels: PendingLevels?
+    /// Whether a reader asked for the smaller levels of the texture a pixel
+    /// write last let go: a picture written every frame and drawn small every
+    /// frame then gets them with its upload, without first being made with one
+    /// level. It is what was asked for that is remembered, never what was
+    /// made, so a picture drawn small once and then only at its own size goes
+    /// back to one level after its next write.
+    private var readsSmall = (color: false, data: false)
+    /// Whether a reader has asked for the smaller levels of the texture now
+    /// cached, of each kind.
+    private var askedSmall = (color: false, data: false)
 
     /// A live, externally-owned texture this image wraps directly (see
     /// `init(texture:)`). When set, the image *is* this texture: `texture(for:)`
@@ -330,6 +345,25 @@ public final class Image {
         self.pixelsModified = true
     }
 
+    /// A picture of straight RGBA8 `bytes` the framework made itself, which
+    /// are a picture whether or not the system will wrap them: a strip past
+    /// the width Core Graphics takes still has its pixels, and reads and
+    /// draws from them, with a stand-in where its `cgImage` would be. `nil`
+    /// only when the count is not the size's.
+    convenience init?(width: Int, height: Int, ownStraightRGBA bytes: [UInt8]) {
+        guard Image.byteCount(width: width, height: height) == bytes.count else { return nil }
+        self.init(width: width, height: height, pixels: bytes,
+                  wrapper: Image.makeCGImage(bytes, width: width, height: height) ?? Image.placeholderCGImage)
+    }
+
+    private init(width: Int, height: Int, pixels: [UInt8], wrapper: CGImage) {
+        self.cgImage = wrapper
+        self.width = width
+        self.height = height
+        self.pixelBytes = pixels
+        self.pixelsModified = true
+    }
+
     /// `bytes` as the `CGImage` of a `width` by `height` picture, or the
     /// `FileError` that says why they are not one. Nothing is done with the
     /// bytes before the two counts agree.
@@ -363,10 +397,12 @@ public final class Image {
 
     /// Decode an image file at `url` as a picture whose longer side is at most
     /// `maxSide` pixels, in the file's own proportions. The smaller picture is
-    /// made by the system as it decodes, and it is what is kept: a
-    /// 48-megapixel photograph loaded at `maxSide: 2048` holds 3 megapixels.
-    /// A file already that small loads as it is, and nothing is ever enlarged.
-    /// Throws as `init(contentsOf:)` does.
+    /// the one `resized(width:height:)` makes of the whole file, each of its
+    /// pixels the light of the file's pixels under it, and it is what is kept:
+    /// a 48-megapixel photograph loaded at `maxSide: 2048` holds 3 megapixels.
+    /// The whole file is decoded to make it and let go after. A file already
+    /// that small loads as it is, and nothing is ever enlarged. Throws as
+    /// `init(contentsOf:)` does.
     public convenience init(contentsOf url: URL, maxSide: Int) throws {
         try self.init(contentsOf: url, limit: maxSide)
     }
@@ -374,13 +410,21 @@ public final class Image {
     private convenience init(contentsOf url: URL, limit: Int?) throws {
         try FileError.requireFile(url)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let decoded = Image.decode(source, maxSide: limit) else {
+              let whole = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw FileError.unreadable(url, "is not a picture ImageIO can decode")
         }
-        self.init(cgImage: decoded.image)
-        // A smaller decode is not the file, so nothing that carries the
-        // file's own bytes in the picture's place may reach for it.
-        self.sourceURL = decoded.isWhole ? url : nil
+        if let size = Image.sizeUnder(limit, width: whole.width, height: whole.height) {
+            guard let bytes = Image(cgImage: whole).resampledBytes(width: size.width, height: size.height) else {
+                throw FileError.unreadable(url, "is a picture, and it could not be read to be made smaller")
+            }
+            // A smaller picture is not the file, so nothing that carries the
+            // file's own bytes in the picture's place may reach for it: it
+            // keeps no path.
+            try self.init(width: size.width, height: size.height, straightRGBA: bytes)
+            return
+        }
+        self.init(cgImage: whole)
+        self.sourceURL = url
     }
 
     /// Decode image file `data` (the bytes of a PNG, JPEG, and so on). Throws
@@ -397,10 +441,17 @@ public final class Image {
 
     private convenience init(data: Data, limit: Int?) throws {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let decoded = Image.decode(source, maxSide: limit) else {
+              let whole = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw FileError.unreadable(nil, "these bytes are not a picture ImageIO can decode")
         }
-        self.init(cgImage: decoded.image)
+        if let size = Image.sizeUnder(limit, width: whole.width, height: whole.height) {
+            guard let bytes = Image(cgImage: whole).resampledBytes(width: size.width, height: size.height) else {
+                throw FileError.unreadable(nil, "these bytes are a picture, and it could not be read to be made smaller")
+            }
+            try self.init(width: size.width, height: size.height, straightRGBA: bytes)
+            return
+        }
+        self.init(cgImage: whole)
     }
 
     /// Decode a bundled image resource. `in:` has no default on purpose: a
@@ -418,28 +469,19 @@ public final class Image {
         try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: maxSide)
     }
 
-    /// The first picture `source` holds: whole, or at a longer side of at most
-    /// `maxSide` when one is given and the picture is larger. The picture's own
-    /// size decides, read off the picture and never off the file's properties,
-    /// which a file may leave out. The smaller picture is made by ImageIO from
-    /// the full one (never from a preview the file carries), with its rows in
-    /// the order the file stores them, as the whole decode has them. `nil`
-    /// when the bytes are not a picture.
-    private static func decode(_ source: CGImageSource, maxSide: Int?) -> (image: CGImage, isWhole: Bool)? {
-        // This does not decode the pixels: they are read when first drawn.
-        guard let whole = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        guard let maxSide else { return (whole, true) }
-        let limit = max(1, maxSide)
-        if max(whole.width, whole.height) <= limit { return (whole, true) }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: limit,
-            kCGImageSourceCreateThumbnailWithTransform: false,
-        ]
-        guard let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        return (small, false)
+    /// The size a `width` by `height` picture is loaded at under `limit`: its
+    /// longer side `limit` (one at the least) and the other in proportion, or
+    /// `nil` when there is no limit or the picture is within it already, since
+    /// nothing is ever enlarged. The picture's own size decides, read off the
+    /// decoded picture and never off the file's properties, which a file may
+    /// leave out.
+    static func sizeUnder(_ limit: Int?, width: Int, height: Int) -> (width: Int, height: Int)? {
+        guard let limit else { return nil }
+        let longest = max(width, height), side = max(1, limit)
+        guard longest > side else { return nil }
+        let scale = Double(side) / Double(longest)
+        return (max(1, min(side, Int((Double(width) * scale).rounded()))),
+                max(1, min(side, Int((Double(height) * scale).rounded()))))
     }
 
     /// The current pixels as a `CGImage`, reflecting edits made through the
@@ -452,7 +494,22 @@ public final class Image {
 
     /// The Metal texture for this image on `device`, built and cached on first
     /// use. Called by the renderer on the main thread during encoding.
-    func texture(for device: MTLDevice) -> MTLTexture? {
+    ///
+    /// `minified` says the reader may land the picture on fewer pixels than it
+    /// has texels, and so reads its smaller levels. A decoded picture always
+    /// has them. A picture whose pixels were written (through the subscript, or
+    /// made from bytes) is uploaded with one level, since a sketch may write it
+    /// every frame and most draws show it at its own size or larger; it gets
+    /// its levels the first time a reader asks this way, in a new texture, and
+    /// keeps them until the next write.
+    ///
+    /// `queue` is the queue the reader's own work runs on. The levels are then
+    /// built on that queue and not waited for: a queue runs what is committed
+    /// to it in order, so the reader's work, committed later, finds them made.
+    /// With no queue the build is waited for here, and the texture comes back
+    /// whole.
+    func texture(for device: MTLDevice, minified: Bool = false,
+                 ordering queue: MTLCommandQueue? = nil) -> MTLTexture? {
         // A texture-backed image hands its live texture straight through (it's
         // already on the GPU; the renderer composites it as-is each frame).
         if let externalTexture { return externalTexture }
@@ -465,9 +522,40 @@ public final class Image {
         if let renderTargetSource { return renderTargetSource.texture }
 
         let id = ObjectIdentifier(device)
-        if let cachedTexture, cachedDeviceID == id { return cachedTexture }
+        if minified { askedSmall.color = true }
+        if let cached = cachedTexture, cachedDeviceID == id, Image.settle(&colorLevels, for: queue) {
+            guard minified, Image.lacksLevels(cached) else { return cached }
+            // A written picture read small for the first time: the same first
+            // level in a new texture that has the rest. The old one is left as
+            // it is, for the frame that may still be reading it, and stays the
+            // picture's texture if the new one could not be filled.
+            guard let leveled = Image.leveledTwin(of: cached, on: device),
+                  let build = Image.fillSmallerLevels(of: leveled, copyingFirstLevelOf: cached, on: device,
+                                                      ordering: queue) else { return cached }
+            colorLevels = build.pending
+            cachedTexture = leveled
+            return leveled
+        }
+        cachedTexture = nil
+        colorLevels = nil
 
         noteFittedCopy()
+
+        // A picture past the largest texture is drawn through a smaller copy,
+        // which is the copy `resized` makes: each texel the light of the
+        // pixels under it. Should that fail, the routes below fit it as they
+        // can.
+        let fitted = Image.uploadSize(width: width, height: height)
+        if fitted.width != width || fitted.height != height,
+           let copy = fittedTextureBytes(width: fitted.width, height: fitted.height),
+           let texture = Image.sRGBTexture(weightedRGBA: copy, width: fitted.width, height: fitted.height,
+                                           leveled: !pixelsModified || minified || readsSmall.color, on: device),
+           let build = Image.fillSmallerLevels(of: texture, on: device, ordering: queue) {
+            colorLevels = build.pending
+            cachedTexture = texture
+            cachedDeviceID = id
+            return texture
+        }
 
         // Edited or authored pixels upload from the buffer, with no decode and
         // no context redraw. An opaque buffer is the texture's bytes as it
@@ -479,11 +567,19 @@ public final class Image {
                 : holdsNumbers ? bitmapBytes(of: pixelBytes)
                 : bufferIsPremultiplied ? Image.weightedBytes(ofPremultiplied: pixelBytes)
                 : Image.weightedBytes(ofStraight: pixelBytes)
-            if let direct = Image.sRGBTexture(weightedRGBA: weighted, width: width, height: height,
-                                              leveled: false, on: device) {
-                cachedTexture = direct
-                cachedDeviceID = id
-                return direct
+            // With its levels when a reader wants them; and with one level
+            // when they could not be made, which draws the picture where
+            // refusing it would draw nothing, now and after every later write.
+            for leveled in minified || readsSmall.color ? [true, false] : [false] {
+                if let direct = Image.sRGBTexture(weightedRGBA: weighted, width: width, height: height,
+                                                  leveled: leveled, on: device),
+                   let build = Image.fillSmallerLevels(of: direct, on: device, ordering: queue) {
+                    colorLevels = build.pending
+                    cachedTexture = direct
+                    cachedDeviceID = id
+                    return direct
+                }
+                readsSmall.color = false
             }
         }
 
@@ -495,20 +591,23 @@ public final class Image {
         // semaphore until the worker runs; when every worker is already parked
         // (a test run with several blocking calls in flight), the main thread
         // waits forever, which is what the CI watchdog sampled on 2026-09-06.
-        // Decoding here on the calling thread and blitting the mip chain on a
-        // command buffer needs no worker at all. The hand path also settles two
-        // things the loader got wrong for some sources: a context-made image
-        // came back in a linear format holding sRGB bytes (everything washed out
-        // lighter), and a straight-alpha PNG stayed straight while the pipeline
-        // blends premultiplied (a translucent pixel drew too bright). The sRGB
-        // format decodes each sample to linear on read, matching the renderer's
-        // linear-light blending, and each mip level averages in that light. A
-        // translucent pixel is stored as its light times its coverage, encoded
-        // (see `ImageStorage.swift`), so that decode returns what the blend
-        // wants.
-        guard let texture = Image.sRGBTexture(from: source, weighs: !holdsNumbers, on: device) else {
+        // Decoding here on the calling thread needs no worker at all. The hand
+        // path also settles two things the loader got wrong for some sources: a
+        // context-made image came back in a linear format holding sRGB bytes
+        // (everything washed out lighter), and a straight-alpha PNG stayed
+        // straight while the pipeline blends premultiplied (a translucent pixel
+        // drew too bright). The sRGB format decodes each sample to linear on
+        // read, matching the renderer's linear-light blending, and each smaller
+        // level averages in that light (`ImageLevels.swift`). A translucent
+        // pixel is stored as its light times its coverage, encoded (see
+        // `ImageStorage.swift`), so that decode returns what the blend wants.
+        // A texture whose smaller levels could not be made is no texture: the
+        // draw is skipped, and the next one tries again.
+        guard let texture = Image.sRGBTexture(from: source, weighs: !holdsNumbers, on: device),
+              let build = Image.fillSmallerLevels(of: texture, on: device, ordering: queue) else {
             return nil
         }
+        colorLevels = build.pending
         cachedTexture = texture
         cachedDeviceID = id
         return texture
@@ -521,13 +620,26 @@ public final class Image {
     /// cached on first use, separately from the color texture, so one image can
     /// serve both reads. GPU-backed images pass their live texture through
     /// unchanged (a compute-written float texture is already linear data).
-    func linearTexture(for device: MTLDevice) -> MTLTexture? {
+    /// `minified` and `queue` are as `texture(for:minified:ordering:)` has them.
+    func linearTexture(for device: MTLDevice, minified: Bool = false,
+                       ordering queue: MTLCommandQueue? = nil) -> MTLTexture? {
         if let externalTexture { return externalTexture }
         if let computeTextureSource { return computeTextureSource.metalTexture(for: device) }
         if let renderTargetSource { return renderTargetSource.texture }
 
         let id = ObjectIdentifier(device)
-        if let cachedLinearTexture, cachedLinearDeviceID == id { return cachedLinearTexture }
+        if minified { askedSmall.data = true }
+        if let cached = cachedLinearTexture, cachedLinearDeviceID == id, Image.settle(&dataLevels, for: queue) {
+            guard minified, Image.lacksLevels(cached) else { return cached }
+            guard let leveled = Image.leveledTwin(of: cached, on: device),
+                  let build = Image.fillSmallerLevels(of: leveled, copyingFirstLevelOf: cached, on: device,
+                                                      ordering: queue) else { return cached }
+            dataLevels = build.pending
+            cachedLinearTexture = leveled
+            return leveled
+        }
+        cachedLinearTexture = nil
+        dataLevels = nil
 
         noteFittedCopy()
 
@@ -536,11 +648,16 @@ public final class Image {
         // written times its coverage (see `ImageStorage.swift`), which for an
         // opaque picture is the bytes as they are.
         if pixelsModified, let pixelBytes, width <= Image.maxSide, height <= Image.maxSide {
-            if let direct = Image.linearTexture(rgba: bitmapBytes(of: pixelBytes), width: width,
-                                                height: height, on: device) {
-                cachedLinearTexture = direct
-                cachedLinearDeviceID = id
-                return direct
+            for leveled in minified || readsSmall.data ? [true, false] : [false] {
+                if let direct = Image.linearTexture(rgba: bitmapBytes(of: pixelBytes), width: width, height: height,
+                                                    leveled: leveled, on: device),
+                   let build = Image.fillSmallerLevels(of: direct, on: device, ordering: queue) {
+                    dataLevels = build.pending
+                    cachedLinearTexture = direct
+                    cachedLinearDeviceID = id
+                    return direct
+                }
+                readsSmall.data = false
             }
         }
 
@@ -554,9 +671,11 @@ public final class Image {
         // sparkle. The levels average the stored values (no sRGB decode), and
         // the fragment renormalizes the bent normal, so a shortened average
         // direction stays a direction.
-        guard let texture = Image.linearTexture(from: source, on: device) else {
+        guard let texture = Image.linearTexture(from: source, on: device),
+              let build = Image.fillSmallerLevels(of: texture, on: device, ordering: queue) else {
             return nil
         }
+        dataLevels = build.pending
         cachedLinearTexture = texture
         cachedLinearDeviceID = id
         return texture
@@ -566,19 +685,19 @@ public final class Image {
     /// through verbatim and read back as the same values. The data twin of
     /// `sRGBTexture(weightedRGBA:...)` below.
     ///
-    /// One level, no mip chain: this is the path a sketch that writes pixels
-    /// takes *every frame*, and building the chain there costs about 0.7 ms a
-    /// frame at canvas size to smooth a read that a full-size image never makes.
-    /// The decoded-once paths above, which is where a mesh's maps come from,
-    /// carry the chain.
-    private static func linearTexture(rgba bytes: [UInt8], width: Int,
-                                      height: Int, on device: MTLDevice) -> MTLTexture? {
+    /// One level unless `leveled`: this is the path a sketch that writes
+    /// pixels takes *every frame*, and building the chain there costs a
+    /// fraction of a millisecond of GPU a frame at canvas size to smooth a read
+    /// that a full-size image never makes. The caller fills the smaller levels
+    /// of a texture made with them.
+    private static func linearTexture(rgba bytes: [UInt8], width: Int, height: Int,
+                                      leveled: Bool, on device: MTLDevice) -> MTLTexture? {
         // Past the largest texture there is no verbatim upload: the caller goes
         // on to the route that fits the picture to one.
         guard width <= maxSide, height <= maxSide else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
-        descriptor.usage = .shaderRead
+            pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: leveled)
+        descriptor.usage = leveled ? leveledUsage : .shaderRead
         descriptor.storageMode = ollinUploadStorageMode
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         bytes.withUnsafeBytes { raw in
@@ -593,8 +712,8 @@ public final class Image {
     /// buffer as it stands, a translucent one through `weightedBytes`) as an
     /// `.rgba8Unorm_srgb` texture: the bytes pass through verbatim, and each
     /// sample decodes sRGB → linear on read. Buffer-backed pixels take one
-    /// level, for the reason stated above; a decoded picture asks for its
-    /// smaller levels.
+    /// level unless a reader lands them small, for the reason stated above; a
+    /// decoded picture asks for its smaller levels. The caller fills them.
     private static func sRGBTexture(weightedRGBA bytes: [UInt8], width: Int, height: Int,
                                     leveled: Bool, on device: MTLDevice) -> MTLTexture? {
         // Past the largest texture there is no verbatim upload: the caller goes
@@ -603,7 +722,7 @@ public final class Image {
               bytes.count == byteCount(width: width, height: height) else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm_srgb, width: width, height: height, mipmapped: leveled)
-        descriptor.usage = .shaderRead
+        descriptor.usage = leveled ? leveledUsage : .shaderRead
         descriptor.storageMode = ollinUploadStorageMode
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         bytes.withUnsafeBytes { raw in
@@ -611,7 +730,6 @@ public final class Image {
             texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
                             withBytes: base, bytesPerRow: width * 4)
         }
-        if leveled { Image.fillSmallerLevels(of: texture, on: device) }
         return texture
     }
 
@@ -621,7 +739,8 @@ public final class Image {
     /// picture that has one is weighed first, from its straight colors where
     /// they can be read (an RGBA texture) and from the bitmap where they
     /// cannot. The one way a decoded color image reaches the GPU; see
-    /// `texture(for:)` for why the MetalKit loader is not used.
+    /// `texture(for:)` for why the MetalKit loader is not used. The texture
+    /// comes back with room for its smaller levels, which the caller fills.
     private static func sRGBTexture(from source: CGImage, weighs: Bool, on device: MTLDevice) -> MTLTexture? {
         // The picture's own size, or the size that fits a texture when a side
         // is past the largest one: the draw below then scales it down.
@@ -658,12 +777,11 @@ public final class Image {
 
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: true)
-        descriptor.usage = .shaderRead
+        descriptor.usage = leveledUsage
         descriptor.storageMode = ollinUploadStorageMode
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
                         withBytes: bytes, bytesPerRow: bytesPerRow)
-        Image.fillSmallerLevels(of: texture, on: device)
         return texture
     }
 
@@ -689,40 +807,125 @@ public final class Image {
 
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: true)
-        descriptor.usage = .shaderRead
+        descriptor.usage = leveledUsage
         descriptor.storageMode = ollinUploadStorageMode
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
                         withBytes: bytes, bytesPerRow: bytesPerRow)
-        Image.fillSmallerLevels(of: texture, on: device)
         return texture
     }
 
-    /// Fill a hand-built texture's smaller levels. The MetalKit loader used to
-    /// run this blit itself for the textures it made; every texture is uploaded
-    /// by hand now, and asks for it here. An sRGB format averages each level in linear light (a black-and-white
-    /// checker comes back 188, not 128), so a level agrees with the light the
-    /// renderer blends in.
-    private static func fillSmallerLevels(of texture: MTLTexture, on device: MTLDevice) {
-        guard texture.mipmapLevelCount > 1,
-              let queue = levelQueue(for: device),
-              let buffer = queue.makeCommandBuffer(),
-              let blit = buffer.namedBlitEncoder() else { return }
-        blit.generateMipmaps(for: texture)
+    // MARK: Smaller levels
+
+    /// Whether the color texture's smaller levels are still being made by a
+    /// build that was committed and not waited for.
+    var hasUnsettledLevels: Bool {
+        guard let build = colorLevels else { return false }
+        return build.buffer.status != .completed && build.buffer.status != .error
+    }
+
+    /// What a texture made with its smaller levels is for: read by a draw, and
+    /// drawn into by the passes that fill those levels.
+    private static let leveledUsage: MTLTextureUsage = [.shaderRead, .renderTarget]
+
+    /// A build of smaller levels that was committed and not waited for, and
+    /// the queue it was committed on.
+    struct PendingLevels {
+        let buffer: MTLCommandBuffer
+        let queue: ObjectIdentifier
+    }
+
+    /// Whether `texture` has one level where a smaller one could exist.
+    private static func lacksLevels(_ texture: MTLTexture) -> Bool {
+        texture.mipmapLevelCount == 1 && max(texture.width, texture.height) > 1
+    }
+
+    /// A texture like `texture` with room for its smaller levels, holding
+    /// nothing yet.
+    private static func leveledTwin(of texture: MTLTexture, on device: MTLDevice) -> MTLTexture? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: texture.pixelFormat, width: texture.width, height: texture.height, mipmapped: true)
+        descriptor.usage = leveledUsage
+        descriptor.storageMode = ollinUploadStorageMode
+        return device.makeTexture(descriptor: descriptor)
+    }
+
+    /// A build of smaller levels that went through: whole already, or committed
+    /// on a reader's queue and still to run.
+    struct LevelBuild {
+        let pending: PendingLevels?
+    }
+
+    /// Fill the levels of `texture` below its first: each the mean of the area
+    /// it covers on the one above (`ImageLevels.swift`). With `base`, the first
+    /// level is copied from that texture before the rest are made.
+    ///
+    /// With a `queue` the work is committed there and what comes back says so:
+    /// that queue's later work finds the levels made, and any other reader
+    /// waits (`settle`). With none the work is waited for here. A texture of
+    /// one level with no `base` has nothing to do and is a build that went
+    /// through. `nil` when the work could not be committed, or was waited for
+    /// and refused by the GPU: the texture then holds levels nobody filled, and
+    /// the caller does not hand it out.
+    private static func fillSmallerLevels(of texture: MTLTexture, copyingFirstLevelOf base: MTLTexture? = nil,
+                                          on device: MTLDevice, ordering queue: MTLCommandQueue?) -> LevelBuild? {
+        guard texture.mipmapLevelCount > 1 || base != nil else { return LevelBuild(pending: nil) }
+        if let builder = PictureLevels.builder(for: device) {
+            guard let buffer = builder.fill(texture, copyingFirstLevelOf: base, on: queue) else { return nil }
+            if let queue { return LevelBuild(pending: PendingLevels(buffer: buffer, queue: ObjectIdentifier(queue))) }
+            buffer.waitUntilCompleted()
+            return buffer.status == .completed ? LevelBuild(pending: nil) : nil
+        }
+        // No builder on this device: the stock blit, waited for.
+        guard let queue = levelQueue(for: device), let buffer = queue.makeCommandBuffer(),
+              let blit = buffer.namedBlitEncoder() else { return nil }
+        if let base {
+            blit.copy(from: base, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                      sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
+                      to: texture, destinationSlice: 0, destinationLevel: 0,
+                      destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        }
+        if texture.mipmapLevelCount > 1 { blit.generateMipmaps(for: texture) }
         blit.endEncoding()
         buffer.commit()
         buffer.waitUntilCompleted()
+        return buffer.status == .completed ? LevelBuild(pending: nil) : nil
     }
 
-    /// The command queue the level builds share on `device`. A queue is made
-    /// once and kept: a picture's first draw used to make one of its own, and a
-    /// sketch that loads a few hundred pictures made a few hundred queues.
+    /// Make a cached texture safe for a reader whose work runs on `queue`:
+    /// true when its levels are made, or will be by the time that work runs.
+    ///
+    /// A build still running on the reader's own queue is in front of the
+    /// reader's work, so there is nothing to wait for. A reader on another
+    /// queue, or with none, is in no order with the build and waits for it. A
+    /// build the GPU refused (a queue that stopped taking work) left the
+    /// levels holding nothing: false, and the caller makes the texture again.
+    private static func settle(_ pending: inout PendingLevels?, for queue: MTLCommandQueue?) -> Bool {
+        guard let build = pending else { return true }
+        if build.buffer.status != .completed, build.buffer.status != .error,
+           queue.map({ ObjectIdentifier($0) }) != build.queue {
+            build.buffer.waitUntilCompleted()
+        }
+        switch build.buffer.status {
+        case .completed:
+            pending = nil
+            return true
+        case .error:
+            pending = nil
+            return false
+        default:
+            return true
+        }
+    }
+
+    /// The command queue the stock blit takes on `device`, on the rare device
+    /// where the level builder could not be made. A queue is made once and kept.
     private static func levelQueue(for device: MTLDevice) -> MTLCommandQueue? {
         levelQueues.withLockUnchecked { queues in
             let id = ObjectIdentifier(device)
             if let queue = queues[id], queue.device === device { return queue }
             let queue = device.makeCommandQueue()
-            queue?.label = "Ollin picture levels"
+            queue?.label = "Ollin picture levels, the blit"
             queues[id] = queue
             return queue
         }
@@ -877,7 +1080,7 @@ public final class Image {
             guard x >= 0, x < width, y >= 0, y < height, hasCPUPixels else { return .clear }
             let buffer = materializePixels()
             let i = (y * width + x) * 4
-            guard buffer[i + 3] > 0 else { return .clear }
+            guard i + 3 < buffer.count, buffer[i + 3] > 0 else { return .clear }
             return Color(red: Double(buffer[i]) / 255, green: Double(buffer[i + 1]) / 255,
                          blue: Double(buffer[i + 2]) / 255, alpha: Double(buffer[i + 3]) / 255)
         }
@@ -887,14 +1090,25 @@ public final class Image {
             _ = materializePixels()
             let (r, g, b, a) = Image.straightBytes(newValue)
             let i = (y * width + x) * 4
+            guard i + 3 < (pixelBytes?.count ?? 0) else { return }
             pixelBytes?[i] = r; pixelBytes?[i + 1] = g; pixelBytes?[i + 2] = b; pixelBytes?[i + 3] = a
             if a != 255 { bufferIsOpaque = false }
             pixelsModified = true
             pixelGeneration += 1
+            // A texture a reader asked small of before this write is made with
+            // its levels again after it, and one nobody asked small of is not.
+            // Only the first write after a texture was made carries the asking
+            // over: the writes after it, until the next draw, have none to carry.
+            // An asking no texture came of (a build that was refused) is let go.
+            if cachedTexture != nil { readsSmall.color = askedSmall.color }
+            if cachedLinearTexture != nil { readsSmall.data = askedSmall.data }
+            askedSmall = (false, false)
             cachedTexture = nil
             cachedDeviceID = nil
+            colorLevels = nil
             cachedLinearTexture = nil
             cachedLinearDeviceID = nil
+            dataLevels = nil
         }
     }
 
@@ -922,6 +1136,16 @@ public final class Image {
         return hasOpaqueBuffer() ? straight : Image.premultipliedBytes(ofStraight: straight)
     }
 
+    /// The picture's straight RGBA8 pixels for something that reads them once
+    /// and lets them go (a copy at another size): the buffer when the picture
+    /// holds one, and otherwise the file's pixels decoded for the caller and
+    /// not kept, so a photograph resized once does not hold its pixels twice
+    /// from then on. `nil` for a GPU-backed image.
+    func straightPixelsOnce() -> [UInt8]? {
+        guard hasCPUPixels else { return nil }
+        return pixelBytes != nil ? materializePixels() : decodedStraightBytes()?.bytes
+    }
+
     /// Whether the picture holds a CPU pixel buffer now: one made from bytes or
     /// written to always does, and a decoded one does once a pixel was read.
     var holdsPixelBuffer: Bool { pixelBytes != nil }
@@ -934,6 +1158,18 @@ public final class Image {
         guard hasCPUPixels else { return false }
         if pixelBytes != nil { return hasOpaqueBuffer() }
         return Image.coverageIsFull(of: cgImage)
+    }
+
+    /// The bytes of a color texture `width` by `height` for this picture made
+    /// smaller: a map's numbers resampled as numbers, which its texture takes
+    /// as they are, and a picture's pixels resampled as light and weighed.
+    private func fittedTextureBytes(width newWidth: Int, height newHeight: Int) -> [UInt8]? {
+        if holdsNumbers {
+            return premultipliedPixels().flatMap {
+                Image.resampled($0, width: width, height: height, to: newWidth, newHeight, numbers: true)
+            }
+        }
+        return resampledBytes(width: newWidth, height: newHeight).map(Image.weightedBytes(ofStraight:))
     }
 
     /// `bytes`, the buffer as it stands, in the layout a bitmap holds: as they
@@ -977,18 +1213,38 @@ public final class Image {
             self.pixelBytes = straight
             return straight
         }
+        // A bitmap that could not be made leaves the picture blank, as it
+        // always has, for the readers that take a buffer whatever happens.
+        let decoded = decodedStraightBytes()
+            ?? ([UInt8](repeating: 0, count: Image.byteCount(width: width, height: height) ?? 0), false)
+        pixelBytes = decoded.bytes
+        bufferIsOpaque = decoded.isOpaque
+        return decoded.bytes
+    }
+
+    /// The source `cgImage` as straight RGBA8, and whether no pixel of it is
+    /// translucent: what `materializePixels()` keeps, made here and kept by
+    /// nobody. `nil` when the bitmap the picture is drawn into could not be
+    /// made, so a caller that makes a new picture of the bytes does not make
+    /// a blank one and call it the file.
+    private func decodedStraightBytes() -> (bytes: [UInt8], isOpaque: Bool)? {
+        // A picture can name a size no memory holds (a source that makes its
+        // pixels as they are asked for): it has no bytes to hand over.
+        guard let count = Image.byteCount(width: width, height: height) else { return nil }
         let bytesPerRow = width * 4
-        var buffer = [UInt8](repeating: 0, count: bytesPerRow * height)
-        buffer.withUnsafeMutableBytes { raw in
+        var buffer = [UInt8](repeating: 0, count: count)
+        let drawn = buffer.withUnsafeMutableBytes { raw -> Bool in
             guard let base = raw.baseAddress,
                   let ctx = CGContext(data: base, width: width, height: height,
                                       bitsPerComponent: 8, bytesPerRow: bytesPerRow,
                                       space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
             // No flip: this bitmap context lays out memory row 0 as the image's
             // *top* row, matching the CGImage's native orientation and `drawImage`.
             ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+            return true
         }
+        guard drawn else { return nil }
         var opaque = true
         if Image.carriesCoverage(cgImage) {
             opaque = buffer.withUnsafeBytes(Image.isOpaque)
@@ -1000,9 +1256,7 @@ public final class Image {
                 }
             }
         }
-        pixelBytes = buffer
-        bufferIsOpaque = opaque
-        return buffer
+        return (buffer, opaque)
     }
 
     /// A `CGImage` over the pixel buffer as it stands, in the layout it is in.

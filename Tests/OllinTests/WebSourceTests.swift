@@ -401,8 +401,9 @@ import OllinExpander
         // 2026-11-30: the shape fragment took on an outline's exact band and
         // the stroke's edge with it, then the library its whole-number draws
         // and the cell noise's exact search). 425,654 on 2026-12-15: the pass
-        // that weighs a translucent picture, and its fragment.
-        #expect(page.utf8.count < 428_000, "the page is \(page.utf8.count) bytes")
+        // that weighs a translucent picture, and its fragment. 430,541 later
+        // that day: the passes that make a picture's smaller levels.
+        #expect(page.utf8.count < 433_000, "the page is \(page.utf8.count) bytes")
     }
 
     // MARK: The module
