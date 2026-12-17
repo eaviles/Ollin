@@ -4352,6 +4352,9 @@ open class Sketch {
     /// clean too. The part of the rectangle that runs off the picture draws
     /// nothing.
     ///
+    /// A negative `sourceWidth` or `sourceHeight` reads the part backward from
+    /// the edge named, which draws it mirrored in the same box.
+    ///
     /// ```swift
     /// let frame = frameCount / 4 % 8                  // eight 64-pixel frames in a row
     /// drawImage(walk, 100, 100, 128, 128, Double(frame) * 64, 0, 64, 64)
@@ -4616,9 +4619,10 @@ open class Sketch {
     /// `.linear` (the default) blends neighboring pixels, `.nearest` keeps each
     /// pixel a hard square, which is what pixel art, a low-resolution canvas,
     /// or a photo dithered to two levels want at several canvas pixels a cell.
-    /// No enlarged copy is made; the GPU reads the picture that way. A picture
-    /// drawn smaller than its pixels is blended under either. Drawing state
-    /// beside `tint`, saved by `withState { }`. See `ImageSampling`.
+    /// No enlarged copy is made; the GPU reads the picture that way, drawn flat,
+    /// laid on points of space, or painted on a mesh. A picture drawn smaller
+    /// than its pixels is blended under either. Drawing state beside `tint`,
+    /// saved by `withState { }`. See `ImageSampling`.
     public func imageSampling(_ mode: ImageSampling) { drawer.imageSampling(mode) }
     /// Stop tinting images — draw them unchanged again (the default), undoing `tint(_:)`.
     public func noTint() { drawer.noTint() }

@@ -8329,6 +8329,7 @@ fragment float4 ollin_mesh_matcap_fragment(MeshMatcapOut in [[stage_in]],
 struct MeshPictureOut {
     float4 position [[position]];
     float4 paint;        // the place in the picture, 0…1 from its top left, times w; w = the distance
+    float4 painted [[centroid_perspective]];   // the same, where the surface covers the pixel
     float4 tint;         // the fill, straight alpha
     float3 viewNormal;   // the view-space normal and position, for the hidden layer's
     float3 viewPos;      // facing test (the fragment has no camera of its own)
@@ -8344,8 +8345,44 @@ vertex MeshPictureOut ollin_mesh_picture_vertex(uint vid [[vertex_id]],
     out.viewPos = viewPos.xyz;
     out.viewNormal = normalize(float3x3(u.view[0].xyz, u.view[1].xyz, u.view[2].xyz) * v.normal.xyz);
     out.paint = v.color;
+    out.painted = v.color;
     out.tint = float4(v.tangent);
     return out;
+}
+
+// The picture under one pixel of a surface, tinted, or nothing at all. `squares`
+// reads an enlarged picture's pixels as hard squares, by the rule a picture drawn
+// flat keeps (`ollin_picture_square`). A pass that keeps depth draws nothing where
+// the picture covers nothing, since nothing there can hide what is behind it.
+static inline float4 ollin_mesh_picture(MeshPictureOut in, texture2d<float> picture, sampler samp,
+                                        bool squares, constant OllinPeel &peel, depth2d<float> peelDepth) {
+    // The place in the picture, and how fast it moves across the screen, both
+    // taken before anything is thrown away: a read after a per-pixel discard
+    // has no footprint of its own to choose a level from.
+    float2 uv = in.paint.xy / max(in.paint.w, 1e-20);
+    float2 across = dfdx(uv), down = dfdy(uv);
+    if (kOllinPeel && ollin_peel_rejects(in.position.xy, in.position.z,
+            dot(normalize(in.viewNormal), normalize(-in.viewPos)), peelDepth, peel)) {
+        discard_fragment();
+    }
+    // Behind the camera that took the picture, or outside what it saw, there
+    // is no pixel to paint with, and nothing is drawn: not even depth. That is
+    // asked where the surface covers the pixel and not at the pixel's center,
+    // which at the surface's own edge can lie past it and so past the picture:
+    // asked there, the pixels the edge half covers were thrown away, and the
+    // edge lost the soft half of its steps. The hair of room is the rounding of
+    // a place exactly on the picture's edge.
+    float2 covered = in.painted.xy / max(in.painted.w, 1e-20);
+    if (in.painted.w <= 0.0 || any(covered < -1e-5) || any(covered > 1.0 + 1e-5)) { discard_fragment(); }
+    // The picture is an sRGB texture, so the sample is linear and premultiplied
+    // (the image path's convention); the fill tints it, white leaving it as it was.
+    PictureSquare read;
+    read.enlarged = false;
+    if (squares) {
+        read = ollin_picture_square(float2(picture.get_width(), picture.get_height()), float4(0.0, 0.0, 1.0, 1.0), uv);
+    }
+    float4 c = read.enlarged ? picture.read(read.texel) : picture.sample(samp, uv, gradient2d(across, down));
+    return ollin_image_tinted(c, in.tint);
 }
 
 fragment float4 ollin_mesh_picture_fragment(MeshPictureOut in [[stage_in]],
@@ -8353,26 +8390,15 @@ fragment float4 ollin_mesh_picture_fragment(MeshPictureOut in [[stage_in]],
                                             sampler samp [[sampler(0)]],
                                             constant OllinPeel &peel [[buffer(10), function_constant(kOllinPeel)]],
                                             depth2d<float> peelDepth [[texture(29), function_constant(kOllinPeel)]]) {
-    // The place in the picture, and how fast it moves across the screen, both
-    // taken before anything is thrown away: a read after a per-pixel discard
-    // has no footprint of its own to choose a level from.
-    float distance = in.paint.w;
-    float2 uv = in.paint.xy / max(distance, 1e-20);
-    float2 across = dfdx(uv), down = dfdy(uv);
-    if (kOllinPeel && ollin_peel_rejects(in.position.xy, in.position.z,
-            dot(normalize(in.viewNormal), normalize(-in.viewPos)), peelDepth, peel)) {
-        discard_fragment();
-    }
-    // Behind the camera that took the picture, or outside what it saw, there
-    // is no pixel to paint with, and nothing is drawn: not even depth.
-    if (distance <= 0.0 || any(uv < 0.0) || any(uv > 1.0)) { discard_fragment(); }
-    // The picture is an sRGB texture, so the sample is linear and premultiplied
-    // (the image path's convention); the fill tints it, white leaving it as it was.
-    float4 c = picture.sample(samp, uv, gradient2d(across, down));
-    c.rgb *= srgbToLinear(in.tint.rgb);
-    c *= in.tint.a;
-    if (c.a <= 0.0) { discard_fragment(); }
-    return ollin_blend_ready_premultiplied(c);
+    return ollin_blend_ready_premultiplied(ollin_mesh_picture(in, picture, samp, false, peel, peelDepth));
+}
+
+fragment float4 ollin_mesh_picture_squares_fragment(MeshPictureOut in [[stage_in]],
+                                                    texture2d<float> picture [[texture(0)]],
+                                                    sampler samp [[sampler(0)]],
+                                                    constant OllinPeel &peel [[buffer(10), function_constant(kOllinPeel)]],
+                                                    depth2d<float> peelDepth [[texture(29), function_constant(kOllinPeel)]]) {
+    return ollin_blend_ready_premultiplied(ollin_mesh_picture(in, picture, samp, true, peel, peelDepth));
 }
 
 // MARK: - Depth-only 3D mesh

@@ -16,5 +16,9 @@ public enum ImageSampling: Hashable, Sendable, CaseIterable {
     /// its pixels. A picture drawn *smaller* than its pixels is still blended,
     /// since reading one pixel of many under reduction aliases into sparkle;
     /// the choice applies only where the picture is enlarged.
+    ///
+    /// Each pixel covers the canvas pixels a rectangle drawn in its place would:
+    /// a canvas pixel belongs to the square its center is in, and one centered
+    /// exactly between two squares to the one on its right, or below.
     case nearest
 }

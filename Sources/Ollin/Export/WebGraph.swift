@@ -210,9 +210,8 @@ enum WebDrawItem: Hashable {
     /// and for the copies symmetry made), under a blend mode (`WebBlend`). `bounds` is the part of the
     /// texture a draw with a source rectangle may read (`minU, minV, maxU,
     /// maxV`), nil for a draw that reads all of it. `nearest` is a picture
-    /// drawn under `imageSampling(.nearest)`: the page sets the texture's
-    /// magnification to nearest for that draw, as the Mac binds its pixel
-    /// sampler.
+    /// drawn under `imageSampling(.nearest)`, whose enlarged pixels the page
+    /// reads as hard squares.
     case image(source: WebImageSource, quad: Int, count: Int, blend: Int, bounds: SIMD4<Float>? = nil,
                nearest: Bool = false)
     /// `count` glyph quads of atlas text (from quad `quad`, the tint carrying

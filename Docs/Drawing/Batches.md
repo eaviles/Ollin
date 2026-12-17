@@ -38,7 +38,7 @@ A `Batch` is different from the collection calls such as [`drawCircles(_:)`](./D
 <a id="makebatch"></a>
 ### makeBatch(_:) → Batch
 
-Record everything drawn inside the block into a reusable `Batch`. Call it once, usually in `setup()`, and keep the result. A `Batch` is **persistent**, like a `Feedback` layer, so recording it again every frame rebuilds the geometry and gains nothing. The contents cannot change once recorded, so when the drawing you want changes, record a new batch.
+Record everything drawn inside the block into a reusable `Batch`. Call it once, usually in `setup()`, and keep the result. A `Batch` is **persistent**, like a `Feedback` layer, so recording it again every frame rebuilds the geometry and gains nothing. The shapes cannot change once recorded, so when the drawing you want changes, record a new batch.
 
 The block records in its own canvas-space frame, and the transform inside it starts at the identity. So you can build the drawing around whatever origin suits it. For content you mean to stamp, the origin itself is a good anchor. The block also handles drawing state the way [`withState { }`](./Drawing.md#isolated) does. The state in force when the block starts carries in, and any change made inside is restored when the block ends. The replay keeps per-shape state set inside the block, such as fill, stroke, or blend mode.
 
@@ -81,6 +81,8 @@ A batch also replays into vector exports. `--export-svg` and `--export-pdf` inse
 ### What records
 
 The whole 2D drawing surface records: analytic SDF shapes and their gradients, fills, strokes, curves, polygons, polylines, text, images, and [SDF combinator](./Combinators.md) fields. Text records in both the outline mode and the atlas mode. Point clouds record too. The draw-time transform is 2D and leaves them untouched, so they replay through whichever camera is active that frame.
+
+A recorded image is the one thing read afresh. The batch keeps where it goes and how. Each frame that draws the batch shows the picture's pixels as they are at the end of `draw()`. Write to [the picture](Images.md#pixels) and every replay in that frame and after it shows the change. A layer's image works the same way.
 
 A few things are per-frame by nature, so the recording leaves them out and reports that once. Those things are meshes and raymarched 3D fields, GPU particles, layer blocks such as `withTarget`, clipping, and `background(_:)`. Meshes and fields are left out because they are tied to the frame's shadow and reflection passes. Particles are left out because they already live on the GPU. Draw those where the batch is *drawn*, not inside the recording.
 

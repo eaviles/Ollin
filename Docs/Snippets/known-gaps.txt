@@ -44,7 +44,7 @@ c58bc0d079e5  Docs/3D/Atmosphere.md:96  cannot find 'gobo' in scope
 81e956ba5271  Docs/3D/Caustics.md:13  cannot convert value of type '(UnboundedRange_) -> ()' to expected argument type 'Camera3D'
 011012edb95c  Docs/3D/Caustics.md:77  cannot find 'triangle' in scope
 205ca78097b5  Docs/3D/DepthCompositing.md:101  cannot find 'cameraFrame' in scope
-b33f1f70c329  Docs/3D/DepthCompositing.md:121  cannot find 'device' in scope
+b33f1f70c329  Docs/3D/DepthCompositing.md:123  cannot find 'device' in scope
 cbd56e33cfb0  Docs/3D/DepthCompositing.md:31  cannot find 'cloud' in scope
 d51768b50cfe  Docs/3D/DepthCompositing.md:70  cannot find 'distance' in scope
 d3c80cc947f0  Docs/3D/DepthCompositing.md:85  cannot find 'orbCenter' in scope
@@ -405,19 +405,20 @@ c71f36a28e16  Docs/Drawing/Hitomezashi.md:58  cannot find 'design' in scope
 1ac5bada7447  Docs/Drawing/Hitomezashi.md:81  cannot convert value of type 'Grid.Type' to expected argument type 'Grid'
 c08f2809d334  Docs/Drawing/HyperbolicTiling.md:28  expected expression in list of expressions
 239b97efcb05  Docs/Drawing/Images.md:106  cannot find 'logo' in scope
-4f5c3328c770  Docs/Drawing/Images.md:126  expected ',' separator
-f94ff80acb61  Docs/Drawing/Images.md:144  cannot find 'photo' in scope
-900071b8f7fc  Docs/Drawing/Images.md:163  expected ',' separator
-873aa380af2f  Docs/Drawing/Images.md:171  cannot find 'walk' in scope
-4507491660ae  Docs/Drawing/Images.md:193  expected ',' separator
-d90bc5345e62  Docs/Drawing/Images.md:200  cannot find 'photo' in scope
-b21ad741863f  Docs/Drawing/Images.md:212  cannot find 'photo' in scope
-114bf415811f  Docs/Drawing/Images.md:223  expected ',' separator
-30a07430bae2  Docs/Drawing/Images.md:251  expected ',' separator
-99267671422d  Docs/Drawing/Images.md:281  'module' is inaccessible due to 'internal' protection level
-1efdc2a60c83  Docs/Drawing/Images.md:289  cannot find 'SamplePhoto' in scope
-640f69da89f7  Docs/Drawing/Images.md:295  cannot find 'SamplePhoto' in scope
-44ba9ded0b5e  Docs/Drawing/Images.md:321  cannot find 'image' in scope
+4f5c3328c770  Docs/Drawing/Images.md:128  expected ',' separator
+f94ff80acb61  Docs/Drawing/Images.md:146  cannot find 'photo' in scope
+900071b8f7fc  Docs/Drawing/Images.md:165  expected ',' separator
+873aa380af2f  Docs/Drawing/Images.md:173  cannot find 'walk' in scope
+853cc5cdb688  Docs/Drawing/Images.md:185  cannot find 'walk' in scope
+4507491660ae  Docs/Drawing/Images.md:201  expected ',' separator
+d90bc5345e62  Docs/Drawing/Images.md:208  cannot find 'photo' in scope
+b21ad741863f  Docs/Drawing/Images.md:220  cannot find 'photo' in scope
+114bf415811f  Docs/Drawing/Images.md:231  expected ',' separator
+30a07430bae2  Docs/Drawing/Images.md:261  expected ',' separator
+99267671422d  Docs/Drawing/Images.md:291  'module' is inaccessible due to 'internal' protection level
+1efdc2a60c83  Docs/Drawing/Images.md:299  cannot find 'SamplePhoto' in scope
+640f69da89f7  Docs/Drawing/Images.md:305  cannot find 'SamplePhoto' in scope
+44ba9ded0b5e  Docs/Drawing/Images.md:331  cannot find 'image' in scope
 e4cc1dafef1e  Docs/Drawing/Images.md:44  expected ',' separator
 f103bfdcb835  Docs/Drawing/Images.md:53  cannot find 'photo' in scope
 65d96406a7f0  Docs/Drawing/Images.md:59  cannot find 'photo' in scope

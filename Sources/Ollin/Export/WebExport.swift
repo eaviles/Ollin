@@ -868,7 +868,7 @@ struct WebShaders {
     }
     vec4 blendReadyPremultiplied(vec4 c) {
         if (uBlendForm == 0 || uBlendForm == 1) return c;
-        if (uBlendForm == 2) return c.a > 0.0 ? c : vec4(vec3(-60000.0), 0.0);
+        if (uBlendForm == 2) return c != vec4(0.0) ? c : vec4(vec3(-60000.0), 0.0);
         float cover = clamp(c.a, 0.0, 1.0);
         return cover > 0.0 ? vec4(c.rgb + (1.0 - cover), c.a) : vec4(vec3(60000.0), 0.0);
     }
@@ -1093,7 +1093,11 @@ struct WebShaders {
     """
 
     /// A textured quad, like `ollin_image_vertex`: the six vertices already in
-    /// sketch space, mapped by the surface's logical size.
+    /// sketch space, mapped by the surface's logical size. `vCorner` is where the
+    /// vertex stands in the part of the picture the draw reads (`bounds`), 0 or 1
+    /// along each side, as `ollin_image_cell_vertex` has it. It is told by the side
+    /// of the part the vertex is on and not worked out from its uv, which a track
+    /// that moves carries at 16 bits where the bounds are whole.
     static let imageVertex = """
     #version 300 es
     precision highp float;
@@ -1102,11 +1106,14 @@ struct WebShaders {
     layout(location = 2) in vec4 aTint;
     uniform vec2 viewport;
     uniform float ollin_flip;
+    uniform vec4 bounds;
     out vec2 vUV;
+    out vec2 vCorner;
     out vec4 vTint;
     void main() {
         gl_Position = vec4((aPosition.x / viewport.x) * 2.0 - 1.0, (1.0 - (aPosition.y / viewport.y) * 2.0) * ollin_flip, 0.0, 1.0);
         vUV = aUV;
+        vCorner = bounds.x <= bounds.z ? step(0.5 * (bounds.xy + bounds.zw), aUV) : aUV;
         vTint = aTint;
     }
     """
@@ -1208,25 +1215,60 @@ struct WebShaders {
     /// A draw with a source rectangle holds its read half a texel inside the
     /// part (`bounds`, whose minimum past its maximum means the whole texture),
     /// with the level chosen from the quad's own coordinates, as the Mac does.
+    ///
+    /// `squares` reads an enlarged picture's pixels as hard squares, by the rule
+    /// and the arithmetic of `ollin_picture_square`: a center on a line between two
+    /// belongs to the one to its right, or below. The rows of the surface drawn
+    /// into run up the screen, and down it where the surface is multisampled, which
+    /// is what `ollin_flip` says. The step that decides a tie is a 32nd of a pixel
+    /// where the Mac's is a 256th: a quad that moves crosses as a track of 16-bit
+    /// places, which on a canvas two thousand wide are a 64th of a pixel off.
     static let imageFragmentTail = blendReadySource + """
     uniform sampler2D tex;
     uniform float vflip;
+    uniform float ollin_flip;
+    uniform float squares;
     uniform vec4 bounds;
     in vec2 vUV;
+    in vec2 vCorner;
     in vec4 vTint;
     out vec4 fragColor;
+    vec2 partSide(vec2 share, vec2 size) {
+        vec2 side = share * size, whole = floor(side + 0.5);
+        return mix(side, whole, lessThanEqual(abs(side - whole), size / 8388608.0));
+    }
     void main() {
         vec4 c;
-        if (bounds.x <= bounds.z) {
-            vec2 halfTexel = 0.5 / vec2(textureSize(tex, 0));
+        bool held = bounds.x <= bounds.z;
+        vec2 size = vec2(textureSize(tex, 0));
+        if (held) {
+            vec2 halfTexel = 0.5 / size;
             vec2 mid = 0.5 * (bounds.xy + bounds.zw);
             vec2 uv = clamp(vUV, min(bounds.xy + halfTexel, mid), max(bounds.zw - halfTexel, mid));
             c = textureGrad(tex, vec2(uv.x, mix(uv.y, 1.0 - uv.y, vflip)), dFdx(vUV), dFdy(vUV));
         } else {
             c = texture(tex, vec2(vUV.x, mix(vUV.y, 1.0 - vUV.y, vflip)));
         }
+        if (squares > 0.5) {
+            vec2 from = held ? partSide(bounds.xy, size) : vec2(0.0), to = held ? partSide(bounds.zw, size) : size;
+            bvec2 closed = equal(from, to);
+            from = mix(from, bounds.xy * size, closed);
+            to = mix(to, bounds.zw * size, closed);
+            vec2 whole = floor(from), span = to - from;
+            vec2 across = dFdx(vCorner) * span, down = dFdy(vCorner) * span * -ollin_flip;
+            float most = 1.0005 + max(abs(span.x), abs(span.y)) / 4194304.0;
+            float a = dot(across, across), b = dot(down, down);
+            if (0.5 * (a + b + length(vec2(a - b, 2.0 * dot(across, down)))) <= most * most) {
+                vec2 move = mix(down, across, greaterThan(abs(across), abs(down) / 1024.0));
+                vec2 along = floor(vCorner * span);
+                vec2 at = whole + along + floor(from - whole + (vCorner * span - along) + move / 32.0);
+                at = clamp(at, whole, max(whole, ceil(to) - 1.0));
+                c = texelFetch(tex, ivec2(at.x, mix(at.y, size.y - 1.0 - at.y, vflip) + 0.5), 0);
+            }
+        }
         c.rgb *= srgbToLinear(vTint.rgb);
         c *= vTint.a;
+        if (c.a <= 0.0) c.rgb = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.0 ? max(c.rgb, vec3(0.0)) : vec3(0.0);
         fragColor = blendReadyPremultiplied(c);
     }
     """
@@ -2463,7 +2505,7 @@ enum WebPlayer {
       var pViewport = gl.getUniformLocation(present, 'viewport');
       var pExposure = gl.getUniformLocation(present, 'exposure');
       var pToneMap = gl.getUniformLocation(present, 'toneMapMode');
-      var image = null, iViewport, iTex, iFlip, iFlipV, iBounds;
+      var image = null, iViewport, iTex, iFlip, iFlipV, iBounds, iSquares;
       function imageProgram() {
         if (image) return image;
         image = program(IMAGE_VS, IMAGE_FS);
@@ -2472,6 +2514,7 @@ enum WebPlayer {
         iFlip = gl.getUniformLocation(image, 'ollin_flip');
         iFlipV = gl.getUniformLocation(image, 'vflip');
         iBounds = gl.getUniformLocation(image, 'bounds');
+        iSquares = gl.getUniformLocation(image, 'squares');
         return image;
       }
       // Atlas text: the image quad's vertex stage under the glyph fragment.
@@ -3565,18 +3608,6 @@ enum WebPlayer {
       function drawQuads(quad, count, tex, blend, kind, w, h, quadOffset, flip, item) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
-        // A picture or a layer drawn under imageSampling(.nearest) carries a 1
-        // after its bounds: its enlarged pixels read as hard squares, as the
-        // Mac's pixel sampler reads them. The next draw of a picture sets the
-        // filter for itself. A layer's texture is read by other passes as
-        // well, so its filter goes back to linear as soon as the draw is made.
-        // Reduction stays linear either way.
-        var nearest = kind !== 'glyph' && item && item.length >= 10 && item[9];
-        if (kind === 'picture') {
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
-        }
-        var hardLayer = kind === 'layer' && nearest;
-        if (hardLayer) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         if (kind === 'glyph') {
           gl.useProgram(glyphProgram());
           gl.uniform2f(gViewport, w, h);
@@ -3591,6 +3622,8 @@ enum WebPlayer {
           // A source rectangle's bounds follow the item's count; none reads it all.
           if (item && item.length >= 9) gl.uniform4f(iBounds, item[5], item[6], item[7], item[8]);
           else gl.uniform4f(iBounds, 1, 1, 0, 0);
+          // One drawn under imageSampling(.nearest) carries a 1 after them.
+          gl.uniform1f(iSquares, item && item[9] ? 1 : 0);
           gl.uniform1i(iTex, 0);
           setBlend(blend, false);
         }
@@ -3600,7 +3633,6 @@ enum WebPlayer {
         gl.bufferData(gl.ARRAY_BUFFER, scratch.subarray(at, at + count * Q), gl.DYNAMIC_DRAW);
         gl.drawArrays(gl.TRIANGLES, 0, count * 6);
         gl.bindVertexArray(null);
-        if (hardLayer) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       }
       // The composed fields at group `start`, `count` of them, each its own draw:
       // the group's rows as uniforms, its program in the node block.

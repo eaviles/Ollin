@@ -2301,10 +2301,31 @@ static inline float4 ollin_blend_ready(float4 c) {
 // picture, a layer drawn back).
 static inline float4 ollin_blend_ready_premultiplied(float4 c) {
     if (kOllinBlendForm == 0 || kOllinBlendForm == 1) { return c; }
-    if (kOllinBlendForm == 2) { return c.a > 0.0 ? c : float4(float3(-kOllinBlendFar), 0.0); }
+    // Light with no coverage (a layer or a live texture can hold it) is light all
+    // the same, and lies over black as any other does.
+    if (kOllinBlendForm == 2) { return any(c != 0.0) ? c : float4(float3(-kOllinBlendFar), 0.0); }
     float cover = saturate(c.a);
     return cover > 0.0 ? float4(c.rgb + (1.0 - cover), c.a) : float4(float3(kOllinBlendFar), 0.0);
 }
+
+// The light of a texel that covers nothing. A glow can be light over no coverage, and
+// is drawn as the light it is. A mode that darkens leaves something else there in a
+// layer it covered nothing of: the color it took away, below zero, which is nothing
+// and takes nothing from what the layer is drawn over. The two are told apart by
+// brightness, not channel by channel, since a color outside sRGB has a channel below
+// zero of its own, and taken away it leaves the others above.
+static inline float3 ollin_bare_light(float3 c) {
+    return dot(c, float3(0.2126, 0.7152, 0.0722)) > 0.0 ? max(c, 0.0) : float3(0.0);
+}
+
+// Whether a picture's draw writes its depth: a flat one under `depth(at:)`, and one
+// on a surface in any pass that keeps depth. A texel with no coverage is then
+// thrown away, since a clear part of a picture hides nothing behind it. Everywhere
+// else nothing is: a clear texel leaves the
+// surface as it was under every blend mode, and light with no coverage adds its
+// light. `PipelineKey.placesDepth` sets it.
+constant bool kOllinPlacesDepthSet [[function_constant(20)]];
+constant bool kOllinPlacesDepth = is_function_constant_defined(kOllinPlacesDepthSet) && kOllinPlacesDepthSet;
 
 // Whether a fragment at `pixel` writing `depthValue` (its depth-buffer value) stays
 // out of the hidden layer. It stays out when it is the first layer's own surface: no

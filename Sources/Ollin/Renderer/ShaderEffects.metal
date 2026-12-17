@@ -137,10 +137,13 @@ static inline float ollin_present_alpha(float4 s, constant OllinPresentUniforms 
 // coverage in its own. A premultiplied picture of an output that keeps light
 // past white stores that light under any coverage, and is not raised.
 static inline float3 ollin_present_map(float3 c, thread float &a, constant OllinPresentUniforms &u) {
-    if (u.keepsAlpha != 0) c = a > 0.0 ? c / a : float3(0.0);
+    // Light with no coverage at all (a glow in a texture a sketch made) is raised
+    // the same way.
+    bool bare = u.keepsAlpha != 0 && a <= 0.0;
+    if (u.keepsAlpha != 0) c = bare ? ollin_bare_light(c) : c / a;
     c *= u.exposure;
-    if (u.keepsAlpha != 0 && !(u.outputSpace == 3 && u.keepsAlpha == 1)) {
-        float3 light = c * a;
+    if (u.keepsAlpha != 0 && (bare || !(u.outputSpace == 3 && u.keepsAlpha == 1))) {
+        float3 light = bare ? c : c * a;
         float3 shown = u.outputSpace == 0 ? light : ollin_srgb_to_display_p3(light);
         float peak = max(shown.r, max(shown.g, shown.b));
         if (peak > a) {
@@ -318,8 +321,9 @@ fragment float4 ollin_present_wide_fragment(PresentOut in [[stage_in]],
         // HDR video: absolute luminance in Rec. 2020, PQ-encoded. 1.0 is the
         // standard's reference white, so an exported clip's paper white lands
         // where every other HDR file's does, and the peak is what the file
-        // declares it was mastered for.
-        float3 wide = max(ollin_srgb_to_rec2020(c), 0.0);
+        // declares it was mastered for. The file has no alpha to say how much of
+        // a pixel is covered, so a clear canvas is laid over black.
+        float3 wide = max(ollin_srgb_to_rec2020(c * a), 0.0);
         return float4(ollin_pq_encode(min(wide * u.referenceNits, u.peakNits)), 1.0);
     }
     // Screen: linear Display P3, clamped at what the display can actually show
@@ -421,7 +425,7 @@ fragment float4 ollin_present_wide_projected_fragment(PresentOut in [[stage_in]]
     c *= ollin_projection_weight(place, p.gammaExponent);
 
     if (u.outputSpace == 2) {
-        float3 wide = max(ollin_srgb_to_rec2020(c), 0.0);
+        float3 wide = max(ollin_srgb_to_rec2020(c * a), 0.0);
         return float4(ollin_pq_encode(min(wide * u.referenceNits, u.peakNits)), 1.0);
     }
     float3 wide = clamp(ollin_srgb_to_display_p3(c), 0.0, u.ceiling);

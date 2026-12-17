@@ -192,11 +192,11 @@ struct GeometryBatch {
     var imageHold: ImageHold = .none
     /// Whether an `.image` batch holds its reads to their source at all.
     var imageKeepsToSource: Bool { imageHold != .none }
-    /// Whether an `.image` batch reads its enlarged pixels as hard squares
-    /// (`imageSampling(.nearest)`): the renderer binds the pixel sampler, whose
-    /// magnification is nearest and whose minification stays linear, so a
-    /// picture drawn smaller than its pixels is blended as it always was. A
-    /// change ends the batch.
+    /// Whether an `.image` batch, or a `.mesh3D` one painted with a picture,
+    /// reads its enlarged pixels as hard squares (`imageSampling(.nearest)`):
+    /// the run draws through the fragment that finds each square by name, which
+    /// still blends a picture drawn smaller than its pixels. A change ends the
+    /// batch.
     var imageSamplesNearest = false
     /// The most texels of its picture any quad of an `.image` batch lands on one
     /// canvas unit, along the direction it is most squeezed in
@@ -406,6 +406,25 @@ struct GeometryBatch {
     /// Whether the run reads the ground under it (a wet stroke, a wash, chrome,
     /// glass), which the ground pass draws the frame without.
     var readsGround: Bool { medium?.readsGround == true || fillMedium?.readsGround == true }
+}
+
+extension GeometryBatch {
+    /// Whether the run reads `image` as a picture: the one it draws, a depth
+    /// scene's map, the one a mesh is painted with, a matcap, or a map of its
+    /// material.
+    func draws(_ image: Image) -> Bool {
+        self.image === image || picture === image || depthImage === image || matcap === image
+            || material?.holds(image) == true
+    }
+
+    /// Read `kept` wherever the run reads `image`.
+    mutating func replace(_ image: Image, with kept: Image) {
+        if self.image === image { self.image = kept }
+        if picture === image { picture = kept }
+        if depthImage === image { depthImage = kept }
+        if matcap === image { matcap = kept }
+        material?.replace(image, with: kept)
+    }
 }
 
 /// `box` through `m` (the box around its eight moved corners), unioned onto
@@ -1562,6 +1581,16 @@ final class Drawer {
     /// whether its block and a `reset()` fell in the same `draw()`.
     private(set) var frameSerial = 0
     private(set) var isFrameOpen = false
+    /// This frame's number among every drawer's, so a picture can say which frame
+    /// drew it without saying whose (`Image.noteDrawn(in:)`). Zero before the
+    /// first frame.
+    private(set) var frameTag = 0
+    private static let frameTags = OSAllocatedUnfairLock(initialState: 0)
+    /// How many times the recorded runs were cut back or rebuilt, after which a
+    /// place in the list noted before says nothing.
+    private(set) var batchRebuilds = 0
+    /// The frame's own runs while a `makeBatch { }` records into the list.
+    private var batchesSetAside: [GeometryBatch] = []
     /// The feedback, simulation, and accumulator layers this frame's targets
     /// write for, held until the frame is rendered: a target only names its
     /// layer weakly (see `RenderTarget.Owner`), and a layer made and dropped
@@ -1619,6 +1648,7 @@ final class Drawer {
     /// The picture the open `.mesh3D` run is painted with, and whether it is a
     /// depth-only run (see `ensureFlatMeshBatch`). Both clear for a lit run.
     private var currentBatchPicture: Image?
+    private var currentBatchSamplesNearest = false
     private var currentBatchOccluder = false
 
     // MARK: Clipping (withClip)
@@ -1844,7 +1874,6 @@ final class Drawer {
         var savedPoints: [OllinPoint] = []
         var savedGroups: [SDFGroupInstance] = []
         var savedNodes: [SDFNode] = []
-        var savedBatches: [GeometryBatch] = []
         var savedSources: [WebSource] = []
         var savedRows: [[UInt8]] = []
         var savedRowIndex: [Ramp: Int] = [:]
@@ -1855,7 +1884,7 @@ final class Drawer {
         swap(&savedPoints, &points)
         swap(&savedGroups, &sdfGroups)
         swap(&savedNodes, &sdfNodes)
-        swap(&savedBatches, &batches)
+        swap(&batchesSetAside, &batches)
         swap(&savedSources, &webSources)
         swap(&savedRows, &gradientRows)
         swap(&savedRowIndex, &gradientRowIndex)
@@ -1905,7 +1934,8 @@ final class Drawer {
         points = savedPoints
         sdfGroups = savedGroups
         sdfNodes = savedNodes
-        batches = savedBatches
+        batches = batchesSetAside
+        batchesSetAside = []
         webSources = savedSources
         gradientRows = savedRows
         gradientRowIndex = savedRowIndex
@@ -2096,6 +2126,7 @@ final class Drawer {
     func beginImageBatch(_ image: Image, part: SIMD4<Float>? = nil, nearest: Bool = false,
                          texelRate: Float = .infinity) {
         if image.isLayer { readsLayerPictures = true }
+        noteDrawn(image)
         // Draws of one picture in a row share one draw call: each quad carries
         // its own place, tint, and part of the picture, so only what the call
         // binds once (the texture, the sampler, the pipeline, the pass) ends the
@@ -2140,6 +2171,8 @@ final class Drawer {
                                 grid: Bool = false, gridParams: OllinGridParams = OllinGridParams(),
                                 closed: Bool = true) {
         if matcap?.isLayer == true || material?.readsLayerPictures == true { readsLayerPictures = true }
+        noteDrawn(matcap)
+        material?.forEachPicture(noteDrawn)
         currentBatchLightSet = resolveLightSet()
         batches.append(GeometryBatch(kind: .mesh3D, vertexStart: vertices.count,
                                      instanceStart: sdfInstances.count,
@@ -2200,15 +2233,18 @@ final class Drawer {
     /// painted with `picture`, or (with none) meshes drawn as depth alone. Nothing
     /// is bound per mesh (a painted vertex carries its own place in the picture),
     /// so consecutive ones merge the way solid meshes do, and a wall of lifted
-    /// tiles is one draw. A change of picture, blend, depth, or clip opens a
-    /// fresh run.
+    /// tiles is one draw. A change of picture, of how it is read, blend, depth,
+    /// or clip opens a fresh run.
     private func ensureFlatMeshBatch(picture: Image?, closed: Bool) {
         if picture?.isLayer == true { readsLayerPictures = true }
+        noteDrawn(picture)
         let occluder = picture == nil
+        let nearest = !occluder && imageSamplingMode == .nearest
         if currentKind == .mesh3D, currentBatchBlend == currentBlend,
            currentBatchDepth == currentDepth, currentBatchClip == activeClipLevel,
            currentBatchMeshClosed == closed,
-           currentBatchPicture === picture, currentBatchOccluder == occluder {
+           currentBatchPicture === picture, currentBatchSamplesNearest == nearest,
+           currentBatchOccluder == occluder {
             return
         }
         currentKind = .mesh3D
@@ -2218,6 +2254,7 @@ final class Drawer {
         currentBatchClip = activeClipLevel
         currentBatchMeshClosed = closed
         currentBatchPicture = picture
+        currentBatchSamplesNearest = nearest
         currentBatchOccluder = occluder
         batches.append(GeometryBatch(kind: .mesh3D, vertexStart: vertices.count,
                                      instanceStart: sdfInstances.count,
@@ -2233,7 +2270,46 @@ final class Drawer {
                                      lightSet: currentBatchLightSet))
         batches[batches.count - 1].meshClosed = closed
         batches[batches.count - 1].picture = picture
+        batches[batches.count - 1].imageSamplesNearest = nearest
         batches[batches.count - 1].meshOccluder = occluder
+    }
+
+    /// Say that this frame draws `image` as it is now, so a pixel written to it
+    /// later in the frame leaves these draws what they were given
+    /// (`keepPixels(of:)`). A recording is the exception: a `Batch` is drawn on
+    /// frames to come, and shows its pictures as they are then. What `setup()`
+    /// draws is in no frame, and is not noted.
+    func noteDrawn(_ image: Image?) {
+        guard let image, isFrameOpen, !isRecordingBatch else { return }
+        image.noteDrawn(in: self)
+    }
+
+    /// Hand the draws this frame recorded of `image` a picture of its pixels as
+    /// they stand, since one is about to be written: the frame is rendered after
+    /// `draw()` returns, and a draw shows the picture as it was when it was made.
+    /// `places` are the runs the frame's draws of these pixels could be in, and
+    /// `rebuilds` what `batchRebuilds` was at the first of them. Nothing is copied
+    /// when no run that will be drawn shows the picture any more. The picture asks
+    /// this only of a frame still being drawn.
+    func keepPixels(of image: Image, in places: ClosedRange<Int>, rebuilds: Int) {
+        var kept: Image?
+        func copy() -> Image {
+            let picture = kept ?? image.keptAsDrawn()
+            kept = picture
+            return picture
+        }
+        func keep(in runs: inout [GeometryBatch]) {
+            let isWhere = rebuilds == batchRebuilds
+            var i = isWhere ? places.lowerBound : 0
+            let end = isWhere ? min(places.upperBound + 1, runs.count) : runs.count
+            while i < end {
+                if runs[i].target !== wipedRuns, runs[i].draws(image) { runs[i].replace(image, with: copy()) }
+                i += 1
+            }
+        }
+        spatialRecorder?.keepPixels(of: image, copy: copy)
+        if isRecordingBatch { keep(in: &batchesSetAside) } else { keep(in: &batches) }
+        if let kept, currentBatchPicture === image { currentBatchPicture = kept }
     }
 
     /// Open a new `.sdfGroup3D` batch when the blend, depth, or surface finish changes;
@@ -2622,6 +2698,7 @@ final class Drawer {
     /// `withTarget` block to clear just that target's geometry. (Gradient rows are
     /// left as-is: any orphaned row is an unused strip texel, harmless.)
     private func truncate(to s: GeometrySnapshot) {
+        batchRebuilds += 1
         if batches.count > s.batches { batches.removeLast(batches.count - s.batches) }
         if vertices.count > s.vertices { vertices.removeLast(vertices.count - s.vertices) }
         if sdfInstances.count > s.sdf { sdfInstances.removeLast(sdfInstances.count - s.sdf) }
@@ -3082,6 +3159,7 @@ final class Drawer {
         // What the canvas held is gone from the picture, so it goes from a
         // vector export's record too; a layer keeps its own drawing.
         svgRecorder?.wipe()
+        batchRebuilds += 1
         // A layer drawn earlier this frame (`withTarget`, `withField`, ...) is
         // not the canvas, so its runs stay; only the canvas's own go. A frame
         // that set its background before any layer has none to keep.
@@ -3865,11 +3943,12 @@ final class Drawer {
                     // straight across a triangle, and the fragment takes their ratio.
                     let rest = paint.restModel * SIMD4<Double>(p.x, p.y, p.z, 1)
                     let place = toPicture * rest
-                    v.color = SIMD4<Float>(Float(place.x), Float(place.y), 0, Float(place.w))
+                    let down = paint.image.flipsVertically ? place.w - place.y : place.y
+                    v.color = SIMD4<Float>(Float(place.x), Float(down), 0, Float(place.w))
                 } else {
                     // The mesh's own coordinate is the place in the picture.
                     let uv = mesh.uvs[i]
-                    v.color = SIMD4<Float>(Float(uv.x), Float(uv.y), 0, 1)
+                    v.color = SIMD4<Float>(Float(uv.x), Float(paint.image.flipsVertically ? 1 - uv.y : uv.y), 0, 1)
                 }
                 v.tangent = tint
             }
@@ -3914,7 +3993,10 @@ final class Drawer {
         // Corner i sits (its share) of the way along its diagonal from the
         // crossing; its weight is the whole diagonal over the far share.
         let weights = [1 / (1 - t), 1 / (1 - s), 1 / t, 1 / s]
-        let uvs = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+        // A live texture that keeps its rows from the bottom up (a shared frame)
+        // is read the other way, as it is when it is drawn flat.
+        let (top, bottom): (Double, Double) = image.flipsVertically ? (1, 0) : (0, 1)
+        let uvs = [Vector2(0, top), Vector2(1, top), Vector2(1, bottom), Vector2(0, bottom)]
 
         currentTarget?.needsDepth = true
         ensureFlatMeshBatch(picture: image, closed: false)
@@ -4999,6 +5081,7 @@ final class Drawer {
         // Spatial export wants the mesh itself, not a rasterization of it: the
         // geometry in its own space beside the matrix that placed it.
         if let spatialRecorder {
+            mesh.material?.forEachPicture(noteDrawn)
             spatialRecorder.record(mesh: mesh, transform: modelMatrix,
                                    surface: meshSurfaceColor, finish: currentMaterial,
                                    wireframe: wireframeEnabled, matcap: currentMatcap != nil)
@@ -5316,6 +5399,7 @@ final class Drawer {
         if let spatialRecorder {
             // Spatial export wants each copy as the mesh plus the matrix that
             // placed it, exactly like a loop of drawMesh calls would record.
+            mesh.material?.forEachPicture(noteDrawn)
             for inst in instances {
                 let m = modelIsIdentity ? inst.matrix : modelMatrix * inst.matrix
                 spatialRecorder.record(mesh: mesh, transform: m,
@@ -5551,6 +5635,7 @@ final class Drawer {
             // Spatial export walks the field's CPU-side placements: each copy as
             // the mesh plus the matrix that placed it, like a loop of drawMesh.
             for placement in field.placements {
+                placement.mesh.material?.forEachPicture(noteDrawn)
                 for copy in placement.copies {
                     let m = modelIsIdentity ? copy.matrix : modelMatrix * copy.matrix
                     spatialRecorder.record(mesh: placement.mesh, transform: m,
@@ -5947,6 +6032,7 @@ final class Drawer {
         webSources.removeAll(keepingCapacity: true)
         dispatches.removeAll(keepingCapacity: true)
         currentKind = nil
+        currentBatchPicture = nil
         // Keep last frame's camera for the motion-blur velocity fill before the
         // slot resets; a frame that set none leaves the previous one in place so
         // one camera-less frame doesn't erase the cross-frame memory.
@@ -6046,6 +6132,7 @@ final class Drawer {
         renderTargets.removeAll(keepingCapacity: true)
         readsLayerPictures = false
         frameSerial &+= 1
+        frameTag = Drawer.frameTags.withLock { $0 += 1; return $0 }
         isFrameOpen = true
         layerOwners.removeAll(keepingCapacity: true)
         filterOps.removeAll(keepingCapacity: true)

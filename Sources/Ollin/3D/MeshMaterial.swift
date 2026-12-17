@@ -194,6 +194,26 @@ public struct MeshMaterial: @unchecked Sendable {
     /// How rough that coat is.
     public var clearcoatRoughness: Double
 
+    /// Every picture the material reads, in turn.
+    func forEachPicture(_ body: (Image?) -> Void) {
+        body(texture); body(normalTexture); body(metallicRoughnessTexture); body(occlusionTexture)
+        body(emissiveTexture); body(heightTexture); body(detailTexture); body(detailNormalTexture)
+    }
+
+    /// Whether `image` is one of the material's pictures.
+    func holds(_ image: Image) -> Bool {
+        var found = false
+        forEachPicture { if $0 === image { found = true } }
+        return found
+    }
+
+    /// Read `kept` wherever the material reads `image`.
+    mutating func replace(_ image: Image, with kept: Image) {
+        func settle(_ picture: inout Image?) { if picture === image { picture = kept } }
+        settle(&texture); settle(&normalTexture); settle(&metallicRoughnessTexture); settle(&occlusionTexture)
+        settle(&emissiveTexture); settle(&heightTexture); settle(&detailTexture); settle(&detailNormalTexture)
+    }
+
     public init(baseColor: Color = .white, texture: Image? = nil,
                 wrap: TextureWrap = .clamp,
                 normalTexture: Image? = nil, normalScale: Double = 1,

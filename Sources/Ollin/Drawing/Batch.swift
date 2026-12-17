@@ -37,8 +37,11 @@ import COllinShaders
 ///
 /// Like a `Feedback` layer, a `Batch` is **persistent**: record it once in
 /// `setup()` (or whenever the content actually changes) and hold it. Re-recording
-/// every frame just rebuilds the geometry and buys nothing. Contents are
-/// immutable once recorded; record a new batch to change them.
+/// every frame just rebuilds the geometry and buys nothing. The geometry is
+/// immutable once recorded; record a new batch to change it. A picture the batch
+/// draws is not copied: a frame that replays the batch shows the pixels the
+/// picture has when `draw()` returns, where a `drawImage` keeps the ones it was
+/// given.
 ///
 /// Not recordable (skipped with a one-time note): meshes and raymarched 3D
 /// fields, GPU particles, layers (`withTarget` and friends), clipping, and

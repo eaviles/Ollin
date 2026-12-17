@@ -189,7 +189,7 @@ A coordinate is a place in the image from its top left, `(0, 0)` to `(1, 1)`, th
 
 Over a real thing in a picture, draw the same mesh inside [`occluding { }`](#occluding) first. Both stand at one depth and the paint passes everywhere. The paint on a far side then stays hidden behind the near side, even where the near side's paint is clear. [Drawing on a face in its picture](Phone.md#drawing-on-a-face-in-its-picture) is the worked case.
 
-On a flat sheet with a coordinate on each corner, it is the picture [`drawImage(_:topLeft:topRight:bottomRight:bottomLeft:)`](#an-image-on-four-points) lays on the same four points, pixel for pixel.
+On a flat rectangle whose corners are the image's own, under a white fill, it is the picture [`drawImage(_:topLeft:topRight:bottomRight:bottomLeft:)`](#an-image-on-four-points) lays on the same four points, pixel for pixel.
 
 <a id="occluding"></a>
 ### A real thing that hides a drawn one
@@ -228,7 +228,7 @@ drawImage(poster.image, topLeft: pins[0], topRight: pins[1],
 
 The points go through the 3D transform, so inside `withPlane(_:)` they are places on the surface: `Vector3(x, y, 0)`, with y up. The four are taken in order around the sheet and should lie on one flat surface. Points that cross over draw nothing and leave a note.
 
-The image is unlit and outside the lighting. `tint(_:)` tints it like any image. It is hidden by what is nearer, and it hides what is behind it wherever it is not clear. So a layer cleared to nothing leaves the wall showing between its marks.
+The image is unlit and outside the lighting. `tint(_:)` tints it like any image, and [`imageSampling(.nearest)`](../Drawing/Images.md#imagesampling) keeps an enlarged one's pixels as hard squares. On a sheet that runs away from the camera, the far end keeps its detail along the sheet and across it. It is hidden by what is nearer, and it hides what is behind it wherever it is not clear. So a layer cleared to nothing leaves the wall showing between its marks.
 
 ### What it does not do
 

@@ -188,6 +188,23 @@ public final class Image {
     /// texture then builds from `pixelBytes` rather than the original `cgImage`,
     /// so edits show on the next `drawImage`.
     private var pixelsModified = false
+    /// The frame that has drawn the pixels as they are (`Drawer.frameTag`), whose
+    /// drawer it is, and which of its runs could hold the draws. A write during
+    /// that frame leaves its draws a copy of what they were given
+    /// (`leaveToDraws()`). The frame is zero when nothing has drawn them, which
+    /// is what every write after the first in a row finds.
+    private var drawn = DrawnIn()
+    /// The same for a frame still open around that one: a sketch that renders
+    /// another inside its own `draw()`, and gives both this picture.
+    private var drawnOutside: [DrawnIn] = []
+    private struct DrawnIn {
+        var frame = 0
+        weak var drawer: Drawer?
+        var runs = 0 ... 0
+        var rebuilds = 0
+        /// Whether the frame is still being drawn, so that its draws are waiting.
+        var isOpen: Bool { drawer.map { $0.isFrameOpen && $0.frameTag == frame } ?? false }
+    }
     /// Counts the pixel writes, so a reader that carries the picture somewhere
     /// (the web recorder) can tell an edited image from the one it already
     /// holds without comparing the bytes.
@@ -235,6 +252,73 @@ public final class Image {
         self.madeFor = output
         self.holdsLight = Image.holdsMore(cgImage, for: output)
         self.isDecode = true
+    }
+
+    /// The picture `other` is now, for the draws that were given it as it is: the
+    /// same pixels, shared until one of the two is written, and the textures
+    /// already made of them. Everything a picture holds is carried over, so a
+    /// stored property added to `Image` is added here.
+    private init(asDrawn other: Image) {
+        cgImage = other.cgImage
+        width = other.width
+        height = other.height
+        cachedTexture = other.cachedTexture
+        cachedDeviceID = other.cachedDeviceID
+        cachedLinearTexture = other.cachedLinearTexture
+        cachedLinearDeviceID = other.cachedLinearDeviceID
+        cachedLinearReading = other.cachedLinearReading
+        cachedNumbers = other.cachedNumbers
+        colorLevels = other.colorLevels
+        dataLevels = other.dataLevels
+        readsSmall = other.readsSmall
+        askedSmall = other.askedSmall
+        flipsVertically = other.flipsVertically
+        pixelBytes = other.pixelBytes
+        bufferIsPremultiplied = other.bufferIsPremultiplied
+        bufferIsOpaque = other.bufferIsOpaque
+        holdsNumbers = other.holdsNumbers
+        pixelsModified = other.pixelsModified
+        writtenPixels = other.writtenPixels
+        pixelGeneration = other.pixelGeneration
+        sourceURL = other.sourceURL
+        comesFromLossyFile = other.comesFromLossyFile
+        isDecode = other.isDecode
+        madeFor = other.madeFor
+        holdsLight = other.holdsLight
+        lightPixels = other.lightPixels
+    }
+
+    /// A picture of these pixels that no later write reaches.
+    func keptAsDrawn() -> Image { Image(asDrawn: self) }
+
+    /// Say that the frame `drawer` has open draws the pixels as they are now. A
+    /// live texture, a compute texture, and a layer have none to keep: each shows
+    /// what it holds when the frame is rendered.
+    func noteDrawn(in drawer: Drawer) {
+        // The draw is in the run now open or in the next one.
+        let run = drawer.batches.count
+        if drawn.frame == drawer.frameTag {
+            if run > drawn.runs.upperBound { drawn.runs = drawn.runs.lowerBound ... run }
+            return
+        }
+        guard hasCPUPixels else { return }
+        if drawn.isOpen { drawnOutside = drawnOutside.filter(\.isOpen) + [drawn] }
+        drawn = DrawnIn(frame: drawer.frameTag, drawer: drawer, runs: max(0, run - 1) ... run,
+                        rebuilds: drawer.batchRebuilds)
+    }
+
+    /// Before a pixel is written: a draw this frame has already made of the
+    /// picture keeps the pixels it was given. A picture written off the main
+    /// thread is written while the frame is being recorded, or after it, with no
+    /// telling which, so it is left as it is.
+    private func leaveToDraws() {
+        let waiting = drawnOutside + [drawn]
+        drawn = DrawnIn()
+        drawnOutside = []
+        guard Thread.isMainThread else { return }
+        for draws in waiting where draws.isOpen {
+            draws.drawer?.keepPixels(of: self, in: draws.runs, rebuilds: draws.rebuilds)
+        }
     }
 
     /// Wrap a live Metal `texture` so it can be drawn with `drawImage` — for a GPU
@@ -1279,11 +1363,12 @@ public final class Image {
     /// to `(width - 1, height - 1)`. Reading out of range returns `.clear`; writing
     /// out of range does nothing — so a loop that strays off the edge is harmless.
     ///
-    /// A write shows wherever the picture is drawn in the frame it is made in,
-    /// draws recorded before the write included: the frame is drawn after
-    /// `draw()` returns, from the pixels as they stand then. The GPU texture
-    /// rebuilds from the edited pixels, so author in `setup()` when you can
-    /// rather than every frame. A picture holds each color beside its
+    /// A write shows in the draws made after it. A draw made earlier in the same
+    /// frame keeps the pixels it was given, so a picture drawn, written, and drawn
+    /// again is two pictures; only a `Batch` made of it, which is drawn on frames
+    /// to come, shows the picture as it is each time. The GPU texture rebuilds
+    /// from the edited pixels, so author in `setup()` when you can rather than
+    /// every frame. A picture holds each color beside its
     /// coverage, at eight bits a channel, so a color written reads back as
     /// written at every alpha, to the nearest step of `1/255`; one read from a
     /// 16-bit file, or made for a wider `ColorOutput`, holds finer steps, and
@@ -1309,6 +1394,7 @@ public final class Image {
         set {
             // A GPU-backed image draws its texture, so a write would never show.
             guard x >= 0, x < width, y >= 0, y < height, hasCPUPixels else { return }
+            if drawn.frame != 0 { leaveToDraws() }
             let i = (y * width + x) * 4
             if !holdsLight, madeFor != .standard, newValue.isOutsideSRGB { holdAsLight() }
             if holdsLight {

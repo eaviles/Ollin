@@ -172,6 +172,12 @@ final class MetalRenderer {
         /// but a shape run's carries. Part of the key because each set is a
         /// different compiled function.
         var shapeNeeds: UInt8 = 0
+        /// A picture run that writes its depth (a flat one under `depth(at:)`, one
+        /// on a surface in a pass that keeps depth): the fragment built to throw
+        /// a texel with no coverage away, so a clear part of the picture hides
+        /// nothing. Every other picture run throws nothing away, and light with
+        /// no coverage adds its light.
+        var placesDepth = false
         /// A lit pipeline for a pass that traces its shadows and no reflections
         /// (a structure to cast against, and traced reflections off): the same
         /// fragment built with the reflects constant set to false, so the traced
@@ -285,17 +291,25 @@ final class MetalRenderer {
         }
         // textured quads (images), a run of them a call; the texture keeps the
         // CGImage's premultiplied alpha. One fragment for each way a run reads
-        // its picture: all of it, one part for the call, or a part a quad.
+        // its picture: all of it, one part for the call, or a part a quad; and
+        // the same three for an enlarged picture whose pixels are read as hard
+        // squares, where a held quad's corners say where they stand in its part.
+        // `placesDepth` is a run under `depth(at:)`.
         static func image(_ blend: BlendMode, depth: MTLPixelFormat? = nil,
-                          hold: ImageHold = .none) -> PipelineKey {
+                          hold: ImageHold = .none, squares: Bool = false,
+                          placesDepth: Bool = false) -> PipelineKey {
             let functions: (vertex: String, fragment: String)
             switch hold {
+            case .none where squares: functions = ("ollin_image_vertex", "ollin_image_squares_fragment")
+            case .one where squares: functions = ("ollin_image_cell_vertex", "ollin_image_part_squares_fragment")
+            case .each where squares: functions = ("ollin_image_cell_vertex", "ollin_image_parts_squares_fragment")
             case .none: functions = ("ollin_image_vertex", "ollin_image_fragment")
             case .one:  functions = ("ollin_image_vertex", "ollin_image_part_fragment")
             case .each: functions = ("ollin_image_run_vertex", "ollin_image_parts_fragment")
             }
             return PipelineKey(vertex: functions.vertex, fragment: functions.fragment,
-                               blend: blend, premultiplied: true, depthFormat: depth)
+                               blend: blend, premultiplied: true, depthFormat: depth,
+                               placesDepth: placesDepth)
         }
         // SDF-atlas text quads, straight-alpha coverage
         static func glyphAtlas(_ blend: BlendMode, depth: MTLPixelFormat? = nil) -> PipelineKey {
@@ -440,9 +454,11 @@ final class MetalRenderer {
         // picture-painted 3D triangle mesh: each vertex carries its place in a
         // picture a camera took, read per pixel. Premultiplied, like the image
         // path whose textures it samples. Depth-tested.
-        static func meshPicture(_ blend: BlendMode, depth: MTLPixelFormat? = nil) -> PipelineKey {
-            PipelineKey(vertex: "ollin_mesh_picture_vertex", fragment: "ollin_mesh_picture_fragment",
-                        blend: blend, premultiplied: true, depthFormat: depth)
+        static func meshPicture(_ blend: BlendMode, depth: MTLPixelFormat? = nil,
+                                squares: Bool = false) -> PipelineKey {
+            PipelineKey(vertex: "ollin_mesh_picture_vertex",
+                        fragment: squares ? "ollin_mesh_picture_squares_fragment" : "ollin_mesh_picture_fragment",
+                        blend: blend, premultiplied: true, depthFormat: depth, placesDepth: depth != nil)
         }
         // depth-only 3D triangle mesh: hides what is drawn behind it afterwards
         // and writes no color. The blend mode has nothing to act on.
@@ -651,7 +667,8 @@ final class MetalRenderer {
                              surfaceMapped: Bool = false, light: Bool = false,
                              edges: Bool = false, picture: Bool = false,
                              occluder: Bool = false, shapeNeeds: UInt8 = 0,
-                             imageHold: ImageHold = .none) -> PipelineKey {
+                             imageHold: ImageHold = .none, squares: Bool = false,
+                             placesDepth: Bool = false) -> PipelineKey {
             switch kind {
             case .triangles:  return .solid(blend, depth: depth)
             case .fringe:     return .fringe(blend, depth: depth)
@@ -661,7 +678,8 @@ final class MetalRenderer {
                 return key
             case .sdfGroup:   return .sdfGroup(blend, depth: depth)
             case .sdfGroup3D: return .raymarch(blend, depth: depth)
-            case .image:      return .image(blend, depth: depth, hold: imageHold)
+            case .image:      return .image(blend, depth: depth, hold: imageHold, squares: squares,
+                                            placesDepth: placesDepth)
             case .glyphAtlas: return .glyphAtlas(blend, depth: depth)
             case .particles:  return .points(blend, depth: depth, light: light)
             case .points3D:   return .pointCloud(blend, depth: depth)
@@ -669,7 +687,7 @@ final class MetalRenderer {
             case .mesh3D:
                 return grid          ? .grid(blend, depth: depth)
                      : occluder      ? .meshOccluder(depth: depth)
-                     : picture       ? .meshPicture(blend, depth: depth)
+                     : picture       ? .meshPicture(blend, depth: depth, squares: squares)
                      : wireframe     ? .meshWireframe(blend, depth: depth)
                      : matcap        ? .meshMatcap(blend, depth: depth)
                      : surfaceMapped ? .meshSurfaceMapped(blend, depth: depth)
@@ -2507,18 +2525,11 @@ final class MetalRenderer {
     /// running away from the camera covers a long thin strip of its texture in one
     /// screen pixel, and a level picked for the long side of that strip softens it
     /// along the view; sixteen readings taken along that axis hold the sharpness
-    /// instead. Bound by the textured-mesh draws alone, whose fragment derives the
-    /// footprint from an interpolated uv every lane carries. See `imageSampler`
-    /// above for why the chain must not have it.
+    /// instead. Bound by the draws of a mesh that carries a picture and by a
+    /// picture laid on points of space or painted on a mesh, whose fragments
+    /// derive the footprint from an interpolated uv every lane carries. See
+    /// `imageSampler` above for why the chain must not have it.
     let surfaceSampler: MTLSamplerState?
-
-    /// The sampler an image draw under `imageSampling(.nearest)` reads through:
-    /// magnification nearest, so a picture drawn larger than its pixels keeps
-    /// every pixel a hard square, and minification still linear through the
-    /// levels, so one drawn smaller is blended as `imageSampler` blends it.
-    /// Anisotropy 1 and clamped like `imageSampler`; bound by the image quads
-    /// alone, never by a chain pass.
-    let pixelSampler: MTLSamplerState?
 
     /// The gradient strip: one row per distinct gradient ramp this frame, baked
     /// on the CPU (see `BakedGradient`) and sampled by the SDF fragment. Reused
@@ -2580,9 +2591,6 @@ final class MetalRenderer {
         samplerDesc.sAddressMode = .clampToEdge
         samplerDesc.tAddressMode = .clampToEdge
         self.imageSampler = device.makeSamplerState(descriptor: samplerDesc)
-        samplerDesc.magFilter = .nearest
-        self.pixelSampler = device.makeSamplerState(descriptor: samplerDesc)
-        samplerDesc.magFilter = .linear
         samplerDesc.maxAnisotropy = 16
         self.surfaceSampler = device.makeSamplerState(descriptor: samplerDesc)
 

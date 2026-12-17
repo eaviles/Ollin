@@ -19,7 +19,8 @@ extension Drawer {
     /// and height, measured from the top-left however the image is stored: the
     /// vertical flip a texture may carry is applied after the crop, so a caller
     /// works in picture coordinates and never in texture ones. The default reads
-    /// all of it. A crop is how `.cover` shows a rectangle's worth of a picture
+    /// all of it, and a negative width or height reads the part from its other
+    /// side, which draws it mirrored. A crop is how `.cover` shows a rectangle's worth of a picture
     /// without a clip pass, and it costs nothing: the quad is the same quad.
     ///
     /// `keepsToSource` holds every read inside `source` (see
@@ -142,7 +143,7 @@ extension Drawer {
     private func recordVectorLayer(_ image: Image, in rect: Rectangle, source: Rectangle) -> Bool {
         guard let recorder = svgRecorder, let made = image.layerTarget,
               let (layer, isExact) = vectorSource(of: made),
-              source.width > 0, source.height > 0 else { return false }
+              source.width != 0, source.height != 0 else { return false }
         if !isExact {
             noteOnce("a filter or a combine over a layer is raster; a vector export writes the layer's own drawing in its place.")
         }
@@ -267,6 +268,8 @@ extension Drawer {
     /// normalized gray `depth` map or a `metricDepth` map (meters). Always appends;
     /// resets `currentKind`.
     private func beginDepthSceneBatch(color: Image, depth: Image?, metricDepth: MetricDepthMap?) {
+        noteDrawn(color)
+        noteDrawn(depth)
         currentKind = .depthScene
         currentBatchBlend = currentBlend
         currentBatchDepth = currentDepth
@@ -304,23 +307,38 @@ extension Drawer {
     /// at its own size or larger, it reads exactly as the same cell cropped out
     /// first would. The part of `source` that runs off the picture draws
     /// nothing, as if the picture were surrounded by empty space: the rest
-    /// lands where it would have, in the matching part of `rect`.
+    /// lands where it would have, in the matching part of `rect`. A negative
+    /// width or height names the same part measured from its far side, and
+    /// draws it mirrored along that axis.
     func drawImage(_ image: Image, in rect: Rectangle, sourcePixels source: Rectangle) {
-        let w = Double(image.width), h = Double(image.height)
-        let sx = min(source.x, source.x + source.width), sw = abs(source.width)
-        let sy = min(source.y, source.y + source.height), sh = abs(source.height)
-        guard w > 0, h > 0, sw > 0, sh > 0 else { return }
-        let x0 = min(max(sx, 0), w), x1 = min(max(sx + sw, 0), w)
-        let y0 = min(max(sy, 0), h), y1 = min(max(sy + sh, 0), h)
-        guard x1 > x0, y1 > y0 else { return }
-        // The same cut, carried to the destination.
-        let left = rect.x + (x0 - sx) / sw * rect.width
-        let right = rect.x + (x1 - sx) / sw * rect.width
-        let top = rect.y + (y0 - sy) / sh * rect.height
-        let bottom = rect.y + (y1 - sy) / sh * rect.height
-        drawImage(image, in: Rectangle(x: left, y: top, width: right - left, height: bottom - top),
-                  source: Rectangle(x: x0 / w, y: y0 / h, width: (x1 - x0) / w, height: (y1 - y0) / h),
+        guard let x = Drawer.sourceSpan(from: source.x, size: source.width, of: Double(image.width),
+                                        to: rect.x, rect.width),
+              let y = Drawer.sourceSpan(from: source.y, size: source.height, of: Double(image.height),
+                                        to: rect.y, rect.height) else { return }
+        drawImage(image, in: Rectangle(x: x.at, y: y.at, width: x.length, height: y.length),
+                  source: Rectangle(x: x.source, y: y.source, width: x.sourceLength, height: y.sourceLength),
                   keepsToSource: true)
+    }
+
+    /// One axis of a part of a picture: the span of `size` pixels from `start`,
+    /// cut to the `count` pixels the picture has along it, as shares of the
+    /// picture, and the matching piece of the destination that runs `length`
+    /// from `place`. A negative `size` is the same span read backward, so the
+    /// source comes back running from its far end and the cut falls on the
+    /// other end of the destination. `nil` when none of it is on the picture.
+    private static func sourceSpan(from start: Double, size: Double, of count: Double,
+                                   to place: Double, _ length: Double)
+        -> (at: Double, length: Double, source: Double, sourceLength: Double)? {
+        let first = min(start, start + size), span = abs(size)
+        guard count > 0, span > 0 else { return nil }
+        let low = min(max(first, 0), count), high = min(max(first + span, 0), count)
+        guard high > low else { return nil }
+        if size > 0 {
+            let at = place + (low - first) / span * length
+            return (at, place + (high - first) / span * length - at, low / count, (high - low) / count)
+        }
+        let at = place + (first + span - high) / span * length
+        return (at, place + (first + span - low) / span * length - at, high / count, (low - high) / count)
     }
 
     /// Draw `image` into `rect` under an ``ImageFit``. `.contain` shrinks the

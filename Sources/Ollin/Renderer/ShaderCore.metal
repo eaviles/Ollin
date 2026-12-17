@@ -355,10 +355,9 @@ struct ImageRunOut {
     float4 part [[flat]];   // minU, minV, maxU, maxV of this quad
 };
 
-vertex ImageRunOut ollin_image_run_vertex(uint vertexID [[vertex_id]],
-                                          uint firstVertex [[base_vertex]],
-                                          const device OllinImageVertex *vertices [[buffer(0)]],
-                                          constant Uniforms &uniforms [[buffer(1)]]) {
+static inline ImageRunOut ollin_image_run_corner(uint vertexID, uint firstVertex,
+                                                 const device OllinImageVertex *vertices,
+                                                 constant Uniforms &uniforms) {
     OllinImageVertex v = vertices[vertexID];
     ImageRunOut out;
     out.position = ollin_quad_position(v.position, uniforms);
@@ -367,6 +366,37 @@ vertex ImageRunOut ollin_image_run_vertex(uint vertexID [[vertex_id]],
     uint corner = vertexID - (vertexID - firstVertex) % 6u;
     float2 a = vertices[corner].uv, b = vertices[corner + 2u].uv;
     out.part = float4(min(a, b), max(a, b));
+    return out;
+}
+
+vertex ImageRunOut ollin_image_run_vertex(uint vertexID [[vertex_id]],
+                                          uint firstVertex [[base_vertex]],
+                                          const device OllinImageVertex *vertices [[buffer(0)]],
+                                          constant Uniforms &uniforms [[buffer(1)]]) {
+    return ollin_image_run_corner(vertexID, firstVertex, vertices, uniforms);
+}
+
+// The same quad for a part read as hard squares: beside its uv each corner carries
+// where it stands in the part, 0 or 1 along each side, exactly.
+struct ImageCellOut {
+    float4 position [[position]];
+    float2 uv;
+    float2 corner;
+    float4 tint;
+    float4 part [[flat]];
+};
+
+vertex ImageCellOut ollin_image_cell_vertex(uint vertexID [[vertex_id]],
+                                            uint firstVertex [[base_vertex]],
+                                            const device OllinImageVertex *vertices [[buffer(0)]],
+                                            constant Uniforms &uniforms [[buffer(1)]]) {
+    ImageRunOut run = ollin_image_run_corner(vertexID, firstVertex, vertices, uniforms);
+    ImageCellOut out;
+    out.position = run.position;
+    out.uv = run.uv;
+    out.corner = select(float2(1.0), float2(0.0), run.uv == run.part.xy);
+    out.tint = run.tint;
+    out.part = run.part;
     return out;
 }
 
@@ -383,6 +413,81 @@ static inline float4 ollin_image_held(texture2d<float> tex, sampler samp, float2
     return tex.sample(samp, uv, gradient2d(dfdx(quadUV), dfdy(quadUV)));
 }
 
+// Pictures read as hard squares (`imageSampling(.nearest)`).
+//
+// Each pixel of an enlarged picture covers the canvas pixels a rectangle drawn in
+// its place would: a canvas pixel belongs to the square its center is in, and a
+// center that lies exactly on the line between two squares belongs to the one to
+// its right, or below it, which is the rasterizer's own rule for an edge. A
+// sampler cannot keep such a rule. At one and a half times a picture's size one
+// center in three falls on a line, and the sampler then goes whichever way the
+// rounding of a coordinate took it, which is one way for a cell of a sheet and
+// another for the same cell cropped out.
+//
+// So the square is found here, from a place counted in the picture's own pixels,
+// and its texel is read by name. Before it is rounded the place is moved by a 256th
+// of a canvas pixel, which is more than the error in it and less than anyone can
+// see, so it decides the ties and nothing else. The move is the rasterizer's: to
+// the right for a line that leans at all, whichever way, and down for a level one.
+// It is asked of the lines between columns and of the lines between rows apart,
+// since one step both right and down runs along half the lines of a picture turned
+// an eighth of a turn. It is a move on the canvas and not in the picture, so a
+// mirrored or a turned picture keeps the rule.
+//
+// The place is counted from the part's own corner (`corner` runs from 0 to 1 across
+// the quad, `part` is the part of the texture it spans), and the whole pixels to
+// that corner are added after the rounding. Counted from the sheet's corner, the
+// fifteen-thousandth pixel of a wide sheet leaves a 32-bit number a thousandth of a
+// pixel to say the rest in, and the move is lost in it.
+constant float kOllinTieStep = 1.0 / 256.0;
+
+struct PictureSquare {
+    bool enlarged;   // whether the picture is drawn at its own size or larger here
+    uint2 texel;     // the texel of the square this canvas pixel belongs to
+};
+
+// A side of a part, in texels. It arrives as a share of the sheet, and a whole
+// number of texels comes back from that a hair to either side: one within that
+// rounding is the whole number, and any other is where it says it is.
+static inline float2 ollin_part_side(float2 share, float2 size) {
+    float2 side = share * size, whole = round(side);
+    return select(side, whole, abs(side - whole) <= size / 8388608.0);
+}
+
+// Whether a canvas pixel covers no more than one texel along any direction, from how
+// far the place moves in one canvas pixel to the right and one down: the larger of
+// the two stretches of that map, its larger singular value, which is compared
+// squared. The room over one is for the rounding of a difference of two nearly
+// equal numbers, which grows with the pixels the quad spans.
+static inline bool ollin_reads_squares(float2 across, float2 down, float2 span) {
+    float most = 1.0005 + max(abs(span.x), abs(span.y)) / 4194304.0;
+    float a = length_squared(across), b = length_squared(down);
+    return 0.5 * (a + b + length(float2(a - b, 2.0 * dot(across, down)))) <= most * most;
+}
+
+static inline PictureSquare ollin_picture_square(float2 size, float4 part, float2 corner) {
+    float2 from = ollin_part_side(part.xy, size), to = ollin_part_side(part.zw, size);
+    // A part thinner than that rounding is left where it says it is: both its sides
+    // on one whole number would name the pixel past it.
+    bool2 closed = from == to;
+    from = select(from, part.xy * size, closed);
+    to = select(to, part.zw * size, closed);
+    float2 whole = floor(from), span = to - from;
+    float2 across = dfdx(corner) * span, down = dfdy(corner) * span;
+    // A line is level when the place along it stands still across the canvas, or
+    // moves a thousandth of what it moves down it.
+    float2 step = select(down, across, abs(across) > abs(down) / 1024.0);
+    // Whole pixels first, and what is left over them exactly.
+    float2 along = floor(corner * span);
+    float2 square = whole + along + floor((from - whole) + fma(corner, span, -along) + step * kOllinTieStep);
+    PictureSquare read;
+    read.enlarged = ollin_reads_squares(across, down, span);
+    // A part that begins or ends inside a pixel shows that pixel's share of its
+    // square, and one narrower than a pixel is that pixel.
+    read.texel = uint2(clamp(square, whole, max(whole, ceil(to) - 1.0)));
+    return read;
+}
+
 // A sampled texel under the draw's tint. The texture is sRGB, so the sample is
 // already linear and premultiplied; the tint is straight alpha: scale the color
 // by the tint's (linearized) RGB, and scale the whole texel (color and alpha) by
@@ -392,8 +497,10 @@ static inline float4 ollin_image_held(texture2d<float> tex, sampler samp, float2
 static inline float4 ollin_image_tinted(float4 c, float4 tint) {
     c.rgb *= srgbToLinear(tint.rgb);
     c *= tint.a;
-    // A transparent texel writes nothing, not even depth under `depth(at:)`.
-    if (c.a <= 0.0) { discard_fragment(); }
+    if (c.a <= 0.0) {
+        if (kOllinPlacesDepth) { discard_fragment(); }
+        c.rgb = ollin_bare_light(c.rgb);
+    }
     return c;
 }
 
@@ -401,7 +508,8 @@ static inline float4 ollin_image_tinted(float4 c, float4 tint) {
 // picture (`ImageHold`), since on this GPU a fragment costs what it carries: the
 // whole picture, which is most draws and reads nothing but its texel; one part
 // for the whole call; and a part a quad, whose per-pixel read of the quad's box
-// is a fifth of the fragment on a quad that covers much of the canvas.
+// is a fifth of the fragment on a quad that covers much of the canvas. The three
+// after them read hard squares, split the same way for the same reason.
 
 fragment float4 ollin_image_fragment(ImageOut in [[stage_in]],
                                      texture2d<float> tex [[texture(0)]],
@@ -422,6 +530,40 @@ fragment float4 ollin_image_parts_fragment(ImageRunOut in [[stage_in]],
                                            texture2d<float> tex [[texture(0)]],
                                            sampler samp [[sampler(0)]]) {
     float4 c = ollin_image_held(tex, samp, in.uv, in.part);
+    return ollin_blend_ready_premultiplied(ollin_image_tinted(c, in.tint));
+}
+
+fragment float4 ollin_image_squares_fragment(ImageOut in [[stage_in]],
+                                             texture2d<float> tex [[texture(0)]],
+                                             sampler samp [[sampler(0)]]) {
+    PictureSquare read = ollin_picture_square(float2(tex.get_width(), tex.get_height()),
+                                              float4(0.0, 0.0, 1.0, 1.0), in.uv);
+    // The blend is the sampler's own, asked outside the choice so that it has its
+    // footprint: handed the two steps instead, it settles on a sharper level under a
+    // squeeze along a diagonal, and a picture drawn small reads alike under either.
+    float4 blended = tex.sample(samp, in.uv);
+    float4 c = read.enlarged ? tex.read(read.texel) : blended;
+    return ollin_blend_ready_premultiplied(ollin_image_tinted(c, in.tint));
+}
+
+static inline float4 ollin_image_held_squares(texture2d<float> tex, sampler samp, float2 uv, float2 corner, float4 part) {
+    PictureSquare read = ollin_picture_square(float2(tex.get_width(), tex.get_height()), part, corner);
+    float4 held = read.enlarged ? float4(0.0) : ollin_image_held(tex, samp, uv, part);
+    return read.enlarged ? tex.read(read.texel) : held;
+}
+
+fragment float4 ollin_image_part_squares_fragment(ImageCellOut in [[stage_in]],
+                                                  texture2d<float> tex [[texture(0)]],
+                                                  sampler samp [[sampler(0)]],
+                                                  constant float4 &part [[buffer(0)]]) {
+    float4 c = ollin_image_held_squares(tex, samp, in.uv, in.corner, part);
+    return ollin_blend_ready_premultiplied(ollin_image_tinted(c, in.tint));
+}
+
+fragment float4 ollin_image_parts_squares_fragment(ImageCellOut in [[stage_in]],
+                                                   texture2d<float> tex [[texture(0)]],
+                                                   sampler samp [[sampler(0)]]) {
+    float4 c = ollin_image_held_squares(tex, samp, in.uv, in.corner, in.part);
     return ollin_blend_ready_premultiplied(ollin_image_tinted(c, in.tint));
 }
 

@@ -47,6 +47,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **A picture drawn by its center.** `drawImage(sprite, center: position)` places a picture by its middle, at its own size or with a `width` and `height`. `drawImage(_:corner:width:height:)` joins them. [drawImage](Docs/Drawing/Images.md#drawimage)
 - **Bytes as a picture, color beside alpha.** `Image(width:height:straightRGBA:)` wraps RGBA bytes whose color is not multiplied by its alpha: what a PNG stores, and what `image[x, y]` reads. It loses nothing at low alpha. `premultipliedRGBA:` still takes bytes a bitmap context made. [Image](Docs/Drawing/Images.md#image)
 - **A photograph keeps its wide colors and its highlights.** In a sketch whose `colorOutput` is `.wide` or `.extended`, `loadImage` keeps a Display P3 photograph's colors outside sRGB. For `.extended` it keeps an HDR photograph's highlights too, a phone's gain map included. `Image(contentsOf: url, for: .extended)` asks for them anywhere. [Pictures that keep their color](Docs/Drawing/ColorOutput.md#pictures)
+- **A mirrored part of a picture.** A negative source width or height in `drawImage` reads the part backward, so a sprite faces the other way in the same box: `drawImage(walk, 100, 100, 128, 128, 64, 0, -64, 64)`. It used to draw the part unmirrored. [Part of a picture](Docs/Drawing/Images.md#part)
 
 ### Changed
 
@@ -84,6 +85,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **`ollin_uniform24` is `random`.** A kernel that called `ollin_uniform24(uint3(a, b, c))` calls `random(a, b, c)`, and `ollin_uniform24x3` is `random3`. [Whole-number draws](Docs/Shaders/ShaderLibrary.md#whole-number-draws)
 - **The built-in simulations and effects draw from whole numbers.** Particles, swarms, Physarum, the attractor flow, the particle fluid, soft bodies, falling sand, the automata's starts, `.glitch`, `.vhs`, `.datamosh`, and `.scratches` key their rolls by index, cell, and frame. A seeded run still repeats, and differs from the run that seed gave before. [Compute](Docs/Shaders/Compute.md#the-prelude)
 - **`Image(width:height:premultipliedRGBA:)` throws.** It returned `nil` for bytes that were not the size named. It now throws a `FileError` that says what was wrong, as the file initializers do. Write `try` in `setup()`, or `try!` where the count matches by construction. [Image](Docs/Drawing/Images.md#image)
+- **A draw keeps the pixels it was given.** Draw a picture, write to it, and draw it again, and the canvas shows both. Before, the first draw showed the write too. A sketch that writes after its draw now shows the write a frame later, so write first. A kept `Batch` still shows the latest pixels. [Pixels](Docs/Drawing/Images.md#pixels)
 
 ### Fixed
 
@@ -171,6 +173,10 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 - **A layer under `.nearest` keeps its hard pixels on a web page.** A layer's `image` enlarged under `imageSampling(.nearest)` came out smooth on an exported page. It now reads as it does on the Mac. [imageSampling](Docs/Drawing/Images.md#imagesampling)
 - **`resized` and `cropped` say when there is nothing to read.** Asked of a layer's `image` or another picture the GPU holds, they return a blank, as before. Ollin now says why once on standard error. Read a layer through `snapshot()` first. [Image](Docs/Drawing/Images.md#image)
 - **A USD material with a wide map beside a tall one loads.** Channels from two maps were packed at the widest width by the tallest height, a size neither map has and one that could exhaust memory. They are packed at the size of the larger map. [Scenes](Docs/3D/Scenes.md)
+- **Hard squares that do not shift.** Under `imageSampling(.nearest)`, a canvas pixel centered between two of the picture's could take either, so a sprite on a sheet differed from the same sprite cropped out. It now takes the one to its right, or below, at every size, mirrored or turned. [imageSampling](Docs/Drawing/Images.md#imagesampling)
+- **A picture on four points of space reads like a flat one.** It honors `imageSampling(.nearest)`, stands a shared frame upright, has an outline as soft as a flat picture's, and keeps its detail on a sheet that runs away from the camera. So does a mesh inside `painted(with:)`. [An image on four points](Docs/3D/Surfaces.md#an-image-on-four-points)
+- **An HDR video of a clear canvas.** Under `colorOutput = .extended` with `background(.clear)`, a half-clear white was full white in the exported file. The file holds no alpha, so the canvas is now laid over black. [Wide-gamut and HDR output](Docs/Drawing/ColorOutput.md)
+- **Light with no alpha is drawn.** A layer or a live texture can hold light where its alpha is zero. `drawImage` dropped it, and an ordinary draw now adds it to what is behind. An export with a clear background keeps it. [drawImage](Docs/Drawing/Images.md#drawimage)
 
 ## [0.19.0] - 2026-11-29
 

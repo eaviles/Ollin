@@ -4442,7 +4442,9 @@ extension MetalRenderer {
                                                    edges: batch.edgeSet != nil,
                                                    picture: meshPicture, occluder: meshOccluder,
                                                    shapeNeeds: batch.shapeNeeds,
-                                                   imageHold: batch.imageHold)
+                                                   imageHold: batch.imageHold,
+                                                   squares: batch.imageSamplesNearest,
+                                                   placesDepth: depthFormat != nil && batch.depth != nil)
             // A stencil-carrying pass (clipping active) needs every pipeline in it
             // to declare the stencil format, clipped or not.
             if hasStencil { pipelineKey.stencilFormat = .stencil8 }
@@ -4748,8 +4750,8 @@ extension MetalRenderer {
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(imageBuffer, offset: batch.imageStart * imageStride, index: 0)
                 encoder.setFragmentTexture(texture, index: 0)
-                encoder.setFragmentSamplerState(batch.imageSamplesNearest ? pixelSampler : imageSampler, index: 0)
-                // A run that reads one part binds it for the call; the other two
+                encoder.setFragmentSamplerState(imageSampler, index: 0)
+                // A run that reads one part binds it for the call; the other
                 // fragments take no part from here (`PipelineKey.image`).
                 if case .one(var part) = batch.imageHold {
                     encoder.setFragmentBytes(&part, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
@@ -4921,9 +4923,9 @@ extension MetalRenderer {
                         ?? whiteStandIn()
                     guard let texture = base else { continue }
                     encoder.setFragmentTexture(texture, index: 0)
-                    // The one place a picture lies on a surface, so the one place a
-                    // pixel's footprint is a long thin shape worth resolving: the
-                    // maps read through `surfaceSampler`, everything else in the
+                    // A picture on a surface, where a pixel's footprint can be a long
+                    // thin shape worth resolving: a mesh's maps and a picture painted
+                    // on one read through `surfaceSampler`, everything else in the
                     // frame through the plain one.
                     encoder.setFragmentSamplerState(surfaceSampler, index: 0)
                     if meshNormalMapped {
@@ -5009,13 +5011,15 @@ extension MetalRenderer {
                     encoder.setFragmentTexture(texture, index: 0)
                     encoder.setFragmentSamplerState(imageSampler, index: 0)
                 } else if meshPicture {
-                    // The picture through the plain sampler, the one a picture drawn
-                    // flat on the canvas reads through: a mesh painted with the
-                    // picture and left where it was has to come out as that picture.
+                    // The picture lies on a surface here, so it is read through the
+                    // surface's sampler: a sheet running away from the camera covers a
+                    // long thin strip of its picture in one pixel. Where the pixel
+                    // covers a square of it, as on a mesh painted with the picture and
+                    // left where it was, the two samplers read the same.
                     guard let texture = batch.picture?.texture(for: device, minified: true,
                                                                 ordering: commandQueue) else { continue }
                     encoder.setFragmentTexture(texture, index: 0)
-                    encoder.setFragmentSamplerState(imageSampler, index: 0)
+                    encoder.setFragmentSamplerState(surfaceSampler, index: 0)
                 }
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(meshBuffer, offset: batch.meshStart * meshStride, index: 0)
@@ -5305,7 +5309,9 @@ extension MetalRenderer {
             let next = j + 1 < inner.count ? inner[j + 1] : nil
             if skippingWetStrokes, run.readsGround { continue }
             var key = PipelineKey.forBatch(run.kind, run.blendMode, depth: depthFormat,
-                                           shapeNeeds: run.shapeNeeds, imageHold: run.imageHold)
+                                           shapeNeeds: run.shapeNeeds, imageHold: run.imageHold,
+                                           squares: run.imageSamplesNearest,
+                                           placesDepth: depthFormat != nil && reference.depth != nil)
             if hasStencil { key.stencilFormat = .stencil8 }
             if let colorFormat { key.colorFormat = colorFormat }
             // A recorded run painted by a shader replays through that shader's
@@ -5406,7 +5412,7 @@ extension MetalRenderer {
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(buffer, offset: run.imageStart * imageStride, index: 0)
                 encoder.setFragmentTexture(texture, index: 0)
-                encoder.setFragmentSamplerState(run.imageSamplesNearest ? pixelSampler : imageSampler, index: 0)
+                encoder.setFragmentSamplerState(imageSampler, index: 0)
                 if case .one(var part) = run.imageHold {
                     encoder.setFragmentBytes(&part, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
                 }

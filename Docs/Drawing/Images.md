@@ -113,6 +113,8 @@ withState {
 
 **At its own size, on whole pixels.** Draw a picture at its native size, with no transform set and its corner on a whole number. On the canvas, or on a layer kept at full scale, each of its pixels then lands on one pixel and shows what it holds. At a fractional position, or under a turn or a scale, each pixel blends the picture's pixels around it, or takes the nearest one under [`imageSampling(.nearest)`](#imagesampling). A picture with an odd side drawn by its `center:` on a whole number sits half a pixel off along that side. Add a half to the center on that axis only, or draw the picture by its corner. A picture [larger than a texture](#image) is drawn through a smaller copy, so it never shows its own pixels one for one.
 
+**The edge of a turned picture.** A picture drawn turned, or at a fractional position, has its outline softened in a few steps. Two pictures that share an edge meet with no line between them, so a picture cut into tiles can be turned as one. For a finer edge on a picture that stands alone, leave one clear pixel all the way around it. Under the default sampling, the blend into that clear pixel then draws the edge, in as many steps as it takes.
+
 The image is recorded in call order with everything else. So a shape drawn after `drawImage` paints over it, and one drawn before sits behind it.
 
 **Many draws of one picture.** Draws of the same image one after another reach the GPU as a single draw call. A field of ten thousand sprites cut from one sheet is one call, where ten thousand pictures of their own are ten thousand. The run ends when something else is drawn or the image changes. A change of blend mode, [`imageSampling`](#imagesampling), or `depth` ends it too, and so does a layer, clip, or overlay block opening or closing. A draw that names [a source rectangle](#part-of-a-picture) and one that does not are separate runs: cells join cells, and whole pictures join whole pictures. A tint and a transform ride with each draw and end nothing. So draw the sprites of one sheet together, and keep the things drawn between them for before or after.
@@ -178,7 +180,13 @@ drawImage(tiles, in: Rectangle(x: x, y: y, width: 48, height: 48), source: tile)
 
 **The draw reads only inside the part.** Drawing a picture larger than itself blends neighboring pixels to fill the space between them. At the edge of a cell, the neighbor belongs to the next frame, so a magnified sprite would pick up a thin line of the cell beside it. The source rectangle holds the read half a pixel inside its own edges, the way a picture's own edge is held, so a cell drawn at its own size or larger never shows its neighbors, and looks like the same cell cropped out with [`cropped(x:y:width:height:)`](#image) and drawn whole. Drawn smaller than itself, a picture reads its [smaller copies](#drawimage), and those average across the edges between cells. Space around each cell keeps those cleaner, for about as many halvings as the space allows: two pixels for half size, four for a quarter.
 
-The part of the rectangle that runs off the picture draws nothing, as if the picture were surrounded by empty space. The part that is on it lands where it would have, so a source rectangle half past the right edge fills the left half of the box.
+**Mirrored.** A negative source width reads the part from right to left, so the sprite faces the other way. A negative source height draws it upside down. The part starts at the edge you name and runs back from there, and the box it lands in stays where it is:
+
+```swift
+drawImage(walk, 100, 100, 128, 128, Double(frame + 1) * 64, 0, -64, 64)   // the same frame, walking left
+```
+
+The part of the rectangle that runs off the picture draws nothing, as if the picture were surrounded by empty space. The part that is on it lands where it would have. A source rectangle half past the right edge fills the left half of the box, or the right half when its width is negative.
 
 `cropped` makes a new image on the CPU. A source rectangle costs nothing extra: the same quad reads a smaller part of the texture. So a sheet of a hundred frames is one texture however many of them you draw. Cells drawn one after another are [one draw call](#drawimage). Any `Image` works as the sheet, a layer's `image` included. A [web page](../Output/Web.md) of the sketch holds each read inside its part the same way.
 
@@ -224,7 +232,7 @@ withState {
 imageSampling(_ mode: ImageSampling)   // .linear (the default) or .nearest
 ```
 
-How the pictures that follow are read when they are drawn larger than they are. A picture drawn bigger than its own pixels has to say what lies between two of them. `.linear`, the default, blends neighbors, so a photograph enlarged a little stays smooth. `.nearest` keeps every pixel a hard square, which is what pixel art, a low-resolution canvas, or a photo dithered to two levels want when drawn at several canvas pixels a cell: the cells read as cells. No enlarged copy is made on the CPU. The GPU reads the same small picture through a sampler that takes the nearest pixel, so a 270 by 270 picture drawn at four times its size costs what one quad costs.
+How the pictures that follow are read when they are drawn larger than they are. A picture drawn bigger than its own pixels has to say what lies between two of them. `.linear`, the default, blends neighbors, so a photograph enlarged a little stays smooth. `.nearest` keeps every pixel a hard square, which is what pixel art, a low-resolution canvas, or a photo dithered to two levels want when drawn at several canvas pixels a cell: the cells read as cells. No enlarged copy is made on the CPU. The GPU reads the same small picture and takes the nearest pixel. A 270 by 270 picture drawn at four times its size costs about what one quad costs.
 
 ```swift
 var cells: Image!
@@ -240,9 +248,11 @@ override func draw() {
 }
 ```
 
-Two things to know. A picture drawn *smaller* than its pixels is still blended under `.nearest`: reading one pixel of many under reduction aliases into sparkle, so the choice applies only where the picture is enlarged, and a picture drawn at its own size reads the same either way. And a scale that is not a whole number gives cells of uneven width, since each canvas pixel takes whichever source pixel it lands on; draw at a whole multiple when the grid should be regular.
+Two things to know. A picture drawn *smaller* than its pixels is still blended under `.nearest`, since reading one pixel of many aliases into sparkle. So the choice applies only where the picture is enlarged. A picture drawn at its own size on whole pixels reads the same either way. And a scale that is not a whole number gives cells of uneven width, since each canvas pixel takes whichever source pixel it lands on. Draw at a whole multiple when the grid should be regular.
 
-It is drawing state beside `tint`, so `withState { }` saves and restores it, and a web page made with `--export-web` reads the picture the same way. The `Images/PixelArt` example draws one dithered photograph both ways with the split under the pointer.
+Each pixel of the picture covers the canvas pixels a rectangle drawn in its place would. A canvas pixel whose center falls exactly between two of them takes the one to its right, or the one below. So a sprite reads the same wherever its cell sits on the sheet, and a mirrored or a turned one keeps the rule. A [part](#part) that begins halfway through a pixel shows half of that pixel.
+
+The choice holds for an image laid on [four points of space](../3D/Surfaces.md#an-image-on-four-points) or [painted on a mesh](../3D/Surfaces.md#the-picture-as-paint) too. It is drawing state beside `tint`, so `withState { }` saves and restores it. A web page made with `--export-web` reads the picture the same way. The `Images/PixelArt` example draws one dithered photograph both ways with the split under the pointer.
 
 <a name="image"></a>
 
@@ -299,7 +309,7 @@ let corner = photo.cropped(x: 0, y: 0, width: 512, height: 512)
 
 For a picture to try any of this on, `import OllinSamplePhotos` bundles [twenty pictures](./SamplePhotos.md) with their credits.
 
-**Transparency works.** Ollin honors a PNG's alpha channel, so transparent regions show what is behind them. A soft edge or a half-clear region leaves the light its color would leave as a shape at that alpha, under every [blend mode](Drawing.md#blendMode). White at half alpha over black is the middle of the light, 188 on screen, and a soft white edge over white does not show. The same holds for a picture you paint through the subscript or hand over as bytes. A picture keeps that light and its alpha at eight bits each, where a shape's are exact. The difference is under half a level in most pictures. It can reach a few levels where a result is very dark, as under `.subtract`, or at an alpha near zero.
+**Transparency works.** Ollin honors a PNG's alpha channel, so transparent regions show what is behind them. A soft edge or a half-clear region leaves the light its color would leave as a shape at that alpha, under every [blend mode](Drawing.md#blendMode). White at half alpha over black is the middle of the light, 188 on screen, and a soft white edge over white does not show. The same holds for a picture you paint through the subscript or hand over as bytes. A picture keeps that light and its alpha at eight bits each, where a shape's are exact. The difference is under half a level in most pictures. It can reach a few levels where a result is very dark, as under `.subtract`, or at an alpha near zero. A layer or a live texture can also hold light where its alpha is zero. An ordinary draw adds that light to what is behind it. Where the draw can hide things, under [`depth`](../3D/DepthCompositing.md) or on points of space in a 3D scene, a clear part draws nothing and hides nothing.
 
 <a name="numbers"></a>
 
@@ -354,7 +364,18 @@ final class PixelArt: Sketch {
 }
 ```
 
-A write shows wherever the picture is drawn in the frame it is made in, draws recorded before the write included: the frame is drawn after `draw()` returns, from the pixels as they stand then. The GPU texture rebuilds from the edited pixels at that point. That rebuild is why you should author in `setup()` when you can, rather than rewriting the whole image every frame. Reading is cheap once the first access has decoded the pixels.
+**A draw keeps the pixels it was given.** A write shows in the draws you make after it. A draw made earlier in the same frame still shows the picture as it was. So you can draw a picture, paint on it, and draw it again, and the canvas holds both:
+
+```swift
+let sprite = Image(width: 64, height: 64, color: .white)
+drawImage(sprite, 0, 0)             // all white
+sprite[8, 8] = .red
+drawImage(sprite, 100, 0)           // with the red pixel
+```
+
+The same holds for a picture on a mesh, on points of space, or in a layer. A picture inside a [`Batch`](Batches.md#what-records) is the exception. Each frame that draws the batch shows the picture as it is at the end of `draw()`. The first write after a draw copies the picture once, for the draw to keep. Write first and draw after, and nothing is copied.
+
+The GPU texture rebuilds from the edited pixels at the next draw. That rebuild is why you should author in `setup()` when you can, rather than rewriting the whole image every frame. Reading is cheap once the first access has decoded the pixels.
 
 A picture holds each color beside its alpha at eight bits a channel. A color you write reads back as written at every alpha, to the nearest step of `1/255`. An sRGB file's translucent pixels read back as the file stores them, and a file in another color space is converted to sRGB first. A pixel with no alpha has no color: it reads `.clear` whatever was written there. Reading ignores [`tint`](#tint), so a get returns the stored color, never the tinted one.
 

@@ -99,6 +99,14 @@ final class SpatialRecorder {
         nodes.append(node)
     }
 
+    /// Give the meshes recorded so far that read `image` a copy of it as it is,
+    /// since it is about to be written: the file holds each as it was drawn.
+    func keepPixels(of image: Image, copy: () -> Image) {
+        for i in nodes.indices where nodes[i].mesh?.material?.holds(image) == true {
+            nodes[i].mesh?.material?.replace(image, with: copy())
+        }
+    }
+
     /// Note that some 3D content of `kind` had no surface to write, once per
     /// kind however many times it was drawn.
     func skip(_ kind: String) {

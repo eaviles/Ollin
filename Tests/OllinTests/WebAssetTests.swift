@@ -125,9 +125,9 @@ import OllinWebGate
         let b = Image(width: 8, height: 8, color: .red)
         override func draw() {
             background(.white)
+            if frameCount == 3 { a[0, 0] = .blue }
             drawImage(a, 0, 0, 60, 60)
             drawImage(b, 60, 0, 60, 60)
-            if frameCount == 3 { a[0, 0] = .blue }
         }
     }
 
@@ -957,6 +957,160 @@ import OllinWebGate
         }
         #expect(between(from: 2, to: 118) == 0, "the hard copy holds \(between(from: 2, to: 118)) pixels between its two colors")
         #expect(between(from: 122, to: 238) > 20, "the smooth copy holds \(between(from: 122, to: 238)) pixels between its two colors")
+    }
+
+    /// Every square of an enlarged picture is the same square on the page: whole,
+    /// as a part of a sheet, mirrored, turned an eighth, and from a layer, at
+    /// sizes where a third or a half of the pixel centers lie on a line between
+    /// two squares. The colors are the cube's corners, so a square read one off is
+    /// plain, and the Mac's own frame is held to the arithmetic in
+    /// `ImageSquaresTests`.
+    final class Squares: Sketch {
+        override var canvasSize: CanvasSize { .size(200, 150) }
+        let sheet = try! ImageSquaresTests.sheet(40, 20, x: 10, y: 6)
+        let whole = try! ImageSquaresTests.sheet(13, 9, x: 0, y: 0)
+        override func draw() {
+            background(.black)
+            let layer = makeRenderTarget(width: 13, height: 9)
+            withTarget(layer) { drawImage(whole, 0, 0) }
+            let inner = makeRenderTarget(width: 60, height: 40)
+            withTarget(inner) {
+                background(.black)
+                imageSampling(.nearest)
+                drawImage(sheet, 2.5, 2.5, 39, 27, 10, 6, 13, 9)
+            }
+            imageSampling(.nearest)
+            drawImage(whole, 2, 2, 19.5, 13.5)
+            drawImage(sheet, 40, 2, 19.5, 13.5, 10, 6, 13, 9)
+            drawImage(sheet, 80.5, 2.5, 32.5, 22.5, 23, 6, -13, 9)
+            drawImage(sheet, 120.5, 2.5, 13, 9, 10, 15, 13, -9)
+            drawImage(layer.image, 2.5, 40.5, 58.5, 40.5)
+            drawImage(layer.image, 80, 40, 19.5, 13.5)
+            drawImage(inner.image, 120, 40)
+            withState {
+                translate(60.5, 115.5); rotate(.pi / 4); scale(1.5 * 2.0.squareRoot())
+                drawImage(whole, -6, -4)
+            }
+        }
+    }
+
+    /// A browser that cannot multisample draws straight into its own surfaces,
+    /// whose rows run the other way, so the line a square owns below it is asked
+    /// for both ways round.
+    @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() }, arguments: [true, false])
+    func thePageReadsTheSameSquares(multisampled: Bool) async throws {
+        let recording = try OllinApp.recordWebFrames(of: Squares(), frames: 1, fps: 30)
+        var page = try OllinApp.webPage(of: recording, form: .inline)
+        if !multisampled {
+            try #require(page.contains("var MSAA = !!D.msaa;"))
+            page = page.replacingOccurrences(of: "var MSAA = !!D.msaa;", with: "var MSAA = false;")
+        }
+        let played = Pixels(try await WebExportTests.pagePixels(page, frame: 0))
+        let mac = Pixels(try OllinApp.image(of: Squares(), frame: 0, fps: 30))
+        var wrong = 0, lit = 0, first = ""
+        for y in 0 ..< mac.height {
+            for x in 0 ..< mac.width {
+                let want = (0 ..< 3).map { mac.channel($0, x, y) }, got = (0 ..< 3).map { played.channel($0, x, y) }
+                // A pixel the picture covers in part is the edge's business, and the
+                // two multisample it at places of their own.
+                guard want.allSatisfy({ $0 == 0 || $0 == 255 }) else { continue }
+                if want != [0, 0, 0] { lit += 1 }
+                if zip(want, got).contains(where: { abs($0 - $1) > 2 }) {
+                    wrong += 1
+                    if first.isEmpty { first = "at \(x), \(y) the Mac shows \(want) and the page \(got)" }
+                }
+            }
+        }
+        #expect(lit > 2500)
+        // Each of the two is the one it says it is: the edge of the turned picture
+        // has steps between its color and the ground only where it is multisampled.
+        var between = 0
+        for y in 85 ..< 148 {
+            for x in 30 ..< 95 where (0 ..< 3).contains(where: { (20 ... 235).contains(played.channel($0, x, y)) }) { between += 1 }
+        }
+        #expect(multisampled ? between > 20 : between == 0, "\(between) pixels between two colors")
+        #expect(wrong == 0, "\(wrong) pixels of \(lit) show another square; \(first)")
+    }
+
+    /// A layer a darkening mode drew into while it was empty holds nothing, and
+    /// takes nothing from what it is drawn over, on the page as on the Mac.
+    final class TakenFromNothing: Sketch {
+        override var canvasSize: CanvasSize { .size(80, 40) }
+        override func draw() {
+            background(Color(white: 0.4))      // neither end, where what is added or taken would be cut off
+            let layer = makeRenderTarget()
+            withTarget(layer) {
+                blendMode(.subtract)
+                noStroke(); fill(Color(displayP3: 0, green: 1, blue: 0))
+                drawRect(0, 0, 40, 40)
+            }
+            drawImage(layer.image, 0, 0)
+        }
+    }
+
+    @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
+    func aSubtractionFromNothingTakesNothingOnThePage() async throws {
+        let recording = try OllinApp.recordWebFrames(of: TakenFromNothing(), frames: 1, fps: 30)
+        let page = try OllinApp.webPage(of: recording, form: .inline)
+        let played = Pixels(try await WebExportTests.pagePixels(page, frame: 0))
+        let mac = Pixels(try OllinApp.image(of: TakenFromNothing(), frame: 0))
+        for shown in [played, mac] {
+            for c in 0 ..< 3 { #expect(abs(shown.channel(c, 20, 20) - 102) <= 2, "channel \(c) reads \(shown.channel(c, 20, 20))") }
+        }
+    }
+
+    /// A part that moves along a wide sheet from frame to frame crosses as a track,
+    /// whose places are sixteen bits. The line between its two pixels stays in the
+    /// middle of the box on every frame all the same.
+    final class Walking: Sketch {
+        override var canvasSize: CanvasSize { .size(80, 40) }
+        let sheet = try! Image(width: 8192, height: 1, straightRGBA: (0 ..< 8192).flatMap { x -> [UInt8] in
+            let c = ImageSamplingTests.corners[x % 2 == 0 ? 1 : 3]
+            return c + [255]
+        })
+        override func draw() {
+            background(.black)
+            imageSampling(.nearest)
+            drawImage(sheet, 8, 4, 64, 32, [0, 4095, 8190][min(frameCount, 3) - 1], 0, 2, 1)
+            // A part thinner than the rounding of a side of this sheet, in its first pixel.
+            drawImage(sheet, 8, 36, 64, 4, 0.9995, 0, 0.0003, 1)
+        }
+    }
+
+    @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
+    func aMovingPartKeepsItsSquaresOnThePage() async throws {
+        let recording = try OllinApp.recordWebFrames(of: Walking(), frames: 3, fps: 30)
+        let page = try OllinApp.webPage(of: recording, form: .inline)
+        // And a sprite that moves across a wide canvas, whose places are sixteen
+        // bits too: 64ths of a pixel, which the ties it is full of have to outlast.
+        final class Crossing: Sketch {
+            override var canvasSize: CanvasSize { .size(2080, 16) }
+            let sheet = try! Image(width: 6, height: 1, straightRGBA: (0 ..< 6).flatMap { ImageSamplingTests.corners[$0 % 2 == 0 ? 1 : 3] + [255] })
+            override func draw() {
+                background(.black)
+                imageSampling(.nearest)
+                let i = Double(min(frameCount, 3) - 1)
+                drawImage(sheet, 1024 * i, 0, 15, 8, 2 * i, 0, 2, 1)
+            }
+        }
+        let crossing = try OllinApp.webPage(of: try OllinApp.recordWebFrames(of: Crossing(), frames: 3, fps: 30), form: .inline)
+        for frame in 0 ..< 3 {
+            let played = Pixels(try await WebExportTests.pagePixels(crossing, frame: frame))
+            for x in 1 ..< 14 {
+                let got = (0 ..< 3).map { played.channel($0, 1024 * frame + x, 4) }
+                #expect(zip(x < 7 ? [255, 0, 0] : [0, 0, 255], got).allSatisfy { abs($0 - $1) <= 2 }, "frame \(frame), pixel \(x): \(got)")
+            }
+        }
+        for frame in 0 ..< 3 {
+            let played = Pixels(try await WebExportTests.pagePixels(page, frame: frame))
+            let odd = frame == 1
+            for x in 8 ..< 72 {
+                let want = (x < 40) != odd ? [255, 0, 0] : [0, 0, 255]
+                let got = (0 ..< 3).map { played.channel($0, x, 20) }
+                #expect(zip(want, got).allSatisfy { abs($0 - $1) <= 2 }, "frame \(frame), pixel \(x): \(got), wanted \(want)")
+                #expect(played.channel(0, x, 38) >= 253 && played.channel(2, x, 38) <= 2, "frame \(frame), pixel \(x) of the sliver")
+            }
+        }
     }
 
     @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
