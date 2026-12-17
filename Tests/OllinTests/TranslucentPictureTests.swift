@@ -567,7 +567,8 @@ struct PictureStorageTests {
     /// Bytes handed over premultiplied are kept as handed over until a pixel
     /// is read: a reader of the bitmap's layout gets them back to the byte,
     /// the texture is the same before the read and after it, and the read
-    /// itself is of straight color.
+    /// itself is of straight color. Reading the picture as a map is such a
+    /// read: its numbers are the straight ones, with the coverage apart.
     @Test(.enabled(if: Snapshot.hasMetal))
     func bytesHandedOverPremultipliedAreStraightenedOnTheirFirstRead() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
@@ -577,7 +578,10 @@ struct PictureStorageTests {
         #expect(unread.premultipliedPixels() == handed)
         let before = Self.bytes(of: try #require(unread.texture(for: device)))
         #expect(before == Image.weightedBytes(ofPremultiplied: handed))
-        #expect(Self.bytes(of: try #require(unread.linearTexture(for: device))) == handed)
+        // Nothing has read a pixel yet, and its CGImage says so.
+        #expect(unread.currentCGImage().alphaInfo == .premultipliedLast)
+        let straight: [UInt8] = [199, 100, 50, 128,  255, 255, 255, 3,  40, 80, 120, 255,  0, 0, 0, 0]
+        #expect(Self.bytes(of: try #require(unread.linearTexture(for: device))) == straight)
 
         let read = try Image(width: 4, height: 1, premultipliedRGBA: handed)
         // Exactly the color the bytes name, to the nearest step: 100 / 128 of 255 is 199.2.
@@ -586,13 +590,12 @@ struct PictureStorageTests {
         #expect(abs(half.alpha * 255 - 128) < 1e-6)
         #expect(read[1, 0] == Color(red: 1, green: 1, blue: 1, alpha: 3.0 / 255))
         #expect(read[2, 0] == Color(red: 40.0 / 255, green: 80.0 / 255, blue: 120.0 / 255, alpha: 1))
-        #expect(read.straightPixels() == [199, 100, 50, 128,  255, 255, 255, 3,  40, 80, 120, 255,  0, 0, 0, 0])
+        #expect(read.straightPixels() == straight)
         // The same picture after the read: the same texture, the same numbers.
         #expect(Self.bytes(of: try #require(read.texture(for: device))) == before)
         #expect(read.premultipliedPixels() == handed)
-        #expect(Self.bytes(of: try #require(read.linearTexture(for: device))) == handed)
-        // And its CGImage says which layout its bytes are in, either side of the read.
-        #expect(unread.currentCGImage().alphaInfo == .premultipliedLast)
+        #expect(Self.bytes(of: try #require(read.linearTexture(for: device))) == straight)
+        // And its CGImage says its bytes are the straight ones from the read on.
         #expect(read.currentCGImage().alphaInfo == .last)
 
         // One picture through all of it: textures made, a pixel read, the same
@@ -603,12 +606,12 @@ struct PictureStorageTests {
         _ = one.linearTexture(for: device)
         _ = one[0, 0]
         #expect(Self.bytes(of: try #require(one.texture(for: device))) == before)
-        #expect(Self.bytes(of: try #require(one.linearTexture(for: device))) == handed)
+        #expect(Self.bytes(of: try #require(one.linearTexture(for: device))) == straight)
         one[3, 0] = Color(red: 1, green: 1, blue: 1, alpha: 128.0 / 255)
         #expect(Self.bytes(of: try #require(one.texture(for: device)))
                     == Array(before[0 ..< 12]) + [188, 188, 188, 128])
         #expect(Self.bytes(of: try #require(one.linearTexture(for: device)))
-                    == Array(handed[0 ..< 12]) + [128, 128, 128, 128])
+                    == Array(straight[0 ..< 12]) + [255, 255, 255, 128])
     }
 
     /// A picture that only exists premultiplied (one a bitmap context made)
@@ -637,17 +640,19 @@ struct PictureStorageTests {
     @Test(.enabled(if: Snapshot.hasMetal))
     func aSourceTheStraightReadRefusesIsStillStraightAndWeighted() throws {
         let space = try #require(CGColorSpace(name: CGColorSpace.itur_2100_PQ))
-        let values: [UInt16] = [30000, 20000, 10000, 32896, 30000, 20000, 10000, 65535]
-        let data = values.withUnsafeBufferPointer { Data(buffer: $0) }
-        let provider = try #require(CGDataProvider(data: data as CFData))
+        // Eight bits a channel: a deeper source is held as light and never
+        // comes this way (`ImageLightTests`).
+        let values: [UInt8] = [117, 78, 39, 128,  117, 78, 39, 255]
+        let provider = try #require(CGDataProvider(data: Data(values) as CFData))
         let source = try #require(CGImage(
-            width: 2, height: 1, bitsPerComponent: 16, bitsPerPixel: 64, bytesPerRow: 16, space: space,
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue | CGBitmapInfo.byteOrder16Little.rawValue),
+            width: 2, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 8, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
-        // The premise: this is a source the straight read refuses.
+        // The premise: this is a source the straight read refuses, kept as bytes.
         #expect(Image.straightBytes(of: source) == nil)
 
         let image = Image(cgImage: source)
+        #expect(!image.holdsLight)
         let half = image[0, 0], solid = image[1, 0]
         #expect(abs(half.alpha * 255 - 128) < 1e-6 && solid.alpha == 1)
         // The color is a color: red well up, blue down, and not a gray.
@@ -686,10 +691,11 @@ struct PictureStorageTests {
     }
 
     /// A color texture holds each translucent pixel weighted, and an opaque
-    /// one as it is. The data texture holds what a bitmap would: each number
-    /// times its coverage, in a format that decodes nothing.
+    /// one as it is. The data texture holds the numbers themselves, the
+    /// coverage beside them and in none of them, in a format that decodes
+    /// nothing.
     @Test(.enabled(if: Snapshot.hasMetal))
-    func aColorTextureIsWeightedAndADataTextureHoldsTheBitmapsBytes() throws {
+    func aColorTextureIsWeightedAndADataTextureHoldsTheNumbers() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let straight: [UInt8] = [255, 255, 255, 128,  200, 100, 50, 26,  40, 80, 120, 255,  90, 90, 90, 0]
         let weighted: [UInt8] = [188, 188, 188, 128,
@@ -713,7 +719,7 @@ struct PictureStorageTests {
             #expect(Self.bytes(of: color) == weighted, "\(name): the color texture holds \(Self.bytes(of: color))")
             let data = try #require(image.linearTexture(for: device))
             #expect(data.pixelFormat == .rgba8Unorm, "\(name): \(data.pixelFormat.rawValue)")
-            #expect(Self.bytes(of: data) == bitmap, "\(name): the data texture holds \(Self.bytes(of: data))")
+            #expect(Self.bytes(of: data) == straight, "\(name): the data texture holds \(Self.bytes(of: data))")
         }
 
         // An opaque picture's color texture is its own bytes, by either door.
@@ -775,7 +781,7 @@ struct PictureStorageTests {
             image[0, 0] = Color(red: 1, green: 1, blue: 1, alpha: 128.0 / 255)
             #expect(Self.bytes(of: try #require(image.texture(for: device))) == [188, 188, 188, 128, 255, 255, 255, 255],
                     "\(name): after a half-clear write the texture holds \(Self.bytes(of: image.texture(for: device)!))")
-            #expect(Self.bytes(of: try #require(image.linearTexture(for: device))) == [128, 128, 128, 128, 255, 255, 255, 255])
+            #expect(Self.bytes(of: try #require(image.linearTexture(for: device))) == [255, 255, 255, 128, 255, 255, 255, 255])
         }
     }
 }
