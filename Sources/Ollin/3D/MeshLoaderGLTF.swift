@@ -667,7 +667,7 @@ struct GLTFDocument {
             let textures = gltf.textures ?? []
             guard ti >= 0, ti < textures.count, let src = textures[ti].source,
                   let data = imageData(src) else { return nil }
-            return try? Image(data: data)
+            return try? Image(textureData: data, ignoringProfile: true)
         }
         // What the maps do outside the uv square. glTF states it per texture,
         // Ollin holds one answer per material, and an exporter gives a

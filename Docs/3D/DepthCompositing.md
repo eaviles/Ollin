@@ -109,6 +109,8 @@ drawCircle(width / 2, height / 2, 40)   // hidden where the scene is nearer than
 
 This needs no 3D camera, because the depth scene allocates the depth buffer on its own. A 3D-camera scene uses `depth(at: worldPoint)`. A depth-map scene uses **`depth(_ t:)`** instead, with a normalized `t` where `0` is nearest and `1` is farthest. The map's depth is a relative range, not metric world units.
 
+A picture's map is read [as the numbers it stores](../Drawing/Images.md#numbers), at 16 bits when its file has them. Between two of its pixels the depth lies between their two values.
+
 `drawDepthScene` fills the whole canvas by default. To letterbox the feed into a fitted rectangle, pass `in: rect`. Pass `whiteIsNear: false` if the map encodes far as white.
 
 The color image and the depth map usually come from the same source, so they line up. That source is either a depth model run over a camera frame, or an `RGBDFrame`'s `color` beside a gray image of its `depth`. The [`3D/DepthOcclusion`](../../Examples/3D/Depth/DepthOcclusion/) example places a field of discs at a draggable depth plane in front of a live webcam. Anyone who stands nearer than the plane hides the discs.

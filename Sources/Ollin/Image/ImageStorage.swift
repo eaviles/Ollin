@@ -1,4 +1,3 @@
-import Accelerate
 import CoreGraphics
 import Foundation
 
@@ -26,13 +25,15 @@ import Foundation
 // it is and treats the first three alike, so each also serves a blue-first
 // layout.
 //
-// The premultiplied layout is kept for one reader: a picture used as a map of
-// numbers. A map's number at a pixel is the value written there times its
-// coverage, which is what a data texture holds and what the whole-image
-// transforms read, so a clear pixel of a map is zero. A map a tracker
-// publishes is that layout through and through, the value in all four
-// channels, and is never weighed: its color texture holds the same bytes as
-// its data texture (`Image.holdsNumbers`).
+// The premultiplied layout is kept for the whole-image transforms (a dither, a
+// sort, a carve), which were written against it. A picture used as a map of
+// numbers is read straight, as its file stores it (`ImageNumbers.swift`). A map
+// a tracker publishes is the value in all four channels, through and through,
+// and is never weighed: its color texture holds the same bytes as its data
+// texture (`Image.holdsNumbers`).
+//
+// A picture that holds more than eight bits can say is kept in none of these
+// but as light at sixteen bits a channel (`ImageLight.swift`).
 extension Image {
 
     /// The byte a color texture stores for the encoded channel value `value` at
@@ -251,26 +252,7 @@ extension Image {
     /// another color space is converted to `space`, so its values are the
     /// file's only when the file is in `space` already.
     static func straightBytes(of source: CGImage, in space: CGColorSpace? = nil) -> [UInt8]? {
-        guard let space = space ?? CGColorSpace(name: CGColorSpace.sRGB),
-              let count = byteCount(width: source.width, height: source.height) else { return nil }
-        var format = vImage_CGImageFormat(
-            bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(space),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-            version: 0, decode: nil, renderingIntent: .defaultIntent)
-        var buffer = vImage_Buffer()
-        guard vImageBuffer_InitWithCGImage(&buffer, &format, nil, source,
-                                           vImage_Flags(kvImageNoFlags)) == kvImageNoError,
-              let data = buffer.data else { return nil }
-        defer { free(data) }
-        guard Int(buffer.width) == source.width, Int(buffer.height) == source.height else { return nil }
-        let rowBytes = source.width * 4
-        var out = [UInt8](repeating: 0, count: count)
-        out.withUnsafeMutableBytes { target in
-            guard let base = target.baseAddress else { return }
-            for row in 0 ..< source.height {
-                memcpy(base + row * rowBytes, data + row * buffer.rowBytes, rowBytes)
-            }
-        }
-        return out
+        guard let space = space ?? CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return MapNumbers.straight(source, in: space, bits: 8, isFloat: false, as: UInt8.self)
     }
 }

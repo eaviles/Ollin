@@ -541,7 +541,10 @@ fragment float4 ollin_gi_blend_irradiance(PresentOut in [[stage_in]],
         }
     }
     if (wsum < 1e-4) { return float4(old, slope); }
-    float3 fresh = pow(sum / wsum, 1.0 / 5.0);
+    // A surface in a color outside sRGB glows with a channel below zero, where a
+    // root has no answer: taken of the magnitude, which is what one GPU does, a
+    // green panel lights the floor red.
+    float3 fresh = pow(max(sum / wsum, 0.0), 1.0 / 5.0);
     float h = params[0].z * (hasHistory ? 1.0 : 0.0);
     if (params[1].z > 0.5 && hasHistory) {
         if (max3(old.r - fresh.r, old.g - fresh.g, old.b - fresh.b) > 0.25) {

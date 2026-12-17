@@ -330,6 +330,46 @@ import OllinPhone
         #expect(abs(Double(image.width) / Double(image.height) - 1.5) < 0.01)
     }
 
+    /// A photograph too big for the cable is redrawn, and what is sent carries no
+    /// tag to turn it by, so it is sent the way it is seen.
+    @Test func aTurnedPhotographTooBigForTheCableIsSentUpright() throws {
+        // Its first stored rows are dark, and orientation 6 puts them on the right.
+        let context = try #require(CGContext(data: nil, width: 3000, height: 2000, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(gray: 0.9, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 3000, height: 1000))
+        context.setFillColor(gray: 0.1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 1000, width: 3000, height: 1000))
+        let image = try #require(context.makeImage())
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        try #require(CGImageDestinationFinalize(destination))
+        let url = try write(data as Data, as: "turned-wall.png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let sent = try PhoneReference.picture(path: url.path, printedWidth: 1.2).contents
+        let source = try #require(CGImageSourceCreateWithData(sent as CFData, nil))
+        let fitted = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(fitted.height == PhoneReference.maxPictureEdge)
+        #expect(abs(Double(fitted.height) / Double(fitted.width) - 1.5) < 0.01)
+        let seen = Image(cgImage: fitted)
+        #expect(seen[fitted.width * 3 / 4, 500].red < 0.2 && seen[fitted.width / 4, 500].red > 0.8)
+    }
+
+    /// A marker a sketch painted is sent as it was painted.
+    @Test func aPaintedPictureIsSentAsItIsPainted() throws {
+        let painted = Image(width: 64, height: 64, color: .white)
+        for y in 0 ..< 64 { for x in 0 ..< 32 { painted[x, y] = .black } }
+        let sent = try #require(PhoneReference.picture(painted, printedWidth: 0.2, named: "card"))
+        let read = try Image(data: sent.contents)
+        #expect(read[8, 32].red < 0.1 && read[56, 32].red > 0.9)
+        // One painted for a wide canvas too, in the tones it was painted.
+        let wide = Image(width: 64, height: 64, color: Color(linear: 0.5, green: 0.5, blue: 0.5), for: .extended)
+        let gray = try Image(data: try #require(PhoneReference.picture(wide, printedWidth: 0.2, named: "gray")).contents)
+        #expect(abs(gray[32, 32].red * 255 - 188) < 3, "the middle gray came back \(gray[32, 32].red * 255)")
+    }
+
     @Test func namesAPictureWhenAskedTo() throws {
         let url = try write(picturePNG(width: 32, height: 32), as: "IMG_4021.png")
         defer { try? FileManager.default.removeItem(at: url) }

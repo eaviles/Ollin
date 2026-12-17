@@ -434,7 +434,10 @@ fragment float4 ollin_image_parts_fragment(ImageRunOut in [[stage_in]],
 // the depth-test state writes; the rasterized vertex z is ignored.
 //
 // Two modes, selected by `in.tint.a`:
-//  - normalized (a == 0): an sRGB gray map; `tint.r` is the whiteIsNear flag.
+//  - normalized (a == 0): a gray map; `tint.r` is the whiteIsNear flag, and
+//                         `tint.g` says what the texture holds: 0 the light of
+//                         a layer or a live feed, 1 a picture's own numbers with
+//                         their coverage in them.
 //  - metric     (a == 1): an r32Float map of meters; `tint.r`/`.g` are the
 //                         coefficients P/Q of ndc_z = P − Q/d (the perspective depth
 //                         curve), so the feed shares the camera's metric depth.
@@ -458,10 +461,12 @@ fragment DepthSceneOut ollin_depthscene_fragment(ImageOut in [[stage_in]],
         float d = depthTex.sample(samp, in.uv).r;
         out.depth = (d > 0.0) ? clamp(in.tint.r - in.tint.g / d, 0.0, 1.0) : 1.0;
     } else {
-        // Normalized: the depth map is an sRGB texture too, so the sample is decoded
-        // to linear on read; re-encode to recover the stored 0…1 value (white = near
-        // by default), then map to clip-space depth (Metal NDC, 0 near … 1 far).
-        float v = linearToSrgb(depthTex.sample(samp, in.uv).rrr).x;
+        // Normalized: a picture's map arrives as the numbers it stores, so a
+        // read between two texels lies between two depths. A layer holds light,
+        // which is encoded again to the 0…1 value that was drawn. White is near
+        // by default, then to clip-space depth (Metal NDC, 0 near … 1 far).
+        float4 m = depthTex.sample(samp, in.uv);
+        float v = in.tint.g < 0.5 ? linearToSrgb(m.rrr).x : m.r;
         out.depth = (in.tint.r > 0.5) ? (1.0 - v) : v;
     }
     // The hidden layer keeps only what lies behind the first layer, tested on the

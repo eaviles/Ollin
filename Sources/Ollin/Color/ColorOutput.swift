@@ -128,6 +128,16 @@ enum PresentEncoding: Int32 {
     /// Whether this encoding writes into the float display texture (both the
     /// Display P3 forms and the PQ one do).
     var isFloat: Bool { self != .srgb8 }
+
+    /// The output a picture of what this pass wrote is read for, so a layer
+    /// read back on a wide canvas keeps the colors it was drawn with.
+    var output: ColorOutput {
+        switch self {
+        case .srgb8: .standard
+        case .linearDisplayP3: .wide
+        case .pqRec2020, .linearDisplayP3Extended: .extended
+        }
+    }
 }
 
 /// What the present pass writes as a pixel's alpha. The canvas composites

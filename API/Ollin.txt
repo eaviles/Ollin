@@ -1313,12 +1313,17 @@ final class IKChain
   var solver: IKChain.Solver { get set }
   var tip: Vector2 { get }
 final class Image
+  convenience init(cgImage: CoreGraphics.CGImage)
   convenience init(contentsOf: Foundation.URL) throws
   convenience init(contentsOf: Foundation.URL, maxSide: Int) throws
+  convenience init(contentsOf: Foundation.URL, maxSide: Int? = default, for: ColorOutput) throws
   convenience init(data: Foundation.Data) throws
   convenience init(data: Foundation.Data, maxSide: Int) throws
+  convenience init(data: Foundation.Data, maxSide: Int? = default, for: ColorOutput) throws
   convenience init(resource: String, withExtension: String?, in: Foundation.Bundle) throws
   convenience init(resource: String, withExtension: String?, in: Foundation.Bundle, maxSide: Int) throws
+  convenience init(resource: String, withExtension: String?, in: Foundation.Bundle, maxSide: Int? = default, for: ColorOutput) throws
+  convenience init(width: Int, height: Int, color: Color = default, for: ColorOutput)
   func autostereogram(_: Autostereogram = default, pattern: Image? = default, seed: Int = default) -> Image?
   func averageColor(in: Rectangle? = default) -> Color
   func cropped(toAspect: Double) -> Image
@@ -1340,7 +1345,7 @@ final class Image
   func separated(into: SoftProof) -> ProcessSeparation
   func separated(into: [Ink], paper: Color = default) -> PrintSeparation
   func softProofed(_: SoftProof, warning: Color? = default, amount: Double = default) -> Image
-  init(cgImage: CoreGraphics.CGImage)
+  init(cgImage: CoreGraphics.CGImage, for: ColorOutput)
   init(texture: any Metal.MTLTexture, flippedVertically: Bool = default)
   init(width: Int, height: Int, color: Color = default)
   init(width: Int, height: Int, premultipliedRGBA: [UInt8]) throws

@@ -81,7 +81,7 @@ public extension Color {
     /// P3" gives you.
     ///
     /// P3 reaches saturations sRGB cannot hold, so the stored components come
-    /// out beyond 0…1 (a pure P3 red is about `(1.093, -0.543, -0.254)` in
+    /// out beyond 0…1 (a pure P3 red is about `(1.093, -0.227, -0.150)` in
     /// sRGB terms). That is not a bug to clamp: the whole pipeline carries the
     /// out-of-range value through, and it lands as the color that was asked for
     /// on a sketch whose `colorOutput` is `.wide` or `.extended`. On a

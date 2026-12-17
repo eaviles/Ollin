@@ -60,20 +60,23 @@ photo = try? loadImage("/Users/me/Pictures/leaf.png")
 photo = try loadImage("/Users/me/Pictures/harbor.heic", maxSide: 2048)
 ```
 
-`loadImage` is a shorthand for [`Image(contentsOf:)` and `Image(contentsOf:maxSide:)`](#image). Use the initializer directly when you have a `URL`, raw `Data`, or a bundled resource.
+`loadImage` is a shorthand for [`Image(contentsOf:maxSide:for:)`](#image), with the sketch's own [`colorOutput`](ColorOutput.md#pictures) as the `for:`. Use the initializer directly when you have raw `Data` or a bundled resource.
 
 <a name="file"></a>
 
 ### What a file becomes
 
-Four things are decided when a file is decoded.
+Five things are decided when a file is decoded.
 
 - **Which picture.** A file that holds several pictures (an animated GIF, a TIFF with pages) gives its first.
-- **Its colors.** The picture is drawn as sRGB at eight bits a channel, and the subscript reads it at eight bits too. A file in a wider space such as Display P3, a 16-bit file, or an HDR file loses what that cannot hold.
-- **Its orientation.** The rows are taken as the file stores them. A photograph the camera marked as turned, which a viewer would stand upright, arrives on its side. Turn it in an editor first, or draw it under a `rotate`. A file marked as mirrored needs a flip as well.
+- **Which way up.** The picture stands the way a viewer shows it. A camera stores a photograph the way its sensor lay, and writes beside it how to turn it. That turn or mirror is applied here. So `width` and `height` are the upright ones, and so are the subscript, the `cgImage`, and everything made from them.
+- **Its colors.** They are converted to sRGB from whatever color space the file names. A photograph in Display P3, which most phones write, keeps its colors outside sRGB when the sketch [declares a canvas that shows them](ColorOutput.md#pictures). In an ordinary sketch each is the nearest sRGB color.
+- **Its depth.** An 8-bit file is kept at eight bits a channel. A file with more (a 16-bit PNG or TIFF, a 10-bit HEIC, an OpenEXR) is kept in 16-bit floating point, at twice the memory. Its steps survive in a dark ramp, in a tone you stretch, and in what the subscript reads.
 - **Its size.** A picture keeps the file's `width` and `height` unless you pass `maxSide`. One larger than `Image.maxSide` on a side is [drawn through a smaller copy](#image).
 
-A whole picture's pixels are decoded the first time something needs them, which is the first draw or the first read through the subscript. So the first frame that shows a large photograph can take longer than the ones after it. A load that makes a smaller picture decodes when it is called.
+The transforms that hand back a new picture of marks or plates ([`dithered`](Color.md#dithering), [`pixelSorted`](PixelSorting.md), the [seam carves](SeamCarving.md), the [print separations](../Output/PrintSeparations.md)) work at eight bits in sRGB, whatever the picture holds. `resized` and `cropped` keep what it holds.
+
+A whole picture's pixels are decoded the first time something needs them, which is the first draw or the first read through the subscript. So the first frame that shows a large photograph can take longer than the ones after it. A load that makes a smaller picture, or turns one upright, decodes when it is called.
 
 <a name="drawimage"></a>
 
@@ -252,13 +255,18 @@ Image(resource name: String, withExtension ext: String?, in bundle: Bundle) thro
 Image(contentsOf url: URL, maxSide: Int) throws
 Image(data: Data, maxSide: Int) throws
 Image(resource name: String, withExtension ext: String?, in bundle: Bundle, maxSide: Int) throws
+Image(contentsOf url: URL, maxSide: Int? = nil, for output: ColorOutput) throws
+Image(data: Data, maxSide: Int? = nil, for output: ColorOutput) throws
+Image(resource name: String, withExtension ext: String?, in bundle: Bundle, maxSide: Int? = nil, for output: ColorOutput) throws
 Image(cgImage: CGImage)
+Image(cgImage: CGImage, for output: ColorOutput)
 Image(width: Int, height: Int, color: Color = .clear)
+Image(width: Int, height: Int, color: Color = .clear, for output: ColorOutput)
 Image(width: Int, height: Int, straightRGBA: [UInt8]) throws
 Image(width: Int, height: Int, premultipliedRGBA: [UInt8]) throws
 ```
 
-`Image` is the type `drawImage` takes. It is a class that owns its pixels and a GPU texture, so two variables can name one picture, and an edit made through either shows through both. The three loading initializers throw a `FileError`: `missing` when the file or resource is not there, `unreadable` when the bytes are not a decodable image. Each has a twin that takes [`maxSide`](#loadimage) for a smaller picture, and [what a file becomes](#file) holds for all of them. Every image reports its pixel `width` / `height` as `Int`s, and its `size` as the same pair in a `Vector2`. The `Vector2` form works with the geometry helpers, so `Rectangle(fitting: image.size, in: bounds)` letterboxes the image.
+`Image` is the type `drawImage` takes. It is a class that owns its pixels and a GPU texture, so two variables can name one picture, and an edit made through either shows through both. The three loading initializers throw a `FileError`: `missing` when the file or resource is not there, `unreadable` when the bytes are not a decodable image. Each has a twin that takes [`maxSide`](#loadimage) for a smaller picture, and one that takes a [`ColorOutput`](ColorOutput.md#pictures) for a picture that keeps its wide colors and highlights. [What a file becomes](#file) holds for all of them. Every image reports its pixel `width` / `height` as `Int`s, and its `size` as the same pair in a `Vector2`. The `Vector2` form works with the geometry helpers, so `Rectangle(fitting: image.size, in: bounds)` letterboxes the image.
 
 `Image(width:height:color:)` makes a blank `width`×`height` image filled with `color`, which is transparent by default. You can then [author it from scratch](#pixels) pixel by pixel instead of loading a file. The image is the size you ask for while it has no more pixels than the largest texture the GPU holds, which is `Image.maxSide` on a side, 16,384 by 16,384. Past that many pixels it keeps its shape and is smaller, its longer side 16,384, and Ollin says so once on standard error. A side of zero or less is one pixel. `resized` holds the size it is asked for the same way.
 
@@ -293,7 +301,16 @@ For a picture to try any of this on, `import OllinSamplePhotos` bundles [twenty 
 
 **Transparency works.** Ollin honors a PNG's alpha channel, so transparent regions show what is behind them. A soft edge or a half-clear region leaves the light its color would leave as a shape at that alpha, under every [blend mode](Drawing.md#blendMode). White at half alpha over black is the middle of the light, 188 on screen, and a soft white edge over white does not show. The same holds for a picture you paint through the subscript or hand over as bytes. A picture keeps that light and its alpha at eight bits each, where a shape's are exact. The difference is under half a level in most pictures. It can reach a few levels where a result is very dark, as under `.subtract`, or at an alpha near zero.
 
-**A picture read as numbers.** Some calls read a picture as a map of values and do not draw it. A depth map for `drawDepthScene` is one, and so are a height map and a slit scan's delay map. An opaque gray picture is the map to make, and it reads as its gray everywhere. The maps the [Vision](../Vision/Vision.md) trackers publish are numbers too, with the value in the alpha as well. They read as their values wherever a map is read. They draw as they always have: one half is the middle gray, at half alpha. A translucent picture of your own reads differently from one call to the next, so give a map full alpha. `resized` and `maxSide` average a picture's light, which shifts a map's values a little where it has fine detail. Load a map at the size it will be used.
+<a name="numbers"></a>
+
+**A picture read as numbers.** Some calls read a picture as a map of values and do not draw it. The [surface maps](../3D/3D.md#surface-maps) of a mesh are maps, its height map too. So are a depth map for `drawDepthScene`, a slit scan's delay map, and a seam carve's mask. A map is read as the numbers its file stores:
+
+- **No color conversion.** A value of 128 is 128, whatever color profile the file carries, linear gray included. The numbers around a pixel stay as they are when you write that pixel.
+- **The file's own depth.** A 16-bit map is read at 16 bits. A height map from such a file is a slope, where eight bits make a flight of steps.
+- **Each channel apart.** A surface map's fourth channel is never multiplied into the other three. A file that packs four maps is read as four.
+- **A level takes the alpha in.** A delay map and a mask are read for their brightness, and a depth map for its red channel. Each is multiplied by the alpha, so a clear pixel is zero.
+
+An opaque gray picture is the map to make, and it reads as its gray everywhere. The maps the [Vision](../Vision/Vision.md) trackers publish are numbers too, with the value in the alpha as well. They read as their values wherever a map is read. They draw as they always have: one half is the middle gray, at half alpha. `resized` and `maxSide` average a picture's light, which shifts a map's values a little where it has fine detail. Load a map at the size it will be used.
 
 <a name="pixels"></a>
 

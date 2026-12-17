@@ -73,6 +73,23 @@ struct FeedEnvironmentRenderProbes {
         #expect(renderer.iblCacheStats.count == 1)
     }
 
+    /// A feed may keep one picture and write into it: a write is a new frame,
+    /// and a picture left alone is not.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aWrittenFrameIsBakedAgain() throws {
+        guard let (renderer, cb) = try makeRenderer() else { return }
+        let feed = StubFeed(color: Color(hex: 0xcc2020))
+        let env = Environment.feed(feed)
+        #expect(renderer.resolveIBL(for: env, commandBuffer: cb, blocking: true))
+        let first = renderer.currentIBL
+        feed.image?[3, 3] = Color(hex: 0x2020cc)
+        #expect(renderer.resolveIBL(for: env, commandBuffer: cb, blocking: true))
+        let second = renderer.currentIBL
+        #expect(second !== first)
+        #expect(renderer.resolveIBL(for: env, commandBuffer: cb, blocking: true))
+        #expect(renderer.currentIBL === second)
+    }
+
     @Test(.enabled(if: Snapshot.hasMetal))
     func aFeedWithNoFrameYetLightsWithThePlaceholderSky() throws {
         guard let (renderer, cb) = try makeRenderer() else { return }

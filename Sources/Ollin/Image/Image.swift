@@ -68,7 +68,7 @@ public final class Image {
     private var cachedTexture: MTLTexture?
     private var cachedDeviceID: ObjectIdentifier?
     // The linear (data) twin of the cache above, for images sampled as *values*
-    // rather than colors: a normal map's bytes must reach the shader raw, with
+    // rather than colors: a normal map's numbers must reach the shader raw, with
     // no sRGB decode on read. Kept separate so one image can serve both reads.
     private var cachedLinearTexture: MTLTexture?
     private var cachedLinearDeviceID: ObjectIdentifier?
@@ -193,16 +193,48 @@ public final class Image {
     /// holds without comparing the bytes.
     private(set) var pixelGeneration = 0
 
-    /// The file this image was decoded from, when it came from one: what the
-    /// web recorder carries in place of a re-encode, since a browser reads the
-    /// same file.
+    /// The file this image was decoded from, when a browser decodes it to the
+    /// same pixels: what the web recorder carries in place of a re-encode. A
+    /// file that had to be turned upright, or whose colors are not sRGB's, is
+    /// not named here, since a page reads a file's numbers and nothing else.
     private(set) var sourceURL: URL?
 
-    /// Wrap an already-decoded `CGImage`.
-    public init(cgImage: CGImage) {
+    /// Whether the picture is all of a JPEG or a HEIC file: a photograph, whose
+    /// pixels the file holds only nearly, so a copy of it may too.
+    private var comesFromLossyFile = false
+
+    /// Whether the picture came as a `CGImage`, and so from a file or whatever
+    /// made that, rather than from pixels handed over or written here.
+    private var isDecode = false
+
+    /// What the picture was read for, or made for: what a sketch with this
+    /// `colorOutput` can show is what it keeps (see `ImageLight.swift`).
+    private(set) var madeFor = ColorOutput.standard
+    /// Whether the picture is held as light at sixteen bits a channel, since it
+    /// holds more than an 8-bit sRGB picture can. Its pixels are then
+    /// `lightPixels`, its texture is those values, and `pixelBytes` is only an
+    /// 8-bit reading of them kept for the transforms that work on bytes.
+    private(set) var holdsLight = false
+    /// The pixels of a picture held as light, made from the decode on the first
+    /// pixel read or write: light times coverage, four half floats a pixel.
+    private var lightPixels: [Float16]?
+
+    /// Wrap an already-decoded `CGImage`. One with more than eight bits a
+    /// channel keeps them; its colors are read as sRGB.
+    public convenience init(cgImage: CGImage) {
+        self.init(cgImage: cgImage, for: .standard)
+    }
+
+    /// Wrap an already-decoded `CGImage`, keeping what a sketch whose
+    /// `colorOutput` is `output` can show: colors outside sRGB for `.wide`,
+    /// and highlights brighter than white too for `.extended`.
+    public init(cgImage: CGImage, for output: ColorOutput) {
         self.cgImage = cgImage
         self.width = cgImage.width
         self.height = cgImage.height
+        self.madeFor = output
+        self.holdsLight = Image.holdsMore(cgImage, for: output)
+        self.isDecode = true
     }
 
     /// Wrap a live Metal `texture` so it can be drawn with `drawImage` — for a GPU
@@ -284,6 +316,40 @@ public final class Image {
                        decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
         self.pixelBytes = buffer
         self.bufferIsOpaque = a == 255
+        self.pixelsModified = true
+    }
+
+    /// Create a blank `width`×`height` image that keeps what a sketch whose
+    /// `colorOutput` is `output` can show: a color outside sRGB written to it
+    /// for `.wide` or `.extended` is held and drawn as it was written, where
+    /// `init(width:height:color:)` holds each pixel at eight bits in sRGB. It
+    /// takes twice the memory. For `.standard` the two are the same.
+    public convenience init(width: Int, height: Int, color: Color = .clear, for output: ColorOutput) {
+        guard output != .standard else {
+            self.init(width: width, height: height, color: color)
+            return
+        }
+        let (w, h) = Image.heldSize(of: "a picture", width: width, height: height)
+        let light = Image.light(of: color, for: output)
+        var values = [Float16](repeating: 0, count: w * h * 4)
+        if light != .zero {
+            for i in stride(from: 0, to: values.count, by: 4) {
+                values[i] = light.x; values[i + 1] = light.y; values[i + 2] = light.z; values[i + 3] = light.w
+            }
+        }
+        self.init(width: w, height: h, light: values, for: output)
+    }
+
+    /// A picture of light the framework made itself: a copy at another size, a
+    /// part of a picture, a blank one. Like `init(width:height:ownStraightRGBA:)`
+    /// it has its pixels whether or not the system will wrap them.
+    init(width: Int, height: Int, light values: [Float16], for output: ColorOutput) {
+        self.cgImage = Image.makeCGImage(light: values, width: width, height: height) ?? Image.placeholderCGImage
+        self.width = width
+        self.height = height
+        self.madeFor = output
+        self.holdsLight = true
+        self.lightPixels = values
         self.pixelsModified = true
     }
 
@@ -382,17 +448,20 @@ public final class Image {
     }
 
     /// This picture as the same kind of thing `other` is: a copy made from a
-    /// map of numbers stays one.
+    /// map of numbers stays one, and a copy is for the output its picture was.
     func keepingKind(of other: Image) -> Image {
         holdsNumbers = other.holdsNumbers
+        madeFor = other.madeFor
         return self
     }
 
     /// Decode an image file at `url` (PNG, JPEG, HEIC, TIFF, GIF: anything
-    /// ImageIO reads). Throws a `FileError`: `missing` when no file is there,
-    /// `unreadable` when its bytes are not a picture.
+    /// ImageIO reads), stood the way the file says it is to be seen. A 16-bit
+    /// file keeps its depth, and the colors are read as sRGB. Throws a
+    /// `FileError`: `missing` when no file is there, `unreadable` when its
+    /// bytes are not a picture.
     public convenience init(contentsOf url: URL) throws {
-        try self.init(contentsOf: url, limit: nil)
+        try self.init(contentsOf: url, limit: nil, for: .standard)
     }
 
     /// Decode an image file at `url` as a picture whose longer side is at most
@@ -404,54 +473,120 @@ public final class Image {
     /// that small loads as it is, and nothing is ever enlarged. Throws as
     /// `init(contentsOf:)` does.
     public convenience init(contentsOf url: URL, maxSide: Int) throws {
-        try self.init(contentsOf: url, limit: maxSide)
+        try self.init(contentsOf: url, limit: maxSide, for: .standard)
     }
 
-    private convenience init(contentsOf url: URL, limit: Int?) throws {
+    /// Decode an image file at `url`, keeping what a sketch whose `colorOutput`
+    /// is `output` can show. For `.wide` a file in a space such as Display P3
+    /// keeps its colors outside sRGB, and for `.extended` an HDR file keeps
+    /// its highlights too, brighter than white (a photograph whose highlights
+    /// ride beside it in a gain map included). A picture that keeps either is
+    /// held at sixteen bits a channel, twice the memory. `maxSide` is as in
+    /// `init(contentsOf:maxSide:)`, and `loadImage` passes the sketch's own
+    /// `colorOutput` here.
+    public convenience init(contentsOf url: URL, maxSide: Int? = nil, for output: ColorOutput) throws {
+        try self.init(contentsOf: url, limit: maxSide, for: output)
+    }
+
+    private convenience init(contentsOf url: URL, limit: Int?, for output: ColorOutput) throws {
         try FileError.requireFile(url)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let whole = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let decoded = Image.decoded(source, for: output) else {
             throw FileError.unreadable(url, "is not a picture ImageIO can decode")
         }
-        if let size = Image.sizeUnder(limit, width: whole.width, height: whole.height) {
-            guard let bytes = Image(cgImage: whole).resampledBytes(width: size.width, height: size.height) else {
-                throw FileError.unreadable(url, "is a picture, and it could not be read to be made smaller")
-            }
-            // A smaller picture is not the file, so nothing that carries the
-            // file's own bytes in the picture's place may reach for it: it
-            // keeps no path.
-            try self.init(width: size.width, height: size.height, straightRGBA: bytes)
-            return
-        }
-        self.init(cgImage: whole)
-        self.sourceURL = url
+        try self.init(decoded, limit: limit, for: output, at: url)
     }
 
-    /// Decode image file `data` (the bytes of a PNG, JPEG, and so on). Throws
-    /// an `unreadable` `FileError` when the bytes are not a picture.
+    /// Decode image file `data` (the bytes of a PNG, JPEG, and so on), as
+    /// `init(contentsOf:)` does a file. Throws an `unreadable` `FileError` when
+    /// the bytes are not a picture.
     public convenience init(data: Data) throws {
-        try self.init(data: data, limit: nil)
+        try self.init(data: data, limit: nil, for: .standard)
     }
 
     /// Decode image file `data` as a picture whose longer side is at most
     /// `maxSide` pixels, as `init(contentsOf:maxSide:)` does for a file.
     public convenience init(data: Data, maxSide: Int) throws {
-        try self.init(data: data, limit: maxSide)
+        try self.init(data: data, limit: maxSide, for: .standard)
     }
 
-    private convenience init(data: Data, limit: Int?) throws {
+    /// Decode image file `data`, keeping what a sketch whose `colorOutput` is
+    /// `output` can show, as `init(contentsOf:maxSide:for:)` does for a file.
+    public convenience init(data: Data, maxSide: Int? = nil, for output: ColorOutput) throws {
+        try self.init(data: data, limit: maxSide, for: output)
+    }
+
+    private convenience init(data: Data, limit: Int?, for output: ColorOutput) throws {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let whole = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let decoded = Image.decoded(source, for: output) else {
             throw FileError.unreadable(nil, "these bytes are not a picture ImageIO can decode")
         }
-        if let size = Image.sizeUnder(limit, width: whole.width, height: whole.height) {
-            guard let bytes = Image(cgImage: whole).resampledBytes(width: size.width, height: size.height) else {
-                throw FileError.unreadable(nil, "these bytes are a picture, and it could not be read to be made smaller")
-            }
-            try self.init(width: size.width, height: size.height, straightRGBA: bytes)
+        try self.init(decoded, limit: limit, for: output, at: nil)
+    }
+
+    /// The texture a 3D file names, decoded from the bytes of its image file:
+    /// the rows as they are stored, since the uvs were laid over those whatever
+    /// orientation the file also states. With `ignoringProfile` the numbers are
+    /// sRGB's whatever color space the file names, which is how glTF defines
+    /// its textures.
+    convenience init(textureData data: Data, ignoringProfile: Bool = false) throws {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let stored = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw FileError.unreadable(nil, "these bytes are not a picture ImageIO can decode")
+        }
+        var picture: CGImage?
+        if ignoringProfile, !Image.storesSRGB(stored.colorSpace) {
+            picture = CGColorSpace(name: CGColorSpace.sRGB).flatMap { MapNumbers.retold(stored, asIn: $0) }
+        }
+        self.init(cgImage: picture ?? stored)
+    }
+
+    /// A file's picture, whether it had to be turned to stand upright, and
+    /// whether the file is one that keeps a photograph by leaving some of it out.
+    private struct Decoded {
+        let picture: CGImage
+        let wasTurned: Bool
+        let isLossy: Bool
+    }
+
+    /// The first picture of `source`, upright. Read for `.extended`, a file
+    /// that holds an ordinary picture and the highlights above it gives the two
+    /// put together; a file with nothing above white is the same either way.
+    private static func decoded(_ source: CGImageSource, for output: ColorOutput) -> Decoded? {
+        let options = output == .extended ? [kCGImageSourceDecodeRequest: kCGImageSourceDecodeToHDR] as CFDictionary : nil
+        guard let stored = CGImageSourceCreateImageAtIndex(source, 0, options)
+                ?? CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let orientation = orientation(of: source)
+        let type = CGImageSourceGetType(source).flatMap { UTType($0 as String) }
+        let isLossy = type.map { $0.conforms(to: .jpeg) || $0.conforms(to: .heif) || $0.conforms(to: .heic) } ?? false
+        return upright(stored, orientation: orientation).map {
+            Decoded(picture: $0, wasTurned: orientation != 1, isLossy: isLossy)
+        }
+    }
+
+    /// The picture of a file at `url`, or of bytes when there is none, made
+    /// smaller when `limit` asks for it.
+    private convenience init(_ decoded: Decoded, limit: Int?, for output: ColorOutput, at url: URL?) throws {
+        let whole = decoded.picture
+        guard let size = Image.sizeUnder(limit, width: whole.width, height: whole.height) else {
+            self.init(cgImage: whole, for: output)
+            if !decoded.wasTurned, Image.storesSRGB(whole.colorSpace) { sourceURL = url }
+            comesFromLossyFile = decoded.isLossy
             return
         }
-        self.init(cgImage: whole)
+        // A smaller picture is not the file, so nothing that carries the
+        // file's own bytes in the picture's place may reach for it: it
+        // keeps no path.
+        let full = Image(cgImage: whole, for: output)
+        if full.holdsLight, let light = full.resampledLight(width: size.width, height: size.height) {
+            self.init(width: size.width, height: size.height, light: light, for: output)
+        } else if !full.holdsLight, let bytes = full.resampledBytes(width: size.width, height: size.height) {
+            try self.init(width: size.width, height: size.height, straightRGBA: bytes)
+            madeFor = output
+        } else {
+            throw FileError.unreadable(url, url == nil ? "these bytes are a picture, and it could not be read to be made smaller"
+                                                       : "is a picture, and it could not be read to be made smaller")
+        }
     }
 
     /// Decode a bundled image resource. `in:` has no default on purpose: a
@@ -459,14 +594,22 @@ public final class Image {
     /// so pass `.module` from the sketch that bundles the asset. Throws a
     /// `FileError`, `missing` when the bundle holds no such resource.
     public convenience init(resource name: String, withExtension ext: String?, in bundle: Bundle) throws {
-        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: nil)
+        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: nil, for: .standard)
     }
 
     /// Decode a bundled image resource as a picture whose longer side is at
     /// most `maxSide` pixels, as `init(contentsOf:maxSide:)` does for a file.
     public convenience init(resource name: String, withExtension ext: String?, in bundle: Bundle,
                             maxSide: Int) throws {
-        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: maxSide)
+        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: maxSide, for: .standard)
+    }
+
+    /// Decode a bundled image resource, keeping what a sketch whose
+    /// `colorOutput` is `output` can show, as `init(contentsOf:maxSide:for:)`
+    /// does for a file.
+    public convenience init(resource name: String, withExtension ext: String?, in bundle: Bundle,
+                            maxSide: Int? = nil, for output: ColorOutput) throws {
+        try self.init(contentsOf: FileError.resource(name, withExtension: ext, in: bundle), limit: maxSide, for: output)
     }
 
     /// The size a `width` by `height` picture is loaded at under `limit`: its
@@ -541,11 +684,26 @@ public final class Image {
 
         noteFittedCopy()
 
+        let fitted = Image.uploadSize(width: width, height: height)
+        // A picture held as light is a texture's values as it stands.
+        if holdsLight {
+            for leveled in !pixelsModified || minified || readsSmall.color ? [true, false] : [false] {
+                if let texture = lightTexture(width: fitted.width, height: fitted.height, leveled: leveled, on: device),
+                   let build = Image.fillSmallerLevels(of: texture, on: device, ordering: queue) {
+                    colorLevels = build.pending
+                    cachedTexture = texture
+                    cachedDeviceID = id
+                    return texture
+                }
+                readsSmall.color = false
+            }
+            return nil
+        }
+
         // A picture past the largest texture is drawn through a smaller copy,
         // which is the copy `resized` makes: each texel the light of the
         // pixels under it. Should that fail, the routes below fit it as they
         // can.
-        let fitted = Image.uploadSize(width: width, height: height)
         if fitted.width != width || fitted.height != height,
            let copy = fittedTextureBytes(width: fitted.width, height: fitted.height),
            let texture = Image.sRGBTexture(weightedRGBA: copy, width: fitted.width, height: fitted.height,
@@ -564,7 +722,7 @@ public final class Image {
         // first, about a nanosecond a pixel, from whichever layout it is in.
         if pixelsModified, let pixelBytes, width <= Image.maxSide, height <= Image.maxSide {
             let weighted = hasOpaqueBuffer() ? pixelBytes
-                : holdsNumbers ? bitmapBytes(of: pixelBytes)
+                : holdsNumbers ? premultipliedPixels() ?? pixelBytes
                 : bufferIsPremultiplied ? Image.weightedBytes(ofPremultiplied: pixelBytes)
                 : Image.weightedBytes(ofStraight: pixelBytes)
             // With its levels when a reader wants them; and with one level
@@ -614,14 +772,22 @@ public final class Image {
     }
 
     /// The Metal texture for this image sampled as *data* rather than color:
-    /// the bytes reach the shader raw, with no sRGB decode on read. This is what
-    /// a normal map (or any value-encoding map) must sample through, since
-    /// decoding its bytes as color would bend every stored direction. Built and
-    /// cached on first use, separately from the color texture, so one image can
-    /// serve both reads. GPU-backed images pass their live texture through
-    /// unchanged (a compute-written float texture is already linear data).
-    /// `minified` and `queue` are as `texture(for:minified:ordering:)` has them.
-    func linearTexture(for device: MTLDevice, minified: Bool = false,
+    /// the numbers the file stores, which reach the shader raw, with no sRGB
+    /// decode on read, no color profile applied, and no channel multiplied by
+    /// another (see `ImageNumbers.swift`). This is what a normal map (or any
+    /// value-encoding map) must sample through, since decoding its bytes as
+    /// color would bend every stored direction. Eight bits a channel, or
+    /// sixteen for a file that has them. Built and cached on first use,
+    /// separately from the color texture, so one image can serve both reads.
+    /// GPU-backed images pass their live texture through unchanged (a
+    /// compute-written float texture is already linear data). `minified` and
+    /// `queue` are as `texture(for:minified:ordering:)` has them.
+    ///
+    /// `asLevel` is for a map read for how bright it is and not channel by
+    /// channel: each number is then multiplied by its coverage, so a clear
+    /// pixel is zero. For an opaque map, which is nearly every one, the two are
+    /// one texture.
+    func linearTexture(for device: MTLDevice, minified: Bool = false, asLevel: Bool = false,
                        ordering queue: MTLCommandQueue? = nil) -> MTLTexture? {
         if let externalTexture { return externalTexture }
         if let computeTextureSource { return computeTextureSource.metalTexture(for: device) }
@@ -629,6 +795,14 @@ public final class Image {
 
         let id = ObjectIdentifier(device)
         if minified { askedSmall.data = true }
+        // One picture read both ways, with a pixel that is not opaque, is two
+        // textures, and the cache holds one: the other is made when it is asked
+        // for, which costs a build and is never wrong.
+        var numbers: MapNumbers?
+        if cachedLinearTexture != nil, cachedLinearReading != .either, cachedLinearReading != (asLevel ? .level : .channels) {
+            numbers = cachedNumbers ?? readNumbers(keeping: false)
+            if numbers?.covered() == nil { cachedLinearReading = .either } else { cachedLinearTexture = nil }
+        }
         if let cached = cachedLinearTexture, cachedLinearDeviceID == id, Image.settle(&dataLevels, for: queue) {
             guard minified, Image.lacksLevels(cached) else { return cached }
             guard let leveled = Image.leveledTwin(of: cached, on: device),
@@ -643,69 +817,140 @@ public final class Image {
 
         noteFittedCopy()
 
-        // Edited or authored pixels upload from the buffer into the non-sRGB
-        // format, as the bytes a bitmap would hold: a map's number is the value
-        // written times its coverage (see `ImageStorage.swift`), which for an
-        // opaque picture is the bytes as they are.
-        if pixelsModified, let pixelBytes, width <= Image.maxSide, height <= Image.maxSide {
-            for leveled in minified || readsSmall.data ? [true, false] : [false] {
-                if let direct = Image.linearTexture(rgba: bitmapBytes(of: pixelBytes), width: width, height: height,
-                                                    leveled: leveled, on: device),
-                   let build = Image.fillSmallerLevels(of: direct, on: device, ordering: queue) {
-                    dataLevels = build.pending
-                    cachedLinearTexture = direct
-                    cachedLinearDeviceID = id
-                    return direct
-                }
-                readsSmall.data = false
-            }
-        }
-
-        let source = (pixelsModified ? bufferBackedCGImage() : nil) ?? cgImage
-        // By hand, for the reason the color path gives: the synchronous loader
-        // can park the main thread forever under a busy dispatch pool. The bytes
-        // go in as they are, into the linear format, so a value reads back as
-        // the value that was stored. A value map needs its own mip chain as
-        // much as a color one: without it a normal map keeps flickering at a
+        // A decoded map gets its smaller levels at once and a written one when
+        // it is read small, as a picture does. A value map needs them as much
+        // as a color one: without them a normal map keeps flickering at a
         // distance the base color has stopped flickering at, which reads as
         // sparkle. The levels average the stored values (no sRGB decode), and
         // the fragment renormalizes the bent normal, so a shortened average
         // direction stays a direction.
-        guard let texture = Image.linearTexture(from: source, on: device),
-              let build = Image.fillSmallerLevels(of: texture, on: device, ordering: queue) else {
-            return nil
+        guard var numbers = numbers ?? cachedNumbers ?? readNumbers(keeping: false) else { return nil }
+        cachedLinearReading = .channels
+        if asLevel {
+            if let covered = numbers.covered() {
+                numbers = covered
+                cachedLinearReading = .level
+            } else {
+                cachedLinearReading = .either
+            }
         }
-        dataLevels = build.pending
-        cachedLinearTexture = texture
-        cachedLinearDeviceID = id
-        return texture
+        let fitted = Image.uploadSize(width: width, height: height)
+        for leveled in !pixelsModified || minified || readsSmall.data ? [true, false] : [false] {
+            if let texture = numbers.texture(fitted: fitted, leveled: leveled, on: device),
+               let build = Image.fillSmallerLevels(of: texture, on: device, ordering: queue) {
+                dataLevels = build.pending
+                cachedLinearTexture = texture
+                cachedLinearDeviceID = id
+                return texture
+            }
+            readsSmall.data = false
+        }
+        return nil
     }
 
-    /// Upload RGBA8 `bytes` as a plain `.rgba8Unorm` texture: the bytes pass
-    /// through verbatim and read back as the same values. The data twin of
-    /// `sRGBTexture(weightedRGBA:...)` below.
-    ///
-    /// One level unless `leveled`: this is the path a sketch that writes
-    /// pixels takes *every frame*, and building the chain there costs a
-    /// fraction of a millisecond of GPU a frame at canvas size to smooth a read
-    /// that a full-size image never makes. The caller fills the smaller levels
-    /// of a texture made with them.
-    private static func linearTexture(rgba bytes: [UInt8], width: Int, height: Int,
-                                      leveled: Bool, on device: MTLDevice) -> MTLTexture? {
-        // Past the largest texture there is no verbatim upload: the caller goes
-        // on to the route that fits the picture to one.
-        guard width <= maxSide, height <= maxSide else { return nil }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: leveled)
-        descriptor.usage = leveled ? leveledUsage : .shaderRead
-        descriptor.storageMode = ollinUploadStorageMode
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        bytes.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return }
-            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
-                            withBytes: base, bytesPerRow: width * 4)
+    // MARK: Numbers
+
+    /// The numbers of a map whose file does not store its pixels' own bytes,
+    /// once something on the CPU asked for them. Let go at a write.
+    private var cachedNumbers: MapNumbers?
+    /// What the cached data texture's numbers are: the channels as they are
+    /// stored, those times their coverage, or both at once for an opaque map.
+    private enum DataReading { case channels, level, either }
+    private var cachedLinearReading = DataReading.channels
+    /// The pixels written since the decode, a bit each, of a decoded picture:
+    /// where its file stores numbers the pixels kept here are not, its map is
+    /// the file's numbers everywhere else. Empty until the first write.
+    private var writtenPixels: [UInt64] = []
+    /// Whether the picture was decoded from something whose numbers are not
+    /// the bytes this picture keeps for it: deeper than eight bits, or in a
+    /// color space that is not sRGB.
+    private lazy var storesOwnNumbers = isDecode
+        && (cgImage.bitsPerComponent > 8 || !Image.storesSRGB(cgImage.colorSpace))
+
+    /// The picture as a map of numbers: what its file stores, or the colors
+    /// written to it as the numbers their components are. `nil` for a
+    /// GPU-backed image, which has no CPU pixels.
+    func mapNumbers() -> MapNumbers? {
+        if let cachedNumbers { return cachedNumbers }
+        let numbers = readNumbers(keeping: true)
+        // Numbers that are the picture's own buffer are kept by it already.
+        if holdsLight || storesOwnNumbers { cachedNumbers = numbers }
+        return numbers
+    }
+
+    /// The current pixels for a PNG or a JPEG, neither of which holds floats:
+    /// light past white is brought under it.
+    package func filePicture() -> CGImage {
+        let current = currentCGImage()
+        guard current.bitmapInfo.contains(.floatComponents) else { return current }
+        return Image.sixteenBitP3(of: lightCGImage() ?? current) ?? current
+    }
+
+    /// The picture as a map for a PNG whose reader takes its numbers raw, or
+    /// `nil` when its decode is that already: an untouched picture of whole
+    /// numbers, which is nearly every map.
+    func mapFilePicture() -> CGImage? {
+        guard pixelsModified || holdsNumbers || cgImage.bitmapInfo.contains(.floatComponents) else { return nil }
+        return mapNumbers()?.filePicture()
+    }
+
+    /// Read the numbers, `keeping` the picture's pixel buffer when they come
+    /// from one: a map that is only uploaded leaves nothing behind.
+    private func readNumbers(keeping: Bool) -> MapNumbers? {
+        guard hasCPUPixels else { return nil }
+        if holdsNumbers {
+            return premultipliedPixels().map { MapNumbers(width: width, height: height, values: .bytes($0), carriesCoverage: true) }
         }
-        return texture
+        if decodeHoldsMore, let stored = MapNumbers.stored(in: cgImage) {
+            let written = writtenIndices()
+            return written.isEmpty ? stored : stored.replacing(written.map { ($0, self[$0 % width, $0 / width]) })
+        }
+        if holdsLight, let light = lightCGImage(), let numbers = MapNumbers.sixteenBits(of: light) { return numbers }
+        return (keeping ? straightPixels() : straightPixelsOnce())
+            .map { MapNumbers(width: width, height: height, values: .bytes($0), carriesCoverage: false) }
+    }
+
+    /// Whether the decode holds something the picture's own pixels do not: its
+    /// file's numbers, or the hidden channels of a picture that was bytes and is
+    /// light now.
+    private var decodeHoldsMore: Bool { isDecode && (storesOwnNumbers || holdsLight) }
+
+    /// The pixels written since the decode, counted along the rows.
+    private func writtenIndices() -> [Int] {
+        var indices: [Int] = []
+        for (word, bits) in writtenPixels.enumerated() {
+            var left = bits
+            while left != 0 {
+                indices.append(word * 64 + left.trailingZeroBitCount)
+                left &= left - 1
+            }
+        }
+        return indices
+    }
+
+    /// The part of a written picture whose decode holds more than its pixels
+    /// do: the decode's part, with the pixels that were written there written
+    /// again, so the part is what a crop before the writes would have been.
+    /// `nil` for any other picture.
+    func writtenDecodeCropped(to part: CGRect) -> Image? {
+        guard pixelsModified, decodeHoldsMore, let piece = cgImage.cropping(to: part) else { return nil }
+        let image = Image(cgImage: piece, for: madeFor).keepingKind(of: self)
+        // Light to begin with, when this is: a faint write has no byte.
+        if holdsLight, !image.holdsLight { image.holdAsLight() }
+        let left = Int(part.minX), top = Int(part.minY)
+        for index in writtenIndices() {
+            let x = index % width - left, y = index / width - top
+            if x >= 0, y >= 0, x < image.width, y < image.height { image[x, y] = self[x + left, y + top] }
+        }
+        return image
+    }
+
+    /// Remember that a pixel was written, for the numbers.
+    private func noteNumberWritten(at pixel: Int) {
+        cachedNumbers = nil
+        guard isDecode else { return }
+        if writtenPixels.isEmpty { writtenPixels = [UInt64](repeating: 0, count: (width * height + 63) / 64) }
+        writtenPixels[pixel >> 6] |= 1 << UInt64(pixel & 63)
     }
 
     /// Upload weighted RGBA8 `bytes` (a color texture's own layout: an opaque
@@ -785,36 +1030,6 @@ public final class Image {
         return texture
     }
 
-    /// Upload `source` as a `.rgba8Unorm` texture by hand: draw it into an RGBA
-    /// bitmap in the image's *own* color space, so no conversion touches the
-    /// stored values, and copy the rows in. The data twin of
-    /// `sRGBTexture(from:on:)`, with a mip chain for the reason
-    /// `linearTexture(for:)` gives. A source in a space that is not RGB (gray,
-    /// indexed) draws through device RGB instead, since a 32-bit RGBA context
-    /// needs an RGB space to draw into.
-    private static func linearTexture(from source: CGImage, on device: MTLDevice) -> MTLTexture? {
-        let (width, height) = uploadSize(width: source.width, height: source.height)
-        let bytesPerRow = width * 4
-        let own = source.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
-        let space = own ?? CGColorSpaceCreateDeviceRGB()
-        guard let context = CGContext(data: nil, width: width, height: height,
-                                      bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                                          | CGBitmapInfo.byteOrder32Big.rawValue),
-              let bytes = context.data else { return nil }
-        if width != source.width || height != source.height { context.interpolationQuality = .high }
-        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: true)
-        descriptor.usage = leveledUsage
-        descriptor.storageMode = ollinUploadStorageMode
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
-                        withBytes: bytes, bytesPerRow: bytesPerRow)
-        return texture
-    }
-
     // MARK: Smaller levels
 
     /// Whether the color texture's smaller levels are still being made by a
@@ -826,7 +1041,7 @@ public final class Image {
 
     /// What a texture made with its smaller levels is for: read by a draw, and
     /// drawn into by the passes that fill those levels.
-    private static let leveledUsage: MTLTextureUsage = [.shaderRead, .renderTarget]
+    static let leveledUsage: MTLTextureUsage = [.shaderRead, .renderTarget]
 
     /// A build of smaller levels that was committed and not waited for, and
     /// the queue it was committed on.
@@ -1070,7 +1285,9 @@ public final class Image {
     /// rebuilds from the edited pixels, so author in `setup()` when you can
     /// rather than every frame. A picture holds each color beside its
     /// coverage, at eight bits a channel, so a color written reads back as
-    /// written at every alpha, to the nearest step of `1/255`. A pixel with no
+    /// written at every alpha, to the nearest step of `1/255`; one read from a
+    /// 16-bit file, or made for a wider `ColorOutput`, holds finer steps, and
+    /// for the wider output colors outside 0...1. A pixel with no
     /// coverage has no color: it reads `.clear` whatever was written there. An
     /// image the GPU holds (a layer's `image`, a compute texture, a live feed)
     /// has no pixels here: it reads `.clear` and ignores a write.
@@ -1078,6 +1295,11 @@ public final class Image {
         get {
             // A GPU-backed image has no CPU pixels to read.
             guard x >= 0, x < width, y >= 0, y < height, hasCPUPixels else { return .clear }
+            if holdsLight {
+                let light = materializeLight(), i = (y * width + x) * 4
+                guard i + 3 < light.count else { return .clear }
+                return Image.color(ofLight: SIMD4(light[i], light[i + 1], light[i + 2], light[i + 3]), for: madeFor)
+            }
             let buffer = materializePixels()
             let i = (y * width + x) * 4
             guard i + 3 < buffer.count, buffer[i + 3] > 0 else { return .clear }
@@ -1087,12 +1309,26 @@ public final class Image {
         set {
             // A GPU-backed image draws its texture, so a write would never show.
             guard x >= 0, x < width, y >= 0, y < height, hasCPUPixels else { return }
-            _ = materializePixels()
-            let (r, g, b, a) = Image.straightBytes(newValue)
             let i = (y * width + x) * 4
-            guard i + 3 < (pixelBytes?.count ?? 0) else { return }
-            pixelBytes?[i] = r; pixelBytes?[i + 1] = g; pixelBytes?[i + 2] = b; pixelBytes?[i + 3] = a
-            if a != 255 { bufferIsOpaque = false }
+            if !holdsLight, madeFor != .standard, newValue.isOutsideSRGB { holdAsLight() }
+            if holdsLight {
+                _ = materializeLight()
+                guard i + 3 < (lightPixels?.count ?? 0) else { return }
+                let light = Image.light(of: newValue, for: madeFor)
+                lightPixels?[i] = light.x; lightPixels?[i + 1] = light.y
+                lightPixels?[i + 2] = light.z; lightPixels?[i + 3] = light.w
+                // The bytes read off the light, when something asked for them,
+                // are of the picture before this write.
+                pixelBytes = nil
+                bufferIsOpaque = nil
+            } else {
+                _ = materializePixels()
+                let (r, g, b, a) = Image.straightBytes(newValue)
+                guard i + 3 < (pixelBytes?.count ?? 0) else { return }
+                pixelBytes?[i] = r; pixelBytes?[i + 1] = g; pixelBytes?[i + 2] = b; pixelBytes?[i + 3] = a
+                if a != 255 { bufferIsOpaque = false }
+            }
+            noteNumberWritten(at: i / 4)
             pixelsModified = true
             pixelGeneration += 1
             // A texture a reader asked small of before this write is made with
@@ -1148,7 +1384,7 @@ public final class Image {
 
     /// Whether the picture holds a CPU pixel buffer now: one made from bytes or
     /// written to always does, and a decoded one does once a pixel was read.
-    var holdsPixelBuffer: Bool { pixelBytes != nil }
+    var holdsPixelBuffer: Bool { pixelBytes != nil || lightPixels != nil }
 
     /// Whether no pixel of the picture is translucent, without keeping a
     /// buffer the picture did not already have: a decoded picture with no
@@ -1157,7 +1393,7 @@ public final class Image {
     var isOpaquePicture: Bool {
         guard hasCPUPixels else { return false }
         if pixelBytes != nil { return hasOpaqueBuffer() }
-        return Image.coverageIsFull(of: cgImage)
+        return Image.coverageIsFull(of: currentCGImage())
     }
 
     /// The bytes of a color texture `width` by `height` for this picture made
@@ -1170,13 +1406,6 @@ public final class Image {
             }
         }
         return resampledBytes(width: newWidth, height: newHeight).map(Image.weightedBytes(ofStraight:))
-    }
-
-    /// `bytes`, the buffer as it stands, in the layout a bitmap holds: as they
-    /// are when opaque or still as handed over premultiplied, and multiplied
-    /// through when the buffer is straight and has a translucent pixel.
-    private func bitmapBytes(of bytes: [UInt8]) -> [UInt8] {
-        hasOpaqueBuffer() || bufferIsPremultiplied ? bytes : Image.premultipliedBytes(ofStraight: bytes)
     }
 
     /// Whether no pixel of the buffer is translucent, looking once when
@@ -1192,6 +1421,12 @@ public final class Image {
     /// web recorder then carries the file's own bytes, which a browser decodes
     /// as the Mac did, instead of a re-encode of the pixels.
     var drawsSourceFile: Bool { sourceURL != nil && !pixelsModified && hasCPUPixels }
+
+    /// Whether the picture drawn is a photograph out of a lossy file, untouched.
+    /// When its file cannot be carried (it had to be turned upright, its colors
+    /// are not sRGB's, a browser does not open it), a page carries a JPEG of it
+    /// rather than every pixel exactly, at several times the size.
+    var drawsLossyFile: Bool { comesFromLossyFile && !pixelsModified && hasCPUPixels }
 
     /// Build (once) and return the CPU RGBA8 buffer: the source `cgImage`
     /// drawn into a top-left-origin device-RGB bitmap, which for a picture
@@ -1227,7 +1462,17 @@ public final class Image {
     /// nobody. `nil` when the bitmap the picture is drawn into could not be
     /// made, so a caller that makes a new picture of the bytes does not make
     /// a blank one and call it the file.
+    ///
+    /// A picture held as light is read here at eight bits in sRGB, each color
+    /// held to what that can say, which is each pixel as the subscript has it.
     private func decodedStraightBytes() -> (bytes: [UInt8], isOpaque: Bool)? {
+        let source: CGImage
+        if holdsLight, pixelsModified || madeFor == .extended || cgImage.bitmapInfo.contains(.floatComponents) {
+            guard let light = lightCGImage() else { return nil }
+            source = light
+        } else {
+            source = cgImage
+        }
         // A picture can name a size no memory holds (a source that makes its
         // pixels as they are asked for): it has no bytes to hand over.
         guard let count = Image.byteCount(width: width, height: height) else { return nil }
@@ -1241,15 +1486,15 @@ public final class Image {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
             // No flip: this bitmap context lays out memory row 0 as the image's
             // *top* row, matching the CGImage's native orientation and `drawImage`.
-            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+            ctx.draw(source, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
             return true
         }
         guard drawn else { return nil }
         var opaque = true
-        if Image.carriesCoverage(cgImage) {
+        if Image.carriesCoverage(source) {
             opaque = buffer.withUnsafeBytes(Image.isOpaque)
             if !opaque {
-                if let straight = Image.straightBytes(of: cgImage), straight.count == buffer.count {
+                if let straight = Image.straightBytes(of: source), straight.count == buffer.count {
                     buffer = straight
                 } else {
                     buffer.withUnsafeMutableBufferPointer { Image.straighten($0) }
@@ -1259,8 +1504,82 @@ public final class Image {
         return (buffer, opaque)
     }
 
+    /// Build (once) and return the light of a picture held as light. A bitmap
+    /// that could not be made leaves the picture blank, as `materializePixels()`
+    /// does.
+    private func materializeLight() -> [Float16] {
+        if let lightPixels { return lightPixels }
+        let values = Image.lightBitmap(of: cgImage, for: madeFor).flatMap(Image.lightValues(of:))
+            ?? [Float16](repeating: 0, count: Image.byteCount(width: width, height: height) ?? 0)
+        lightPixels = values
+        return values
+    }
+
+    /// The light of the picture for something that reads it once and lets it
+    /// go: its own when it holds it, else the decode drawn for the caller and
+    /// not kept. `nil` for a picture that is not held as light.
+    func lightOnce() -> [Float16]? {
+        guard holdsLight else { return nil }
+        return lightPixels ?? Image.lightBitmap(of: cgImage, for: madeFor).flatMap(Image.lightValues(of:))
+    }
+
+    /// The light of a picture whose pixels were written or made here, or `nil`
+    /// for one that still is its decode.
+    var editedLight: [Float16]? { pixelsModified ? lightPixels : nil }
+
+    /// Hold an 8-bit picture as light from here on: a color its bytes have no
+    /// number for is about to be written to a picture made for an output that
+    /// shows it.
+    private func holdAsLight() {
+        guard let bitmap = Image.lightBitmap(of: currentCGImage(), for: .extended),
+              let values = Image.lightValues(of: bitmap) else { return }
+        holdsLight = true
+        lightPixels = values
+        pixelBytes = nil
+        bufferIsPremultiplied = false
+        bufferIsOpaque = nil
+    }
+
+    /// The light of the picture as a `CGImage`.
+    private func lightCGImage() -> CGImage? {
+        if let lightPixels { return Image.makeCGImage(light: lightPixels, width: width, height: height) }
+        return Image.lightBitmap(of: cgImage, for: madeFor)?.makeImage()
+    }
+
+    /// The color texture of a picture held as light, at the size it fits one:
+    /// its values as they are, from the buffer when it has one and from the
+    /// decode, drawn and let go, when it does not.
+    private func lightTexture(width fitWidth: Int, height fitHeight: Int, leveled: Bool,
+                              on device: MTLDevice) -> MTLTexture? {
+        let fits = fitWidth == width && fitHeight == height
+        if fits, lightPixels == nil {
+            guard let bitmap = Image.lightBitmap(of: cgImage, for: madeFor), let data = bitmap.data else { return nil }
+            return Image.lightTexture(from: data, rowBytes: bitmap.bytesPerRow, width: width, height: height,
+                                      leveled: leveled, on: device)
+        }
+        guard let values = fits ? lightPixels : resampledLight(width: fitWidth, height: fitHeight) else { return nil }
+        return values.withUnsafeBytes { raw in
+            raw.baseAddress.flatMap {
+                Image.lightTexture(from: $0, rowBytes: fitWidth * 8, width: fitWidth, height: fitHeight,
+                                   leveled: leveled, on: device)
+            }
+        }
+    }
+
     /// A `CGImage` over the pixel buffer as it stands, in the layout it is in.
+    ///
+    /// A picture held as light goes out at sixteen bits a channel, in sRGB or
+    /// in Display P3, which any program reads, and one that may hold light past
+    /// white as half floats, which are the only way to say it.
     private func bufferBackedCGImage() -> CGImage? {
+        if holdsLight {
+            guard let light = lightCGImage() else { return nil }
+            switch madeFor {
+            case .standard: return MapNumbers.sixteenBits(of: light)?.cgImage() ?? light
+            case .wide: return Image.sixteenBitP3(of: light) ?? light
+            case .extended: return light
+            }
+        }
         guard let pixelBytes else { return nil }
         return Image.makeCGImage(pixelBytes, width: width, height: height, premultiplied: bufferIsPremultiplied)
     }
@@ -1295,27 +1614,30 @@ extension Sketch {
     /// Load an image from a file path, for `drawImage`. Throws a `FileError`
     /// when the file is not there or is not a picture. Call it in `setup()` and
     /// keep the result in a property, since decoding every frame is wasteful:
-    /// `photo = try loadImage("photo.jpg")`. Sugar over `Image(contentsOf:)`.
+    /// `photo = try loadImage("photo.jpg")`. The picture keeps what this
+    /// sketch's `colorOutput` can show. Sugar over
+    /// `Image(contentsOf:maxSide:for:)`.
     public func loadImage(_ path: String) throws -> Image {
-        try Image(contentsOf: URL(fileURLWithPath: path))
+        try Image(contentsOf: URL(fileURLWithPath: path), for: colorOutput)
     }
 
     /// Load an image from a file path as a picture whose longer side is at
     /// most `maxSide` pixels: the way to bring in a photograph far larger than
-    /// the canvas. Sugar over `Image(contentsOf:maxSide:)`.
+    /// the canvas. Sugar over `Image(contentsOf:maxSide:for:)`.
     public func loadImage(_ path: String, maxSide: Int) throws -> Image {
-        try Image(contentsOf: URL(fileURLWithPath: path), maxSide: maxSide)
+        try Image(contentsOf: URL(fileURLWithPath: path), maxSide: maxSide, for: colorOutput)
     }
 
-    /// Load an image from a file `url`. Sugar over `Image(contentsOf:)`.
+    /// Load an image from a file `url`. Sugar over
+    /// `Image(contentsOf:maxSide:for:)`, with this sketch's `colorOutput`.
     public func loadImage(_ url: URL) throws -> Image {
-        try Image(contentsOf: url)
+        try Image(contentsOf: url, for: colorOutput)
     }
 
     /// Load an image from a file `url` as a picture whose longer side is at
-    /// most `maxSide` pixels. Sugar over `Image(contentsOf:maxSide:)`.
+    /// most `maxSide` pixels. Sugar over `Image(contentsOf:maxSide:for:)`.
     public func loadImage(_ url: URL, maxSide: Int) throws -> Image {
-        try Image(contentsOf: url, maxSide: maxSide)
+        try Image(contentsOf: url, maxSide: maxSide, for: colorOutput)
     }
 }
 

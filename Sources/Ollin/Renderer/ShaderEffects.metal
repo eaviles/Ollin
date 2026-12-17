@@ -75,7 +75,35 @@ static inline float3 toneMapNeutral(float3 x) {
     return mix(x, float3(compressed), white);
 }
 
+// A tone curve over light that can be below zero in a channel, which is how a
+// color outside sRGB is held. The curves are for light above zero: one fitted to
+// a film's response turns a small negative into a large positive, and a P3 green
+// into yellow. So the curve is handed what is above zero, and what is below is
+// scaled by as much as the curve brought the brightest channel down, which keeps
+// the channels' ratios and with them the color. Light with nothing below zero
+// comes through as the curve alone has it.
+static inline float3 toneMapped(float3 c, int mode) {
+    float3 above = max(c, 0.0);
+    float3 mapped = mode == 1 ? above / (1.0 + above)          // Reinhard: x / (1 + x), per channel
+                  : mode == 2 ? toneMapACES(above)             // ACES filmic
+                              : toneMapNeutral(above);         // hue-preserving
+    float lowest = min(c.r, min(c.g, c.b));
+    if (lowest >= 0.0) { return mapped; }
+    float before = max(above.r, max(above.g, above.b));
+    float after = max(mapped.r, max(mapped.g, mapped.b));
+    return select(mapped, c * (before > 0.0 ? after / before : 1.0), c < 0.0);
+}
+
 // OLLIN_LIB_END present
+
+// Linear sRGB (Rec. 709 primaries, D65) to linear Display P3 (D65). A change of
+// primaries only, both being D65, so no chromatic adaptation and each row sums
+// to 1: white maps to white exactly.
+static inline float3 ollin_srgb_to_display_p3(float3 c) {
+    return float3(dot(c, float3( 0.8224620,  0.1775380,  0.0)),
+                  dot(c, float3( 0.0331942,  0.9668058,  0.0)),
+                  dot(c, float3( 0.0170826,  0.0723974,  0.9105199)));
+}
 
 // The frame's coverage through the present. The canvas composites premultiplied
 // over its clear color, so a see-through background leaves the resolved texture
@@ -104,27 +132,24 @@ static inline float ollin_present_alpha(float4 s, constant OllinPresentUniforms 
 // pixel whose light fills it is handed to the curve as the opaque present
 // hands it, so the frame laid over black is the window's picture there under
 // every tone map. A pixel whose color is within its coverage, which is every
-// pixel of ordinary drawing, is not touched.
+// pixel of ordinary drawing, is not touched. The light is measured in the
+// primaries it is stored in: a P3 red is past 1 in sRGB's and within its
+// coverage in its own. A premultiplied picture of an output that keeps light
+// past white stores that light under any coverage, and is not raised.
 static inline float3 ollin_present_map(float3 c, thread float &a, constant OllinPresentUniforms &u) {
     if (u.keepsAlpha != 0) c = a > 0.0 ? c / a : float3(0.0);
     c *= u.exposure;
-    if (u.keepsAlpha != 0) {
+    if (u.keepsAlpha != 0 && !(u.outputSpace == 3 && u.keepsAlpha == 1)) {
         float3 light = c * a;
-        float peak = max(light.r, max(light.g, light.b));
+        float3 shown = u.outputSpace == 0 ? light : ollin_srgb_to_display_p3(light);
+        float peak = max(shown.r, max(shown.g, shown.b));
         if (peak > a) {
             float held = min(peak, 1.0);
             c = light / held;
             a = held;
         }
     }
-    if (u.toneMapMode == 1) {
-        c = c / (1.0 + c);              // Reinhard: x / (1 + x), per channel
-    } else if (u.toneMapMode == 2) {
-        c = toneMapACES(c);             // ACES filmic
-    } else if (u.toneMapMode == 3) {
-        c = toneMapNeutral(c);          // hue-preserving
-    }
-    return c;
+    return u.toneMapMode == 0 ? c : toneMapped(c, u.toneMapMode);
 }
 
 // The dither on an encoded value stored under a ceiling of `top` rather than
@@ -219,9 +244,9 @@ kernel void ollin_layer_cells(texture2d<float, access::read> src [[texture(0)]],
 // rounds. params[0]: the newest slice, the frames held, the ring's capacity,
 // the delay mode (0 across, 1 down, 2 radial, 3 a map); params[1].x is 1 when
 // the map is a layer in linear light, whose brightness is read encoded, and 0
-// for a picture, whose stored bytes are read as they are (the premultiplied
-// luma the CPU scan reads). The layer itself is bound at 0 for the sampler's
-// sake and not read: the ring holds it.
+// for a picture, whose stored numbers, with their coverage in them, are read as
+// they are (the level the CPU scan reads). The layer itself is bound at 0 for
+// the sampler's sake and not read: the ring holds it.
 fragment float4 ollin_fx_slitscan(PresentOut in [[stage_in]],
                                   texture2d<float> src [[texture(0)]],
                                   texture2d_array<float> hist [[texture(1)]],
@@ -259,15 +284,6 @@ fragment float4 ollin_fx_slitscan(PresentOut in [[stage_in]],
 // linear sRGB primaries are converted to the destination's, which is the whole
 // point: a color that sits outside sRGB (a negative component, the way
 // `Color(displayP3:)` stores one) comes back positive in the wider space.
-
-// Linear sRGB (Rec. 709 primaries, D65) to linear Display P3 (D65). A change of
-// primaries only, both being D65, so no chromatic adaptation and each row sums
-// to 1: white maps to white exactly.
-static inline float3 ollin_srgb_to_display_p3(float3 c) {
-    return float3(dot(c, float3( 0.8224620,  0.1775380,  0.0)),
-                  dot(c, float3( 0.0331942,  0.9668058,  0.0)),
-                  dot(c, float3( 0.0170826,  0.0723974,  0.9105199)));
-}
 
 // Linear sRGB to linear Rec. 2020 (D65), the primaries an HDR10 file declares.
 static inline float3 ollin_srgb_to_rec2020(float3 c) {

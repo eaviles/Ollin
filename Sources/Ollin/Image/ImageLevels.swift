@@ -22,16 +22,18 @@ import os
 //
 // The mean is taken of what the sampler returns. For a color texture that is
 // light times coverage (the sRGB format decodes on a read and encodes on a
-// write), which is the quantity a filter may average; for a map of values
-// (`.rgba8Unorm`) it is the stored values themselves.
+// write), which is the quantity a filter may average; for a picture held as
+// light (`.rgba16Float`) it is the same quantity as it is stored; and for a map
+// of values (`.rgba8Unorm`, `.rgba16Unorm`) it is the stored values themselves.
 //
 // Each level is made from the one above, and the one above is kept in 16-bit
 // float while the chain is built: a level's eight bits are rounded once, from
 // the mean, and never read back to make the next. Reading them back drifts the
 // tone by a few parts in a thousand over a chain.
 //
-// A stored color is held to its stored coverage. The two round on their own, so
-// a texel whose coverage rounds to nothing could keep a code or two of light.
+// A color stored in eight bits is held to its stored coverage. The two round on
+// their own, so a texel whose coverage rounds to nothing could keep a code or
+// two of light.
 
 /// Builds the smaller levels of picture textures on one device.
 final class PictureLevels: @unchecked Sendable {
@@ -75,6 +77,7 @@ final class PictureLevels: @unchecked Sendable {
     /// The formats a picture's texture takes, and so the ones a build serves.
     static func serves(_ format: MTLPixelFormat) -> Bool {
         format == .rgba8Unorm_srgb || format == .bgra8Unorm_srgb || format == .rgba8Unorm
+            || format == .rgba16Unorm || format == .rgba16Float
     }
 
     /// Whether a texture of `format` holds color the sampler decodes, whose
@@ -90,7 +93,7 @@ final class PictureLevels: @unchecked Sendable {
             descriptor.label = "Ollin picture levels"
             descriptor.vertexFunction = library.makeFunction(name: "ollin_level_vertex")
             descriptor.fragmentFunction = library.makeFunction(name: "ollin_level_fragment")
-            descriptor.colorAttachments[0].pixelFormat = PictureLevels.scratchFormat
+            descriptor.colorAttachments[0].pixelFormat = PictureLevels.scratchFormat(for: format)
             descriptor.colorAttachments[1].pixelFormat = format
             let state = try? device.makeRenderPipelineState(descriptor: descriptor)
             known[format] = state
@@ -98,8 +101,13 @@ final class PictureLevels: @unchecked Sendable {
         }
     }
 
-    /// What the chain is kept in while it is built.
-    private static let scratchFormat = MTLPixelFormat.rgba16Float
+    /// What the chain of a texture of `format` is kept in while it is built:
+    /// half floats, which say more than the eight bits a level is rounded to,
+    /// and whole ones for sixteen-bit numbers, which a half float has eleven
+    /// bits of.
+    private static func scratchFormat(for format: MTLPixelFormat) -> MTLPixelFormat {
+        format == .rgba16Unorm ? .rgba32Float : .rgba16Float
+    }
 
     /// Fill every level of `texture` below its first, from its first, and
     /// commit the work. `texture` was made with its levels and as a render
@@ -147,7 +155,7 @@ final class PictureLevels: @unchecked Sendable {
         guard PictureLevels.serves(texture.pixelFormat), texture.usage.contains(.renderTarget),
               let state = state(for: texture.pixelFormat) else { return false }
         let scratchDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: PictureLevels.scratchFormat, width: max(1, texture.width / 2),
+            pixelFormat: PictureLevels.scratchFormat(for: texture.pixelFormat), width: max(1, texture.width / 2),
             height: max(1, texture.height / 2), mipmapped: levels > 2)
         scratchDescriptor.usage = [.shaderRead, .renderTarget]
         scratchDescriptor.storageMode = .private
@@ -163,7 +171,7 @@ final class PictureLevels: @unchecked Sendable {
             let read = level == 1
                 ? texture.makeTextureView(pixelFormat: texture.pixelFormat, textureType: .type2D,
                                           levels: 0 ..< 1, slices: 0 ..< 1)
-                : scratch.makeTextureView(pixelFormat: PictureLevels.scratchFormat, textureType: .type2D,
+                : scratch.makeTextureView(pixelFormat: scratch.pixelFormat, textureType: .type2D,
                                           levels: (level - 2) ..< (level - 1), slices: 0 ..< 1)
             guard let read else { return false }
             reads.append(read)

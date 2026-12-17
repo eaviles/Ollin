@@ -402,8 +402,9 @@ import OllinExpander
         // the stroke's edge with it, then the library its whole-number draws
         // and the cell noise's exact search). 425,654 on 2026-12-15: the pass
         // that weighs a translucent picture, and its fragment. 430,541 later
-        // that day: the passes that make a picture's smaller levels.
-        #expect(page.utf8.count < 433_000, "the page is \(page.utf8.count) bytes")
+        // that day: the passes that make a picture's smaller levels. 433,531 on
+        // 2026-12-16: a tone curve over a color with a channel below zero.
+        #expect(page.utf8.count < 436_000, "the page is \(page.utf8.count) bytes")
     }
 
     // MARK: The module

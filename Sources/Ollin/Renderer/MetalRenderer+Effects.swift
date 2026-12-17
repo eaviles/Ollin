@@ -723,9 +723,9 @@ extension MetalRenderer {
                 slot.count = min(slot.count + 1, slot.capacity)
                 slot.lastAppend = stamp
             }
-            // A map's brightness is read off its stored bytes for a picture (the
-            // premultiplied luma `SlitScan` reads) and off its linear light,
-            // encoded, for a layer; the shader is told which.
+            // A map's brightness is read off its stored numbers for a picture,
+            // times their coverage (the level `SlitScan` reads), and off its
+            // linear light, encoded, for a layer; the shader is told which.
             var map: MTLTexture? = nil
             var mapIsLinear = false
             if case let .map(image) = delay {
@@ -737,7 +737,7 @@ extension MetalRenderer {
                     // level the stretch asks for, so one larger than the layer
                     // is read small.
                     map = image.linearTexture(for: device, minified: image.width > width || image.height > height,
-                                              ordering: commandQueue)
+                                              asLevel: true, ordering: commandQueue)
                 }
             }
             encodeEffectFragment("ollin_fx_slitscan", inputs: [input, slot.array, map ?? blankInput()],
@@ -2149,7 +2149,11 @@ extension MetalRenderer {
                     items.append(nil)
                     continue
                 }
-                encodePresent(from: source, drawer: drawer, into: presentEncoder, alpha: .premultiplied)
+                // A renderer whose frames go to an HDR video writes them as PQ
+                // codes with no alpha, which are not a picture's colors: the
+                // snapshot is the same light as the extended output's.
+                encodePresent(from: source, drawer: drawer, into: presentEncoder, alpha: .premultiplied,
+                              encoding: presentEncoding == .pqRec2020 ? .linearDisplayP3Extended : nil)
                 presentEncoder.endEncoding()
                 let bytesPerRow = width * displayBytesPerPixel
                 let byteCount = bytesPerRow * height
@@ -2232,7 +2236,7 @@ extension MetalRenderer {
             switch item.kind {
             case .pixels:
                 let image = displayImage(from: item.buffer, width: item.width, height: item.height,
-                                         alpha: .premultiplied).map { Image(cgImage: $0) }
+                                         alpha: .premultiplied).map { Image(cgImage: $0, for: presentEncoding.output) }
                 results.append(LayerReadbackResult(kind: .pixels, pixelWidth: item.width,
                                                    pixelHeight: item.height, image: image, cells: nil))
             case let .cells(columns, rows):
@@ -5220,7 +5224,11 @@ extension MetalRenderer {
                     return Drawer.texelRate(of: quad, width: picture.width, height: picture.height) > pixelsPerUnit * 1.0005
                 }
                 let depthTex = batch.metricDepth?.texture(for: device)
-                    ?? batch.depthImage.flatMap { $0.texture(for: device, minified: readsSmall($0), ordering: commandQueue) }
+                    ?? batch.depthImage.flatMap { map in
+                        map.hasCPUPixels
+                            ? map.linearTexture(for: device, minified: readsSmall(map), asLevel: true, ordering: commandQueue)
+                            : map.texture(for: device, minified: readsSmall(map), ordering: commandQueue)
+                    }
                 guard count > 0, let imageBuffer, let color = batch.image,
                       let colorTex = color.texture(for: device, minified: readsSmall(color), ordering: commandQueue),
                       let depthTex

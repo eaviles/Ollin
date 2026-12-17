@@ -3,9 +3,12 @@ import CoreGraphics
 import ImageIO
 
 /// A picture the page carries for `drawImage`: the bytes of the file the
-/// sketch loaded when a browser decodes that format (PNG, JPEG, GIF, WebP), or
-/// a PNG of the pixels the Mac's texture was uploaded from, for a picture
-/// painted in memory, edited, or read from a format a browser does not open.
+/// sketch loaded when a browser decodes it to the pixels the Mac did, or a PNG
+/// of those pixels for a picture painted in memory, edited, or read from a file
+/// a browser would not. A page reads the numbers in a file and nothing else, so
+/// that is a format browsers do not open, a photograph that says it is to be
+/// turned, and one whose colors are not sRGB's: such a photograph, when its file
+/// is a lossy one, crosses as a JPEG of its upright sRGB pixels.
 struct WebPicture: Equatable {
     var data: Data
     /// The MIME type the page hands the browser's decoder.
@@ -57,8 +60,11 @@ enum WebAssetEncoder {
         // The picture's own bytes, straight, so the PNG stores each color as
         // the picture holds it at every coverage.
         guard let bytes = image.straightPixels(),
-              let cg = Image.makeCGImage(bytes, width: image.width, height: image.height),
-              let png = png(of: cg) else { return nil }
+              let cg = Image.makeCGImage(bytes, width: image.width, height: image.height) else { return nil }
+        if image.drawsLossyFile, upload == .asStored, let jpeg = encoded(cg, as: "public.jpeg", quality: 0.95) {
+            return WebPicture(data: jpeg, mime: "image/jpeg", width: image.width, height: image.height, upload: upload)
+        }
+        guard let png = png(of: cg) else { return nil }
         return WebPicture(data: png, mime: "image/png", width: image.width, height: image.height, upload: upload)
     }
 
@@ -89,10 +95,13 @@ enum WebAssetEncoder {
     }
 
     /// `image` as a PNG.
-    static func png(of image: CGImage) -> Data? {
+    static func png(of image: CGImage) -> Data? { encoded(image, as: "public.png") }
+
+    /// `image` as a file of `type`, a lossy one at `quality`.
+    private static func encoded(_ image: CGImage, as type: String, quality: Double = 1) -> Data? {
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
+        guard let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return data as Data
     }

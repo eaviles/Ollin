@@ -21,6 +21,7 @@ A sketch that sets nothing stays on `.standard`, which is byte-for-byte what Oll
 - [The three settings](#settings)
 - [Naming a color outside sRGB](#wide-colors) - `Color(displayP3:green:blue:)`
 - [Brightness above white](#headroom) - what `.extended` needs from the display
+- [Pictures that keep their color](#pictures) - a photograph's Display P3 colors and its highlights
 - [What exports carry](#exports) - HDR10 video, wide-gamut stills
 - [Notes](#notes)
 
@@ -71,6 +72,42 @@ Two things follow from this, and both are worth knowing before you use `.extende
 
 - **It does nothing for a frame that never leaves 0…1.** The setting keeps the highlights a sketch already makes. Additive blending, a bloom, and accumulated light all produce them. It does not invent them.
 - **Tone-mapping works against it.** The curves [`ToneMap.reinhard` and `.aces`](./HDR.md) squeeze out-of-range values into 0…1 for an ordinary screen. An HDR display does not need that. Leave the tone-map at its `.clamp` default here and the highlights keep their brightness. Set a curve instead and they are compressed back to white before the display ever sees them.
+
+<a id="pictures"></a>
+### Pictures that keep their color
+
+A photograph can hold the same two things a frame can: colors outside sRGB, and light brighter than white. `loadImage` keeps what the sketch's own `colorOutput` can show.
+
+| The sketch | A Display P3 photograph | An HDR photograph |
+| --- | --- | --- |
+| `.standard` | each color is the nearest sRGB one | brought under white, as an ordinary screen shows it |
+| `.wide` | keeps its colors | brought under white |
+| `.extended` | keeps its colors | keeps its highlights, brighter than white |
+
+```swift
+final class Lantern: Sketch {
+    override var colorOutput: ColorOutput { .extended }
+    var photo: Image!
+
+    override func setup() throws { photo = try loadImage("lantern.heic") }
+    override func draw() { drawImage(photo, in: canvasRectangle, fit: .cover) }
+}
+```
+
+An HDR photograph comes in two kinds, and both are read. Some files store the bright values themselves (the PQ and HLG formats many cameras write, and OpenEXR). Others store an ordinary picture with a gain map beside it, which is what a phone writes. The gain map says how much brighter each part was. For `.extended` the two are put back together. For the other settings the file gives its ordinary picture. In a PQ or an HLG file, 1.0 is reference white, 203 cd/m².
+
+An OpenEXR file says nothing of how bright it runs, so there is no curve to bring it under white. For `.standard` and `.wide` its highlights are cut at white. To tone map one yourself on an ordinary canvas, load it with the typed form and set a [`toneMap`](./HDR.md):
+
+```swift
+let render = try? Image(contentsOf: URL(fileURLWithPath: "lamp.exr"), for: .extended)
+toneMap(.aces)
+```
+
+`Image(contentsOf:)`, `Image(data:)`, and `Image(resource:withExtension:in:)` on their own read for `.standard`, since they do not know the sketch. Pass `for: colorOutput` to them.
+
+**Reading and writing pixels.** `photo[x, y]` returns the color that is there, so in a wide sketch a component can be below 0 or above 1. Hold it to 0…1 before you use one as an index. A color you write is kept the same way. `Image(width:height:for:)` makes a blank picture that holds such colors, where `Image(width:height:)` holds sRGB.
+
+A picture that keeps either is held in 16-bit floating point, at twice the memory of an ordinary one. An 8-bit sRGB file holds neither, and stays at eight bits until you write such a color to it. A [web page](../Output/Web.md) of the sketch shows its pictures in 8-bit sRGB, cut at white.
 
 <a id="exports"></a>
 ### What exports carry

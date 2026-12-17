@@ -592,18 +592,13 @@ private extension Image {
             print("Ollin: the \(what) mask is \(mask.width)x\(mask.height); this picture is \(width)x\(height). The mask was left out.")
             return
         }
-        guard let bytes = mask.premultipliedPixels() else {
+        guard let numbers = mask.mapNumbers() else {
             print("Ollin: the \(what) mask has no CPU pixels; a texture-backed image has none. The mask was left out.")
             return
         }
         for i in 0 ..< bias.count {
-            let alpha = Float(bytes[i * 4 + 3]) / 255
-            guard alpha > 0 else { continue }
-            let r = Float(bytes[i * 4]) / 255
-            let g = Float(bytes[i * 4 + 1]) / 255
-            let b = Float(bytes[i * 4 + 2]) / 255
-            // Premultiplied already, so this is brightness times opacity.
-            bias[i] += scale * (0.2126 * r + 0.7152 * g + 0.0722 * b)
+            // Brightness times opacity, so a clear part of the mask says nothing.
+            bias[i] += scale * Float(numbers.level(at: i))
         }
     }
 }

@@ -5085,17 +5085,23 @@ extension MetalRenderer {
     ///   canvas (`Drawer.hasTransparentBackground`) writes it straight, a
     ///   frame grab premultiplied. The window's present is opaque and leaves
     ///   it `.opaque`, so it writes alpha 1.
+    /// - `encoding`: what to write in place of the renderer's own encoding.
     func encodePresent(from source: MTLTexture, drawer: Drawer,
                                into encoder: MTLRenderCommandEncoder,
                                projected: Bool = false,
                                placement: ProjectionPlacement? = nil,
-                               alpha: PresentAlpha = .opaque) {
+                               alpha: PresentAlpha = .opaque,
+                               encoding: PresentEncoding? = nil) {
         let place = projected ? (placement ?? projection) : nil
         guard let state = try? pipeline(place == nil ? .present : .presentProjected) else { return }
         encoder.setRenderPipelineState(state)
         encoder.setFragmentTexture(source, index: 0)
         encoder.setFragmentSamplerState(imageSampler, index: 0)
         var present = presentUniforms(for: drawer, alpha: alpha)
+        if let encoding {
+            present.outputSpace = encoding.rawValue
+            if encoding == .linearDisplayP3Extended { present.ceiling = .greatestFiniteMagnitude }
+        }
         encoder.setFragmentBytes(&present, length: MemoryLayout<OllinPresentUniforms>.stride, index: 0)
         if var fit = place?.uniforms {
             encoder.setFragmentBytes(&fit, length: MemoryLayout<OllinProjectionUniforms>.stride, index: 1)

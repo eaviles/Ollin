@@ -42,6 +42,8 @@ struct IBLKey: Hashable {
 /// can never read as "unchanged") and the generation its bake key carries.
 struct FeedBakeState {
     var image: Image?
+    /// The picture's count of pixel writes when it was baked.
+    var pixels = 0
     var generation: UInt64 = 0
 }
 
@@ -237,9 +239,11 @@ extension MetalRenderer {
             feedBakeStates = feedBakeStates.filter { FeedEnvironments.feed(for: $0.key) != nil }
         }
         if frame.hasCPUPixels {
-            if state.image !== frame {
+            // A feed may hand over one picture and write into it.
+            if state.image !== frame || state.pixels != frame.pixelGeneration {
                 state.generation &+= 1
                 state.image = frame
+                state.pixels = frame.pixelGeneration
             }
         } else {
             // A texture-backed frame is new every time, and is never held: a layer's

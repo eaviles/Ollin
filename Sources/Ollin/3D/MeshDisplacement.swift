@@ -36,12 +36,12 @@ public extension Mesh {
             print("Ollin: displaced(by:) needs per-vertex uvs; returning the mesh unchanged.")
             return self
         }
-        guard let pixels = height.premultipliedPixels(),
+        guard let numbers = height.mapNumbers(),
               height.width > 0, height.height > 0 else {
             print("Ollin: displaced(by:) needs an image with CPU pixels; returning the mesh unchanged.")
             return self
         }
-        let field = HeightSampler(width: height.width, height: height.height, pixels: pixels)
+        let field = HeightSampler(numbers: numbers)
         let welding = welded()
 
         // Per welded position: the averaged surface normal to move along
@@ -123,15 +123,15 @@ public extension Mesh {
     }
 }
 
-/// Clamp-to-edge bilinear sampling of a premultiplied RGBA8 buffer's red
-/// channel, mirroring the GPU sampler the parallax march reads the same map
-/// through (linear filter, clamp to edge, texel centers at half steps).
+/// Clamp-to-edge bilinear sampling of a height map's red channel, the number
+/// its file stores at the file's own depth, mirroring the GPU sampler the
+/// parallax march reads the same map through (linear filter, clamp to edge,
+/// texel centers at half steps).
 private struct HeightSampler {
-    let width: Int
-    let height: Int
-    let pixels: [UInt8]
+    let numbers: MapNumbers
 
     func sample(_ u: Double, _ v: Double) -> Double {
+        let width = numbers.width, height = numbers.height
         let x = u * Double(width) - 0.5
         let y = v * Double(height) - 0.5
         let x0 = Int(x.rounded(.down)), y0 = Int(y.rounded(.down))
@@ -139,7 +139,7 @@ private struct HeightSampler {
         func texel(_ tx: Int, _ ty: Int) -> Double {
             let cx = min(max(tx, 0), width - 1)
             let cy = min(max(ty, 0), height - 1)
-            return Double(pixels[(cy * width + cx) * 4]) / 255
+            return numbers.channel(0, at: cy * width + cx)
         }
         let top = texel(x0, y0) * (1 - fx) + texel(x0 + 1, y0) * fx
         let bottom = texel(x0, y0 + 1) * (1 - fx) + texel(x0 + 1, y0 + 1) * fx

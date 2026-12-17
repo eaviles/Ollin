@@ -1039,6 +1039,34 @@ struct LightingInvariantTests {
                 "the half-mapped panel lit the floor by \(field) of the white panel's bounce (the trace's share is \(traced))")
     }
 
+    /// A glow in a color outside sRGB, whose light is below zero in two channels, adds
+    /// to the field as any glow does: a panel whose map is half Display P3's green and
+    /// half white lights the floor under its middle by the mean of the two, the green's
+    /// own share of red and blue taken off the white's. One that is green all over throws
+    /// no red and no blue. The field takes a root of the light it gathers, which has no
+    /// answer below zero, and a GPU that answers with the root of the magnitude lights the
+    /// floor red from a green panel.
+    @Test(.enabled(if: Snapshot.hasMetal && Snapshot.hasRaytracing))
+    func aWideColorsGlowLightsTheField() throws {
+        func floor(_ map: Image?) throws -> SIMD3<Double> {
+            let probe = EmitterInvariantProbe.make(gi: true, glows: true, panel: true)
+            probe.map = map
+            return channels(try render(probe), probe.centerMark, radius: 4)
+        }
+        let green = Color(displayP3: 0, green: 1, blue: 0)
+        let map = Image(width: 64, height: 64, color: .white, for: .extended)
+        for y in 0..<64 { for x in 0..<32 { map[x, y] = green } }
+        let white = try floor(nil), got = try floor(map)
+        let all = try floor(Image(width: 64, height: 64, color: green, for: .extended))
+        #expect(all.y > 0.9 * white.y && all.x < 0.01 && all.z < 0.01, "a green panel lights the floor \(all)")
+        #expect(white.x > 0.1)
+        for channel in 0..<3 {
+            let want = (1 + green.linearRGB[channel]) / 2
+            #expect(abs(got[channel] / white[channel] - want) < 0.1,
+                    "channel \(channel) of the floor is \(got[channel] / white[channel]) of white's, not \(want)")
+        }
+    }
+
     /// A lamp with a reach lights nothing past it, and so bounces nothing from past it:
     /// a lamp whose reach touches no surface leaves the room dark with the field on.
     @Test(.enabled(if: Snapshot.hasMetal && Snapshot.hasRaytracing))
@@ -1877,6 +1905,8 @@ private final class EmitterInvariantProbe: Sketch {
     /// The panel glows through an emissive map whose one half is black and the other
     /// white, at the full factor, rather than white all over.
     var halfMapped = false
+    /// The panel glows through this map instead, at the full factor.
+    var map: Image?
     var floorMark = Vector2.zero
     /// The floor straight under the panel's middle, which sees its two halves alike.
     var centerMark = Vector2.zero
@@ -1920,7 +1950,7 @@ private final class EmitterInvariantProbe: Sketch {
             if panel { rotateX(.pi) }
             let slab = panel ? Mesh.plane(width: 2, depth: 2) : Mesh.box(width: 2, height: 0.04, depth: 2)
             drawMesh(halfMapped ? slab.surfaceMapped(emissive: Self.halfMap)
-                                : slab.surfaceMapped(emissiveColor: glows ? .white : .black))
+                                : slab.surfaceMapped(emissive: map, emissiveColor: glows ? .white : .black))
         }
         floorMark = project(Vector3(0, 0, 0.6)) ?? .zero
         centerMark = project(Vector3(0, 0, 0)) ?? .zero

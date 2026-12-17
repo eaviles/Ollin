@@ -365,7 +365,7 @@ The other half is color. `Color` stays an sRGB type, and a color outside that ra
 fill(Color(displayP3: 1, green: 0, blue: 0))    // a red sRGB cannot make
 ```
 
-Its stored components come out slightly outside 0…1, which is how a color says it goes further than sRGB. Nothing clamps it on the way through. On a `.standard` sketch it lands on the nearest sRGB red at the end, so naming one is always safe.
+Its stored components come out slightly outside 0…1, which is how a color says it goes further than sRGB. Nothing clamps it on the way through. On a `.standard` sketch it lands on the nearest sRGB red at the end, so naming one is always safe. A photograph from a phone holds such colors, and often highlights above white as well. `loadImage` keeps both in an `.extended` sketch.
 
 The brightness depends on the display having room to spare at that moment, which it calls headroom. The system gives and takes it as screen brightness changes. Read `displayHeadroom` to see what you got, where 1.0 means none.
 

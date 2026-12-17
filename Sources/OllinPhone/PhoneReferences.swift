@@ -57,7 +57,7 @@ public extension PhoneReference {
                         named name: String) -> PhoneReference? {
         // Straight to the fitting, so a picture already in memory is encoded once
         // rather than compressed at full size and then compressed again.
-        guard let fitted = fitPixels(image.cgImage) else { return nil }
+        guard let fitted = fitPixels(image.filePicture()) else { return nil }
         return PhoneReference(name: name, kind: .image,
                               printedWidth: printedWidth, contents: fitted)
     }
@@ -92,10 +92,13 @@ public extension PhoneReference {
     /// at all, or when even a small JPEG of them would not fit one frame (which
     /// takes a picture no camera produces).
     private static func fitPicture(_ contents: Data) -> Data? {
-        guard let source = CGImageSourceCreateWithData(contents as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        // Read the way the file says it is seen. A photograph redrawn smaller
+        // below loses the tag the phone would have turned it by, so it has to
+        // be upright already.
+        guard let image = (try? Image(data: contents))?.cgImage else { return nil }
         // Untouched when it is already within both limits: a hand-made PNG stays
-        // exactly the picture the sketch shipped.
+        // exactly the picture the sketch shipped, and the phone turns one that
+        // says it is to be turned.
         if max(image.width, image.height) <= maxPictureEdge, contents.count <= budget {
             return contents
         }

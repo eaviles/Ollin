@@ -91,7 +91,7 @@ The reference is the authority on what exists and how it behaves; the guide teac
 - [Accumulation](Docs/Drawing/Accumulation.md): `noClear` keeps the canvas across frames, so drawing builds up (long exposures, paint on canvas). `Accumulator` is a layer that keeps the running mean, so a picture built from…
 - [Depth of field from light](Docs/Drawing/DepthOfField.md): `LineSpray` and `Bokeh`. Lines are drawn as millions of scattered points through a lens and added into a running mean until bokeh appears.
 - [HDR & tone mapping](Docs/Drawing/HDR.md): `toneMap` rolls bright, out-of-range light off instead of clipping it.
-- [Wide gamut & HDR output](Docs/Drawing/ColorOutput.md): `colorOutput` to present through Display P3 and keep highlights brighter than white, `Color(displayP3:)` for colors outside sRGB, and HDR10 video export
+- [Wide gamut & HDR output](Docs/Drawing/ColorOutput.md): `colorOutput` to present through Display P3 and keep highlights brighter than white, `Color(displayP3:)` for colors outside sRGB, photographs that keep both, and HDR10 video export
 - [Retained batches](Docs/Drawing/Batches.md): `makeBatch` records heavy static drawing once, and `drawBatch` replays it each frame from the GPU at almost no cost.
 - [Layered effects](Docs/Drawing/Effects.md): `renderTarget`/`withTarget` draw into off-screen layers. `filtered`/`postProcess` run GPU filters over them (blur, bloom, halation, film grain, color grade, gradient map, edges…
 - [Looks: a grade from a .cube file](Docs/Drawing/Looks.md): `ColorLUT` reads a `.cube` file, the color table a grading tool exports, and `Filter.lut` applies it to a layer or the whole frame, a cube by tetrahedral interpolation.

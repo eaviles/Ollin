@@ -1070,13 +1070,7 @@ struct WebShaders {
     out vec4 fragColor;
     void main() {
         vec3 c = texture(src, uv).rgb * exposure;
-        if (toneMapMode == 1) {
-            c = c / (1.0 + c);
-        } else if (toneMapMode == 2) {
-            c = toneMapACES(c);
-        } else if (toneMapMode == 3) {
-            c = toneMapNeutral(c);
-        }
+        if (toneMapMode != 0) c = toneMapped(c, toneMapMode);
         vec2 fragCoord = vec2(gl_FragCoord.x, viewport.y - gl_FragCoord.y);
         vec3 enc = ditherEncoded(linearToSrgb(c), fragCoord);
         fragColor = vec4(enc, 1.0);
@@ -2873,9 +2867,10 @@ enum WebPlayer {
       // holds the document's load event, which is what a headless dump waits
       // for (a bitmap decode holds nothing, and the dump beat it one time in
       // three), and the upload flags apply to an image element where a bitmap
-      // ignores them. A picture is read raw (no color conversion, no
-      // orientation) into an sRGB texture with its smaller levels, the way
-      // the Mac holds it: an opaque one as its file stores it, a translucent
+      // ignores them. A picture is read raw (no color conversion; none that
+      // carries a turn or other colors is here, since browsers disagree on
+      // both) into an sRGB texture with its smaller levels, the way the Mac
+      // holds it: an opaque one as its file stores it, a translucent
       // one weighed first (`weighInto`), and a map of numbers multiplied by
       // its coverage on upload, which is the bitmap's bytes; an atlas page
       // lands at the top of a page-sized texture, since the glyph quads
@@ -2883,7 +2878,6 @@ enum WebPlayer {
       function decode(b64, mime) {
         return new Promise(function (resolve, reject) {
           var img = new Image();
-          img.style.imageOrientation = 'none';
           img.onload = function () { resolve(img); };
           img.onerror = function () { reject(new Error('Ollin page: a picture did not decode')); };
           img.src = 'data:' + mime + ';base64,' + b64;

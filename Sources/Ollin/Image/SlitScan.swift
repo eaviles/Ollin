@@ -86,18 +86,15 @@ public final class SlitScan {
     /// across the frame. A texture-backed map reads as all zeros.
     public func image(delay map: Image) -> Image? {
         guard map.width > 0, map.height > 0,
-              let mapPixels = map.premultipliedPixels() else {
+              let numbers = map.mapNumbers() else {
             return image(delay: { _ in 0 })
         }
         let mapWidth = map.width, mapHeight = map.height
         return compose { x, y, invWidth, invHeight in
             let mx = Swift.min(Int((Double(x) + 0.5) * invWidth * Double(mapWidth)), mapWidth - 1)
             let my = Swift.min(Int((Double(y) + 0.5) * invHeight * Double(mapHeight)), mapHeight - 1)
-            let i = (my * mapWidth + mx) * 4
-            // Premultiplied luma: transparent map regions read as now.
-            return (0.2126 * Double(mapPixels[i])
-                  + 0.7152 * Double(mapPixels[i + 1])
-                  + 0.0722 * Double(mapPixels[i + 2])) / 255
+            // Brightness times coverage: transparent map regions read as now.
+            return numbers.level(at: my * mapWidth + mx)
         }
     }
 
@@ -108,7 +105,9 @@ public final class SlitScan {
         let invWidth = 1 / Double(width), invHeight = 1 / Double(height)
         for y in 0 ..< height {
             for x in 0 ..< width {
-                let d = Swift.min(Swift.max(delayAt(x, y, invWidth, invHeight), 0), 1)
+                // A delay that is not a number is no delay.
+                let asked = delayAt(x, y, invWidth, invHeight)
+                let d = asked > 0 ? Swift.min(asked, 1) : 0
                 let age = Int((d * Double(newest)).rounded())
                 let frame = frames[newest - age]
                 let i = (y * width + x) * 4

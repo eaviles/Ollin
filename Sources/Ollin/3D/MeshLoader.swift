@@ -248,7 +248,7 @@ extension Mesh {
         var texture: Image?
         if let file = m.mapKd {
             let path = file.removingPercentEncoding ?? file
-            if let data = NamedFile.data(at: dir.appendingPathComponent(path)) { texture = try? Image(data: data) }
+            if let data = NamedFile.data(at: dir.appendingPathComponent(path)) { texture = try? Image(textureData: data) }
         }
         if m.kd == nil, texture == nil { return nil }
         return MeshMaterial(baseColor: m.kd ?? .white, texture: texture,

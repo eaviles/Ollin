@@ -451,6 +451,53 @@ import OllinWebGate
         #expect(WebAssetEncoder.browserFormat(of: try Data(contentsOf: tiff)) == nil)
     }
 
+    /// A photograph that says it is to be turned, or whose colors are not
+    /// sRGB's, is read one way by the Mac and another by each browser, so it
+    /// does not cross as its file: a JPEG crosses as a JPEG of its upright sRGB
+    /// pixels and a PNG as a PNG of them.
+    @Test func aFileABrowserReadsOtherwiseCrossesAsThePixelsTheMacDraws() throws {
+        for (file, mime) in [(try Self.photograph(turned: true, in: CGColorSpace.sRGB, as: "public.jpeg"), "image/jpeg"),
+                             (try Self.photograph(turned: false, in: CGColorSpace.displayP3, as: "public.jpeg"), "image/jpeg"),
+                             (try Self.photograph(turned: true, in: CGColorSpace.displayP3, as: "public.png"), "image/png")] {
+            defer { try? FileManager.default.removeItem(at: file) }
+            Loaded.url = file
+            let recording = try OllinApp.recordWebFrames(of: Loaded(), frames: 1, fps: 30)
+            let picture = try #require(recording.pictures.first)
+            #expect(picture.mime == mime && picture.width == 96 && picture.height == 64)
+            #expect(picture.data != (try Data(contentsOf: file)))
+            // Read with no regard for a tag or a profile, as the page does, it
+            // is the picture the Mac draws.
+            let source = try #require(CGImageSourceCreateWithData(picture.data as CFData, nil))
+            let crossed = Image(cgImage: try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)?
+                .copy(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)))
+            let drawn = try Image(contentsOf: file)
+            #expect(crossed.width == 96 && crossed.height == 64)
+            for (x, y) in [(12, 16), (36, 16), (60, 16), (84, 16), (12, 48), (36, 48), (60, 48), (84, 48)] {
+                let a = crossed[x, y], b = drawn[x, y]
+                #expect(abs(a.red - b.red) < 0.02 && abs(a.green - b.green) < 0.02 && abs(a.blue - b.blue) < 0.02, "\(mime) at \(x), \(y)")
+            }
+        }
+    }
+
+    /// A picture of eight flat blocks seen 96 by 64, stored on its side with the
+    /// tag that says so when `turned`, in `space`.
+    static func photograph(turned: Bool, in space: CFString, as type: String) throws -> URL {
+        let w = turned ? 64 : 96, h = turned ? 96 : 64
+        let bytes: [UInt8] = PictureFile.pixels(w * h) { i in
+            let column = i % w, row = i / w
+            // Orientation 6: the first stored row is seen on the right, the
+            // first stored column at the top.
+            let x = turned ? 95 - row : column, y = turned ? column : row
+            let block = x / 24 + 4 * (y / 32)
+            return [UInt8(40 + block * 25), UInt8(220 - block * 20), UInt8(block % 2 == 0 ? 60 : 180), 255]
+        }
+        let image = try PictureFile.image(bytes, width: w, height: h, layout: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                          space: try #require(CGColorSpace(name: space)))
+        let url = ollinTempURL("photograph-\(UUID().uuidString)-\(type)")
+        try PictureFile.data(image, as: type, orientation: turned ? 6 : 1).write(to: url)
+        return url
+    }
+
     @Test func atlasTextCrossesAsGlyphQuadsOverThePage() throws {
         let sketch = AtlasText()
         let recording = try OllinApp.recordWebFrames(of: sketch, frames: 3, fps: 30)
@@ -624,13 +671,17 @@ import OllinWebGate
     func thePageDrawsThePicturesTextAndGradientsTheMacDrew() async throws {
         let png = try Self.write(Self.paint(), as: "public.png", name: "png")
         let jpeg = try Self.write(Self.paint(), as: "public.jpeg", name: "jpeg")
-        defer { try? FileManager.default.removeItem(at: png); try? FileManager.default.removeItem(at: jpeg) }
+        let turned = try Self.photograph(turned: true, in: CGColorSpace.sRGB, as: "public.jpeg")
+        let wide = try Self.photograph(turned: true, in: CGColorSpace.displayP3, as: "public.png")
+        defer { for file in [png, jpeg, turned, wide] { try? FileManager.default.removeItem(at: file) } }
         let cases: [(name: String, make: () -> Sketch, frames: Int, probe: Int)] = [
             ("Pictured (a painted picture whole, small, tinted, multiplied, covering, turning)", { Pictured() }, 6, 0),
             ("Pictured, turning", { Pictured() }, 6, 4),
             ("Repainted (an edited picture, two assets)", { Repainted() }, 5, 3),
             ("Loaded (a PNG file as its own bytes)", { Loaded.url = png; return Loaded() }, 1, 0),
             ("Loaded (a JPEG file as its own bytes)", { Loaded.url = jpeg; return Loaded() }, 1, 0),
+            ("Loaded (a JPEG photograph stored on its side)", { Loaded.url = turned; return Loaded() }, 1, 0),
+            ("Loaded (a Display P3 file stored on its side)", { Loaded.url = wide; return Loaded() }, 1, 0),
             ("AtlasText (three sizes, a gradient fill, a turned line)", { AtlasText() }, 6, 0),
             ("AtlasText, moving", { AtlasText() }, 6, 4),
             ("Graded (linear, radial, along the path, a gradient stroke, a moving ramp)", { Graded() }, 6, 3),

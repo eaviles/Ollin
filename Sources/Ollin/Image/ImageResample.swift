@@ -27,7 +27,10 @@ import Foundation
 // has nothing in it the picture did not.
 //
 // A map of numbers (`Image.holdsNumbers`) is not light: its bytes are resampled
-// as the numbers they are, with no curve and no weighting.
+// as the numbers they are, with no curve and no weighting. A picture held as
+// light at sixteen bits a channel (`ImageLight.swift`) is what the sums are
+// taken of already, so its values go in and come out with no curve either, and
+// a highlight brighter than white or a color outside sRGB stays one.
 //
 // The result is made a band of its rows at a time, the bands side by side, one
 // to a core, and nothing the size of the picture is ever held as floats: a
@@ -101,6 +104,36 @@ extension Image {
     /// bytes, and a side that does not change is left as it is.
     static func resampled(_ bytes: [UInt8], width: Int, height: Int,
                           to newWidth: Int, _ newHeight: Int, numbers: Bool) -> [UInt8]? {
+        resampled(bytes, width: width, height: height, to: newWidth, newHeight, holding: numbers ? .numbers : .picture)
+    }
+
+    /// Four half floats a pixel of a `width` by `height` picture as `newWidth`
+    /// by `newHeight`, each channel averaged as the value it is: light times
+    /// coverage and the coverage, or with `numbers` the channels of a map,
+    /// whose fourth is a number like the others. `nil` as for bytes.
+    static func resampled(_ values: [Float16], width: Int, height: Int,
+                          to newWidth: Int, _ newHeight: Int, numbers: Bool) -> [Float16]? {
+        resampled(values, width: width, height: height, to: newWidth, newHeight, holding: numbers ? .values : .light)
+    }
+
+    /// What the four channels of a pixel are.
+    private enum Holding {
+        /// Bytes: a color under the sRGB curve, straight, and its coverage.
+        case picture
+        /// Bytes: numbers.
+        case numbers
+        /// Half floats: light times coverage, and the coverage.
+        case light
+        /// Half floats: numbers.
+        case values
+
+        var isFloat: Bool { self == .light || self == .values }
+    }
+
+    /// Four channels a pixel of `Value`, a byte or a half float as `holding`
+    /// has it, at the new size.
+    private static func resampled<Value: ExpressibleByIntegerLiteral & Sendable>(
+        _ bytes: [Value], width: Int, height: Int, to newWidth: Int, _ newHeight: Int, holding: Holding) -> [Value]? {
         guard width > 0, height > 0, newWidth > 0, newHeight > 0,
               let count = byteCount(width: width, height: height), bytes.count == count,
               let newCount = byteCount(width: newWidth, height: newHeight) else { return nil }
@@ -116,12 +149,12 @@ extension Image {
         // this long, so the turned picture needs no turning.
         if width > bandPixels, height <= bandPixels {
             guard let turned = quarterTurned(bytes, width: width, height: height, back: false),
-                  let made = resampled(turned, width: height, height: width, to: newHeight, newWidth, numbers: numbers)
+                  let made = resampled(turned, width: height, height: width, to: newHeight, newWidth, holding: holding)
             else { return nil }
             return quarterTurned(made, width: newHeight, height: newWidth, back: true)
         }
 
-        let plan = Plan(width: width, height: height, newWidth: newWidth, newHeight: newHeight, numbers: numbers)
+        let plan = Plan(width: width, height: height, newWidth: newWidth, newHeight: newHeight, holding: holding)
         var filter: Filter?
         if newWidth != width, !plan.sumsAcross {
             guard let made = Filter(scale: Float(newWidth) / Float(width)) else { return nil }
@@ -136,7 +169,7 @@ extension Image {
         done.initialize(repeating: false, count: bandCount)
         defer { done.deallocate() }
 
-        var out = [UInt8](repeating: 0, count: newCount)
+        var out = [Value](repeating: 0, count: newCount)
         let shared = filter
         bytes.withUnsafeBytes { source in
             out.withUnsafeMutableBytes { target in
@@ -159,20 +192,25 @@ extension Image {
         return (0 ..< bandCount).allSatisfy { done[$0] } ? out : nil
     }
 
-    /// RGBA8 `bytes` of a `width` by `height` picture turned a quarter turn,
-    /// `height` by `width`, or turned back the other way with `back`.
-    private static func quarterTurned(_ bytes: [UInt8], width: Int, height: Int, back: Bool) -> [UInt8]? {
+    /// Four channels a pixel of a `width` by `height` picture turned a quarter
+    /// turn, `height` by `width`, or turned back the other way with `back`.
+    private static func quarterTurned<Value: ExpressibleByIntegerLiteral & Sendable>(
+        _ bytes: [Value], width: Int, height: Int, back: Bool) -> [Value]? {
         guard let count = byteCount(width: width, height: height), bytes.count == count else { return nil }
-        var out = [UInt8](repeating: 0, count: count)
-        var clear: [UInt8] = [0, 0, 0, 0]
+        let pixel = MemoryLayout<Value>.stride * 4
+        var out = [Value](repeating: 0, count: count)
+        var clear: [UInt8] = [0, 0, 0, 0], clearWide: [UInt16] = [0, 0, 0, 0]
         let turned = bytes.withUnsafeBytes { source -> Bool in
             out.withUnsafeMutableBytes { target -> Bool in
                 var from = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: source.baseAddress), height: vImagePixelCount(height),
-                                         width: vImagePixelCount(width), rowBytes: width * 4)
+                                         width: vImagePixelCount(width), rowBytes: width * pixel)
                 var to = vImage_Buffer(data: target.baseAddress, height: vImagePixelCount(width),
-                                       width: vImagePixelCount(height), rowBytes: height * 4)
+                                       width: vImagePixelCount(height), rowBytes: height * pixel)
                 let turn = UInt8(back ? kRotate270DegreesCounterClockwise : kRotate90DegreesCounterClockwise)
-                return vImageRotate90_ARGB8888(&from, &to, turn, &clear, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+                // A quarter turn moves pixels and reads none of them, so four
+                // half floats move as four 16-bit integers.
+                return (pixel == 4 ? vImageRotate90_ARGB8888(&from, &to, turn, &clear, vImage_Flags(kvImageNoFlags))
+                                   : vImageRotate90_ARGB16U(&from, &to, turn, &clearWide, vImage_Flags(kvImageNoFlags))) == kvImageNoError
             }
         }
         return turned ? out : nil
@@ -190,7 +228,9 @@ extension Image {
     /// What a resampling is asked for, and the order it is done in.
     private struct Plan {
         let width: Int, height: Int, newWidth: Int, newHeight: Int
-        let numbers: Bool
+        let holding: Holding
+        /// The bytes of one pixel, in and out.
+        var pixel: Int { holding.isFloat ? 8 : 4 }
         /// Whether a row is resampled across before the rows are added up
         /// (`resamplesAcrossFirst`).
         let acrossFirst: Bool
@@ -200,10 +240,10 @@ extension Image {
         /// The width of the rows that are added up.
         var addedWidth: Int { acrossFirst ? newWidth : width }
 
-        init(width: Int, height: Int, newWidth: Int, newHeight: Int, numbers: Bool) {
+        init(width: Int, height: Int, newWidth: Int, newHeight: Int, holding: Holding) {
             self.width = width; self.height = height
             self.newWidth = newWidth; self.newHeight = newHeight
-            self.numbers = numbers
+            self.holding = holding
             acrossFirst = Image.resamplesAcrossFirst(width: width, height: height, newWidth: newWidth, newHeight: newHeight)
             sumsAcross = width / newWidth >= Image.summedReduction
         }
@@ -242,16 +282,16 @@ extension Image {
             bottom = min(plan.height, Int(((Double(rows.upperBound - 1) + 0.5) * span - 0.5).rounded(.down)) + 2)
         }
         let stripRows = max(1, min(bottom - top, bandPixels / max(plan.width, added)))
-        let bytePlanes = Planes<UInt8>(count: plan.width * stripRows)
+        let channelPlanes = Planes<UInt16>(count: plan.width * stripRows)
         let lights = Planes<Float>(count: plan.width * stripRows)
         let across = plan.acrossFirst && plan.newWidth != plan.width ? Planes<Float>(count: plan.newWidth * stripRows) : nil
         let wide = UnsafeMutablePointer<Double>.allocate(capacity: max(plan.width, plan.newWidth))
-        defer { bytePlanes.free(); lights.free(); across?.free(); wide.deallocate() }
+        defer { channelPlanes.free(); lights.free(); across?.free(); wide.deallocate() }
 
         var strip = top
         while strip < bottom {
             let count = min(stripRows, bottom - strip)
-            guard light(rows: strip ..< strip + count, of: plan, from: from, bytes: bytePlanes, into: lights) else { return false }
+            guard light(rows: strip ..< strip + count, of: plan, from: from, channels: channelPlanes, into: lights) else { return false }
             var ready = lights
             if let across {
                 guard resampleAcross(lights, rows: count, of: plan, into: across, filter: filter, wide: wide) else { return false }
@@ -299,7 +339,8 @@ extension Image {
             guard resampleAcross(added32, rows: rows.count, of: plan, into: made, filter: filter, wide: wide) else { return false }
             finished = made
         }
-        return encode(finished, rows: rows, width: plan.newWidth, numbers: plan.numbers, to: to)
+        return plan.holding.isFloat ? store(finished, rows: rows, width: plan.newWidth, holdsCoverage: plan.holding == .light, to: to)
+            : encode(finished, rows: rows, width: plan.newWidth, numbers: plan.holding == .numbers, to: to)
     }
 
     /// The share of row `taker` of the result that row `row` of the picture
@@ -321,29 +362,43 @@ extension Image {
 
     /// Rows `rows` of the picture as four float planes its own width: a
     /// picture's colors as light times coverage, a map's bytes as the numbers
-    /// they are.
+    /// they are, half floats as they are. `channels` is scratch for the four
+    /// channels apart, in whichever of the two they come.
     private static func light(rows: Range<Int>, of plan: Plan, from: UnsafeRawPointer,
-                              bytes: Planes<UInt8>, into lights: Planes<Float>) -> Bool {
+                              channels: Planes<UInt16>, into lights: Planes<Float>) -> Bool {
         // A band's calls stay on the band's own thread.
         let flags = vImage_Flags(kvImageDoNotTile)
-        let width = plan.width, count = rows.count
-        var source = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: from + rows.lowerBound * width * 4),
-                                   height: vImagePixelCount(count), width: vImagePixelCount(width), rowBytes: width * 4)
+        let width = plan.width, count = rows.count, channel = plan.pixel / 4
+        var source = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: from + rows.lowerBound * width * plan.pixel),
+                                   height: vImagePixelCount(count), width: vImagePixelCount(width), rowBytes: width * plan.pixel)
         var split = (0 ..< 4).map {
-            vImage_Buffer(data: bytes[$0], height: vImagePixelCount(count), width: vImagePixelCount(width), rowBytes: width)
+            vImage_Buffer(data: channels[$0], height: vImagePixelCount(count), width: vImagePixelCount(width), rowBytes: width * channel)
         }
+        if plan.holding.isFloat {
+            // Taking four channels apart moves them and reads none, so half
+            // floats go as 16-bit integers, and each plane is then widened.
+            guard vImageConvert_ARGB16UtoPlanar16U(&source, &split[0], &split[1], &split[2], &split[3], flags) == kvImageNoError else {
+                return false
+            }
+            for channel in 0 ..< 4 {
+                var floats = buffer(lights[channel], width: width, height: count)
+                guard vImageConvert_Planar16FtoPlanarF(&split[channel], &floats, flags) == kvImageNoError else { return false }
+            }
+            return true
+        }
+        let numbers = plan.holding == .numbers
         guard vImageConvert_ARGB8888toPlanar8(&source, &split[0], &split[1], &split[2], &split[3], flags) == kvImageNoError else {
             return false
         }
         var floats = (0 ..< 4).map { buffer(lights[$0], width: width, height: count) }
         for channel in 0 ..< 4 {
-            let table = !plan.numbers && channel < 3 ? lightOfByte : numberOfByte
+            let table = !numbers && channel < 3 ? lightOfByte : numberOfByte
             let converted = table.withUnsafeBufferPointer {
                 vImageLookupTable_Planar8toPlanarF(&split[channel], &floats[channel], $0.baseAddress!, flags)
             }
             guard converted == kvImageNoError else { return false }
         }
-        if !plan.numbers {
+        if !numbers {
             for channel in 0 ..< 3 {
                 var color = floats[channel], coverage = floats[3]
                 guard vImagePremultiplyData_PlanarF(&color, &coverage, &color, flags) == kvImageNoError else { return false }
@@ -446,6 +501,31 @@ extension Image {
             }
         }
         return true
+    }
+
+    /// Four float planes of rows `rows` of the result as half floats in `to`, a
+    /// last channel that is a coverage held to 0...1 (the weights only average,
+    /// so that is for a float's last bit).
+    private static func store(_ planes: Planes<Float>, rows: Range<Int>, width: Int, holdsCoverage: Bool,
+                              to: UnsafeMutableRawPointer) -> Bool {
+        let flags = vImage_Flags(kvImageDoNotTile)
+        let pixels = width * rows.count
+        if holdsCoverage {
+            var low: Float = 0, high: Float = 1
+            vDSP_vclip(planes[3], 1, &low, &high, planes[3], 1, vDSP_Length(pixels))
+        }
+        let halves = Planes<UInt16>(count: pixels)
+        defer { halves.free() }
+        var split = (0 ..< 4).map {
+            vImage_Buffer(data: halves[$0], height: vImagePixelCount(rows.count), width: vImagePixelCount(width), rowBytes: width * 2)
+        }
+        for channel in 0 ..< 4 {
+            var floats = buffer(planes[channel], width: width, height: rows.count)
+            guard vImageConvert_PlanarFtoPlanar16F(&floats, &split[channel], flags) == kvImageNoError else { return false }
+        }
+        var whole = vImage_Buffer(data: to + rows.lowerBound * width * 8, height: vImagePixelCount(rows.count),
+                                  width: vImagePixelCount(width), rowBytes: width * 8)
+        return vImageConvert_Planar16UtoARGB16U(&split[0], &split[1], &split[2], &split[3], &whole, flags) == kvImageNoError
     }
 
     private static func buffer(_ memory: UnsafeMutablePointer<Float>, width: Int, height: Int) -> vImage_Buffer {

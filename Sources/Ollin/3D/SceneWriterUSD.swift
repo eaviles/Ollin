@@ -45,7 +45,14 @@ struct USDSceneWriter {
     // siblings, and every material is written once and referred to by path.
     private var materials: [(key: String, path: String)] = []
     private var materialsUSDA: [String] = []
-    private var textureIDs: [ObjectIdentifier: String] = [:]
+    private var textureIDs: [TextureRole: String] = [:]
+
+    /// One picture as one file of the package. A picture that is both a color
+    /// and a map is two, when what it stores as a map is not what it shows.
+    private struct TextureRole: Hashable {
+        let texture: ObjectIdentifier
+        let isMap: Bool
+    }
     // Distinct textures numbered in the order they are met. An identity hash
     // would do for telling them apart, but it is seeded per process and could
     // in principle collide, and neither belongs in something that decides
@@ -351,7 +358,7 @@ struct USDSceneWriter {
             diffuse += "  color3f inputs:diffuseColor.connect = <\(path)/vertexColor.outputs:result>\n"
         }
 
-        if let normal = material.normalTexture, let file = textureFile(normal) {
+        if let normal = material.normalTexture, let file = textureFile(normal, isMap: true) {
             let s = material.normalScale
             shaders += textureShader("normalMap", file: file, raw: true,
                                      scale: "(\(num(2 * s)), \(num(2 * s)), 2, 1)",
@@ -365,7 +372,7 @@ struct USDSceneWriter {
         // otherwise. Data either way, never color.
         let sharedORM = material.occlusionTexture != nil
             && material.occlusionTexture === material.metallicRoughnessTexture
-        if let mr = material.metallicRoughnessTexture, let file = textureFile(mr) {
+        if let mr = material.metallicRoughnessTexture, let file = textureFile(mr, isMap: true) {
             let s = material.occlusionStrength
             let scale = sharedORM
                 ? "(\(num(s)), \(num(material.roughness)), \(num(material.metallic)), 1)"
@@ -382,7 +389,7 @@ struct USDSceneWriter {
             }
         }
         if !sharedORM, let occlusion = material.occlusionTexture,
-           let file = textureFile(occlusion) {
+           let file = textureFile(occlusion, isMap: true) {
             let s = material.occlusionStrength
             shaders += textureShader("occlusionTexture", file: file, raw: true,
                                      scale: "(\(num(s)), \(num(s)), \(num(s)), 1)",
@@ -397,7 +404,7 @@ struct USDSceneWriter {
         // datum), so a renderer that really displaces carves the same relief
         // and the reader recovers `heightScale` from the channel scale.
         if material.heightScale > 0, let heightMap = material.heightTexture,
-           let file = textureFile(heightMap) {
+           let file = textureFile(heightMap, isMap: true) {
             let s = material.heightScale
             shaders += textureShader("heightMap", file: file, raw: true,
                                      scale: "(\(num(s)), \(num(s)), \(num(s)), 1)",
@@ -490,14 +497,17 @@ struct USDSceneWriter {
     /// The package-relative file name for `texture`, encoding it as a PNG the
     /// first time it is seen. Nil when images can't travel with this layer, or
     /// when the encode fails.
-    private mutating func textureFile(_ texture: Image) -> String? {
+    private mutating func textureFile(_ texture: Image, isMap: Bool = false) -> String? {
         guard carriesTextures else {
             note("a texture was left out: a .usda layer is one text file, so images only travel inside a .usdz package.")
             return nil
         }
-        let id = ObjectIdentifier(texture)
+        // A map is read back raw, so its file has to store its own numbers. An
+        // untouched picture's file is its decode either way.
+        let map = isMap ? texture.mapFilePicture() : nil
+        let id = TextureRole(texture: ObjectIdentifier(texture), isMap: map != nil)
         if let found = textureIDs[id] { return found }
-        guard let png = texture.pngData() else {
+        guard let png = Image.png(of: map ?? texture.filePicture()) else {
             note("a texture couldn't be encoded and was left out of the material.")
             return nil
         }
@@ -721,11 +731,14 @@ struct USDSceneWriter {
 extension Image {
     /// This image encoded as a PNG, for packaging beside a model. Nil if the
     /// system declines to encode it.
-    func pngData() -> Data? {
+    func pngData() -> Data? { Image.png(of: filePicture()) }
+
+    /// `picture` encoded as a PNG.
+    static func png(of picture: CGImage) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
             data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, currentCGImage(), nil)
+        CGImageDestinationAddImage(destination, picture, nil)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return data as Data
     }

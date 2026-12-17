@@ -796,14 +796,17 @@ extension Scene {
     private static func repackedChannels(r: USDTextureTap?, g: USDTextureTap?,
                                          b: USDTextureTap?) -> Image? {
         let taps = [r, g, b].compactMap { $0 }
-        let sources = taps.compactMap { t -> (tap: USDTextureTap, pixels: [UInt8])? in
-            guard let px = t.image.premultipliedPixels() else { return nil }
-            return (t, px)
-        }
+        let sources = taps.compactMap { t in t.image.mapNumbers().map { (tap: t, numbers: $0) } }
         guard !sources.isEmpty, sources.count == taps.count else { return nil }
         let (width, height) = repackSize(of: sources.map { ($0.tap.image.width, $0.tap.image.height) })
         guard let count = Image.byteCount(width: width, height: height) else { return nil }
-        var out = [UInt8](repeating: 255, count: count)
+        // As deep as the deepest of them, so a 16-bit height stays a slope and
+        // a float one keeps what lies outside 0...1.
+        let isFloat = sources.contains { if case .halves = $0.numbers.values { true } else { false } }
+        let isDeep = !isFloat && sources.contains { if case .words = $0.numbers.values { true } else { false } }
+        var bytes = [UInt8](repeating: 255, count: isDeep || isFloat ? 0 : count)
+        var words = [UInt16](repeating: 65_535, count: isDeep ? count : 0)
+        var halves = [Float16](repeating: 1, count: isFloat ? count : 0)
         func write(_ tap: USDTextureTap?, into slot: Int) {
             guard let tap,
                   let source = sources.first(where: { $0.tap.image === tap.image }) else { return }
@@ -813,14 +816,25 @@ extension Scene {
                 let sy = repackSource(y, of: height, from: sh)
                 for x in 0..<width {
                     let sx = repackSource(x, of: width, from: sw)
-                    out[(y * width + x) * 4 + slot] = source.pixels[(sy * sw + sx) * 4 + channel]
+                    let number = source.numbers.channel(channel, at: sy * sw + sx), i = (y * width + x) * 4 + slot
+                    if isFloat {
+                        halves[i] = Float16(number)
+                    } else if isDeep {
+                        words[i] = UInt16((number * 65_535).rounded())
+                    } else {
+                        bytes[i] = Image.byte(ofUnit: number)
+                    }
                 }
             }
         }
         write(r, into: 0)
         write(g, into: 1)
         write(b, into: 2)
-        return try? Image(width: width, height: height, premultipliedRGBA: out)
+        if isDeep || isFloat {
+            return MapNumbers(width: width, height: height, values: isFloat ? .halves(halves) : .words(words), carriesCoverage: false)
+                .cgImage().map { Image(cgImage: $0) }
+        }
+        return try? Image(width: width, height: height, premultipliedRGBA: bytes)
     }
 
     private static func firstPreviewSurface(in prim: USDPrim) -> USDPrim? {
@@ -994,18 +1008,18 @@ struct USDAssetStore {
         if let archive {
             let joined = layerDirectory.isEmpty ? relative : layerDirectory + "/" + relative
             if let data = archive.data(named: Self.normalize(joined)) {
-                return try? Image(data: data)
+                return try? Image(textureData: data)
             }
             let leaf = (relative as NSString).lastPathComponent
             let hits = archive.entryNames.filter { ($0 as NSString).lastPathComponent == leaf }
             if hits.count == 1, let data = archive.data(named: hits[0]) {
-                return try? Image(data: data)
+                return try? Image(textureData: data)
             }
             return nil
         }
         guard let data = NamedFile.data(at: baseURL.appendingPathComponent(relative))
         else { return nil }
-        return try? Image(data: data)
+        return try? Image(textureData: data)
     }
 
     /// `a/./b/../c` to `a/c`: archive entry names are stored normalized.

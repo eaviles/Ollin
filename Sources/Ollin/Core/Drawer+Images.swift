@@ -203,7 +203,9 @@ extension Drawer {
         let (vTop, vBot): (Float, Float) = color.flipsVertically ? (1, 0) : (0, 1)
         // The whiteIsNear flag is stored in tint.r (the fragment reads it; the backdrop
         // color is drawn untinted), so no new per-batch field is needed.
-        let flag = SIMD4<Float>(whiteIsNear ? 1 : 0, 0, 0, 0)
+        // tint.g says what the map's texture holds: a picture's numbers, or the
+        // light of whatever the GPU holds.
+        let flag = SIMD4<Float>(whiteIsNear ? 1 : 0, depth.hasCPUPixels ? 1 : 0, 0, 0)
         let tl = imageVertex(x0, y0, 0, vTop, flag)
         let tr = imageVertex(x1, y0, 1, vTop, flag)
         let br = imageVertex(x1, y1, 1, vBot, flag)

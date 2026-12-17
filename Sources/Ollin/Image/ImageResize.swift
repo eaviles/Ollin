@@ -9,6 +9,12 @@ extension Image {
         guard let pixels = straightPixelsOnce() else { return nil }
         return Image.resampled(pixels, width: width, height: height, to: newWidth, newHeight, numbers: false)
     }
+
+    /// The light of a picture held as light, at `width` by `height`, or `nil`
+    /// for any other picture or when a pass refused.
+    func resampledLight(width newWidth: Int, height newHeight: Int) -> [Float16]? {
+        lightOnce().flatMap { Image.resampled($0, width: width, height: height, to: newWidth, newHeight, numbers: false) }
+    }
 }
 
 public extension Image {
@@ -26,7 +32,9 @@ public extension Image {
     /// picture's pixel centers, as the picture drawn that large does. Neither
     /// sharpens, so a copy has no edge or tone the picture did not. The same
     /// size is the same pixels, in a picture of its own. A map of numbers
-    /// stays one, its values averaged as values.
+    /// stays one, its values averaged as values, and a picture that keeps more
+    /// than eight bits a channel (a 16-bit file, colors outside sRGB, highlights)
+    /// keeps it in the copy.
     ///
     /// Reads the CPU pixels, so it applies to a picture decoded from a file or
     /// authored pixel by pixel. A picture the GPU holds (a layer's `image`, a
@@ -50,9 +58,13 @@ public extension Image {
                let map = try? Image(width: w, height: h, numbersRGBA: bytes) {
                 return map
             }
+        } else if holdsLight {
+            if let light = resampledLight(width: w, height: h) {
+                return Image(width: w, height: h, light: light, for: madeFor)
+            }
         } else if let bytes = resampledBytes(width: w, height: h),
                   let copy = Image(width: w, height: h, ownStraightRGBA: bytes) {
-            return copy
+            return copy.keepingKind(of: self)
         }
         return Image(width: w, height: h)
     }
@@ -79,12 +91,19 @@ public extension Image {
         let left = max(0, x), top = max(0, y)
         let right = Image.farEdge(from: x, length: cropWidth, limit: width)
         let bottom = Image.farEdge(from: y, length: cropHeight, limit: height)
-        guard right > left, bottom > top,
-              let piece = currentCGImage().cropping(
-                  to: CGRect(x: left, y: top, width: right - left, height: bottom - top)) else {
-            return Image(width: 1, height: 1)
+        guard right > left, bottom > top else { return Image(width: 1, height: 1) }
+        let part = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+        if let written = writtenDecodeCropped(to: part) { return written }
+        if let light = editedLight {
+            // Light made here is handed over as it is, row by row: read again
+            // as a picture it would be held to what its output shows.
+            var values: [Float16] = []
+            values.reserveCapacity((right - left) * (bottom - top) * 4)
+            for row in top ..< bottom { values += light[(row * width + left) * 4 ..< (row * width + right) * 4] }
+            return Image(width: right - left, height: bottom - top, light: values, for: madeFor)
         }
-        return Image(cgImage: piece).keepingKind(of: self)
+        guard let piece = currentCGImage().cropping(to: part) else { return Image(width: 1, height: 1) }
+        return Image(cgImage: piece, for: madeFor).keepingKind(of: self)
     }
 
     /// Where a span that starts at `start` and runs `length` ends, held to
