@@ -75,6 +75,114 @@ struct ParamListingTests {
         }
     }
 
+    /// The same promise from one sketch to another: what the listing prints of
+    /// a sketch whose every value was moved, pasted into a fresh one, makes
+    /// the fresh one read the same. A value put back into the object it was
+    /// read from proves nothing, since doing nothing passes it.
+    @Test func aListingPastedIntoAFreshSketchMakesItTheSame() throws {
+        let moved = Listed()
+        try moved.runSetup()
+        let moves = ["radius": "86.5", "rings": "9", "filled": "false", "tint": "#336699",
+                     "anchor": "120,480.5", "pull": "1,2,3", "plate": "1,2,3,4", "margin": "4,8,12,16",
+                     "band": "0.1...0.3", "caption": "bye for now", "style": "rings",
+                     "inks": "#000000,#FFFFFF,#FF0000", "fade": "#000000,#FFFFFF@0.25",
+                     "grain": "0.5", "wobble": "0.5"]
+        let problems = ParamOverride.apply(moves.map { ParamOverride(name: $0.key, text: $0.value) }, to: moved)
+        #expect(problems.isEmpty, "\(problems)")
+        let fresh = Listed()
+        try fresh.runSetup()
+        for handle in moved.parameters() {
+            let text = ParamListing.value(of: handle.param.stored)
+            let said = ParamOverride.apply([ParamOverride(name: handle.name, text: text)], to: fresh)
+            #expect(said.isEmpty, "\(handle.name)=\(text): \(said.joined(separator: "; "))")
+            let landed = fresh.parameters().first { $0.name == handle.name }?.param.stored
+            #expect(landed.map { same($0, handle.param.stored) } == true,
+                    "\(handle.name)=\(text) made the fresh sketch read \(String(describing: landed))")
+            #expect(landed != Listed().parameters().first { $0.name == handle.name }?.param.stored,
+                    "\(handle.name) was never moved off its default, so the paste proved nothing")
+        }
+    }
+
+    /// A value is printed whole: the columns are measured and padded in the
+    /// same unit, so text with an emoji or an accent made of two scalars is
+    /// not cut short, and spaces at the end of a text value are its own.
+    @Test func aValueIsPrintedWhole() throws {
+        final class Captioned: Sketch {
+            @Param var caption = "🌲hello"
+            @Param var accent = "cafe\u{301}"
+        }
+        let text = ParamListing.text(for: Captioned())
+        #expect(text.contains("🌲hello"))
+        #expect(text.contains("cafe\u{301}"))
+        final class Trailing: Sketch {
+            @Param var word = "bee  "
+        }
+        #expect(ParamListing.text(for: Trailing()).hasSuffix("bee  "))
+        // A column with another after it is padded, and by characters: an
+        // emoji is one of them and two of what Foundation's padding counts,
+        // which is what cut the text short.
+        #expect(ParamListing.padded("🌲hello", to: 6) == "🌲hello")
+        #expect(ParamListing.padded("🌲hello", to: 8) == "🌲hello  ")
+        #expect(ParamListing.padded("cafe\u{301}", to: 6) == "cafe\u{301}  ")
+        enum Leaf: String, CaseIterable, ParamOption { case 𝓁𝑒𝒶𝒻, twig }
+        final class Padded: Sketch {
+            @Param var leaf: Leaf = .𝓁𝑒𝒶𝒻
+            @Param var other: Leaf = .twig
+        }
+        // The value column of the first row is the wider one and has the
+        // choices after it, so both rows are padded past their values.
+        let rows = ParamListing.text(for: Padded()).split(separator: "\n").map(String.init)
+        #expect(rows.contains { $0.contains("leaf") && $0.contains("𝓁𝑒𝒶𝒻  ") })
+        #expect(rows.contains { $0.contains("other") && $0.contains("twig  ") })
+    }
+
+    /// A choice is listed by its name in code, and the flag takes that name
+    /// back, whatever the menu calls the choice and however another choice's
+    /// name folds.
+    @Test func aListedChoiceIsTakenBack() throws {
+        enum Mood: String, CaseIterable, ParamOption {
+            case quiet, loud
+            var optionLabel: String { self == .quiet ? "Quiet" : "Bright" }
+        }
+        enum Tone: String, CaseIterable, ParamOption { case deepBlue, deep_blue }
+        final class Choosing: Sketch {
+            @Param var mood: Mood = .quiet
+            @Param var tone: Tone = .deepBlue
+        }
+        let sketch = Choosing()
+        #expect(ParamOverride.apply([ParamOverride(name: "mood", text: "loud")], to: sketch).isEmpty)
+        #expect(sketch.mood == .loud)
+        #expect(ParamOverride.apply([ParamOverride(name: "mood", text: "Quiet")], to: sketch).isEmpty)
+        #expect(sketch.mood == .quiet)
+        #expect(ParamOverride.apply([ParamOverride(name: "tone", text: "deep_blue")], to: sketch).isEmpty)
+        #expect(sketch.tone == .deep_blue)
+        #expect(ParamOverride.apply([ParamOverride(name: "tone", text: "deepBlue")], to: sketch).isEmpty)
+        #expect(sketch.tone == .deepBlue)
+        // A spelling that folds onto both is asked to choose.
+        let unsure = ParamOverride.apply([ParamOverride(name: "tone", text: "DEEP BLUE")], to: sketch)
+        #expect(unsure.count == 1 && unsure[0].contains("more than one"))
+        #expect(sketch.tone == .deepBlue)
+    }
+
+    /// A type may answer a name it does not know with a choice of its own. A
+    /// flag that is then refused leaves the parameter where it was.
+    @Test func aRefusedChoiceMovesNothing() throws {
+        enum Warmth: String, CaseIterable, ParamOption {
+            case cool, warm
+            static func restored(_ stored: ParamStored) -> Warmth? {
+                guard case .option(let name) = stored else { return nil }
+                return Warmth(rawValue: name) ?? .warm
+            }
+        }
+        final class Lit: Sketch {
+            @Param var warmth: Warmth = .cool
+        }
+        let sketch = Lit()
+        let problems = ParamOverride.apply([ParamOverride(name: "warmth", text: "unknown")], to: sketch)
+        #expect(problems.count == 1)
+        #expect(sketch.warmth == .cool)
+    }
+
     /// A fraction keeps every digit that carries and no more, and a whole number
     /// keeps no point, so a listed number reads the way a person would write it.
     @Test func numbersAreAsShortAsTheyCanBeWithoutChanging() throws {

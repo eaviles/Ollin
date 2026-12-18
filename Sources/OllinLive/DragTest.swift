@@ -68,6 +68,16 @@ enum DragTest {
             return drawOnce()
         }
 
+        /// The sketch as written, compiled and not yet drawn: what a rebuild
+        /// puts on stage before its first frame.
+        func restoreWithoutTracking() -> Sketch {
+            try! source.write(toFile: file, atomically: true, encoding: .utf8)
+            switch SketchLoader(sketchPath: file).load() {
+            case .success(let sketch): return sketch
+            case .failure(let error): fail("the sketch would not compile: \(error)")
+            }
+        }
+
         func text() -> String { try! String(contentsOfFile: file, encoding: .utf8) }
 
         print("OllinLive dragtest: compile, draw, and find the shape under the pointer …")
@@ -258,6 +268,119 @@ enum DragTest {
         }
         check(abs(slider.read() - 360) < 1e-6, "cx should now hold 360, not \(slider.read())")
 
+        // A drag straight down moves the number and leaves the parameter
+        // alone: a parameter the drag did not move is not marked as turned.
+        print("OllinLive dragtest: what a drag does not move, it does not mark …")
+        func cxValue(of sketch: Sketch) -> Double {
+            guard let handle = sketch.parameters().first(where: { $0.name == "cx" }),
+                  case .slider(let slider) = handle.control else { fail("the sketch lost its cx parameter") }
+            return slider.read()
+        }
+        let straightDown = restore()
+        host.currentSketch = straightDown
+        host.recorded = [:]
+        controller.modifierChanged(held: true, at: Vector2(300, 100))
+        check(controller.dragBegan(at: Vector2(300, 100)), "the press on the parameter circle was not taken")
+        controller.dragMoved(to: Vector2(300, 140))
+        controller.dragEnded()
+        check(text().contains("drawCircle(cx, 140, 25)"), "the drag straight down did not write the new y")
+        check(host.recorded["cx"] == nil && cxValue(of: straightDown) == 300,
+              "a drag straight down turned cx, which it did not move")
+
+        // A write that fails leaves the parameter where it was, or the drag
+        // would have half happened: the number refused and the parameter moved.
+        print("OllinLive dragtest: a write that fails moves nothing …")
+        let unwritable = restore()
+        host.currentSketch = unwritable
+        host.recorded = [:]
+        host.failsWrites = true
+        controller.modifierChanged(held: true, at: Vector2(300, 100))
+        _ = controller.dragBegan(at: Vector2(300, 100))
+        controller.dragMoved(to: Vector2(360, 120))
+        controller.dragEnded()
+        host.failsWrites = false
+        check(text() == source, "a write that failed must leave the file as it was")
+        check(controller.note?.contains("Could not write") == true,
+              "the failed write should be said, not \(controller.note ?? "nothing")")
+        check(host.recorded["cx"] == nil && cxValue(of: unwritable) == 300,
+              "the write failed and cx moved anyway, to \(cxValue(of: unwritable))")
+
+        // One parameter standing at both coordinates has one distance to
+        // take. A drag that asks it for two is refused whole; one that asks
+        // for the same distance both ways moves it once.
+        print("OllinLive dragtest: one parameter at both coordinates …")
+        let twice = source.replacingOccurrences(of: "drawCircle(cx, 100, 25)           // placed by a parameter",
+                                                with: "drawCircle(cx, cx, 25)            // placed twice by one parameter")
+        check(twice != source, "the sketch no longer holds the line this phase rewrites")
+        try! twice.write(toFile: file, atomically: true, encoding: .utf8)
+        let both = drawOnce()
+        host.currentSketch = both
+        host.recorded = [:]
+        controller.modifierChanged(held: true, at: Vector2(300, 300))
+        check(controller.dragBegan(at: Vector2(300, 300)), "the press on the circle placed twice was not taken")
+        controller.dragMoved(to: Vector2(340, 310))
+        controller.dragEnded()
+        check(controller.note?.contains("both across and down") == true,
+              "a drag asking one parameter for two distances should say so, not \(controller.note ?? "nothing")")
+        check(text() == twice && host.recorded["cx"] == nil && cxValue(of: both) == 300,
+              "a refused drag moved something: cx is \(cxValue(of: both))")
+        controller.modifierChanged(held: true, at: Vector2(300, 300))
+        _ = controller.dragBegan(at: Vector2(300, 300))
+        controller.dragMoved(to: Vector2(340, 340))
+        controller.dragEnded()
+        check(abs(cxValue(of: both) - 340) < 1e-6, "the same distance both ways should move cx once, to 340, not \(cxValue(of: both))")
+        // A drag straight across asks it to move one way and stay the other,
+        // which is two distances all the same.
+        try! twice.write(toFile: file, atomically: true, encoding: .utf8)
+        let across = drawOnce()
+        host.currentSketch = across
+        host.recorded = [:]
+        controller.modifierChanged(held: true, at: Vector2(300, 300))
+        check(controller.dragBegan(at: Vector2(300, 300)), "the press for the drag straight across was not taken")
+        controller.dragMoved(to: Vector2(340, 300))
+        controller.dragEnded()
+        check(controller.note?.contains("both across and down") == true && cxValue(of: across) == 300
+              && host.recorded["cx"] == nil,
+              "a drag straight across moved a parameter that stands at both coordinates, to \(cxValue(of: across))")
+
+        // A shape held while the sketch is rebuilt under it belongs to a
+        // sketch that is gone: its place is a line of the old text, so the
+        // release writes nothing.
+        print("OllinLive dragtest: a shape held while the sketch is rebuilt writes nothing …")
+        let held = restore()
+        host.currentSketch = held
+        controller.modifierChanged(held: true, at: Vector2(200, 200))
+        check(controller.dragBegan(at: Vector2(200, 200)), "the press on the circle was not taken")
+        controller.dragMoved(to: Vector2(260, 230))
+        let rebuilt = drawOnce()                 // the same text, another sketch
+        host.currentSketch = rebuilt
+        controller.dragEnded()
+        check(controller.note?.contains("rebuilt while the shape was held") == true,
+              "a drag across a rebuild should say so, not \(controller.note ?? "nothing")")
+        check(text() == source, "a drag across a rebuild wrote to the file")
+        // The same for a shape outlined before the rebuild and moved by key after it.
+        controller.modifierChanged(held: true, at: Vector2(200, 200))
+        check(!controller.outline.isEmpty, "the circle should be outlined again")
+        // The sketch on stage after the rebuild has drawn a tracked frame, so
+        // the key looks again where the pointer is and moves the shape there:
+        // a second press after the first one's reload, with the pointer still.
+        host.currentSketch = drawOnce()
+        check(controller.reorderHovered(.forward), "the key should still be taken")
+        check(text() != source && text().contains("drawRect(400, 400, 120, 80)\n        drawCircle(200, 200, 60)"),
+              "a key after a rebuild should find the shape again under the pointer and move it:\n\(text())")
+        // One that has not drawn a tracked frame yet has nothing to say, and
+        // the key says so and writes nothing.
+        let unmoved = text()
+        controller.modifierChanged(held: true, at: Vector2(200, 200))
+        let fresh = restoreWithoutTracking()
+        host.currentSketch = fresh
+        check(controller.reorderHovered(.forward), "the key should still be taken")
+        check(controller.note?.contains("rebuilt since this shape was outlined") == true,
+              "a key before the new sketch has drawn should say so, not \(controller.note ?? "nothing")")
+        check(text() == source && unmoved != source, "a key before the new sketch has drawn wrote to the file")
+        check(fresh.tracksSourceSites, "the new sketch should have been asked to start tracking")
+        withExtendedLifetime(held) {}
+
         // Two overlapping circles, and the key that swaps which one is on top.
         // This is the one proof no text check can make: after the file
         // changes and the sketch recompiles, the pick at the overlap answers
@@ -315,11 +438,92 @@ enum DragTest {
         controller.modifierChanged(held: false, at: nil)
         check(!controller.reorderHovered(.forward), "with nothing outlined the key is not the host's")
 
+        staleText(source: source)
+
         print("OllinLive dragtest: PASS: the shape was found, moved by editing the file, "
             + "found again where the drag left it, resized by a corner, turned about its "
-            + "middle, a parameter's name set the parameter instead of the text, and a "
-            + "covered shape came forward by its line moving past its neighbor's.")
+            + "middle, a parameter's name set the parameter instead of the text, a "
+            + "covered shape came forward by its line moving past its neighbor's, and the "
+            + "live session refused a drag against a file that had changed under it.")
         exit(0)
+    }
+
+    /// The live session's own half: a shape's place is a line of the text the
+    /// sketch on screen was built from, so a file that has changed since
+    /// (still compiling, or not compiling at all) is refused in a sentence
+    /// before any number is replaced.
+    @MainActor
+    private static func staleText(source: String) {
+        print("OllinLive dragtest: a drag against a file that changed under the sketch is refused …")
+        let dir = (NSTemporaryDirectory() as NSString)
+            .appendingPathComponent("OllinLive-dragtest-live-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let file = (dir as NSString).appendingPathComponent("Sketch.swift")
+        try! source.write(toFile: file, atomically: true, encoding: .utf8)
+        let session = LiveSession(loader: SketchLoader(sketchPath: file), sketchPath: file,
+                                  displayName: "Sketch.swift", keepClock: false)
+        session.start()
+        wait("the first compile") { session.core.isSettled && session.core.currentSketch != nil }
+        guard let read = try? session.readSource(), read == source else {
+            fail("the session should hand over the text its sketch was built from")
+        }
+
+        // A line added above every shape, with a mistake in it: every site now
+        // names the line above the one it meant.
+        let changed = "let broken: Int = \"no\"\n" + source
+        try! changed.write(toFile: file, atomically: true, encoding: .utf8)
+        func refusal() -> String {
+            do {
+                _ = try session.readSource()
+                fail("the session handed over a file that is not what its sketch was built from")
+            } catch let refusal as ShapeDragRefusal {
+                return refusal.sentence
+            } catch {
+                fail("the refusal should be a sentence, not \(error)")
+            }
+        }
+        let first = refusal()
+        check(first.contains("has changed") || first.contains("being rebuilt"),
+              "the refusal should say the file changed: \(first)")
+        wait("the compile that fails") {
+            if case .failed = session.core.phase { return true }
+            return false
+        }
+        let second = refusal()
+        check(second.contains("does not compile yet"), "the refusal should say it does not compile: \(second)")
+        check((try? String(contentsOfFile: file, encoding: .utf8)) == changed, "a refused drag wrote to the file")
+
+        // Mended into a text that is neither of the two before it, it
+        // reloads, and that text is the one handed over: the text on stage
+        // moves with each compile that lands, and is not the first one kept.
+        let mended = source + "// mended, with a cafe\u{301} in a note\n"
+        try! mended.write(toFile: file, atomically: true, encoding: .utf8)
+        wait("the reload of the mended file") {
+            guard session.core.isSettled, case .idle = session.core.phase else { return false }
+            return (try? session.readSource()).map { Array($0.utf8) == Array(mended.utf8) } == true
+        }
+
+        // The same text to Swift, and other bytes: the accent in the note
+        // written as one scalar where it was two. Every place after it is a
+        // byte earlier, so the file is not the text on stage.
+        let respelled = source + "// mended, with a caf\u{e9} in a note\n"
+        check(respelled == mended && Array(respelled.utf8) != Array(mended.utf8),
+              "the two spellings should be equal as text and different as bytes")
+        try! Data(respelled.utf8).write(to: URL(fileURLWithPath: file))
+        let third = refusal()
+        check(third.contains("has changed") || third.contains("being rebuilt"),
+              "a file respelled under the sketch should be refused: \(third)")
+    }
+
+    /// Let the main run loop turn until `done`, which is where the session's
+    /// compiles land and the watcher's events arrive.
+    @MainActor
+    private static func wait(_ what: String, seconds: Double = 90, until done: () -> Bool) {
+        let started = Date()
+        while !done() {
+            if Date().timeIntervalSince(started) > seconds { fail("timed out waiting for \(what)") }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
     }
 
     /// Stands in for the live session: the sketch that is running, the file it
@@ -329,6 +533,9 @@ enum DragTest {
         var currentSketch: Sketch?
         let sourcePath: String
         var recorded: [String: ParamStored] = [:]
+        /// Whether the next writes are refused, as a file that cannot be
+        /// written would refuse them.
+        var failsWrites = false
         init(sketch: Sketch, path: String) {
             self.currentSketch = sketch
             self.sourcePath = path
@@ -338,6 +545,7 @@ enum DragTest {
             try String(contentsOfFile: sourcePath, encoding: .utf8)
         }
         func writeSource(_ text: String) throws {
+            if failsWrites { throw SourceFile.Failure.readOnly }
             try text.write(toFile: sourcePath, atomically: true, encoding: .utf8)
         }
         func recordParam(_ name: String, _ value: ParamStored) { recorded[name] = value }

@@ -411,8 +411,40 @@ enum SelfTest {
         guard netHolds() == recovered, origin() == document else {
             fail("the restored buffer is not in the net (\(netHolds() ?? "nothing"))")
         }
+        // A file that is there and is not text (one byte that is not UTF-8)
+        // must not stay the document's file: the buffer would hold the
+        // starter sketch under the file's name, and a save would write the
+        // starter over it.
+        let unreadable = ((document as NSString).deletingLastPathComponent as NSString)
+            .appendingPathComponent("Unreadable.swift")
+        let bytes = Data([0x2F, 0x2F, 0x20, 0xFF, 0x0A])                  // "// ", a stray byte, a newline
+        try! bytes.write(to: URL(fileURLWithPath: unreadable))
+        // A recovery kept for that very file is the one good copy of it left,
+        // so it is still offered, and the launch's own evaluation does not
+        // write the starter sketch over it.
+        try! recovered.write(to: recoveryFile, atomically: true, encoding: .utf8)
+        try! unreadable.write(to: originFile, atomically: true, encoding: .utf8)
+        let orphan = PerformanceSession(
+            fileURL: URL(fileURLWithPath: unreadable), landsPlainBuildFirst: false, supportDirectory: support)
+        var said: String?
+        orphan.onOpeningProblem = { said = $0 }
+        orphan.start()
+        guard orphan.fileURL == nil, said?.contains("Unreadable.swift") == true else {
+            fail("a launch file that could not be read stayed the document's file (\(String(describing: orphan.fileURL))), "
+                + "where a save would write the starter sketch over it")
+        }
+        guard (try? Data(contentsOf: URL(fileURLWithPath: unreadable))) == bytes else {
+            fail("the file that could not be read was written to")
+        }
+        guard orphan.recoveryAvailable == recovered else {
+            fail("the recovery kept for the file that could not be read was not offered")
+        }
+        await wait("the untitled buffer's evaluation settling") { orphan.core.isSettled }
+        guard netHolds() == recovered else {
+            fail("the launch's evaluation wrote over the recovery of the file that could not be read")
+        }
         print("  the offer survived the launch's evaluation, was withdrawn by another document, "
-            + "and restored into its own")
+            + "and restored into its own; a launch file that is not text was left alone")
     }
 
     /// Two-speed evaluation, headless through `SketchSession` with no runner

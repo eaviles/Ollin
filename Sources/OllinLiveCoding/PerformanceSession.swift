@@ -24,6 +24,12 @@ final class PerformanceSession {
 
     /// The open document; `nil` is an untitled buffer.
     private(set) var fileURL: URL?
+    /// Where a file that could not be opened at launch is reported, in place
+    /// of the alert a window shows; a headless gate listens here.
+    @ObservationIgnored var onOpeningProblem: ((String) -> Void)?
+    /// Whether the document on disk opened with a byte-order mark, which a
+    /// save to the same file puts back.
+    @ObservationIgnored private var openedWithByteOrderMark = false
     private(set) var isDirty = false
     /// Structured compiler errors for the strip + editor line tints, from the
     /// last failed evaluation. Empty while the buffer last compiled clean.
@@ -65,6 +71,11 @@ final class PerformanceSession {
     /// The text the sketch on stage was built from. A shape's site names a
     /// line of that text, so it is the only text a drag may edit.
     @ObservationIgnored private var sourceOnStage: String?
+    /// The text whose `@Param` declarations are known to be what the sketch on
+    /// stage holds values for: the text it was built from, or that text with
+    /// the values a save has since written into it. A save writes only into a
+    /// declaration that still reads as it does here.
+    @ObservationIgnored private var declarationsKnown: String?
     /// The other files of the sketch's target as the stage was built from
     /// them (each path, then its text), empty for a sketch in no target. The
     /// buffer is one file of the compile; these are the rest, read from disk.
@@ -136,8 +147,31 @@ final class PerformanceSession {
         didStart = true
 
         var text = SketchTemplate.source
-        if let fileURL, let fromDisk = try? String(contentsOf: fileURL, encoding: .utf8) {
-            text = fromDisk
+        // The document this launch was asked for, kept apart from `fileURL`:
+        // a file that cannot be read stops being the document's file below,
+        // and is still the one a recovery belongs to.
+        let launchedOn = fileURL?.path
+        if let url = fileURL {
+            if let fromDisk = try? SourceFile.read(url.path) {
+                text = fromDisk.text
+                openedWithByteOrderMark = fromDisk.hasByteOrderMark
+            } else if FileManager.default.fileExists(atPath: url.path) {
+                // A file that is there and cannot be read as text (one byte
+                // that is not UTF-8 is enough) must not stay this document's
+                // file: the buffer would hold the starter sketch under the
+                // file's name, and the first Command-S would write the starter
+                // over it. The buffer goes untitled, and the reason is said.
+                fileURL = nil
+                let message = "Couldn't read \(url.lastPathComponent) as UTF-8 text, so it was left alone "
+                    + "and an untitled sketch was started in its place."
+                FileHandle.standardError.write(Data("OllinLiveCoding: \(message)\n".utf8))
+                if let onOpeningProblem {
+                    onOpeningProblem(message)
+                } else {
+                    // After the window is up, since this runs as it opens.
+                    Task { @MainActor [weak self] in self?.presentError(message) }
+                }
+            }
         }
         editor.setText(text)
         editor.onTextChange = { [weak self] in self?.markDirty() }
@@ -157,7 +191,7 @@ final class PerformanceSession {
         // miss: restoring replaced an opened sketch with old untitled work).
         if let recovered = try? String(contentsOf: recoveryFile, encoding: .utf8),
            recovered != text,
-           recoveryOrigin() == fileURL?.path {
+           recoveryOrigin() == launchedOn {
             recoveryAvailable = recovered
         }
 
@@ -236,6 +270,7 @@ final class PerformanceSession {
                       keepRun: keepRun) { [weak self] sketch in
             guard let self else { return }
             self.sourceOnStage = text
+            self.declarationsKnown = text
             self.siblingsOnStage = siblings
             self.lastChange = change
             self.lastBlock = block
@@ -316,6 +351,7 @@ final class PerformanceSession {
             self.sourceOnStage = nil   // another document: nothing to carry from
             self.recoveryAvailable = nil   // and the offer was the old one's
             self.fileURL = nil
+            self.openedWithByteOrderMark = false
             self.editor.setText(SketchTemplate.source)
             self.clearDirty()
             self.refreshTitle()
@@ -335,10 +371,12 @@ final class PerformanceSession {
     }
 
     func open(_ url: URL) {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let contents = try? SourceFile.read(url.path) else {
             presentError("Couldn't read \(url.lastPathComponent).")
             return
         }
+        let text = contents.text
+        openedWithByteOrderMark = contents.hasByteOrderMark
         sourceOnStage = nil        // another document: nothing to carry from
         recoveryAvailable = nil    // and the offer was the old one's
         fileURL = url
@@ -394,23 +432,29 @@ final class PerformanceSession {
     /// running sketch is left alone: the values are already in it, and rewriting
     /// the text is not an evaluation.
     private func saveParamsIntoBuffer() -> String {
-        let values = core.tunedParams
+        let values = core.tunedWrites
         guard !values.isEmpty else {
             return "No parameter has changed yet, so the code already says what the sketch draws."
         }
         let text = editor.text()
-        let result = ParamWrite.writing(text, values: values)
-        if result.text != text {
+        let result = ParamWrite.writing(text, values: values, built: declarationsKnown)
+        if !result.text.utf8.elementsEqual(text.utf8) {
             editor.replaceBuffer(with: result.text)
+            // What was just written is what the stage holds, so a second save
+            // before the next evaluation reads these declarations as known.
+            declarationsKnown = result.text
         }
         // The code carries them now, so the tuned set steps aside and the next
         // evaluation reads them from the buffer.
         core.forgetTunedParams(result.written)
-        var summary = ParamWrite.summary(of: result, in: "the code")
-        if !result.written.isEmpty, fileURL != nil {
-            summary += " Press Command-S to keep them."
+        // What landed is the summary's first line, and the reminder belongs
+        // with it rather than after the last refusal.
+        var lines = ParamWrite.summary(of: result, in: "the code")
+            .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if !result.written.isEmpty, fileURL != nil, !lines.isEmpty {
+            lines[0] += " Press Command-S to keep them."
         }
-        return summary
+        return lines.joined(separator: "\n")
     }
 
     func saveDocumentAs() {
@@ -426,7 +470,13 @@ final class PerformanceSession {
     private func write(to url: URL) {
         if fileURL == nil || core.cueFile == nil { adoptCueFile(beside: url) }
         do {
-            try editor.text().write(to: url, atomically: true, encoding: .utf8)
+            // Through the same door a save from the inspector takes under
+            // the live host: a symbolic link's own file is the one written,
+            // its permissions and attributes stay, and a byte-order mark the
+            // document opened with goes back on.
+            let marked = url == fileURL && openedWithByteOrderMark
+            try SourceFile.write(SourceFile.Contents(text: editor.text(), hasByteOrderMark: marked),
+                                 to: url.path)
             clearDirty()
             clearRecovery()
         } catch {
@@ -550,7 +600,10 @@ extension PerformanceSession: ShapeDragHost {
     /// shown yet.
     func readSource() throws -> String {
         let text = editor.text()
-        guard text == sourceOnStage else {
+        // Byte for byte: a place in the text is a count of bytes, and two
+        // texts Swift calls equal (an accent written as one scalar or as two)
+        // put the same call at different counts.
+        guard let staged = sourceOnStage, text.utf8.elementsEqual(staged.utf8) else {
             if core.phase == .compiling {
                 throw ShapeDragRefusal(
                     "The stage is still being built from the last change. Drag again when it lands.")

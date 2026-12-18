@@ -39,12 +39,17 @@ enum ParamListing {
                 // The value before what the parameter accepts, so a menu with a
                 // long roster runs off to the right instead of pushing the one
                 // column a person came to read.
-                var line = "  " + row.name.padding(toLength: nameWidth, withPad: " ", startingAt: 0)
-                line += "  " + row.kind.padding(toLength: kindWidth, withPad: " ", startingAt: 0)
-                line += "  " + row.value.padding(toLength: valueWidth, withPad: " ", startingAt: 0)
-                line += "  " + row.range
+                // Each column is padded out to its width only when another
+                // follows it, so a row ends on its last column's own text: a
+                // text value's trailing spaces are the value's and stay, and
+                // nothing has to be trimmed off the end afterwards.
+                var columns = [(row.name, nameWidth), (row.kind, kindWidth), (row.value, valueWidth), (row.range, 0)]
+                if row.range.isEmpty { columns.removeLast() }
+                var line = ""
+                for (offset, column) in columns.enumerated() {
+                    line += "  " + (offset < columns.count - 1 ? padded(column.0, to: column.1) : column.0)
+                }
                 if !handles[index].isShown { line += "   (hidden right now)" }
-                while line.hasSuffix(" ") { line.removeLast() }
                 lines.append(line)
                 // The sketch's `help:` under the row it describes, indented
                 // past the row so it reads as the row's and never as a flag.
@@ -60,6 +65,15 @@ enum ParamListing {
             block(group, handles.indices.filter { handles[$0].group == group })
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// `text` with spaces after it up to `width` characters. Measured in
+    /// characters, the unit the widths are counted in. Foundation's padding
+    /// counts UTF-16 units, of which an emoji is two and an accent made of two
+    /// scalars is two, so it reads such text as longer than its column and
+    /// cuts its end off.
+    static func padded(_ text: String, to width: Int) -> String {
+        text + String(repeating: " ", count: max(0, width - text.count))
     }
 
     /// One parameter's four columns: what it is called, what kind of value it

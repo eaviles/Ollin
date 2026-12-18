@@ -116,6 +116,23 @@ struct Wood: ParamChoices, Equatable {
 }
 ```
 
+Name each choice after the static member that holds it. A [save from the inspector](#saving) writes a choice into the sketch as that member, `.redOak`. Where a name cannot be the member, give the type `paramChoiceMembers`, which lists such names with what follows the type's dot. `NoteLength` does this for its dotted lengths, so the choice named `dottedQuarter` is written `.quarter.dotted`. A type of your own does the same:
+
+```swift
+struct Beat: ParamChoices, Equatable {
+    let length: Double
+    static let quarter = Beat(length: 1)
+    var dotted: Beat { Beat(length: length * 1.5) }
+
+    static var paramChoices: [(name: String, value: Beat)] {
+        [("quarter", .quarter), ("dottedQuarter", .quarter.dotted)]
+    }
+    static var paramChoiceMembers: [String: String] {
+        ["dottedQuarter": "quarter.dotted"]
+    }
+}
+```
+
 A choice no group names stays on the menu's first level, and a name the roster does not hold is ignored. Inside a submenu a choice drops the group's own word, so "Red Oak" under "Oak" reads "Red". The closed menu still shows the whole name, and the submenu that holds the current choice is checked. The segmented style shows every choice on one line and has no use for groups. A host of your own reads the grouping from `ParamControl.Menu`: `groups` is a list of `Group` values, each a title and the indices of its options, beside the flat `options` every host already reads.
 
 The color well opens the system color panel, with its eyedropper, so you can tune a sketch's ink while it runs. That panel is one window the whole system shares, and it comes back wherever it was last left. If that is on top of the inspector, it is moved beside the window as it opens, so the row you are editing stays in view. Once it is up, it stays where you put it. The vector, rectangle, and insets forms take a range per field and clamp each field on its own. The min/max pair of a range parameter stays ordered inside its `in:` bounds. Drag the minimum past the maximum, and the maximum moves along with it.
@@ -252,7 +269,7 @@ extension Param where Value == Opacity {
 }
 ```
 
-From there your type is one more kind. The inspector shows the control the conformance chose, the value persists across reloads through its `ParamStored` payload, and `--param` reads text against that payload. Smoothing stays with `Double`. The save button writes the payload's literal into the file. It keeps a wrapper around that literal, so `Opacity(0.5)` comes back as `Opacity(0.75)`. A default that wraps more than one plain value has no single place for the tuned one. That parameter is refused by name, the way a computed default is.
+From there your type is one more kind. The inspector shows the control the conformance chose, the value persists across reloads through its `ParamStored` payload, and `--param` reads text against that payload. Smoothing stays with `Double`. The save button writes the payload's literal into the file. It keeps a wrapper around that literal, so `Opacity(0.5)` comes back as `Opacity(0.75)`, and `.init(0.5)` as `.init(0.75)`. That holds only when the call holds what it is given: a type whose `init` turns 50 into a half has no known spelling for a new value, and is refused by name. A default of zero is refused the same way, since at zero a call that halves and one that keeps look alike; give the parameter another default and the save reads it. So is a default that wraps more than one plain value, which has no single place for the tuned one, and a type of your own that edits as a color well or a pair of fields, since the save could only write the framework's `Color` or `Vector2` over it.
 
 <a name="groups"></a>
 
@@ -322,17 +339,21 @@ A tuned value lives in the running process, so it is gone when you quit the host
 
 Only the parameters you moved are written. A parameter nobody touched keeps whatever the file says, so editing a default by hand still takes effect. Everything around the value stays as you wrote it. The attribute, the range, the label, the spacing, and a comment at the end of the line all survive. The value is the only text that changes, because the file is scanned rather than written out again.
 
-Some parameters cannot be written, and the line under the button names the first one. The line stays until you turn a value or put one back, since after that it describes values that are no longer the ones showing. A default the sketch computes has no literal value to replace:
+A value that lists several things keeps its layout while its length holds. A list of numbers, a palette, and a curve are changed item by item, so the lines they are spread over and the notes beside the items stay. Add or remove an item, and the whole value is written again on one line. A value that goes on past its first line (`Color.red` with `.withAlpha(0.5)` on the next) is one value, and the whole of it is replaced.
+
+Some parameters cannot be written, and the lines under the button name each one with its reason. They stay until you turn a value or put one back, since after that they describe values that are no longer the ones showing. A default the sketch computes has no literal value to replace:
 
 ```swift
 @Param(0...900) var radius = side / 3    // "radius is set to side / 3, so there is no value to replace."
 ```
 
-The same answer covers a default that names another value (`houseRadius`), one that is arithmetic (`600.0 / 2`), and one declared in another file. Write the default as a literal value if you want the save to reach that parameter.
+The same answer covers a default that names another value (`houseRadius`) and one that is arithmetic (`600.0 / 2`), on one line or carried onto the next. A parameter declared in another file is named as one this file does not declare. Write the default as a literal value if you want the save to reach that parameter.
 
-Two details matter here. A number keeps the form you gave it. A whole default stays whole as long as the value is whole, and a fraction always keeps its decimal point. A color is written to four decimals, which is finer than one step of an 8-bit channel.
+A save writes only what it can read in full, and refuses the rest by name. That covers a call around more than one value (`Tempo(120, beatsPerBar: 3)`), a choice that is not on its menu, and a default of a type of your own that the value cannot be written as. It also covers a declaration that is not the one the sketch was built from: if you have retyped a parameter, given it another range, or reworded its line since the sketch on screen was compiled, the value the sketch holds may not be what the new line means, so the save leaves that line alone until the sketch has been rebuilt from it. A value made by running a block of code (`{ … }()`) is worked out too. If the file holds an `@Param` line the scanner cannot read, nothing in that file is written, and the line under the button gives its line number. The same goes for code with a string, a comment, or a bracket left open, which is what the performance host's code can be while you are typing in it: there is no telling where anything ends, so the save waits until it is closed.
 
-In the live host the button writes the file, so the watcher reloads the sketch, exactly as your own save does. In the [performance host](../Tools/LiveCoding.md) it writes into the code on the stage instead, and ⌘S still decides what reaches the disk. This is the same mechanism as [dragging a shape](../Tools/DragToEdit.md), applied to a property's default rather than to a draw call's arguments.
+A few details matter here. A number keeps the form you gave it. A whole default stays whole as long as the value is whole, and a fraction always keeps its decimal point. A fraction is written to about four significant figures. A range whose upper end is below zero is written with room around its dots (`-5.0 ... -2.0`), which Swift needs. A menu choice is written as the member that holds it, behind the path you wrote in front of it (`.rings`, `Style.rings`, `Sketch.Style.rings`). Brackets around a value stay where they are, and the value inside them is what changes. A color is written to four decimals, which is finer than one step of an 8-bit channel.
+
+In the live host the button writes the file, so the watcher reloads the sketch, exactly as your own save does. A sketch opened through a symbolic link has its own file written, and the link stays a link. The file keeps its permissions, and a file marked read-only is left alone and named. In the [performance host](../Tools/LiveCoding.md) it writes into the code on the stage instead, and ⌘S still decides what reaches the disk. This is the same mechanism as [dragging a shape](../Tools/DragToEdit.md), applied to a property's default rather than to a draw call's arguments.
 
 <a name="reset"></a>
 

@@ -61,7 +61,7 @@
   var projectedValue: Eased { get }
   var target: Double { get }
   var wrappedValue: Double { get set }
-@propertyWrapper final class Param<Value where Value : ParamValue>: AnyParam, FrameAdvancing, Sendable
+@propertyWrapper final class Param<Value where Value : ParamValue>: AnyParam, FrameAdvancing, ParamSourceSpelling, Sendable
   convenience init(wrappedValue: Bool, _: String, icon: String? = default, group: ParamGroup? = default, help: String? = default)
   convenience init(wrappedValue: Bool, icon: String? = default, group: ParamGroup? = default, help: String? = default)
   convenience init(wrappedValue: ClosedRange<Double>, _: String, in: ClosedRange<Double>, style: ParamNumericStyle = default, icon: String? = default, group: ParamGroup? = default, help: String? = default)
@@ -3002,6 +3002,8 @@ protocol ParamChoices: ParamValue, Sendable, Equatable where Self : ParamValue, 
   static func stored(_: Self) -> ParamStored
   static var paramChoiceGroups: [(title: String, names: [String])] { get }
   static var paramChoiceGroups: [(title: String, names: [String])] { get }
+  static var paramChoiceMembers: [String : String] { get }
+  static var paramChoiceMembers: [String : String] { get }
   static var paramChoices: [(name: String, value: Self)] { get }
 protocol ParamOption: CaseIterable, ParamValue, Sendable, Equatable where Self : ParamValue, Self : CaseIterable, Self.Constraints == ParamMenuStyle
   static func clamped(_: Self, by: ParamMenuStyle) -> Self
@@ -5877,6 +5879,7 @@ struct NoteLength: ParamChoices, ParamValue, Comparable, CustomStringConvertible
   static let sixteenth: NoteLength
   static let thirtySecond: NoteLength
   static let whole: NoteLength
+  static var paramChoiceMembers: [String : String] { get }
   static var paramChoices: [(name: String, value: NoteLength)] { get }
   var beats: Double { get set }
   var description: String { get }
@@ -6040,6 +6043,7 @@ struct PaperSize: ParamChoices, ParamValue, Equatable, Hashable, Sendable
   static let usLegal: PaperSize
   static let usLetter: PaperSize
   static let usTabloid: PaperSize
+  static var paramChoiceMembers: [String : String] { get }
   static var paramChoices: [(name: String, value: PaperSize)] { get }
   var height: Double { get set }
   var landscape: PaperSize { get }

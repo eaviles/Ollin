@@ -200,12 +200,108 @@ struct SourceEditTests {
         }
     }
 
-    /// The column is a hint, not a requirement: a reformatted line still edits,
-    /// because the call is found along the line it was reported on.
-    @Test func aShiftedColumnStillFindsTheCall() throws {
-        let out = try SourceEdit.moving("      drawCircle(200, 300, 40)", line: 1, column: 11,
-                                        move: .xy, by: Vector2(1, 1))
-        #expect(out == "      drawCircle(201, 301, 40)")
+    /// The column is the call's own, and nothing else on the line stands in for
+    /// it: a place that no longer holds the call is a file that has changed,
+    /// and the first bracket along the line belongs to something else.
+    @Test func aColumnOffTheCallIsRefused() throws {
+        #expect(throws: SourceEdit.Failure.callNotFound) {
+            try SourceEdit.moving("      drawCircle(200, 300, 40)", line: 1, column: 11,
+                                  move: .xy, by: Vector2(1, 1))
+        }
+        // The line a circle stood on now holds a fill: its numbers are not
+        // the circle's to move.
+        #expect(throws: SourceEdit.Failure.callNotFound) {
+            try SourceEdit.moving("    fill(255, 120, 0)\n    drawCircle(100, 200, 50)", line: 1,
+                                  column: "    drawCircle(".utf8.count, move: .xy, by: Vector2(13, -7))
+        }
+    }
+
+    /// A bracket inside a comment or a string is text, however much it looks
+    /// like a call.
+    @Test func aBracketInACommentOrAStringIsNotACall() throws {
+        for text in ["// example(10, 20, 5)", "let note = \"example(10, 20, 5)\"",
+                     "/* was:\n   example(10, 20, 5) */"] {
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            let index = lines.firstIndex { $0.contains("example(") }!
+            let column = lines[index].range(of: "example(")!.upperBound.utf16Offset(in: lines[index])
+            #expect(throws: SourceEdit.Failure.callNotFound) {
+                try SourceEdit.moving(text, line: index + 1, column: column, move: .xy, by: Vector2(10, -3))
+            }
+        }
+    }
+
+    /// A name may be an underscore and digits; taking the underscore away
+    /// does not make it a number.
+    @Test func aNameMadeOfDigitsIsStillAName() throws {
+        let plan = try planned("drawCircle(_40, 20, 5)", call: "drawCircle", move: .xy, by: Vector2(10, -3))
+        #expect(plan.names.map(\.name) == ["_40"])
+        #expect(plan.text == "drawCircle(_40, 17, 5)")
+    }
+
+    /// A point that is scaled, or has a member called on it, is not where the
+    /// shape stands: moving the numbers inside it would move the shape by
+    /// something else. One that is only shifted moves as its numbers do.
+    @Test func aPointWithSomethingDoneToItIsRefusedUnlessItIsAShift() throws {
+        for argument in ["Vector2(10, 20) * 2", "Vector2(10, 20).rotated(by: 1)", "Vector2(10, 20) / scale"] {
+            #expect(throws: SourceEdit.Failure.notAPoint(argument: argument)) {
+                try moved("drawCircle(center: \(argument), radius: 5)", call: "drawCircle",
+                          move: .point, by: Vector2(10, -3))
+            }
+        }
+        #expect(try moved("drawCircle(center: Vector2(10, 20) + shift, radius: 5)", call: "drawCircle",
+                          move: .point, by: Vector2(10, -3))
+                    == "drawCircle(center: Vector2(20, 17) + shift, radius: 5)")
+        // What is added to the point may be anything, a product included: the
+        // point is still one term of a sum, and moves as its numbers do.
+        #expect(try moved("drawCircle(center: Vector2(10, 20) + offset * 2, radius: 5)", call: "drawCircle",
+                          move: .point, by: Vector2(5, 0))
+                    == "drawCircle(center: Vector2(15, 20) + offset * 2, radius: 5)")
+        #expect(try moved("drawCircle(center: Vector2(10, 20) /* sun */, radius: 5)", call: "drawCircle",
+                          move: .point, by: Vector2(5, 0))
+                    == "drawCircle(center: Vector2(15, 20) /* sun */, radius: 5)")
+    }
+
+    /// What is added to a point has to be a sum and nothing looser: a
+    /// comparison or a choice after it makes the whole thing something else.
+    /// And the point's two numbers have to be its x and its y.
+    @Test func aPointIsItsTwoCoordinatesAndASum() throws {
+        for argument in ["Vector2(10, 20) + Vector2.zero == other ? near : far",
+                         "Vector2(angle: 0, length: 50)", "Vector2(angle: 0, length: 50) + Vector2(50, 50)"] {
+            #expect(throws: SourceEdit.Failure.notAPoint(argument: argument)) {
+                try moved("drawCircle(center: \(argument), radius: 5)", call: "drawCircle",
+                          move: .point, by: Vector2(10, -3))
+            }
+        }
+        #expect(try moved("drawCircle(center: Vector2(x: 10, y: 20), radius: 5)", call: "drawCircle",
+                          move: .point, by: Vector2(10, -3))
+                    == "drawCircle(center: Vector2(x: 20, y: 17), radius: 5)")
+    }
+
+    /// A turn swings the points about the middle of their numbers, which is
+    /// the middle of the shape only when nothing is added to a point.
+    @Test func aShiftedPointCannotBeTurned() throws {
+        let line = SourceMove(position: .points([0, 1]))
+        #expect(throws: SourceEdit.Failure.notAPoint(argument: "Vector2(0, 200) + Vector2(100, 0)")) {
+            try turned("drawLine(Vector2(0, 200) + Vector2(100, 0), Vector2(200, 200))", call: "drawLine",
+                       move: line, by: .pi / 2)
+        }
+    }
+
+    /// A number as it was written stays as it was written when the drag does
+    /// not change what it is.
+    @Test func aNumberThatDoesNotChangeKeepsItsSpelling() throws {
+        #expect(try moved("drawCircle(1_000, 2, 3)", call: "drawCircle", move: .xy, by: Vector2(0.04, 0))
+                    == "drawCircle(1_000, 2, 3)")
+        #expect(try moved("drawCircle(1_000, 2.50, 3)", call: "drawCircle", move: .xy, by: Vector2(0.04, 0.001))
+                    == "drawCircle(1_000, 2.50, 3)")
+    }
+
+    /// A number past what a canvas could mean is left alone and named, never
+    /// written as zero.
+    @Test func aNumberPastAnyCanvasIsRefused() throws {
+        #expect(throws: SourceEdit.Failure.computed(argument: "1000000000000000")) {
+            try moved("drawCircle(1000000000000000, 20, 5)", call: "drawCircle", move: .xy, by: Vector2(10, -3))
+        }
     }
 
     // MARK: Inside a real sketch
@@ -263,6 +359,16 @@ struct SourceEditTests {
         let out = try resized("drawCircle(200, 300, 40.5)", call: "drawCircle",
                               move: .xy(radius: 2), by: Vector2(2, 2))
         #expect(out == "drawCircle(200, 300, 81.0)")
+    }
+
+    /// A size written whole never shrinks to nothing: at zero the shape is
+    /// gone from the canvas and there is nothing left to take hold of.
+    @Test func aWholeSizeNeverReachesZero() throws {
+        let circle = SourceMove(position: .scalars([0, 1]), size: .uniform([2]))
+        #expect(try resized("drawCircle(540, 540, 8)", call: "drawCircle", move: circle,
+                            by: Vector2(0.05, 0.05)) == "drawCircle(540, 540, 1)")
+        #expect(try resized("drawCircle(540, 540, 8.0)", call: "drawCircle", move: circle,
+                            by: Vector2(0.05, 0.05)) == "drawCircle(540, 540, 0.4)")
     }
 
     @Test func aComputedSizeIsRefusedByName() throws {

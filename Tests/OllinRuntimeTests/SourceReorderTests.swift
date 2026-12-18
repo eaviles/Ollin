@@ -16,8 +16,10 @@ struct SourceReorderTests {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         for (index, line) in lines.enumerated() {
             guard let found = line.range(of: needle) else { continue }
-            let before = line[line.startIndex ..< found.upperBound]
-            return (index + 1, before.utf8.count + 1)
+            // The column is the call's own bracket: the one in the needle when
+            // it holds one (`drawCircle(1`), or the one right after it.
+            let bracket = line[found].firstIndex(of: "(") ?? found.upperBound
+            return (index + 1, line[line.startIndex ..< bracket].utf8.count + 1)
         }
         Issue.record("no \(needle) in the text")
         return (1, 1)
@@ -300,6 +302,124 @@ struct SourceReorderTests {
         """)
         #expect(failure(text, call: "drawCircle(1", .forward) == .blockedBy(statement: "translate(10, 10)"))
         #expect(failure(text, call: "drawCircle(2", .backward) == .blockedBy(statement: "translate(10, 10)"))
+    }
+
+    /// A line that holds an ink call and something after it is not ink: the
+    /// rest of the line would travel with it, a `let` written twice, a
+    /// transform applied twice, a second ink nobody restated.
+    @Test func aLineHoldingMoreThanItsInkRefusesByName() {
+        for statement in ["fill(.red); let r = 9.0", "fill(.red); translate(12, 34)", "fill(.red); noStroke()"] {
+            let text = """
+                fill(.blue)
+                drawCircle(10, 20, 5)
+                \(statement)
+                drawRect(30, 40, 5, 5)
+                drawEllipse(50, 60, 5, 5)
+                """
+            #expect(failure(text, call: "drawCircle", .forward) == .blockedBy(statement: statement))
+            #expect(failure(text, call: "drawRect", .backward) == .blockedBy(statement: statement))
+        }
+    }
+
+    /// The same for a neighbor that shares its line: moving past it would be
+    /// moving past whatever stands beside it.
+    @Test func aNeighborSharingItsLineRefusesByName() {
+        let text = """
+            fill(.blue)
+            drawCircle(10, 20, 5)
+            drawRect(30, 40, 5, 5); translate(12, 34)
+            drawEllipse(50, 60, 5, 5)
+            """
+        #expect(failure(text, call: "drawCircle", .forward)
+                    == .blockedBy(statement: "drawRect(30, 40, 5, 5); translate(12, 34)"))
+    }
+
+    /// An ink call with a note after it is still ink, whichever way the note
+    /// is written, and it travels with its line.
+    @Test func inkWithANoteAfterItIsStillInk() throws {
+        let text = """
+            fill(.blue) // sky
+            drawCircle(10, 20, 5)
+            fill(.red) /* sun */
+            drawRect(30, 40, 5, 5)
+            """
+        #expect(try moved(text, call: "drawCircle", .forward).text == """
+            fill(.red) /* sun */
+            drawRect(30, 40, 5, 5)
+            fill(.blue) // sky
+            drawCircle(10, 20, 5)
+            """)
+        let noted = """
+            fill(.red) /* foreground */
+            drawCircle(10, 10, 5)
+            fill(.blue)
+            drawRect(20, 20, 5, 5)
+            """
+        #expect(try moved(noted, call: "drawCircle", .forward).text == """
+            fill(.blue)
+            drawRect(20, 20, 5, 5)
+            fill(.red) /* foreground */
+            drawCircle(10, 10, 5)
+            """)
+    }
+
+    /// A note that runs on past its line belongs to the lines after it too,
+    /// so the call before it is not alone on its lines, and a shape is never
+    /// set down in the middle of the note.
+    @Test func aNoteThatRunsOnPastItsLineStopsTheMove() {
+        let text = """
+            fill(.blue)
+            drawCircle(10, 20, 5)
+            drawRect(30, 40, 5, 5) /* a note
+                that runs on */
+            drawEllipse(50, 60, 5, 5)
+            """
+        #expect(failure(text, call: "drawCircle", .forward)
+                    == .blockedBy(statement: "drawRect(30, 40, 5, 5) /* a note"))
+    }
+
+    /// A `;` with nothing after it but a note ends the call and adds nothing,
+    /// and a shape with a note after it moves like any other.
+    @Test func aSemicolonOrANoteAfterACallAddsNothing() throws {
+        let text = """
+            fill(.red); // first pass
+            drawCircle(10, 20, 5) /* sun */
+            fill(.blue);
+            drawRect(30, 40, 5, 5)
+            """
+        #expect(try moved(text, call: "drawCircle", .forward).text == """
+            fill(.blue);
+            drawRect(30, 40, 5, 5)
+            fill(.red); // first pass
+            drawCircle(10, 20, 5) /* sun */
+            """)
+    }
+
+    /// Ink set after something else on its line, behind a note, is still ink
+    /// set on a line that holds more.
+    @Test func inkBehindANoteOnALineThatHoldsMoreIsNotGuessedAt() {
+        let text = """
+            let n = 5.0; /* sky */ fill(.red)
+            drawCircle(10, 10, 5)
+            fill(.blue)
+            drawRect(20, 20, 5, 5)
+            """
+        #expect(failure(text, call: "drawCircle", .forward)
+                    == .inkUnknown(statement: "let n = 5.0; /* sky */ fill(.red)"))
+    }
+
+    /// A line above the shapes that sets ink and goes on is ink nobody can
+    /// read: the move would have to say what the shape was drawn with, and
+    /// guessing the drawer's own start would repaint it.
+    @Test func inkSetOnALineThatGoesOnIsNotGuessedAt() {
+        let text = """
+            fill(.red); noStroke()
+            drawCircle(10, 10, 5)
+            fill(.blue)
+            drawRect(20, 20, 5, 5)
+            """
+        #expect(failure(text, call: "drawCircle", .forward) == .inkUnknown(statement: "fill(.red); noStroke()"))
+        #expect(failure(text, call: "drawRect", .backward) == .inkUnknown(statement: "fill(.red); noStroke()"))
     }
 
     @Test func aNestedBlockBetweenThemRefuses() {

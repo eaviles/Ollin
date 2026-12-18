@@ -72,6 +72,8 @@ drawRect(10, 20, 600, 60, cornerRadius: 8)    // after the bottom-right corner
 
 That corner is also why a rectangle written that way offers three handles and not four. A handle on the corner that places the rectangle would have nothing to scale.
 
+A size written as a whole number stops at 1 however far the corner is pulled in. At 0 the shape would leave the canvas, and there would be nothing left to take hold of.
+
 Sizes that belong together scale together. A star's two radii keep their proportion, and a moon keeps its shape. A width and a height each follow their own side of the drag, so you can stretch a rectangle or an ellipse one way.
 
 Two values are left alone on purpose: a corner radius, and a count such as `sides:` or `points:`. Neither one is a size, so scaling it would change the shape itself rather than its measurements. One drag also cannot take a shape below a twentieth of what it was. So a corner pulled through the middle still leaves something to grab.
@@ -119,8 +121,8 @@ A shape may set no ink of its own and draw with the ink the sketch starts with. 
 
 Two things stop a move, and each says so:
 
-- **Anything between the two shapes that is not ink.** That includes a `translate`, a `let`, and a `withState { }`. It also includes a call the scanner does not know. Moving past one of these could change more than the order, so the move is refused. A move all the way to the front stops at the first such line and says how far it got. The message names the line: *`Sketch.swift:9` cannot move past `translate(10, 10)`, which is not ink.*
-- **Ink nobody can read off the block.** A `strokeCap` may be set between the two shapes. If nothing above it says what the moved shape's cap was, the move has no value to write. It is refused rather than guessed at.
+- **Anything between the two shapes that is not ink.** That includes a `translate`, a `let`, and a `withState { }`. It also includes a call the scanner does not know. A line that sets ink and then goes on (`fill(.red); noStroke()`) counts too, and so does a shape that shares its line with another statement, since the rest of the line would travel with it. Moving past one of these could change more than the order, so the move is refused. A move all the way to the front stops at the first such line and says how far it got. The message names the line: *`Sketch.swift:9` cannot move past `translate(10, 10)`, which is more than a line of ink.*
+- **Ink nobody can read off the block.** A `strokeCap` may be set between the two shapes. If nothing above it says what the moved shape's cap was, the move has no value to write. It is refused rather than guessed at. Ink set above the shapes on a line that goes on to something else (`fill(.red); noStroke()`) is unreadable in the same way.
 
 A shape moves among the shapes in its own block. A shape inside a `withState { }` moves among the calls in that block, and never out of it.
 
@@ -134,11 +136,13 @@ A coordinate can be a parameter's name rather than a number:
 drawCircle(sunX, 120, 40)
 ```
 
-There is no number on that line to write, so the drag sets the parameter instead, exactly as the inspector row would. The value it lands on is kept across a reload, the way any tuned parameter is. The file is left as you wrote it and nothing recompiles, so this is the quickest of the three.
+There is no number to write where the x coordinate stands, so the sideways part of a drag sets the parameter instead, exactly as the inspector row would. The value it lands on is kept across a reload, the way any tuned parameter is. A drag straight across leaves the file as you wrote it and nothing recompiles, so this is the quickest of the three.
 
 The name has to be the one the frame actually drew with. A local variable that shares a parameter's name holds a different value, so the drag is refused rather than changing the wrong thing.
 
-The two can mix. In `drawCircle(sunX, 120, 40)` one drag sets `sunX` and writes `120` at the same time.
+The two can mix. In `drawCircle(sunX, 120, 40)` a drag that also goes down sets `sunX` and writes a new number over the `120`. The number is written first, and the parameter moves only once it is, so a file that cannot be written leaves both as they were. A drag straight down leaves `sunX` alone and does not mark it as turned.
+
+One parameter can stand at both coordinates, as in `drawCircle(center, center, 40)`. A drag asks it for two distances at once, which it cannot take, so the drag is refused unless both distances are the same.
 
 ## What cannot, and why it says so
 
@@ -150,7 +154,9 @@ drawCircle(width / 2, 500, 30)
 
 Dragging that shape gives you this message: `Sketch.swift:10 places this shape with width / 2, so there is no number to move.`
 
-The same goes for a point built somewhere else, and for a shape drawn from a file the host is not watching. Each message names what stands where the number would have to be. That is usually enough to decide whether to write a number there instead.
+The same goes for a point built somewhere else, and for a shape drawn from a file the host is not watching. A point with something done to it is refused too: in `Vector2(10, 20) * 2` the numbers are not where the shape stands, so moving them would move it twice as far. A point that is only shifted (`Vector2(10, 20) + offset`) moves as its numbers do, though it cannot be turned, since a turn swings the numbers about their own middle. The two numbers have to be the point's x and y, so a point built another way (`Vector2(angle:length:)`) is refused. Each message names what stands where the number would have to be. That is usually enough to decide whether to write a number there instead.
+
+The file also has to be the one the sketch on screen was built from. A shape's place is a line and a column of that text. If you have saved the file since, and it is still compiling or does not compile, other things stand on those lines, and a drag would rewrite their numbers. So the live host checks the file first and says what it found: *`Sketch.swift` has changed since the sketch on screen was built from it, and it does not compile yet. Fix it, then drag.* A shape still held when a reload lands belongs to the sketch that was replaced, so letting go writes nothing and says so. A bracket key pressed again after its own reload, with the pointer still, finds the shape again under the pointer and moves that.
 
 Text, images, paths, `Shape`s, and the point-cloud and mesh families cannot be dragged at all. They are placed by a value or a whole path, not by two numbers on the call.
 

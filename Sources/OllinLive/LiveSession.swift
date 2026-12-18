@@ -87,6 +87,16 @@ final class LiveSession {
 
     @ObservationIgnored private let loader: SketchLoader
     @ObservationIgnored private let sketchPath: String
+    /// The text the sketch on screen was compiled from, `nil` until a compile
+    /// lands. What a drag is checked against before it rewrites anything.
+    @ObservationIgnored private var sourceOnStage: String?
+    /// The file's text as the last save left it, until the reload that save
+    /// started lands: its `@Param` declarations are what the sketch on screen
+    /// holds values for, though the sketch was built from the text before.
+    @ObservationIgnored private var declarationsKnown: String?
+    /// Whether the file a drag last read opened with a byte-order mark, which
+    /// its write puts back.
+    @ObservationIgnored private var readWithByteOrderMark = false
     /// The framework's shader source directory, watched for live shader reload,
     /// set only when running from the Ollin repo (where `Sources/Ollin/Renderer`
     /// exists). Its `Shader*.metal` segments are concatenated on each reload.
@@ -255,19 +265,24 @@ final class LiveSession {
     /// save, and the reload brings the values back from the text. That is why
     /// the picture does not move when a save lands.
     private func saveParams() -> String {
-        let values = core.tunedParams
+        let values = core.tunedWrites
         guard !values.isEmpty else {
             return "No parameter has changed yet, so \(fileName) already says what the sketch draws."
         }
-        guard let text = try? String(contentsOfFile: sketchPath, encoding: .utf8) else {
+        guard var contents = try? SourceFile.read(sketchPath) else {
             return "Could not read \(fileName)."
         }
-        let result = ParamWrite.writing(text, values: values)
-        if result.text != text {
+        let text = contents.text
+        // Against the text the sketch was built from, or that text with what
+        // the last save wrote into it while its reload is still on the way.
+        let result = ParamWrite.writing(text, values: values, built: declarationsKnown ?? sourceOnStage)
+        if !result.text.utf8.elementsEqual(text.utf8) {
             do {
-                try result.text.write(toFile: sketchPath, atomically: true, encoding: .utf8)
+                contents.text = result.text
+                try SourceFile.write(contents, to: sketchPath)
+                declarationsKnown = result.text
             } catch {
-                return "Could not write \(fileName): \(error.localizedDescription)"
+                return "Could not write \(fileName): \(error.localizedDescription)."
             }
         }
         // The values stand in the file now, so the tuned set steps aside. Kept,
@@ -283,6 +298,10 @@ final class LiveSession {
         let first = watcher == nil
         watchedFolders = folders
         var dirs = folders
+        // A sketch opened through a symbolic link lives in another folder,
+        // and that is where a save lands, so it is watched too.
+        let home = (SourceFile.resolved(sketchPath) as NSString).deletingLastPathComponent
+        if !dirs.map(SketchTarget.resolved).contains(home) { dirs.append(home) }
         if let shaderDir {                    // also watch the shader folder
             dirs.append(shaderDir)
         }
@@ -345,8 +364,15 @@ final class LiveSession {
     /// Evaluate the watched file through the shared engine; the OllinLive
     /// presentation (prints, the window title) is handled in the callbacks.
     private func compileAndApply() {
+        // The text this compile reads, kept as the text on stage once it
+        // lands. Read a moment before the compiler reads the file: a save that
+        // falls between the two leaves this the older text, which refuses a
+        // drag until the watcher's next compile settles it, the safe way round.
+        let compiling = try? SourceFile.read(sketchPath).text
         core.evaluate(loader) { [weak self] newSketch in
             guard let self else { return }
+            self.sourceOnStage = compiling
+            self.declarationsKnown = nil
             if self.core.reloadCount > 0 {
                 print("OllinLive: reloaded \(type(of: newSketch)) ✓")
             } else {
@@ -409,11 +435,37 @@ final class LiveSession {
 extension LiveSession: ShapeDragHost {
     var sourceName: String { fileName }
 
+    /// The file, when it is the text the sketch on screen was built from. A
+    /// shape's place is a line and a column of that text, so an edit is only
+    /// honest against it: a file saved since, whether it is still compiling or
+    /// does not compile at all, has other things on those lines, and a drag
+    /// would rewrite their numbers.
     func readSource() throws -> String {
-        try String(contentsOfFile: sourcePath, encoding: .utf8)
+        let contents = try SourceFile.read(sourcePath)
+        // Byte for byte: a place in the text is a count of bytes, and two
+        // texts Swift calls equal (an accent written as one scalar or as two)
+        // put the same call at different counts.
+        guard let staged = sourceOnStage, contents.text.utf8.elementsEqual(staged.utf8) else {
+            switch core.phase {
+            case .compiling, .optimizing:
+                throw ShapeDragRefusal(
+                    "\(fileName) is being rebuilt from its last change. Drag again when it lands.")
+            case .failed:
+                throw ShapeDragRefusal(
+                    "\(fileName) has changed since the sketch on screen was built from it, "
+                    + "and it does not compile yet. Fix it, then drag.")
+            case .idle:
+                throw ShapeDragRefusal(
+                    "\(fileName) has changed since the sketch on screen was built from it. "
+                    + "Drag again once it has reloaded.")
+            }
+        }
+        readWithByteOrderMark = contents.hasByteOrderMark
+        return contents.text
     }
 
     func writeSource(_ text: String) throws {
-        try text.write(toFile: sourcePath, atomically: true, encoding: .utf8)
+        try SourceFile.write(SourceFile.Contents(text: text, hasByteOrderMark: readWithByteOrderMark),
+                             to: sourcePath)
     }
 }

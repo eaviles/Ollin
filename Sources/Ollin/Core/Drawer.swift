@@ -927,7 +927,19 @@ final class Drawer {
     /// Whether each shape records the call site that drew it, so a host can say
     /// which line of the file the pointer is over. Off unless a host asks: a
     /// sketch nobody is editing pays one branch per draw call and nothing else.
-    var recordsSourceSites = false
+    var recordsSourceSites = false {
+        // The shapes remembered so far were recorded under the other
+        // setting: switched on, they are an older frame's (a frame with
+        // tracking off clears nothing), and switched off, nobody is to read
+        // them. A host that asks before the next frame gets nothing rather
+        // than something stale.
+        didSet { if recordsSourceSites != oldValue { sourcePickTargets.removeAll(keepingCapacity: true) } }
+    }
+
+    /// Forget the shapes remembered so far. A drawer that changes hands on a
+    /// carried run holds the picks of the sketch it came from, each naming a
+    /// line of that sketch's text.
+    func forgetSourcePicks() { sourcePickTargets.removeAll(keepingCapacity: true) }
 
     /// The site of the draw call being served, set by the `Sketch` method the
     /// sketch called and cleared when it returns. One shape can append several

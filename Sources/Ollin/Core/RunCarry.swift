@@ -42,6 +42,10 @@ extension Sketch {
         // through the sketch each frame and finds the same object with the same
         // caches, and the persistent canvas it is pointing at is untouched.
         drawer = other.drawer
+        // But not what it remembers of where each shape was written: those
+        // are lines of the text the other sketch was built from, and a host
+        // asking this sketch before its first frame must not be told them.
+        drawer.forgetSourcePicks()
 
         // Where the randomness had got to. Carrying the seed alone would start
         // the same sequence over, which a piece driven by `random()` shows as a

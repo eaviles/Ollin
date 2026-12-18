@@ -321,10 +321,34 @@ extension ParamOverride {
             return "--param \(override.name)=\(override.text): this parameter takes a named choice,"
                 + " and it offers no list to match against"
         }
+        // The choice's own name first, exactly: it is what the listing and a
+        // recipe print, and what the menu calls the choice may be another word
+        // (a case `loud` shown as "Bright"). Restoring a name the parameter
+        // does not hold changes nothing.
+        let named = ParamStored.option(override.text.trimmingCharacters(in: .whitespaces))
+        let before = handle.param.stored
+        handle.param.restore(named)
+        if handle.param.stored == named { return nil }
+        // A type that answers a name it does not know with a choice of its
+        // own has moved the parameter; a flag that is about to be refused
+        // must leave it where it was.
+        if handle.param.stored != before { handle.param.restore(before) }
+        // Then what the menu shows, exactly, and then loosely. Two choices a
+        // loose spelling fits alike are not guessed between.
+        let typed = override.text.trimmingCharacters(in: .whitespaces)
+        if let index = menu.options.firstIndex(of: typed) {
+            menu.write(index)
+            return nil
+        }
         let wanted = folded(override.text)
-        guard let index = menu.options.firstIndex(where: { folded($0) == wanted }) else {
+        let fits = menu.options.indices.filter { folded(menu.options[$0]) == wanted }
+        guard let index = fits.first else {
             return "--param \(override.name)=\(override.text): expected one of: "
                 + menu.options.joined(separator: ", ")
+        }
+        guard fits.count == 1 else {
+            return "--param \(override.name)=\(override.text): fits more than one choice ("
+                + fits.map { menu.options[$0] }.joined(separator: ", ") + "); spell the one you mean exactly"
         }
         menu.write(index)
         return nil

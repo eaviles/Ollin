@@ -220,6 +220,13 @@ public final class SketchSession {
         params.filter { paramValues[$0.name] != nil }.map { ($0.name, $0.param.stored) }
     }
 
+    /// The same set as a save writes it: each tuned parameter with what it
+    /// holds, what its declaration gave, how its choice is written in code,
+    /// and its own type, which is everything the text does not say.
+    package var tunedWrites: [ParamWrite.Value] {
+        params.filter { paramValues[$0.name] != nil }.map { ParamWrite.Value($0) }
+    }
+
     /// Forget tuned values that now stand in the sketch's own text, so the next
     /// reload reads them from the file. Without this the tuned value keeps
     /// winning, and editing that default by hand would look ignored.

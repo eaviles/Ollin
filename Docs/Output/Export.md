@@ -746,7 +746,7 @@ The columns are the name, the kind of value it holds, the value it holds, and wh
 
 The values are the ones the first frame would be drawn with. The sketch's `setup()` runs first, and any `--param`, `--cue`, and `--seed` given beside it land too. So the listing describes that run, not the file it was written in.
 
-Every value is printed in the spelling `--param` reads back, so a line can be pasted into a flag. That is exact for every kind but a color, which is said in hex and so comes back to the nearest eight-bit step.
+Every value is printed in the spelling `--param` reads back, so a line can be pasted into a flag. That is exact for every kind but a color, which is said in hex and so comes back to the nearest eight-bit step. A menu choice is printed by the name it is kept under, which for an enum is the case's own (`meshLines`), and `--param` takes that name exactly, the name the menu shows, or a loose spelling of the menu's name (`mesh-lines`, or the same in capitals). A spelling that fits two choices alike is refused rather than guessed at.
 
 ---
 

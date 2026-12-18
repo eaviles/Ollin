@@ -183,8 +183,13 @@ struct ParamWriteTests {
                               ("inks", .colors(stops: [.init(position: 0, color: .black),
                                                        .init(position: 1, color: .white)],
                                                space: nil)))
-        #expect(palette.text.hasSuffix("= Palette([Color(red: 0, green: 0, blue: 0), "
-                                       + "Color(red: 1, green: 1, blue: 1)])"))
+        // The same number of colors keeps the form the author wrote the
+        // palette in, here its colors given one after another.
+        #expect(palette.text.hasSuffix("= Palette(Color(red: 0, green: 0, blue: 0), "
+                                       + "Color(red: 1, green: 1, blue: 1))"))
+        let fewer = written("@Param(count: 1...6) var inks = Palette(.red, .white)",
+                            ("inks", .colors(stops: [.init(position: 0, color: .black)], space: nil)))
+        #expect(fewer.text.hasSuffix("= Palette([Color(red: 0, green: 0, blue: 0)])"))
 
         let ramp = written("@Param var fade = Ramp([.black, .white])",
                            ("fade", .colors(stops: [.init(position: 0, color: .black),
@@ -405,6 +410,616 @@ struct ParamWriteTests {
                     == [.init(name: "a", reason: .noDefault)])
     }
 
+    // MARK: Text a person writes that a scanner of bytes can misread
+
+    /// A range whose upper end is negative needs room around its dots: Swift
+    /// reads `...-` as one operator, and the line stops compiling.
+    @Test func aRangeEndingBelowZeroKeepsItsDotsApart() {
+        let result = written("@Param(in: -10...10) var band = 1.0...2.0", ("band", .range(lower: -5, upper: -2)))
+        #expect(result.text == "@Param(in: -10...10) var band = -5.0 ... -2.0")
+        let mixed = written("@Param(in: -10...10) var band = 1.0...2.0", ("band", .range(lower: -5, upper: 2)))
+        #expect(mixed.text == "@Param(in: -10...10) var band = -5.0...2.0")
+    }
+
+    /// What the save wrote it reads again: a negative range is a value, not a
+    /// subtraction.
+    @Test func aNegativeRangeIsReadAgain() {
+        let result = written("@Param(in: -10...10) var band = -6.0 ... -2.0", ("band", .range(lower: -7, upper: -3)))
+        #expect(result.text == "@Param(in: -10...10) var band = -7.0 ... -3.0")
+        #expect(result.refused.isEmpty)
+    }
+
+    /// A value that turns negative right after an `=` with no space would join
+    /// it (`=-` is an operator Swift goes looking for), so it takes brackets.
+    @Test func aNegativeValueHardAgainstItsEqualsTakesBrackets() {
+        #expect(written("@Param(-10...10) var x=3.0", ("x", .number(-1.5))).text
+                    == "@Param(-10...10) var x=(-1.5)")
+        #expect(written("@Param(in: -10...10) var b=1.0...2.0", ("b", .range(lower: -5, upper: 2))).text
+                    == "@Param(in: -10...10) var b=(-5.0...2.0)")
+        #expect(written("@Param(-10...10) var x = 3.0", ("x", .number(-1.5))).text
+                    == "@Param(-10...10) var x = -1.5")
+    }
+
+    /// An exponent's minus is part of the number, and a number written with an
+    /// exponent is a `Double`, so a whole value keeps its point.
+    @Test func aNumberWrittenWithAnExponentIsANumber() {
+        #expect(written("@Param(0...0.01) var eps = 1e-3", ("eps", .number(0.002))).text
+                    == "@Param(0...0.01) var eps = 0.002")
+        #expect(written("@Param(0...40) var a = 1e1", ("a", .number(12))).text
+                    == "@Param(0...40) var a = 12.0")
+        #expect(written("@Param(0...10) var n = +3", ("n", .number(4))).text
+                    == "@Param(0...10) var n = 4")
+    }
+
+    /// A value that goes on past its first line is one value: the whole of it
+    /// is replaced, never its first line with the rest left to apply again.
+    @Test func aValueContinuedOnTheNextLineIsReplacedWhole() {
+        let tint = written("@Param var tint = Color.red\n        .withAlpha(0.5)\n    var other = 1",
+                           ("tint", .color(red: 0, green: 1, blue: 0, alpha: 0.5)))
+        #expect(tint.text == "@Param var tint = Color(red: 0, green: 1, blue: 0, alpha: 0.5)\n    var other = 1")
+        let inks = written("@Param var inks = Palette([.red, .blue])\n        .simulated(.deuteranopia)\n    var other = 1",
+                           ("inks", .colors(stops: [.init(position: 0, color: .black),
+                                                    .init(position: 1, color: .white)], space: nil)))
+        #expect(inks.text == "@Param var inks = Palette([Color(red: 0, green: 0, blue: 0), "
+                    + "Color(red: 1, green: 1, blue: 1)])\n    var other = 1")
+    }
+
+    /// Arithmetic that goes on past a comment or a line break is still
+    /// arithmetic: replacing the number before it would save half the value.
+    @Test func aSumThatGoesOnPastACommentOrALineIsRefused() {
+        for source in ["@Param(0...100) var a = 20.0 /* diameter */ / 2",
+                       "@Param(0...100) var a = 20.0\n    / 2",
+                       "@Param(0...100) var a = 20.0 // diameter\n    / 2"] {
+            let result = written(source, ("a", .number(16)))
+            #expect(result.text == source)
+            #expect(result.written.isEmpty)
+        }
+    }
+
+    /// The comment after a value still ends it when nothing goes on after it.
+    @Test func aCommentBeforeTheNextDeclarationEndsTheValue() {
+        let source = "@Param(0...9) var a = 1.0 // first\n    // about b\n    @Param(0...9) var b = 2.0"
+        let result = written(source, ("a", .number(3)), ("b", .number(4)))
+        #expect(result.text == "@Param(0...9) var a = 3.0 // first\n    // about b\n    @Param(0...9) var b = 4.0")
+    }
+
+    /// A declaration with no value of its own never takes the next statement's.
+    @Test func aValueAfterASemicolonBelongsToSomethingElse() {
+        let source = "@Param var a: Bool; var neighbor = false"
+        let result = written(source, ("a", .boolean(true)))
+        #expect(result.text == source)
+        #expect(result.written.isEmpty)
+        let two = "@Param var a: Bool; @Param var b = false; var c = 1"
+        let both = written(two, ("a", .boolean(true)), ("b", .boolean(true)))
+        #expect(both.text == "@Param var a: Bool; @Param var b = true; var c = 1")
+        #expect(both.written == ["b"])
+    }
+
+    /// Every spelling a declaration can take is read, so the parameter is found
+    /// where it stands and another of its name can never be taken for it.
+    @Test func modifiersAndAttributesAreReadPast() {
+        for (source, expected) in [
+            ("@Param(0...1) private(set) var x = 0.5", "@Param(0...1) private(set) var x = 0.25"),
+            ("@Param(0...1) nonisolated(unsafe) var x = 0.5", "@Param(0...1) nonisolated(unsafe) var x = 0.25"),
+            ("@Param(0...1) @Saved var x = 0.5", "@Param(0...1) @Saved var x = 0.25"),
+            ("@Param(0...1) @available(macOS 26, *) public var x = 0.5",
+             "@Param(0...1) @available(macOS 26, *) public var x = 0.25"),
+            ("@Ollin.Param(0...1) var x = 0.5", "@Ollin.Param(0...1) var x = 0.25"),
+        ] {
+            let result = written(source, ("x", .number(0.25)))
+            #expect(result.text == expected)
+            #expect(result.written == ["x"])
+        }
+        let ticked = written("@Param(0...1) var `repeat` = 0.5", ("repeat", .number(0.25)))
+        #expect(ticked.text == "@Param(0...1) var `repeat` = 0.25")
+    }
+
+    /// With every spelling read, a second declaration of the name (in a helper
+    /// type, or in a branch the compiler skips) is seen as the second it is.
+    @Test func aSecondDeclarationIsSeenHoweverTheFirstIsSpelled() {
+        for source in ["struct Demo { @Param var a = false }\n@Param private(set) var a = false",
+                       "#if false\n@Param var a = false\n#endif\n@Param @MainActor var a = false"] {
+            let result = written(source, ("a", .boolean(true)))
+            #expect(result.text == source)
+            #expect(result.refused.map(\.reason) == [.ambiguous])
+        }
+    }
+
+    /// One name asked for twice (a parent and a child each keep a private
+    /// `same`) has no one value to write, and never becomes two edits of one place.
+    @Test func aNameGivenTwiceIsRefused() {
+        let source = "@Param var a = false; @Param var b = true; var c = 4"
+        let result = written(source, ("a", .boolean(true)), ("a", .boolean(true)))
+        #expect(result.text == source)
+        #expect(result.refused.map(\.reason) == [.ambiguous])
+    }
+
+    /// A member keeps the whole path its author wrote to reach it.
+    @Test func aNestedTypeKeepsItsWholePath() {
+        #expect(written("@Param var style = Sketch.Style.dots", ("style", .option("rings"))).text
+                    == "@Param var style = Sketch.Style.rings")
+        #expect(written("@Param var style = MyKit.Look.Style.dots", ("style", .option("rings"))).text
+                    == "@Param var style = MyKit.Look.Style.rings")
+        #expect(written("@Param var length: NoteLength = .half.dotted", ("length", .option("quarter"))).text
+                    == "@Param var length: NoteLength = .quarter")
+    }
+
+    /// A list whose length holds is changed number by number, so its line
+    /// breaks and its notes stay, and a period in a note decides nothing.
+    @Test func aListKeepsItsLayoutAndItsNotes() {
+        let whole = written("@Param(0...10) var a: [Int] = [1, // first.\n 2]", ("a", .numbers([2, 3])))
+        #expect(whole.text == "@Param(0...10) var a: [Int] = [2, // first.\n 3]")
+        let tall = written("@Param(0...1) var a: [Double] = [\n    0.2, // first\n    1.0,\n]",
+                           ("a", .numbers([0.5, 1])))
+        #expect(tall.text == "@Param(0...1) var a: [Double] = [\n    0.5, // first\n    1.0,\n]")
+        let longer = written("@Param(0...9) var a = [1, 2]", ("a", .numbers([1, 2, 3])))
+        #expect(longer.text == "@Param(0...9) var a = [1, 2, 3]")
+    }
+
+    /// A palette and a curve keep theirs the same way.
+    @Test func aPaletteAndACurveKeepTheirLayout() {
+        let inks = written("@Param var inks = Palette([\n    .red, // warm\n    .blue\n])",
+                           ("inks", .colors(stops: [.init(position: 0, color: .black),
+                                                    .init(position: 1, color: .white)], space: nil)))
+        #expect(inks.text == "@Param var inks = Palette([\n    Color(red: 0, green: 0, blue: 0), // warm\n"
+                    + "    Color(red: 1, green: 1, blue: 1)\n])")
+        let curve = written("@Param var falloff = ResponseCurve([(0, 1), // start\n    (1, 0)])",
+                            ("falloff", .curve([Vector2(0, 0.5), Vector2(1, 0.25)])))
+        #expect(curve.text == "@Param var falloff = ResponseCurve([(0, 0.5), // start\n    (1, 0.25)])")
+    }
+
+    /// `.init(…)` is a call like any other: one literal inside it moves, and
+    /// more than one value has no one place for the number.
+    @Test func anInitCallIsAWrapperToo() {
+        #expect(written("@Param(0...1) var opacity: Opacity = .init(0.5)", ("opacity", .number(0.75))).text
+                    == "@Param(0...1) var opacity: Opacity = .init(0.75)")
+        let tempo = "@Param(0...200) var beat: Tempo = .init(120, beatsPerBar: 3)"
+        let result = written(tempo, ("beat", .number(96)))
+        #expect(result.text == tempo)
+        #expect(result.written.isEmpty)
+    }
+
+    /// A type of your own that maps onto a color well or a pair of fields is
+    /// written as itself or not at all: the framework's own call over it would
+    /// change the property's type.
+    @Test func aTypeOfYourOwnIsNeverOverwrittenByAnother() {
+        for (source, value) in [
+            ("@Param var tint = Tint(.red)", ParamStored.color(red: 0, green: 1, blue: 0, alpha: 1)),
+            ("@Param var tint: Tint = .red", ParamStored.color(red: 0, green: 1, blue: 0, alpha: 1)),
+            ("@Param var anchor = Anchor(x: 1, y: 2)", ParamStored.vector(x: 3, y: 4)),
+        ] {
+            let name = source.contains("tint") ? "tint" : "anchor"
+            let result = written(source, (name, value))
+            #expect(result.text == source)
+            #expect(result.written.isEmpty)
+        }
+        #expect(written("@Param var tint: Color = .red", ("tint", .color(red: 0, green: 1, blue: 0, alpha: 1))).text
+                    == "@Param var tint: Color = Color(red: 0, green: 1, blue: 0)")
+    }
+
+    /// Text is escaped scalar by scalar: Swift counts a carriage return and a
+    /// line feed as one character, and a quote under an accent as one too.
+    @Test func textIsEscapedScalarByScalar() {
+        #expect(written("@Param var a = \"a\"", ("a", .text("b\r\nc"))).text == "@Param var a = \"b\\r\\nc\"")
+        #expect(written("@Param var a = \"a\"", ("a", .text("a\"\u{0301}b"))).text
+                    == "@Param var a = \"a\\\"\u{0301}b\"")
+        #expect(written("@Param var a = \"a\"", ("a", .text("x\u{0}y\u{1B}z"))).text
+                    == "@Param var a = \"x\\0y\\u{1B}z\"")
+    }
+
+    /// A raw string ends at its own pounds, whatever quotes it holds, and a
+    /// declaration quoted inside one is not a declaration.
+    @Test func aRawStringEndsAtItsPounds() {
+        #expect(written("@Param var a = #\"an \" ; b\"#", ("a", .text("c"))).text == "@Param var a = \"c\"")
+        let quoted = "let demo = #\"a \" @Param var a = false; \"#\n@Param var a = true"
+        #expect(written(quoted, ("a", .boolean(false))).text
+                    == "let demo = #\"a \" @Param var a = false; \"#\n@Param var a = false")
+    }
+
+    /// Observers after a value are not the value.
+    @Test func observersAfterAValueStay() {
+        let result = written("@Param(0...9) var n = 3 {\n        didSet { rebuild() }\n    }", ("n", .number(4)))
+        #expect(result.text == "@Param(0...9) var n = 4 {\n        didSet { rebuild() }\n    }")
+        let next = written("@Param(0...1) var x =\n        0.5", ("x", .number(0.25)))
+        #expect(next.text == "@Param(0...1) var x =\n        0.25")
+    }
+
+    /// A value of another kind than the one standing there is not written: the
+    /// text has changed since the sketch that holds the value was built.
+    @Test func aValueOfAnotherKindIsNotWritten() {
+        for (source, value) in [("@Param var a = true", ParamStored.number(9)),
+                                ("@Param(0...9) var a = 3", ParamStored.boolean(true)),
+                                ("@Param var a = \"hello\"", ParamStored.number(2)),
+                                ("@Param(0...9) var a = 3", ParamStored.text("hello"))] {
+            let result = written(source, ("a", value))
+            #expect(result.text == source)
+            #expect(result.written.isEmpty)
+        }
+    }
+
+    /// A number too large for an `Int`, or not a number at all, never stops
+    /// the process.
+    @Test func aNumberPastAnIntNeverTraps() {
+        #expect(written("@Param(0...Int.max) var n = 0", ("n", .number(Double(Int.max)))).text
+                    == "@Param(0...Int.max) var n = 9223372036854775807")
+        let source = "@Param(0...1) var a = 1.0"
+        for value in [Double.nan, .infinity, -.infinity] {
+            let result = written(source, ("a", .number(value)))
+            #expect(result.text == source)
+            #expect(result.written.isEmpty)
+        }
+        let whole = "@Param(0...1e21) var a = 1"
+        #expect(written(whole, ("a", .number(.infinity))).text == whole)
+    }
+
+    /// Every parameter left as it was is named, each with its reason.
+    @Test func everyRefusalIsSaid() {
+        let source = "@Param var a = side / 3\n@Param var b = other\n@Param(0...9) var c = 1.0"
+        let result = written(source, ("a", .number(1)), ("b", .number(2)), ("c", .number(3)))
+        let summary = ParamWrite.summary(of: result, in: "Sketch.swift")
+        #expect(summary.contains("side / 3"))
+        #expect(summary.contains("b is set to other"))
+    }
+
+    // MARK: What the sketch knows that the text does not say
+
+    private func written(_ source: String, _ value: ParamWrite.Value) -> ParamWrite.Result {
+        ParamWrite.writing(source, values: [value])
+    }
+
+    /// A choice is written as the member that holds it, which is not always its
+    /// name: a dotted quarter is `quarter.dotted`, and Letter is `usLetter`.
+    @Test func aChoiceIsWrittenAsTheMemberThatHoldsIt() {
+        let dotted = ParamWrite.Value(name: "length", stored: .option("dottedQuarter"),
+                                      member: .path("quarter.dotted"))
+        #expect(written("@Param var length: NoteLength = .eighth", dotted).text
+                    == "@Param var length: NoteLength = .quarter.dotted")
+        #expect(written("@Param var length = NoteLength.eighth", dotted).text
+                    == "@Param var length = NoteLength.quarter.dotted")
+        let letter = ParamWrite.Value(name: "sheet", stored: .option("letter"), member: .path("usLetter"))
+        #expect(written("@Param var sheet: PaperSize = .a4", letter).text == "@Param var sheet: PaperSize = .usLetter")
+    }
+
+    /// A value its menu does not hold reads as the menu's first entry, and that
+    /// entry is not what the sketch holds: nothing is written.
+    @Test func aChoiceOffItsMenuIsRefused() {
+        let source = "@Param var curve: Easing = .easeInCubic"
+        let result = written(source, ParamWrite.Value(name: "curve", stored: .option("linear"), member: .unnamed))
+        #expect(result.text == source)
+        #expect(result.refused.map(\.name) == ["curve"])
+        #expect(ParamWrite.sentence(for: result.refused[0], in: "Sketch.swift")
+                == "curve is set to a choice with no name in code, which has no name to write down.")
+    }
+
+    /// The built-in menus say how their own choices are written, and an enum
+    /// that describes itself in its own words has no name in code.
+    @Test @MainActor func theBuiltInMenusSayHowTheirChoicesAreWritten() {
+        func member<Value: ParamValue>(_ param: Param<Value>) -> ParamChoiceMember? {
+            (param as any ParamSourceSpelling).choiceMember
+        }
+        #expect(member(Param(wrappedValue: NoteLength.quarter.dotted)) == .path("quarter.dotted"))
+        #expect(member(Param(wrappedValue: NoteLength.eighth.triplet)) == .path("eighth.triplet"))
+        #expect(member(Param(wrappedValue: PaperSize.usLetter)) == .path("usLetter"))
+        #expect(member(Param(wrappedValue: PaperSize.a4)) == .path("a4"))
+        #expect(member(Param(wrappedValue: Easing.easeInCubic)) == .path("easeInCubic"))
+        #expect(member(Param(wrappedValue: Easing { $0 * $0 })) == .unnamed)
+        #expect(member(Param(wrappedValue: BlendMode.normal)) == nil)
+        #expect(member(Param(wrappedValue: Described.loud)) == .unnamed)
+        #expect(member(Param(wrappedValue: 3.0, 0...9)) == nil)
+        // Every name a roster spells for itself is one the roster holds.
+        for name in NoteLength.paramChoiceMembers.keys { #expect(NoteLength.paramChoices.contains { $0.name == name }) }
+        for name in PaperSize.paramChoiceMembers.keys { #expect(PaperSize.paramChoices.contains { $0.name == name }) }
+    }
+
+    /// A call that does not hold the literal it is given has no known spelling
+    /// for the value; one that does keeps its wrapper.
+    @Test func aCallThatDoesNotHoldItsLiteralIsRefused() {
+        let source = "@Param(0...100) var mix = Percent(50)"
+        let result = written(source, ParamWrite.Value(name: "mix", stored: .number(0.75), declared: .number(0.5)))
+        #expect(result.text == source)
+        #expect(result.refused == [.init(name: "mix", reason: .converted("Percent(50)"))])
+        let held = written("@Param(0...1) var veil = Opacity(0.5)",
+                           ParamWrite.Value(name: "veil", stored: .number(0.75), declared: .number(0.5)))
+        #expect(held.text == "@Param(0...1) var veil = Opacity(0.75)")
+        let said = written("@Param var title = Caption(\"hello\")",
+                           ParamWrite.Value(name: "title", stored: .text("bye"), declared: .text("hello")))
+        #expect(said.text == "@Param var title = Caption(\"bye\")")
+    }
+
+    /// The property's own type is what tells a color kept in a namespace from
+    /// a type of the author's own, where the text reads the same.
+    @Test func thePropertysTypeDecidesWhatIsAnOwnType() {
+        let green = ParamStored.color(red: 0, green: 1, blue: 0, alpha: 1)
+        let named = written("@Param var tint = Brand.primary",
+                            ParamWrite.Value(name: "tint", stored: green, typeName: "Color"))
+        #expect(named.text == "@Param var tint = Color(red: 0, green: 1, blue: 0)")
+        let own = "@Param var tint = Brand.primary"
+        let refused = written(own, ParamWrite.Value(name: "tint", stored: green, typeName: "Tint"))
+        #expect(refused.text == own)
+        #expect(refused.refused == [.init(name: "tint", reason: .ownType("Brand.primary"))])
+        // An `Int` is whole however its default is spelled.
+        let whole = written("@Param(0...9) var n: Int = .zero",
+                            ParamWrite.Value(name: "n", stored: .number(4), typeName: "Int"))
+        #expect(whole.text == "@Param(0...9) var n: Int = 4")
+        let list = written("@Param(0...9) var a = Array(repeating: 1, count: 2)",
+                           ParamWrite.Value(name: "a", stored: .numbers([2, 3]), typeName: "Array<Int>"))
+        #expect(list.text == "@Param(0...9) var a = [2, 3]")
+    }
+
+    /// What each refusal says is true of what stands there.
+    @Test func eachRefusalSaysWhatIsThere() {
+        func said(_ source: String, _ value: (name: String, stored: ParamStored)) -> String {
+            let result = written(source, value)
+            return result.refused.first.map { ParamWrite.sentence(for: $0, in: "Sketch.swift") } ?? "written"
+        }
+        #expect(said("@Param(0...9) let broken = 1.0\n@Param(0...9) var ok = 1.0", ("ok", .number(2)))
+                    == "Sketch.swift:1 has an @Param this could not read, so nothing was written. "
+                    + "Write it as @Param(…) var name = value.")
+        #expect(said("@Param var a = true", ("a", .number(9)))
+                    == "a is set to true in Sketch.swift, which is not the kind of value the sketch holds for it. "
+                    + "The text has changed since the sketch was built.")
+        #expect(said("@Param var tint = Tint(.red)", ("tint", .color(red: 0, green: 1, blue: 0, alpha: 1)))
+                    == "tint is set to Tint(.red), a type of your own, and the value has no way to be written as one.")
+        #expect(said("@Param(0...1) var a = 1.0", ("a", .number(.nan)))
+                    == "a holds a value that is not a number, so there is nothing to write.")
+        #expect(said("@Param var a: Bool; var b = false", ("a", .boolean(true)))
+                    == "a has no value written after its name, so there is nothing to replace.")
+        #expect(said("@Param(0...100) var a = 20.0 /* diameter */\n    / 2", ("a", .number(16)))
+                    == "a is set to 20.0 / 2, so there is no value to replace.")
+    }
+
+    // MARK: Where one rule meets another
+
+    /// A comment is a comment inside an interpolation too: a bracket in one
+    /// opens nothing, and the declarations after it are where they are.
+    @Test func aCommentInsideAnInterpolationOpensNothing() {
+        let source = """
+            final class Show: Sketch {
+                @Param var caption = "\\(1 /* ( */)"
+                @Param var lit = true
+                override func draw() { background(.white) }
+            }
+            """
+        let lit = written(source, ("lit", .boolean(false)))
+        #expect(lit.text == source.replacingOccurrences(of: "var lit = true", with: "var lit = false"))
+        // Text with a value worked into it is worked out, not written down.
+        let caption = written(source, ("caption", .text("new")))
+        #expect(caption.text == source)
+        #expect(caption.written.isEmpty)
+        let framed = "@Param var title = \"Frame \\(Config.start)\""
+        #expect(written(framed, ("title", .text("Frame 9"))).text == framed)
+    }
+
+    /// A string or a bracket left open leaves no telling where anything ends,
+    /// so nothing in the file is written, and the sentence names the line.
+    @Test func aFileWithSomethingLeftOpenIsNotWritten() {
+        for (source, line) in [
+            ("@Param var lit = true\n@Param var caption = \"\"\"\n    hello\nfunc draw() {}", 2),
+            ("@Param var lit = true\nfunc draw() {\n    drawCircle(1, 2, 3\n}", 3),
+            ("@Param var lit = true\nlet a = [1, 2\n/* never closed", 3),
+            ("@Param var lit = true\nlet a = [1, 2\nlet b = 3", 2),
+            ("@Param var lit = true\n}\n", 2),
+        ] {
+            let result = written(source, ("lit", .boolean(false)))
+            #expect(result.text == source)
+            #expect(result.refused == [.init(name: "lit", reason: .unfinished(line: line))], "\(source)")
+        }
+        let said = ParamWrite.sentence(for: .init(name: "lit", reason: .unfinished(line: 2)), in: "the code")
+        #expect(said == "the code:2 has a string, a comment, or a bracket with no match, "
+                + "so there is no telling where anything ends and nothing was written.")
+    }
+
+    /// A value in a list is the whole of what stands between its commas: a
+    /// note in the middle of one does not end it.
+    @Test func anItemWithANoteInItsMiddleIsOneItem() {
+        let bars = written("@Param(0...10) var bars: [Double] = [2.0 /* base */ + 1, 4.0]",
+                           ("bars", .numbers([6, 4])))
+        #expect(bars.text == "@Param(0...10) var bars: [Double] = [6.0, 4.0]")
+        let band = written("@Param(in: 0...10) var band = 1.0 /* low */ ... 5.0",
+                           ("band", .range(lower: 2, upper: 6)))
+        #expect(band.text == "@Param(in: 0...10) var band = 2.0...6.0")
+        // A note does not cut a value in two either: what runs a block of
+        // code after it is still part of it, and the whole is worked out.
+        let mapped = "@Param var tint = [Color.red].map /* adjust */ { $0.withAlpha(0.5) }[0]\nvar other = 1"
+        let tint = written(mapped, ("tint", .color(red: 0, green: 1, blue: 0, alpha: 1)))
+        #expect(tint.text == mapped)
+        #expect(tint.refused.map(\.reason)
+                    == [.computed("[Color.red].map { $0.withAlpha(0.5) }[0]")])
+    }
+
+    /// A list of whole numbers is one by its type, however an item is spelled.
+    @Test func aListOfIntsStaysOne() {
+        let result = written("@Param(0...10) var counts: [Int] = [Int.zero, 3]",
+                             ParamWrite.Value(name: "counts", stored: .numbers([2, 3]), typeName: "Array<Int>"))
+        #expect(result.text == "@Param(0...10) var counts: [Int] = [2, 3]")
+    }
+
+    /// Items are changed in place only where the item's form is the one this
+    /// writes: pairs of numbers for a curve, values with no label for a
+    /// palette. Anything else is written again whole, in the form that compiles.
+    @Test func itemsOfAnotherFormAreWrittenAgainWhole() {
+        let curve = written("@Param var falloff = ResponseCurve(points: [(Vector2(0, 0)), (Vector2(1, 1))])",
+                            ("falloff", .curve([Vector2(0, 1), Vector2(1, 0)])))
+        #expect(curve.text == "@Param var falloff = ResponseCurve([(0, 1), (1, 0)])")
+        let named = written("@Param var inks = Palette(named: \"sunset\")",
+                            ("inks", .colors(stops: [.init(position: 0, color: .black)], space: nil)))
+        #expect(named.text == "@Param var inks = Palette([Color(red: 0, green: 0, blue: 0)])")
+        // The shorter spellings of the same call keep their layout too.
+        let two = ParamStored.colors(stops: [.init(position: 0, color: .black), .init(position: 1, color: .white)],
+                                     space: nil)
+        let dotted = written("@Param var inks: Palette = .init([.red, // warm\n    .blue])", ("inks", two))
+        #expect(dotted.text == "@Param var inks: Palette = .init([Color(red: 0, green: 0, blue: 0), // warm\n"
+                    + "    Color(red: 1, green: 1, blue: 1)])")
+        let qualified = written("@Param var inks = Ollin.Palette([.red, // warm\n    .blue])", ("inks", two))
+        #expect(qualified.text == "@Param var inks = Ollin.Palette([Color(red: 0, green: 0, blue: 0), // warm\n"
+                    + "    Color(red: 1, green: 1, blue: 1)])")
+    }
+
+    /// The text is asked as well as the sketch: a declaration retyped since
+    /// the sketch was built is another kind of thing, whatever the sketch holds.
+    @Test func aDeclarationRetypedSinceTheSketchWasBuiltIsLeftAlone() {
+        let green = ParamStored.color(red: 0, green: 1, blue: 0, alpha: 1)
+        for source in ["@Param var ink: Bool = true", "@Param var ink = true", "@Param(0...9) var ink = 3.5",
+                       "@Param var ink = \"red\"", "@Param var ink: Bool = .random()"] {
+            let result = written(source, ParamWrite.Value(name: "ink", stored: green, typeName: "Color"))
+            #expect(result.text == source)
+            #expect(result.refused.map(\.reason) == [.otherKind(String(source.split(separator: "= ")[1]))])
+        }
+    }
+
+    /// One equal number does not say a call holds what it is given: at zero a
+    /// call that halves and one that keeps look the same. The standard
+    /// conversions are known to keep, whatever a range then does to the value.
+    @Test func zeroSaysNothingAboutACall() {
+        let share = "@Param(0...1) var share = Share(0)"
+        let refused = written(share, ParamWrite.Value(name: "share", stored: .number(0.75), declared: .number(0)))
+        #expect(refused.text == share)
+        #expect(refused.refused == [.init(name: "share", reason: .converted("Share(0)"))])
+        #expect(written("@Param(0...1) var gain = Double(0)",
+                        ParamWrite.Value(name: "gain", stored: .number(0.75), declared: .number(0))).text
+                    == "@Param(0...1) var gain = Double(0.75)")
+        // A default the range clamps is still held by a plain conversion.
+        #expect(written("@Param(0...1) var gain = Double(3)",
+                        ParamWrite.Value(name: "gain", stored: .number(0.5), declared: .number(1))).text
+                    == "@Param(0...1) var gain = Double(0.5)")
+        #expect(written("@Param(0...0.01) var eps = Double(1e-3)",
+                        ParamWrite.Value(name: "eps", stored: .number(0.002), declared: .number(0.001))).text
+                    == "@Param(0...0.01) var eps = Double(0.002)")
+    }
+
+    /// Brackets around a value are spacing: what stands inside them is what
+    /// is read, and they stay where they were.
+    @Test func bracketsAroundAValueAreReadThrough() {
+        let tempo = "@Param(0...200) var beat: Tempo = (Tempo(120, beatsPerBar: 3))"
+        let beat = written(tempo, ("beat", .number(96)))
+        #expect(beat.text == tempo)
+        #expect(beat.refused == [.init(name: "beat", reason: .wrapped("Tempo(120, beatsPerBar: 3)"))])
+        let half = "@Param(0...600) var half = (600.0 / 2)"
+        let sum = written(half, ("half", .number(80)))
+        #expect(sum.text == half)
+        #expect(sum.refused == [.init(name: "half", reason: .computed("600.0 / 2"))])
+        #expect(written("@Param var on = (true)", ("on", .boolean(false))).text == "@Param var on = (false)")
+        #expect(written("@Param(0...9) var n = ((3))", ("n", .number(4))).text == "@Param(0...9) var n = ((4))")
+    }
+
+    /// A value held in a namespace of the author's own is named there, not
+    /// written there: another member of the type is not a member of the namespace.
+    @Test func aChoiceKeptInANamespaceIsRefused() {
+        let source = "@Param var blend = House.ink"
+        let result = written(source, ParamWrite.Value(name: "blend", stored: .option("multiply"),
+                                                      typeName: "BlendMode"))
+        #expect(result.text == source)
+        #expect(result.refused == [.init(name: "blend", reason: .computed("House.ink"))])
+        #expect(written("@Param var style = Sketch.Style.dots",
+                        ParamWrite.Value(name: "style", stored: .option("rings"), typeName: "Style")).text
+                    == "@Param var style = Sketch.Style.rings")
+    }
+
+    /// The attribute spelled with its type is read like any other.
+    @Test func theAttributeWithItsTypeSpelledOutIsRead() {
+        #expect(written("@Param<Double>(0...1) var x = 0.1", ("x", .number(0.5))).text
+                    == "@Param<Double>(0...1) var x = 0.5")
+    }
+
+    // MARK: Uncertainty stops the write
+
+    /// Left open is left open, however the open thing happens to end: a string
+    /// whose last byte is an escaped quote, a comment whose inner note closed.
+    @Test func whatIsLeftOpenIsSeenHoweverItEnds() {
+        for (source, line) in [
+            ("@Param var lit = true\nlet s = \"abc\\\"\nfunc f() {}", 2),
+            ("@Param var lit = true\nlet s = \"abc #\nfunc f() {}", 2),
+            ("@Param var lit = true\nlet s = #\"abc\"\nfunc f() {}", 2),
+            ("@Param var lit = true\n/* a /* b */\nfunc f() {}", 2),
+        ] {
+            let result = written(source, ("lit", .boolean(false)))
+            #expect(result.text == source, "\(source)")
+            #expect(result.refused == [.init(name: "lit", reason: .unfinished(line: line))], "\(source)")
+        }
+        // And what is closed is closed: a quote escaped inside a finished
+        // string, a pound in one, a note inside a note.
+        let closed = "@Param var lit = true\nlet s = \"a\\\"b #\" /* a /* b */ c */\nfunc f() {}"
+        #expect(written(closed, ("lit", .boolean(false))).written == ["lit"])
+    }
+
+    /// A range whose dots end a line goes on to the next.
+    @Test func aRangeBrokenAfterItsDotsIsOneValue() {
+        let result = written("@Param(in: 0...10) var band = 1.0 /* low */ ...\n    5.0\nvar other = 1",
+                             ("band", .range(lower: 2, upper: 6)))
+        #expect(result.text == "@Param(in: 0...10) var band = 2.0...6.0\nvar other = 1")
+    }
+
+    /// A value made by running a block of code is worked out, whatever stands
+    /// inside the block.
+    @Test func aValueMadeByABlockIsWorkedOut() {
+        for source in ["@Param(0...200) var beat: Tempo = ({ Tempo(120, beatsPerBar: 3) }())",
+                       "@Param(0...1) var veil = { Opacity(0.5) }()"] {
+            let name = source.contains("beat") ? "beat" : "veil"
+            let result = written(source, (name, .number(0.75)))
+            #expect(result.text == source)
+            #expect(result.written.isEmpty)
+        }
+    }
+
+    /// A call holds its literal when the value that came of it is that
+    /// number, not one near it.
+    @Test func aCallHoldsItsLiteralExactlyOrNotAtAll() {
+        let source = "@Param(0...1) var share = Share(1e-10)"
+        let result = written(source, ParamWrite.Value(name: "share", stored: .number(0.75), declared: .number(1e-12)))
+        #expect(result.text == source)
+        #expect(result.refused == [.init(name: "share", reason: .converted("Share(1e-10)"))])
+    }
+
+    /// A list keeps the type of its numbers when it is written again whole.
+    @Test func aListWrittenAgainKeepsItsNumbersType() {
+        #expect(written("@Param(0...9) var a = Array(repeating: Double(1), count: 2)",
+                        ParamWrite.Value(name: "a", stored: .numbers([2, 3]), typeName: "Array<Double>")).text
+                    == "@Param(0...9) var a = [2.0, 3.0]")
+        #expect(written("@Param(0...Int.max) var a: [Int] = [1, 2]",
+                        ParamWrite.Value(name: "a", stored: .numbers([Double(Int.max), 2]), typeName: "Array<Int>")).text
+                    == "@Param(0...Int.max) var a: [Int] = [9223372036854775807, 2]")
+    }
+
+    /// A value is written only into the declaration the sketch was built
+    /// from. One that has been retyped, re-ranged, or reworded since holds
+    /// something the sketch's value may not mean, whatever it looks like.
+    @Test func aDeclarationChangedSinceTheSketchWasBuiltIsNotWritten() {
+        func saved(_ built: String, _ now: String, _ value: ParamWrite.Value) -> ParamWrite.Result {
+            ParamWrite.writing(now, values: [value], built: built)
+        }
+        let mode = ParamWrite.Value(name: "mode", stored: .option("multiply"), typeName: "BlendMode")
+        let retyped = saved("@Param var mode: BlendMode = .normal", "@Param var mode: StrokeCap = .butt", mode)
+        #expect(retyped.text == "@Param var mode: StrokeCap = .butt")
+        #expect(retyped.refused == [.init(name: "mode", reason: .changed)])
+        let whole = saved("@Param(0...1) var x = 0.5", "@Param(0...10) var x: Int = 5",
+                          ParamWrite.Value(name: "x", stored: .number(0.25), typeName: "Double"))
+        #expect(whole.text == "@Param(0...10) var x: Int = 5")
+        let ramp = saved("@Param var inks = Palette([.red])", "@Param var inks = Ramp([.red, .blue])",
+                         ParamWrite.Value(name: "inks", stored: .colors(stops: [.init(position: 0, color: .black)],
+                                                                        space: nil), typeName: "Palette"))
+        #expect(ramp.text == "@Param var inks = Ramp([.red, .blue])")
+        #expect(ParamWrite.sentence(for: retyped.refused[0], in: "the code")
+                == "mode is declared another way in the code than when the sketch was built, "
+                + "so the value the sketch holds may not be what the new line means. "
+                + "Save again once the sketch has been rebuilt from it.")
+
+        // The same declaration, wherever it now stands and whatever else changed.
+        let built = "@Param(0...1) var x = 0.5\nfunc draw() { drawCircle(1, 2, 3) }"
+        let edited = "// moved down\n\n@Param(0...1) var x = 0.5\nfunc draw() { drawCircle(4, 5, 6) }"
+        let kept = saved(built, edited, ParamWrite.Value(name: "x", stored: .number(0.25)))
+        #expect(kept.text == edited.replacingOccurrences(of: "= 0.5", with: "= 0.25"))
+        // With the text on stage known to be this one, what the text says of
+        // its own kind is not second-guessed.
+        let insets = "@Param<Insets>(0...100) var margin = 20"
+        #expect(saved(insets, insets, ParamWrite.Value(name: "margin", stored: .insets(top: 1, right: 2, bottom: 3, left: 4),
+                                                       typeName: "Insets")).text
+                    == "@Param<Insets>(0...100) var margin = Insets(top: 1, right: 2, bottom: 3, left: 4)")
+        let noted = "@Param var ink: Color /* the ink */ = .red"
+        #expect(saved(noted, noted, ParamWrite.Value(name: "ink", stored: .color(red: 0, green: 1, blue: 0, alpha: 1),
+                                                     typeName: "Color")).text
+                    == "@Param var ink: Color /* the ink */ = Color(red: 0, green: 1, blue: 0)")
+    }
+
     // MARK: The summary a host shows
 
     @Test func theSummaryCountsWhatLanded() {
@@ -413,4 +1028,11 @@ struct ParamWriteTests {
         let two = ParamWrite.Result(text: "", written: ["a", "b"], refused: [])
         #expect(ParamWrite.summary(of: two, in: "Sketch.swift") == "Saved 2 values into Sketch.swift.")
     }
+}
+
+/// An option that describes itself in words of its own, so what it stores is
+/// not a name the compiler knows.
+private enum Described: String, CaseIterable, ParamOption, CustomStringConvertible {
+    case quiet, loud
+    var description: String { self == .quiet ? "Quiet!" : "Loud!" }
 }

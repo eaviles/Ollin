@@ -43,6 +43,26 @@ struct SourcePickTests {
         return sketch
     }
 
+    /// The shapes a drawer remembers were recorded under the setting it had:
+    /// switched off and on again, they are an older frame's, and a host that
+    /// asks before the next frame is told nothing rather than something stale.
+    @Test func whatWasRememberedGoesWhenTrackingIsSwitched() throws {
+        let sketch = try run(TwoShapes())
+        #expect(sketch.sourcePick(at: Vector2(145, 200)) != nil)
+        sketch.tracksSourceSites = false
+        #expect(sketch.sourcePick(at: Vector2(145, 200)) == nil)
+        sketch.tracksSourceSites = true
+        #expect(sketch.sourcePick(at: Vector2(145, 200)) == nil)
+        // Set to what it already is, nothing is forgotten.
+        let kept = try run(TwoShapes())
+        kept.tracksSourceSites = true
+        #expect(kept.sourcePick(at: Vector2(145, 200)) != nil)
+        // And a drawer handed on to another sketch does not carry them.
+        let next = TwoShapes()
+        next.carryRun(from: kept)
+        #expect(next.sourcePick(at: Vector2(145, 200)) == nil)
+    }
+
     @Test func aClickFindsTheLineThatDrewTheShape() throws {
         let sketch = try run(TwoShapes())
         // Left of the rectangle's edge, so only the circle is there.

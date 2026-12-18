@@ -1118,8 +1118,9 @@ public struct ParametersListView: View {
 
     /// The actions under the cards: put the values you turned into the sketch
     /// that declared them, and put every parameter back to what it declares.
-    /// What a save says afterwards stays until the next press, since a
-    /// refusal names the parameter it could not write. It is a footer at the
+    /// What a save says afterwards names each parameter it could not write,
+    /// and stays until a value is turned or put back, since after that it
+    /// describes values that are no longer the ones showing. It is a footer at the
     /// end of the list: a rule sets it apart from the parameters above (it
     /// acts on all of them and is not one), the system's own push buttons sit
     /// centered under it, and it scrolls with the list rather than pinning,

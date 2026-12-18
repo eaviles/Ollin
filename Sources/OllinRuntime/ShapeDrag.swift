@@ -99,6 +99,17 @@ package final class ShapeDragController: ShapeDragging {
     @ObservationIgnored private let hostName: String
     @ObservationIgnored private var pick: SourcePick?
     @ObservationIgnored private var hovered: SourcePick?
+    /// The sketch each of those was picked from. A pick names a line of the
+    /// text that sketch was built from, so it is good for that sketch alone:
+    /// a reload that lands while a shape is held puts another sketch on
+    /// stage, built from other text, and the held pick's line means something
+    /// else there. Held weakly, so a sketch that is gone compares as gone
+    /// rather than as whatever was allocated where it stood.
+    @ObservationIgnored private weak var pickedFrom: Sketch?
+    @ObservationIgnored private weak var hoveredFrom: Sketch?
+    /// Where the pointer last was, so a shape can be found again under it
+    /// after the sketch has been rebuilt with the pointer still.
+    @ObservationIgnored private var lastPointer: Vector2?
     @ObservationIgnored private var gesture = Gesture.move
     @ObservationIgnored private var start = Vector2.zero
     @ObservationIgnored private var factor = Vector2(1, 1)
@@ -123,6 +134,7 @@ package final class ShapeDragController: ShapeDragging {
     }
 
     package func pointerHovered(at canvasPoint: Vector2) {
+        lastPointer = canvasPoint
         guard let sketch = session.currentSketch else { return }
         // A reload brings a new sketch that is not recording yet; arming it
         // here means the next frame answers, which is the next few
@@ -142,7 +154,7 @@ package final class ShapeDragController: ShapeDragging {
         if found == nil, let hovered, hovered.keepsHover(at: canvasPoint, slack: Self.grabRadius) {
             return
         }
-        show(found)
+        show(found, from: sketch)
     }
 
     package func dragBegan(at canvasPoint: Vector2) -> Bool {
@@ -150,14 +162,17 @@ package final class ShapeDragController: ShapeDragging {
         guard sketch.tracksSourceSites else { arm(true); return false }
         // A handle of the shape already outlined takes the press first.
         if let hovered, let handle = hovered.handle(at: canvasPoint, within: Self.grabRadius) {
-            begin(hovered, handle.kind == .resize ? .resize(handle) : .turn(handle), at: canvasPoint)
+            // The outlined shape is still the one picked from the sketch
+            // that outlined it, which may no longer be the one on stage.
+            begin(hovered, handle.kind == .resize ? .resize(handle) : .turn(handle), at: canvasPoint,
+                  from: hoveredFrom)
             return true
         }
         guard let found = sketch.sourcePick(at: canvasPoint) else {
             clear()
             return false                      // nothing here: leave the click alone
         }
-        begin(found, .move, at: canvasPoint)
+        begin(found, .move, at: canvasPoint, from: sketch)
         return true
     }
 
@@ -188,6 +203,10 @@ package final class ShapeDragController: ShapeDragging {
             if !modifierHeld { arm(false); clear() }
         }
         guard let pick else { return }
+        guard pickedFrom === session.currentSketch else {
+            say("The sketch was rebuilt while the shape was held, so the drag has nothing to write to. Drag again.")
+            return
+        }
         let wrote: Bool
         switch gesture {
         case .move:
@@ -218,7 +237,23 @@ package final class ShapeDragController: ShapeDragging {
     }
 
     package func reorderHovered(_ step: SourceReorderStep) -> Bool {
-        guard let hovered, !isDragging else { return false }
+        guard var hovered, !isDragging else { return false }
+        if hoveredFrom !== session.currentSketch {
+            // The outline is the last sketch's (a key pressed a second time,
+            // after the first one's rebuild landed, with the pointer still).
+            // Look again where the pointer is, in the sketch on stage now;
+            // one that has not drawn a tracked frame yet has nothing to say,
+            // and is asked to start.
+            guard let sketch = session.currentSketch, let point = lastPointer,
+                  sketch.tracksSourceSites, let found = sketch.sourcePick(at: point) else {
+                if session.currentSketch?.tracksSourceSites == false { arm(true) }
+                say("The sketch was rebuilt since this shape was outlined. Press again, or point at it again.")
+                clear()
+                return true
+            }
+            show(found, from: sketch)
+            hovered = found
+        }
         guard let source = read(hovered) else { return true }
         do {
             let moved = try SourceEdit.reordering(source.text, line: hovered.site.line,
@@ -282,16 +317,39 @@ package final class ShapeDragController: ShapeDragging {
                                   in: source.name))
                 return false
             }
+            // One parameter standing at both coordinates can take one distance
+            // only, and a drag asks it for two, a drag straight across
+            // included: the coordinate it does not move is a distance of none.
+            var asked: [String: Double] = [:]
+            for named in plan.names {
+                if let other = asked[named.name], abs(other - named.delta) > 1e-9 {
+                    say("\(source.name):\(pick.site.line) places this shape with \(named.name) both across "
+                        + "and down, so one drag cannot move it two ways.")
+                    return false
+                }
+                asked[named.name] = named.delta
+            }
+            // A name the drag does not move (the x of a drag straight down) is
+            // not turned, and is not marked as if it had been.
+            let moving = plan.names.filter { abs($0.delta) > 1e-9 }
             // Every name has to be a parameter before any of them moves, so a drag
             // that cannot be carried out whole changes nothing at all.
-            if let missed = plan.names.first(where: { parameter($0, pick: pick) == nil }) {
+            if let missed = moving.first(where: { parameter($0, pick: pick) == nil }) {
                 say(Self.sentence(for: .computed(argument: missed.name), at: pick.site.line,
                                   in: source.name))
                 return false
             }
-            for named in plan.names { setParameter(named, pick: pick) }
-            guard plan.text != source.text else { return !plan.names.isEmpty }
-            try session.writeSource(plan.text)
+            // Each parameter once, however many coordinates name it.
+            var distances: [String: SourceEdit.MovePlan.Named] = [:]
+            for named in moving where distances[named.name] == nil { distances[named.name] = named }
+            // The text first: a write that fails must leave the parameters as
+            // they were, or the drag would have half happened.
+            if plan.text != source.text { try session.writeSource(plan.text) }
+            for named in moving where distances[named.name] == named {
+                setParameter(named, pick: pick)
+                distances[named.name] = nil
+            }
+            guard plan.text != source.text else { return !moving.isEmpty }
             print("\(hostName): moved the shape at \(source.name):\(pick.site.line) ✓")
             return true
         } catch let failure as SourceEdit.Failure {
@@ -367,7 +425,7 @@ package final class ShapeDragController: ShapeDragging {
         case .alreadyAtTheEdge:
             return "\(file):\(line) is already at that end of its block; nothing to move it past."
         case .blockedBy(let statement):
-            return "\(file):\(line) cannot move past \(statement), which is not ink."
+            return "\(file):\(line) cannot move past \(statement), which is more than a line of ink."
         case .inkUnknown(let statement):
             return "\(file):\(line) would cross \(statement), and nothing above says what this shape was drawn with."
         case .notAlone(let text):
@@ -384,9 +442,11 @@ package final class ShapeDragController: ShapeDragging {
         isArmed = on
     }
 
-    private func begin(_ found: SourcePick, _ gesture: Gesture, at canvasPoint: Vector2) {
-        show(found)
+    private func begin(_ found: SourcePick, _ gesture: Gesture, at canvasPoint: Vector2,
+                       from sketch: Sketch?) {
+        show(found, from: sketch)
         pick = found
+        pickedFrom = sketch
         self.gesture = gesture
         start = canvasPoint
         offset = .zero
@@ -396,9 +456,10 @@ package final class ShapeDragController: ShapeDragging {
         isDragging = true
     }
 
-    private func show(_ found: SourcePick?) {
+    private func show(_ found: SourcePick?, from sketch: Sketch?) {
         guard let found else { clear(); return }
         hovered = found
+        hoveredFrom = sketch
         outline = found.outline
         handles = found.handles
         label = "\(found.site.fileName):\(found.site.line)"

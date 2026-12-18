@@ -174,10 +174,7 @@ extension SourceEdit {
         guard drawName(of: String(head.dropFirst(lead.count)) + "(") != nil else {
             throw Failure.notAlone(line: lines[first].trimmingCharacters(in: .whitespaces))
         }
-        let tail = String(decoding: bytes[(close + 1) ..< (last + 1 < lineStarts.count ? lineStarts[last + 1] - 1 : bytes.count)],
-                          as: UTF8.self)
-        let tailTrimmed = tail.trimmingCharacters(in: .whitespaces)
-        guard tailTrimmed.isEmpty || tailTrimmed.hasPrefix("//") else {
+        guard standsAlone(bytes, after: close, lineStarts: lineStarts, line: last) else {
             throw Failure.notAlone(line: lines[last].trimmingCharacters(in: .whitespaces))
         }
 
@@ -205,6 +202,15 @@ extension SourceEdit {
         }
         guard let neighbor else { throw Failure.alreadyAtTheEdge }
         let between = forward ? Array(items[(shape + 1) ..< neighbor]) : Array(items[(neighbor + 1) ..< shape])
+        // Ink set above the two shapes on a line that goes on to something
+        // else is ink this cannot read. Passing it by would have the move say
+        // the shape was drawn with whatever came before, or with the drawer's
+        // own start, and the shape would be repainted.
+        for item in items[..<max(shape, neighbor)] {
+            if case .other(let first, let last) = item, first == last, setsInkAmongOtherThings(lines[first]) {
+                throw Failure.inkUnknown(statement: lines[first].trimmingCharacters(in: .whitespaces))
+            }
+        }
 
         // The ink in force at a point in the block: kind to the line that set it.
         func ink(before itemIndex: Int) -> [String: String] {
@@ -483,21 +489,111 @@ extension SourceEdit {
                 at = scan
                 continue
             }
+            // A call is a shape or ink only when it is all its lines hold.
+            // Anything after its closing bracket but a note (a second
+            // statement behind a `;`) would travel with the line, so such a
+            // line is a statement like any other, and a move stops at it.
             if drawName(of: trimmed) != nil,
                let open = text.utf8.firstIndex(of: UInt8(ascii: "(")) {
                 let openByte = lineStarts[at] + text.utf8.distance(from: text.utf8.startIndex, to: open)
-                let last = closeParen(in: bytes, openParen: openByte).map(lineIndex) ?? at
-                items.append(.draw(first: at, last: max(at, last)))
-                at = max(at, last) + 1
+                let close = closeParen(in: bytes, openParen: openByte)
+                let last = max(at, close.map(lineIndex) ?? at)
+                if let close, standsAlone(bytes, after: close, lineStarts: lineStarts, line: last) {
+                    items.append(.draw(first: at, last: last))
+                } else {
+                    items.append(.other(first: at, last: last))
+                }
+                at = last + 1
                 continue
             }
-            if let kind = inkKind(of: trimmed) {
-                items.append(.ink(line: at, kind: kind)); at += 1; continue
+            if let kind = inkKind(of: trimmed),
+               let open = text.utf8.firstIndex(of: UInt8(ascii: "(")) {
+                let openByte = lineStarts[at] + text.utf8.distance(from: text.utf8.startIndex, to: open)
+                if let close = closeParen(in: bytes, openParen: openByte), lineIndex(close) == at,
+                   standsAlone(bytes, after: close, lineStarts: lineStarts, line: at) {
+                    items.append(.ink(line: at, kind: kind)); at += 1; continue
+                }
             }
             items.append(.other(first: at, last: at))
             at += 1
         }
         return items
+    }
+
+    /// Whether nothing stands on `line` after the bracket at `close` but
+    /// whitespace or a note.
+    private static func standsAlone(_ bytes: [UInt8], after close: Int,
+                                    lineStarts: [Int], line: Int) -> Bool {
+        let lineEnd = line + 1 < lineStarts.count ? lineStarts[line + 1] - 1 : bytes.count
+        var index = close + 1
+        var ended = false
+        while index < lineEnd {
+            if isSpace(bytes[index]) { index += 1; continue }
+            // A note of either kind. One between slashes and stars that runs
+            // on past the line belongs to the lines after it too, so the call
+            // is not alone on its own, and nothing may be set down after it.
+            if bytes[index] == UInt8(ascii: "/"), index + 1 < lineEnd,
+               bytes[index + 1] == UInt8(ascii: "/") || bytes[index + 1] == UInt8(ascii: "*") {
+                index = endOfComment(bytes, from: index)
+                if index > lineEnd { return false }
+                continue
+            }
+            // One `;` ends the call and adds nothing by itself.
+            if bytes[index] == UInt8(ascii: ";"), !ended {
+                ended = true
+                index += 1
+                continue
+            }
+            return false
+        }
+        return true
+    }
+
+    /// Whether a line sets ink and then goes on to something else behind a
+    /// `;`. Its ink cannot be read as the line's own, since the rest of the
+    /// line is not ink, so a move that has to say what a shape was drawn with
+    /// cannot say it from here.
+    private static func setsInkAmongOtherThings(_ line: String) -> Bool {
+        let bytes = Array(line.utf8)
+        var statements: [String] = []
+        var start = 0, index = 0, depth = 0
+        while index < bytes.count {
+            let byte = bytes[index]
+            if byte == UInt8(ascii: "\"") { index = endOfString(bytes, from: index); continue }
+            if byte == UInt8(ascii: "/"), index + 1 < bytes.count,
+               bytes[index + 1] == UInt8(ascii: "/") || bytes[index + 1] == UInt8(ascii: "*") {
+                index = endOfComment(bytes, from: index)
+                continue
+            }
+            if byte == UInt8(ascii: "(") || byte == UInt8(ascii: "[") || byte == UInt8(ascii: "{") {
+                depth += 1
+            } else if byte == UInt8(ascii: ")") || byte == UInt8(ascii: "]") || byte == UInt8(ascii: "}") {
+                depth -= 1
+            } else if byte == UInt8(ascii: ";"), depth == 0 {
+                statements.append(String(decoding: bytes[start ..< index], as: UTF8.self))
+                start = index + 1
+            }
+            index += 1
+        }
+        statements.append(String(decoding: bytes[min(start, bytes.count)...], as: UTF8.self))
+        // Each statement without the notes in front of it, so ink behind a
+        // note is still seen as ink.
+        let said = statements.map { statement -> String in
+            let bytes = Array(statement.utf8)
+            var start = 0
+            while start < bytes.count {
+                if isSpace(bytes[start]) { start += 1; continue }
+                if bytes[start] == UInt8(ascii: "/"), start + 1 < bytes.count,
+                   bytes[start + 1] == UInt8(ascii: "/") || bytes[start + 1] == UInt8(ascii: "*") {
+                    start = endOfComment(bytes, from: start)
+                    continue
+                }
+                break
+            }
+            return String(decoding: bytes[min(start, bytes.count)...], as: UTF8.self)
+                .trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+        return said.count > 1 && said.contains { inkKind(of: $0) != nil }
     }
 
     /// The byte index of the `)` closing the call whose `(` is at

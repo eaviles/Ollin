@@ -1092,10 +1092,26 @@ public protocol ParamChoices: ParamValue where Constraints == ParamMenuStyle {
     /// }
     /// ```
     static var paramChoiceGroups: [(title: String, names: [String])] { get }
+
+    /// How a choice is written in code, for the choices whose name is not the
+    /// member that holds them: the name, then what follows the type's dot. A
+    /// save from the inspector writes the choice into the sketch as that
+    /// member, and for a choice not listed here it writes the name itself, so
+    /// name each choice after its static member where you can and list the
+    /// rest. None by default.
+    ///
+    /// ```swift
+    /// static var paramChoiceMembers: [String: String] {
+    ///     ["dottedHalf": "half.dotted", "letter": "usLetter"]
+    /// }
+    /// ```
+    static var paramChoiceMembers: [String: String] { get }
 }
 
 public extension ParamChoices {
     static var paramChoiceGroups: [(title: String, names: [String])] { [] }
+
+    static var paramChoiceMembers: [String: String] { [:] }
 
     static func clamped(_ value: Self, by _: ParamMenuStyle) -> Self { value }
 
@@ -1232,6 +1248,13 @@ extension NoteLength: ParamChoices {
          ("dottedEighth", .eighth.dotted), ("eighth", .eighth),
          ("eighthTriplet", .eighth.triplet), ("sixteenth", .sixteenth)]
     }
+
+    /// The dotted lengths and the triplet are reached through the length they
+    /// are made from, which is how a save writes them.
+    public static var paramChoiceMembers: [String: String] {
+        ["dottedHalf": "half.dotted", "dottedQuarter": "quarter.dotted",
+         "dottedEighth": "eighth.dotted", "eighthTriplet": "eighth.triplet"]
+    }
 }
 
 // A frame rate is a menu of the rates a file is written at, slow to fast. The
@@ -1262,6 +1285,12 @@ extension PaperSize: ParamChoices {
         [("a0", .a0), ("a1", .a1), ("a2", .a2), ("a3", .a3),
          ("a4", .a4), ("a5", .a5), ("a6", .a6),
          ("letter", .usLetter), ("legal", .usLegal), ("tabloid", .usTabloid)]
+    }
+
+    /// The US sizes read by their bare names on the menu and are written by
+    /// the members that hold them.
+    public static var paramChoiceMembers: [String: String] {
+        ["letter": "usLetter", "legal": "usLegal", "tabloid": "usTabloid"]
     }
 }
 
@@ -1955,6 +1984,57 @@ extension Param: AnyParam {
     public func restore(_ stored: ParamStored) {
         guard let value = Value.restored(stored, keeping: wrappedValue) else { return }
         jump(to: value)
+    }
+}
+
+/// How a named choice is written in a sketch's source: the member that holds
+/// it, as it follows the type's dot (`rings`, `quarter.dotted`), or the fact
+/// that it has no name in code at all (a value off its menu, an enum that
+/// describes itself in words of its own).
+package enum ParamChoiceMember: Equatable, Sendable {
+    case path(String)
+    case unnamed
+}
+
+/// What a save into a sketch's source asks of a parameter beyond its payload:
+/// the payload its declaration gave, so a call around a literal can be checked
+/// to hold what it is given, and how its choice is written when it is one. A
+/// separate, package protocol, since it serves the live hosts and no sketch.
+package protocol ParamSourceSpelling {
+    /// The declared value in its persistable form.
+    var declaredStored: ParamStored { get }
+    /// How the current choice is written, or `nil` when the payload says it.
+    var choiceMember: ParamChoiceMember? { get }
+    /// The value's own type, as Swift names it: `Double`, `Color`, `Tint`.
+    var valueTypeName: String { get }
+}
+
+extension Param: ParamSourceSpelling {
+    package var declaredStored: ParamStored { Value.stored(declaredValue) }
+
+    package var valueTypeName: String { String(describing: Value.self) }
+
+    package var choiceMember: ParamChoiceMember? {
+        if let choices = Value.self as? any ParamChoices.Type {
+            return choices.member(holding: wrappedValue)
+        }
+        // An enum's payload is its case name unless the enum describes itself,
+        // and then the payload is that description and no name in code.
+        if Value.self is any ParamOption.Type, Value.self is any CustomStringConvertible.Type {
+            return .unnamed
+        }
+        return nil
+    }
+}
+
+extension ParamChoices {
+    /// The member that holds `value`: the roster's name for it, or the
+    /// spelling `paramChoiceMembers` gives that name. A value the roster does
+    /// not hold has none, whatever the menu shows in its place.
+    package static func member(holding value: Any) -> ParamChoiceMember {
+        guard let value = value as? Self,
+              let name = paramChoices.first(where: { $0.value == value })?.name else { return .unnamed }
+        return .path(paramChoiceMembers[name] ?? name)
     }
 }
 
