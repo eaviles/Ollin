@@ -221,16 +221,19 @@ struct LayerStyleTests {
         return worst
     }
 
-    @Test(.enabled(if: Snapshot.hasMetal), arguments: [(Vector2(7, -5), 6.0), (Vector2(-12, 9), 3.0), (Vector2(0, 0), 10.0)])
+    @Test(.enabled(if: Snapshot.hasMetal), arguments: [(Vector2(7, -5), 6.0), (Vector2(-12, 9), 3.0), (Vector2(0, 0), 10.0),
+                                                        (Vector2(40, -30), 1.0), (Vector2(-26, 24), 2.0)])
     func aDropShadowIsTheLayersGaussianMovedByItsOffset(offset: Vector2, radius: Double) throws {
         let shadowed = try Self.render(Box(ink: .black, filter: .dropShadow(offset: offset, radius: radius,
                                                                            color: .white)))
         #expect(shadowed.sum() > 100, "the shadow drew")
-        // The same blurred texture, moved a whole number of pixels: the same bytes.
-        let moved = try Self.render(ShadowReference(offset: offset, radius: radius, blurFirst: true))
-        #expect(worstDifference(shadowed, moved) < 1e-4, "against the blur moved")
-        // The box drawn at the offset and blurred there: the same up to the hardware
+        // The layer's blur, moved a whole number of pixels: the same up to the hardware
         // blur's own dependence on where a shape sits, a few half-float steps.
+        let moved = try Self.render(ShadowReference(offset: offset, radius: radius, blurFirst: true))
+        #expect(worstDifference(shadowed, moved) < 0.006, "against the blur moved")
+        // The box drawn at the offset and blurred there, which is what the filter does.
+        // A narrow blur wants an even offset here: a drawn corner's soft pixel is worked
+        // out two pixels at a time, and an odd one moves which two.
         let redrawn = try Self.render(ShadowReference(offset: offset, radius: radius, blurFirst: false))
         #expect(worstDifference(shadowed, redrawn) < 0.006, "against the box blurred at the offset")
     }

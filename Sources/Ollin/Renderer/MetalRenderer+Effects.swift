@@ -65,6 +65,7 @@ extension MetalRenderer {
         frameComputeUniforms = drawer.computeUniforms   // for user-shader ShaderInfo
         targetTexNext = 0
         filterTexNext = 0
+        filterTexFree.removeAll(keepingCapacity: true)
         fieldTexNext = 0
         satTexNext = 0
         targetDepthNext = 0
@@ -81,6 +82,11 @@ extension MetalRenderer {
         if !statefulEncodeIsRepeat {
             lastStatefulEncode = stamp
             statefulEncodeSerial &+= 1
+        }
+        // A history the sketch let go of takes its ring with it. Here, since a
+        // whole-frame filter can hold one on a frame that fills no layer.
+        if layerHistorySlots.contains(where: { $0.value.owner == nil }) {
+            layerHistorySlots = layerHistorySlots.filter { $0.value.owner != nil }
         }
     }
 
@@ -555,9 +561,6 @@ extension MetalRenderer {
         // What the sketch asked to read back, copied out now that every layer
         // and op has resolved, and delivered once the GPU is done with the frame.
         encodeLayerReadbacks(drawer, into: cb)
-        if layerHistorySlots.contains(where: { $0.value.owner == nil }) {
-            layerHistorySlots = layerHistorySlots.filter { $0.value.owner != nil }
-        }
         // Advance each feedback layer drawn this frame (its back becomes next frame's
         // front), then prune slots whose owner the sketch has released (live reload,
         // or a layer no longer held) so the map stays bounded.
@@ -605,12 +608,90 @@ extension MetalRenderer {
                                    pooled: Bool) -> MTLTexture {
         var current = resolved
         for filter in drawer.frameFilters {
-            if let out = applyFilter(filter, input: current, width: width, height: height,
-                                     scale: scale, into: cb, pooled: pooled) {
-                current = out
-            }
+            guard let out = applyFilter(filter, input: current, width: width, height: height,
+                                        scale: scale, into: cb, pooled: pooled),
+                  out !== current else { continue }
+            // Nothing reads the picture between two filters again, so the next one
+            // may be written into it.
+            if current !== resolved { releaseFilterTexture(current, pooled: pooled) }
+            current = out
         }
         return current
+    }
+
+    /// The whole-frame filters over a canvas that is kept (`noClear`), returning the
+    /// texture to show. The pile itself is only read, so what a filter makes of it is
+    /// never summed into the next frame. The passes keep the pile's own precision: a
+    /// long exposure holds more light than a half float can.
+    func applyFrameFilters(_ drawer: Drawer, overPile pile: MTLTexture,
+                           width: Int, height: Int, scale: Double,
+                           into cb: MTLCommandBuffer, pooled: Bool) -> MTLTexture {
+        filterChainFormat = pile.pixelFormat == linearFormat ? nil : pile.pixelFormat
+        defer { filterChainFormat = nil }
+        return applyFrameFilters(drawer, resolved: pile, width: width, height: height,
+                                 scale: scale, into: cb, pooled: pooled)
+    }
+
+    /// Blur `source` into `output` with the hardware Gaussian. `sigma` is in texels
+    /// (`LayerMeasure.sigma`). `open` reads nothing past the texture's edge, which is
+    /// right for light and for a shadow (a mark leaving the layer takes its spread
+    /// with it); without it the border runs on, which is right for a picture.
+    private func encodeGaussian(_ source: MTLTexture, into output: MTLTexture, sigma: Double,
+                                open: Bool, in cb: MTLCommandBuffer) {
+        let blur = MPSImageGaussianBlur(device: device, sigma: Float(sigma))
+        blur.edgeMode = open ? .zero : .clamp
+        blur.encode(commandBuffer: cb, sourceTexture: source, destinationTexture: output)
+    }
+
+    /// The alpha of `input`, moved by `move` texels and blurred where it lands, with
+    /// nothing past the layer's edge. What the move carries over an edge still spreads
+    /// back, so the texture has room past the layer on the side it moves toward
+    /// (`ollin_fx_shadow` finds the layer in it by the sizes): as far as the blur
+    /// reaches or the move goes, in steps, so an offset that eases keeps its texture.
+    /// It stops at the layer's own side again or 1024 texels, whichever is more, which
+    /// cuts only a shadow blurred by a third of the layer and moved past all of it. The
+    /// side is told from the numbers the shader is handed. The kernel has an offset of
+    /// its own, which puts a narrow blur in the wrong place (measured 2026-12-18), so a
+    /// pass moves it.
+    private func encodeMovedBlur(of input: MTLTexture, sigma: Double, movedBy move: Vector2,
+                                 into cb: MTLCommandBuffer, pooled: Bool) -> MTLTexture? {
+        func room(_ side: Int, _ move: Float) -> Int {
+            let reach = min(Double(abs(move)), 3 * sigma)
+            guard reach > 0 else { return 0 }
+            return max(0, min(Int((reach / 64).rounded(.up)) * 64, max(side, 1024), 16_384 - side))
+        }
+        let x = Float(move.x), y = Float(move.y)
+        let across = room(input.width, x), down = room(input.height, y)
+        guard let blurred = acquireFilterTexture(width: input.width + across, height: input.height + down,
+                                                 pooled: pooled) else { return nil }
+        guard x != 0 || y != 0 else {
+            encodeGaussian(input, into: blurred, sigma: sigma, open: true, in: cb)
+            return blurred
+        }
+        guard let carried = acquireFilterTexture(width: input.width + across, height: input.height + down,
+                                                 pooled: pooled) else { return nil }
+        encodeEffectFragment("ollin_fx_carry", inputs: [input], output: carried,
+                             params: [SIMD4(x, y, x < 0 ? Float(across) : 0, y < 0 ? Float(down) : 0)], into: cb)
+        encodeGaussian(carried, into: blurred, sigma: sigma, open: true, in: cb)
+        releaseFilterTexture(carried, pooled: pooled)
+        return blurred
+    }
+
+    /// A glow: the part of `input` over `threshold`, blurred by `sigma` texels and
+    /// handed to `combine` beside the input. The bright part is read for the last
+    /// time by the blur, so the result is written over it, and the blurred one goes
+    /// back to the pool: a glow holds its result and nothing else.
+    private func encodeGlow(of input: MTLTexture, threshold: Double, sigma: Double,
+                            combine: String, params: [SIMD4<Float>], width: Int, height: Int,
+                            into cb: MTLCommandBuffer, pooled: Bool) -> MTLTexture? {
+        guard let bright = acquireFilterTexture(width: width, height: height, pooled: pooled),
+              let blurred = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
+        encodeEffectFragment("ollin_fx_brightpass", inputs: [input], output: bright,
+                             params: [SIMD4(Float(threshold), 0, 0, 0)], into: cb)
+        encodeGaussian(bright, into: blurred, sigma: sigma, open: true, in: cb)
+        encodeEffectFragment(combine, inputs: [input, blurred], output: bright, params: params, into: cb)
+        releaseFilterTexture(blurred, pooled: pooled)
+        return bright
     }
 
     /// Encode one pass described as data (`EffectPass`): its layers bound in
@@ -673,17 +754,14 @@ extension MetalRenderer {
             case .field(let field):
                 prepared = measuredDistanceField(of: input, field, width: width, height: height,
                                                  into: cb, pooled: pooled)
-            case .blur(let sigma):
-                prepared = acquireFilterTexture(width: width, height: height, pooled: pooled)
-                if let prepared {
-                    let blur = MPSImageGaussianBlur(device: device, sigma: Float(sigma))
-                    blur.edgeMode = .clamp
-                    blur.encode(commandBuffer: cb, sourceTexture: input, destinationTexture: prepared)
-                }
+            case let .blur(sigma, move):
+                prepared = encodeMovedBlur(of: input, sigma: sigma, movedBy: move, into: cb, pooled: pooled)
             }
             guard let prepared else { return nil }
-            return encodeSinglePass(styled.pass, layers: [input, prepared], width: width, height: height,
-                                    into: cb, pooled: pooled)
+            let output = encodeSinglePass(styled.pass, layers: [input, prepared], width: width, height: height,
+                                          into: cb, pooled: pooled)
+            if case .blur = styled.preparation { releaseFilterTexture(prepared, pooled: pooled) }
+            return output
         }
         // One fragment pass into a fresh output texture (the common shape).
         func pass(_ fragment: String, _ inputs: [MTLTexture], _ params: [SIMD4<Float>]) -> MTLTexture? {
@@ -698,8 +776,13 @@ extension MetalRenderer {
         switch filter.kind {
         case let .shader(shader):
             guard let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
-            encodeUserShader(shader, variant: .filter, inputs: [input], output: output,
-                             width: width, height: height, scale: scale, into: cb)
+            // One that does not compile leaves the picture as it came. Its output was
+            // never written, and holds whatever an earlier pass left there.
+            guard encodeUserShader(shader, variant: .filter, inputs: [input], output: output,
+                                   width: width, height: height, scale: scale, into: cb) else {
+                releaseFilterTexture(output, pooled: pooled)
+                return input
+            }
             return output
         case let .slitScan(history, delay):
             // The layer joins the ring once a frame (a second scan of the same
@@ -749,36 +832,17 @@ extension MetalRenderer {
             return output
         case .gaussianBlur(let radius):
             guard let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
-            let blur = MPSImageGaussianBlur(device: device, sigma: Float(max(0.1, measure.inTexels(radius))))
-            blur.edgeMode = .clamp
-            blur.encode(commandBuffer: cb, sourceTexture: input, destinationTexture: output)
+            encodeGaussian(input, into: output, sigma: measure.sigma(radius), open: false, in: cb)
             return output
         case .bloom(let threshold, let intensity, let radius):
-            guard let bright = acquireFilterTexture(width: width, height: height, pooled: pooled),
-                  let blurred = acquireFilterTexture(width: width, height: height, pooled: pooled),
-                  let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
-            // Bright-pass → blur → add the glow back onto the original.
-            encodeEffectFragment("ollin_fx_brightpass", inputs: [input], output: bright,
-                                 params: [f(threshold, 0, 0, 0)], into: cb)
-            let blur = MPSImageGaussianBlur(device: device, sigma: Float(max(0.1, measure.inTexels(radius))))
-            blur.edgeMode = .clamp
-            blur.encode(commandBuffer: cb, sourceTexture: bright, destinationTexture: blurred)
-            encodeEffectFragment("ollin_fx_bloom_combine", inputs: [input, blurred], output: output,
-                                 params: [f(intensity, 0, 0, 0)], into: cb)
-            return output
+            return encodeGlow(of: input, threshold: threshold, sigma: measure.sigma(radius),
+                              combine: "ollin_fx_bloom_combine", params: [f(intensity, 0, 0, 0)],
+                              width: width, height: height, into: cb, pooled: pooled)
         case let .halation(threshold, radius, tint, amount):
-            guard let bright = acquireFilterTexture(width: width, height: height, pooled: pooled),
-                  let blurred = acquireFilterTexture(width: width, height: height, pooled: pooled),
-                  let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
             // The same bright pass and blur as bloom; the add-back is the film's.
-            encodeEffectFragment("ollin_fx_brightpass", inputs: [input], output: bright,
-                                 params: [f(threshold, 0, 0, 0)], into: cb)
-            let blur = MPSImageGaussianBlur(device: device, sigma: Float(max(0.1, measure.inTexels(radius))))
-            blur.edgeMode = .clamp
-            blur.encode(commandBuffer: cb, sourceTexture: bright, destinationTexture: blurred)
-            encodeEffectFragment("ollin_fx_halation_combine", inputs: [input, blurred], output: output,
-                                 params: [f(amount, 0, 0, 0), tint], into: cb)
-            return output
+            return encodeGlow(of: input, threshold: threshold, sigma: measure.sigma(radius),
+                              combine: "ollin_fx_halation_combine", params: [f(amount, 0, 0, 0), tint],
+                              width: width, height: height, into: cb, pooled: pooled)
 
         case let .softProof(lut, warning, amount):
             // A printing condition whose profiles could not be read leaves the
@@ -1752,8 +1816,11 @@ extension MetalRenderer {
         switch op.kind {
         case let .shader(shader):
             guard let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
-            encodeUserShader(shader, variant: .combine, inputs: [base, aux], output: output,
-                             width: width, height: height, scale: scale, into: cb)
+            guard encodeUserShader(shader, variant: .combine, inputs: [base, aux], output: output,
+                                   width: width, height: height, scale: scale, into: cb) else {
+                releaseFilterTexture(output, pooled: pooled)
+                return base
+            }
             return output
         case .mask, .displace, .lineIntegralConvolution, .disperse, .mix, .paintMix, .anaglyph, .wipe:
             return nil   // encoded from `singlePass` above
@@ -2960,8 +3027,17 @@ extension MetalRenderer {
                                  width: Int, height: Int, scale: Double,
                                  into cb: MTLCommandBuffer) {
         if case let .shader(shader) = generator.kind {
-            encodeUserShader(shader, variant: .generator, inputs: [], output: output,
-                             width: width, height: height, scale: scale, into: cb)
+            // One that does not compile makes nothing. Its layer is emptied, since the
+            // texture holds whatever an earlier pass left in it.
+            if !encodeUserShader(shader, variant: .generator, inputs: [], output: output,
+                                 width: width, height: height, scale: scale, into: cb) {
+                let pass = MTLRenderPassDescriptor()
+                pass.colorAttachments[0].texture = output
+                pass.colorAttachments[0].loadAction = .clear
+                pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+                pass.colorAttachments[0].storeAction = .store
+                countedEncoder(cb, pass)?.endEncoding()
+            }
             return
         }
         // Every pattern is one fragment pass described as data (the same
@@ -3015,18 +3091,19 @@ extension MetalRenderer {
     /// is told the layer as it is kept (`resolution`) and one canvas pixel in its
     /// own coordinates (`pixel`, the measure every built-in pass steps by), so
     /// which of the two it measures with is the shader's choice.
+    @discardableResult
     private func encodeUserShader(_ shader: Shader, variant: UserShaderVariant,
                                   inputs: [MTLTexture], output: MTLTexture,
                                   width: Int, height: Int, scale: Double = 1,
                                   into cb: MTLCommandBuffer,
                                   format: MTLPixelFormat? = nil,
                                   sampler: MTLSamplerState? = nil,
-                                  extraRows: [SIMD4<Float>] = []) {
+                                  extraRows: [SIMD4<Float>] = []) -> Bool {
         let format = format ?? (output.pixelFormat == linearFormat ? nil : output.pixelFormat)
         let (state, hash) = userShaderState(for: shader, variant: variant, format: format)
         guard let state else {
             reportUserShaderError(hash)
-            return
+            return false
         }
 
         let pixel = LayerMeasure(width: width, height: height, scale: scale).pixel
@@ -3046,7 +3123,7 @@ extension MetalRenderer {
         pass.colorAttachments[0].texture = output
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
-        guard let enc = countedEncoder(cb, pass) else { return }
+        guard let enc = countedEncoder(cb, pass) else { return false }
         enc.setRenderPipelineState(state)
         for (i, tex) in inputs.enumerated() { enc.setFragmentTexture(tex, index: i) }
         enc.setFragmentSamplerState(sampler ?? imageSampler, index: 0)
@@ -3054,6 +3131,7 @@ extension MetalRenderer {
         enc.setFragmentBytes(&u, length: MemoryLayout<OllinShaderUniforms>.stride, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
+        return true
     }
 
     /// Draw one stroke medium's run (its pipeline already set, its vertex pairs
@@ -3601,8 +3679,11 @@ extension MetalRenderer {
                               format: MTLPixelFormat? = nil) -> MTLTexture? {
         let format = format ?? filterChainFormat ?? linearFormat
         guard pooled else { return makeFilterTexture(width: width, height: height, format: format) }
-        let slot = filterTexNext; filterTexNext += 1
         var pool = filterTexPool[frameIndex]
+        if let free = filterTexFree.lastIndex(where: {
+            pool[$0].w == width && pool[$0].h == height && pool[$0].format == format
+        }) { return pool[filterTexFree.remove(at: free)].tex }
+        let slot = filterTexNext; filterTexNext += 1
         if slot < pool.count, pool[slot].w == width, pool[slot].h == height,
            pool[slot].format == format { return pool[slot].tex }
         guard let tex = makeFilterTexture(width: width, height: height, format: format) else { return nil }
@@ -3610,6 +3691,17 @@ extension MetalRenderer {
         if slot < pool.count { pool[slot] = entry } else { pool.append(entry) }
         filterTexPool[frameIndex] = pool
         return tex
+    }
+
+    /// Hand a filter texture back before the frame ends, for a later pass of the same
+    /// frame to write. Only for one nothing encoded after this reads: the passes run in
+    /// the order they are encoded, so what is written next cannot reach what was read
+    /// before. A texture the pool did not give out is left alone.
+    func releaseFilterTexture(_ texture: MTLTexture, pooled: Bool) {
+        guard pooled,
+              let slot = filterTexPool[frameIndex].firstIndex(where: { $0.tex === texture }),
+              slot < filterTexNext, !filterTexFree.contains(slot) else { return }
+        filterTexFree.append(slot)
     }
 
     /// One of the `rg32Float` scratch textures a measured distance field floods through.

@@ -490,7 +490,8 @@ fragment float4 ollin_fx_bloom_combine(PresentOut in [[stage_in]],
 // the bright pass is empty the halo is exactly zero and the input passes
 // through byte for byte, which is what lets a frame with no highlight in it
 // go untouched. Alpha grows with the halo's own, as bloom's does, so a halo on
-// a transparent layer composites.
+// a transparent layer composites, and only by the share of it the tint lights
+// (params[1].w, its brightest channel): a halo with no light in it covers nothing.
 fragment float4 ollin_fx_halation_combine(PresentOut in [[stage_in]],
                                           texture2d<float> base [[texture(0)]],
                                           texture2d<float> glow [[texture(1)]],
@@ -503,7 +504,7 @@ fragment float4 ollin_fx_halation_combine(PresentOut in [[stage_in]],
     float3 room = 1.0 - clamp(b.rgb, 0.0, 1.0);
     float key = clamp(max(b.r, max(b.g, b.b)), 0.0, 1.0);
     return float4(b.rgb + g.rgb * tint * amount * room,
-                  min(1.0, b.a + g.a * amount * (1.0 - key)));
+                  min(1.0, b.a + g.a * amount * params[1].w * (1.0 - key)));
 }
 
 // A stored value as the number a sketch wrote for it, and back. A layer holds
@@ -3162,11 +3163,29 @@ static inline float ollin_varblur_sigma(float2 px, float4 head, float4 shape) {
     return radius * saturate((s - shape.y) / max(shape.z - shape.y, 1e-4));
 }
 
-// varblur: one direction of a Gaussian whose sigma varies over the layer, run
-// across and then down. A pixel whose sigma is zero is its own texel read at
-// its center, so the band a tilt-shift keeps in focus comes through byte for
-// byte. params[0], params[1]: as `ollin_varblur_sigma`; params[2].x: 0 runs
-// across, 1 runs down.
+// varblur: one direction of a Gaussian whose sigma varies over the layer. The
+// sigma is constant along the lines square to the way it grows, and the order of
+// the two passes rests on that: the first runs along the growth, each pixel with
+// its own sigma, and the second runs along those lines, where every row it
+// gathers was blurred by the sigma it uses itself. The other way round, a pixel
+// where the blur is full gathers rows the first pass left sharper. A pixel whose
+// sigma is zero is its own texel read at its center, so the band a tilt-shift
+// keeps in focus comes through byte for byte. params[0], params[1]: as
+// `ollin_varblur_sigma`; params[2].x: 0 the first pass, 1 the second. The direction
+// is worked out here from the angle, so a page that eases the angle between two
+// frames turns the passes with it.
+static inline float2 ollin_varblur_direction(float4 head, float4 shape, float pass) {
+    float angle = head.x < 0.5 ? shape.y : shape.x;
+    float2 d = float2(cos(angle), sin(angle));
+    // An angle along an axis is that axis, so the taps land on the texels' middles.
+    if (abs(d.x) < 1e-6) { d.x = 0.0; }
+    if (abs(d.y) < 1e-6) { d.y = 0.0; }
+    float2 square = float2(-d.y, d.x);
+    // A tilt-shift's angle is its focus line's, and the blur grows square to it.
+    bool along = head.x < 0.5 ? pass > 0.5 : pass < 0.5;
+    return along ? d : square;
+}
+
 fragment float4 ollin_fx_varblur(PresentOut in [[stage_in]],
                                  texture2d<float> src [[texture(0)]],
                                  sampler samp [[sampler(0)]],
@@ -3175,15 +3194,25 @@ fragment float4 ollin_fx_varblur(PresentOut in [[stage_in]],
     float sigma = ollin_varblur_sigma(in.uv * size, params[0], params[1]);
     float4 center = src.sample(samp, in.uv, level(0.0));
     if (sigma < 0.05) return center;
-    float2 step = params[2].x < 0.5 ? float2(1.0 / size.x, 0.0) : float2(0.0, 1.0 / size.y);
-    int taps = min(int(ceil(3.0 * sigma)), 240);
+    float2 direction = ollin_varblur_direction(params[0], params[1], params[2].x);
+    float2 step = direction / size;
+    // Out to three sigma. Along a row or a column two texels go to a tap: one read
+    // between them, nearer the one that weighs more, is the pair weighed by the
+    // Gaussian. On a slant every tap already falls between texels, and reading pairs
+    // there steps over fine detail, so it takes them one by one. The limit is a full
+    // blur on a layer kept at four times its size.
+    bool straight = direction.x == 0.0 || direction.y == 0.0;
+    int stride = straight ? 2 : 1;
+    int reach = min(int(ceil(3.0 * sigma)), 960);
     float4 sum = center;
     float weight = 1.0;
     float k = -0.5 / (sigma * sigma);
-    for (int i = 1; i <= taps; i++) {
-        float w = exp(k * float(i * i));
-        sum += w * (src.sample(samp, clamp(in.uv + step * float(i), 0.0, 1.0), level(0.0))
-                  + src.sample(samp, clamp(in.uv - step * float(i), 0.0, 1.0), level(0.0)));
+    for (int i = 1; i <= reach; i += stride) {
+        float far = straight ? exp(k * float(2 * i + 1)) : 0.0;
+        float at = float(i) + far / (1.0 + far);
+        float w = exp(k * float(i * i)) * (1.0 + far);
+        sum += w * (src.sample(samp, clamp(in.uv + step * at, 0.0, 1.0), level(0.0))
+                  + src.sample(samp, clamp(in.uv - step * at, 0.0, 1.0), level(0.0)));
         weight += 2.0 * w;
     }
     return sum / weight;
@@ -3822,9 +3851,9 @@ fragment float4 ollin_fx_bevel(PresentOut in [[stage_in]],
     return ollin_style_inside(out, params[3].rgb, away * params[3].a);
 }
 
-// The alpha of the blurred layer at pixel position `q` (pixel units, y down), read
-// bilinearly from four texels with nothing past the border, so a whole-pixel offset lands
-// on one texel exactly and the shadow slides off the canvas rather than smearing its edge.
+// The alpha of a layer at pixel position `q` (pixel units, y down), read bilinearly from
+// four texels with nothing past the border, so a whole-pixel offset lands on one texel
+// exactly and a shadow slides off the canvas rather than smearing its edge.
 static inline float ollin_style_alpha_at(texture2d<float> t, float2 q) {
     float2 g = q - 0.5;
     float2 base = floor(g);
@@ -3843,7 +3872,18 @@ static inline float ollin_style_alpha_at(texture2d<float> t, float2 q) {
     return a;
 }
 
-// Shadow: the layer's blurred alpha, moved by `offset` pixels and painted. A drop shadow
+// Carry: a layer's alpha moved by `offset` pixels, for a shadow to blur where it lands. The
+// texture written may have room before the layer's first column and row, `origin` texels of it.
+// params[0] = (offset x, offset y, origin x, origin y)
+fragment float4 ollin_fx_carry(PresentOut in [[stage_in]],
+                               texture2d<float> src [[texture(0)]],
+                               constant float4 *params [[buffer(0)]]) {
+    return float4(0.0, 0.0, 0.0, ollin_style_alpha_at(src, in.position.xy - params[0].zw - params[0].xy));
+}
+
+// Shadow: the layer's alpha, moved by `offset` pixels and blurred there, then painted. The
+// blurred texture may be larger than the layer, with its room on the side the shadow moves
+// toward, so a shadow that moves left or up finds the layer past that room. A drop shadow
 // lies under the layer; an inner shadow is the same blur read the other way round (what
 // the layer does not cover, blurred and moved), held inside the layer.
 // params[0] = (offset x, offset y, inside 0/1, -); params[1] = paint (linear rgb, opacity)
@@ -3853,7 +3893,11 @@ fragment float4 ollin_fx_shadow(PresentOut in [[stage_in]],
                                 constant float4 *params [[buffer(0)]]) {
     uint2 p = uint2(in.position.xy);
     float4 c = src.read(p);
-    float a = ollin_style_alpha_at(blurred, in.position.xy - params[0].xy);
+    int2 room = int2(int(blurred.get_width()), int(blurred.get_height()))
+              - int2(int(src.get_width()), int(src.get_height()));
+    if (params[0].x >= 0.0) { room.x = 0; }
+    if (params[0].y >= 0.0) { room.y = 0; }
+    float a = blurred.read(p + uint2(room)).a;
     bool inside = params[0].z > 0.5;
     float3 paint = params[1].rgb;
     if (inside) { return ollin_style_inside(c, paint, (1.0 - a) * params[1].a); }

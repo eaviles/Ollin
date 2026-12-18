@@ -1121,26 +1121,37 @@ struct WebShaders {
     /// The page's Gaussian blur, one direction per pass: the taps out to three
     /// and a half sigma, each weighed by the Gaussian and the whole normalized
     /// by the sum, over a layer clamped at its edges, the way the Mac's kernel
-    /// reads. Measured against the Mac on a one-pixel line: the profile is the
+    /// reads, or with nothing past them where `open` is 1 (light and shadows,
+    /// which leave with the mark that makes them). `from` is where a pixel reads
+    /// its middle tap, away from itself when the picture is moved while it is
+    /// blurred. Measured against the Mac on a one-pixel line: the profile is the
     /// same normalized Gaussian to within a level or two out past three sigma.
     static let blurFragment = """
     #version 300 es
     precision highp float;
     uniform sampler2D src;
-    uniform vec2 step;
+    uniform vec2 along;
+    uniform vec2 from;
     uniform float sigma;
+    uniform float open;
     in vec2 uv;
     out vec4 fragColor;
+    vec4 tap(vec2 at) {
+        vec2 size = vec2(textureSize(src, 0));
+        vec2 on = clamp(at * size + 0.5, 0.0, 1.0) * clamp((1.0 - at) * size + 0.5, 0.0, 1.0);
+        return texture(src, at) * mix(1.0, on.x * on.y, open);
+    }
     void main() {
-        vec2 q = vec2(uv.x, 1.0 - uv.y);
+        vec2 q = vec2(uv.x, 1.0 - uv.y) + from;
         int radius = int(ceil(sigma * 3.5));
         float twoSigma2 = 2.0 * sigma * sigma;
-        vec4 sum = texture(src, q);
+        vec4 sum = tap(q);
         float weight = 1.0;
         for (int i = 1; i <= radius; i++) {
-            float w = exp(-float(i * i) / twoSigma2);
-            vec2 d = step * float(i);
-            sum += (texture(src, q + d) + texture(src, q - d)) * w;
+            float at = float(i);
+            float w = exp(-at * at / twoSigma2);
+            vec2 d = along * float(i);
+            sum += (tap(q + d) + tap(q - d)) * w;
             weight += 2.0 * w;
         }
         fragColor = sum / weight;
@@ -2608,20 +2619,25 @@ enum WebPlayer {
         fxPrograms[name] = entry;
         return entry;
       }
-      var blur = null, bSrc, bStep, bSigma;
+      var blur = null, bSrc, bStep, bFrom, bSigma, bOpen;
       function blurProgram() {
         if (blur) return blur;
         blur = program(FX_VS, BLUR_FS);
         bSrc = gl.getUniformLocation(blur, 'src');
-        bStep = gl.getUniformLocation(blur, 'step');
+        bStep = gl.getUniformLocation(blur, 'along');
+        bFrom = gl.getUniformLocation(blur, 'from');
         bSigma = gl.getUniformLocation(blur, 'sigma');
+        bOpen = gl.getUniformLocation(blur, 'open');
         return blur;
       }
       // A separable Gaussian over `sigma`, one pass each way through a spare surface.
-      function runBlur(input, sigma, out) {
+      // `open` (0 or 1) reads nothing past the layer's edge. `dx` and `dy` move the
+      // picture that many pixels right and down while it is blurred; the surfaces
+      // keep their rows from the bottom up, so down is the other way along them.
+      function runBlur(input, sigma, out, open, dx, dy) {
         var p = blurProgram();
         var mid = acquire(out.w, out.h);
-        var passes = [[input, mid, 1 / out.w, 0], [mid.tex, out, 0, 1 / out.h]];
+        var passes = [[input, mid, 1 / out.w, 0, -dx / out.w, 0], [mid.tex, out, 0, 1 / out.h, 0, dy / out.h]];
         for (var i = 0; i < 2; i++) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, passes[i][1].fbo);
           gl.viewport(0, 0, out.w, out.h);
@@ -2631,7 +2647,9 @@ enum WebPlayer {
           gl.bindTexture(gl.TEXTURE_2D, passes[i][0]);
           gl.uniform1i(bSrc, 0);
           gl.uniform2f(bStep, passes[i][2], passes[i][3]);
+          gl.uniform2f(bFrom, passes[i][4], passes[i][5]);
           gl.uniform1f(bSigma, sigma);
+          gl.uniform1f(bOpen, open);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
       }
@@ -2704,15 +2722,15 @@ enum WebPlayer {
         if (colon > 0) {
           var prepared = acquire(out.w, out.h);
           if (name.slice(0, colon) === 'ollin_web_field') runField(input, rows, prepared);
-          else runBlur(input, rows[0], prepared);
+          else runBlur(input, rows[0], prepared, 1, rows[1], rows[2]);
           runFragment(name.slice(colon + 1), [input, prepared.tex], rows.subarray(4), out);
           return;
         }
         if (name === 'ollin_web_field') { runField(input, rows, out); return; }
-        if (name === 'ollin_web_blur') { runBlur(input, rows[0], out); return; }
+        if (name === 'ollin_web_blur') { runBlur(input, rows[0], out, 0, 0, 0); return; }
         var bright = acquire(out.w, out.h), blurred = acquire(out.w, out.h);
         runFragment('ollin_fx_brightpass', [input], [rows[1], 0, 0, 0], bright);
-        runBlur(bright.tex, rows[0], blurred);
+        runBlur(bright.tex, rows[0], blurred, 1, 0, 0);
         if (name === 'ollin_web_halation') {
           runFragment('ollin_fx_halation_combine', [input, blurred.tex],
                       [rows[2], 0, 0, 0, rows[4], rows[5], rows[6], rows[7]], out);

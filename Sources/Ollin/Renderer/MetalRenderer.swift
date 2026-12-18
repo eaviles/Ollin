@@ -1751,6 +1751,9 @@ final class MetalRenderer {
         Array(repeating: [], count: MetalRenderer.maxFramesInFlight)
     var targetTexNext = 0
     var filterTexNext = 0
+    /// The slots of this frame's filter pool handed back before the frame ended
+    /// (`releaseFilterTexture`), taken again ahead of a new one.
+    var filterTexFree: [Int] = []
     /// The depth of field's sprite slots (`OllinLensSprite`, one per block of the
     /// picture a lens pass blurs), one buffer per ring slot like the filter
     /// textures, so a frame in flight never reads a list the next frame is writing.
@@ -1767,7 +1770,8 @@ final class MetalRenderer {
     /// The format a filter or combine op's passes acquire their textures in while
     /// it runs: its output layer's (`RenderTarget.precision`, which follows the
     /// layer it reads), nil for the shared linear format. Set only around each op
-    /// in the filter list, so a frame filter or a simulation step never sees it.
+    /// in the filter list and around the filters over a kept canvas, which follow
+    /// the pile's, so an ordinary frame filter or a simulation step never sees it.
     var filterChainFormat: MTLPixelFormat?
     var fieldTexNext = 0
     var satTexNext = 0
@@ -3161,6 +3165,7 @@ final class MetalRenderer {
         let passHasStencil = attachClipStencil(to: pass, active: drawer.usesCanvasStencil,
                                                width: width, height: height,
                                                storage: attachmentStorage(for: drawer, target: nil))
+        beginStatefulEncode(drawer)   // the filters' textures and a shader's error start over
         encodeCompute(drawer, into: commandBuffer)   // sim steps before the render pass
         prepareVolumes(drawer, into: commandBuffer)  // the clouds' grids, lit, ahead of every pass
         // The accumulating path culls its own lights too. Even a frame that has none
@@ -3217,10 +3222,15 @@ final class MetalRenderer {
                strokeGround: strokeGround,
                canvasColorFormat: accumCanvasFormat)
         encoder.endEncoding()
-        // The overlay goes over the pile without joining it: what is shown is a
-        // copy of the pile with the overlay drawn on, and the pile keeps summing.
+        // The filters and then the overlay go over the pile without joining it: what
+        // is shown is a copy, and the pile keeps summing. The pile has the window's
+        // pixels, so the filters are told how many make a canvas pixel.
+        let filtered = applyFrameFilters(
+            drawer, overPile: resolve, width: width, height: height,
+            scale: viewport.y > 0 ? Double(height) / Double(viewport.y) : 1,
+            into: commandBuffer, pooled: true)
         let shown = applyOverlay(
-            drawer, resolved: resolve, viewport: viewport,
+            drawer, resolved: filtered, viewport: viewport,
             buffers: GeometryBuffers(
                 triangle: vertexBuffer(at: frameIndex, for: drawer.vertices.count),
                 sdf: sdfBuffer(at: frameIndex, for: drawer.sdfInstances.count),
@@ -3349,6 +3359,7 @@ final class MetalRenderer {
         let passHasStencil = attachClipStencil(to: pass, active: drawer.usesCanvasStencil,
                                                width: width, height: height,
                                                storage: attachmentStorage(for: drawer, target: nil))
+        beginStatefulEncode(drawer)   // the filters' textures and a shader's error start over
         encodeCompute(drawer, into: commandBuffer)   // sim steps before the render pass
         prepareVolumes(drawer, into: commandBuffer)  // the clouds' grids, lit, ahead of every pass
         // The ground a wet stroke drags (see the live path).
@@ -3389,9 +3400,11 @@ final class MetalRenderer {
                canvasColorFormat: accumCanvasFormat)
         encoder.endEncoding()
 
-        // The overlay over the pile, without joining it (see the live path).
+        // The filters and the overlay over the pile, without joining it (see the live path).
+        let filtered = applyFrameFilters(drawer, overPile: resolve, width: width, height: height,
+                                         scale: 1, into: commandBuffer, pooled: false)
         let shown = applyOverlay(
-            drawer, resolved: resolve, viewport: viewport,
+            drawer, resolved: filtered, viewport: viewport,
             buffers: GeometryBuffers(
                 triangle: exportVertexBuffer(for: drawer.vertices.count),
                 sdf: exportSDFBuffer(for: drawer.sdfInstances.count),

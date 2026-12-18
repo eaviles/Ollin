@@ -31,7 +31,7 @@ final class FilmLook_Example: Sketch {
         withTarget(scene) { drawStreet() }
 
         let filmed = scene
-            .filtered(.halation(threshold: threshold, radius: radius, tint: tint, amount: halation))
+            .filtered(.halation(threshold: threshold, amount: halation, radius: radius, tint: tint))
             .filtered(.filmGrain(amount: grain, size: grainSize, seed: Double(frameCount)))
         drawImage(filmed.image, 0, 0)
 

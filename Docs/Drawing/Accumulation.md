@@ -45,6 +45,8 @@ Your `draw()` still records only that frame's *new* marks, because the geometry 
 
 Pair it with `blendMode(.add)` for the classic look. Each mark then adds a little light, so dense regions glow toward white while sparse ones hold a dim tint. Ollin blends in linear light, so the sum is physically correct. See the `Rendering/Accumulation` example, where slow pens leave faint traces that deepen where they cross again.
 
+A [`postProcess`](./Effects.md#postprocess) filter runs over everything kept so far, and its result is shown without being kept. So a bloom over a long exposure glows with the light kept so far and never feeds on its own glow.
+
 `precision` is how many bits the canvas keeps per channel. Single precision, the default, keeps about seven digits, and a kept canvas needs them for two reasons. A long exposure of very faint marks keeps adding: in half float a mark stops counting once it is under about a thousandth of what the pixel already holds, and the pile levels off short of its true brightness. And a fade keeps its rate: a half float is stored cut off, never rounded, so a see-through wash painted over the canvas each frame takes a little more than it asks for.
 
 `.float16` is the canvas at half the memory. The kept surface holds every sample of the multisampling, so single precision is 45 MB more than half float at 1080 and four times that at 2160. A very large export of a piece that does not need the digits can ask for it:

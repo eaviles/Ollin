@@ -88,6 +88,12 @@ struct LayerMeasure {
     /// A size in canvas pixels as the layer's texels, for a fragment that
     /// addresses texels (a blur's taps, a style's field, a dither's cells).
     func inTexels(_ pixels: Double) -> Double { pixels * scale }
+
+    /// A blur's radius as the sigma it runs at, in texels. Past twice the layer's
+    /// longer side a wider one is the same flat field, so it stops there.
+    func sigma(_ pixels: Double) -> Double {
+        min(max(0.1, inTexels(pixels)), 2 * Double(max(width, height)))
+    }
 }
 
 extension Filter {
@@ -546,7 +552,10 @@ extension Filter {
                                   Float(count), 0)])
     }
 
-    /// The variable blur as its two passes: across, then down.
+    /// The variable blur as its two passes: along the way the blur grows, then
+    /// along the lines it is constant on, square to that. In this order every row
+    /// the second pass gathers was blurred by the width it uses itself, so where
+    /// the blur is full it is the plain Gaussian from the first full row.
     private static func varblur(head: SIMD4<Float>, shape: SIMD4<Float>,
                                 width: Int, height: Int) -> EffectPair {
         EffectPair(first: EffectPass(fragment: "ollin_fx_varblur", inputs: [.layer(0)],
@@ -618,8 +627,11 @@ struct StyledPass: Equatable {
     enum Preparation: Equatable {
         /// The distance field of the layer's alpha.
         case field(MeasuredField)
-        /// The layer blurred by a Gaussian of this sigma, in texels.
-        case blur(sigma: Double)
+        /// The layer moved by so many texels and then blurred by a Gaussian of this
+        /// sigma, in texels. Blurred where it lands, what spreads past an edge of the
+        /// layer is kept when the move brings it back in. The prepared texture may
+        /// have room past the layer on the side it moves toward.
+        case blur(sigma: Double, movedBy: Vector2)
     }
     var preparation: Preparation
     var pass: EffectPass
@@ -673,10 +685,11 @@ extension Filter {
                                           SIMD4(Float(angle), Float(elevation), 0, 0),
                                           highlight, shadow]))
         case let .shadow(offset, radius, color, inside):
-            return StyledPass(preparation: .blur(sigma: max(0.1, inTexels(radius))),
+            let sigma = LayerMeasure(width: width, height: height, scale: scale).sigma(radius)
+            let move = Vector2(inTexels(offset.x), inTexels(offset.y))
+            return StyledPass(preparation: .blur(sigma: sigma, movedBy: move),
                               pass: pass("ollin_fx_shadow",
-                                         [SIMD4(Float(inTexels(offset.x)), Float(inTexels(offset.y)),
-                                                inside ? 1 : 0, 0), color]))
+                                         [SIMD4(Float(move.x), Float(move.y), inside ? 1 : 0, 0), color]))
         default:
             return nil
         }

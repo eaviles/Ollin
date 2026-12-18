@@ -1839,8 +1839,11 @@ final class Drawer {
     /// shape, say), keyed by message so each prints once per drawer rather than
     /// every frame.
     private(set) var drawerNotes = Set<String>()
-    func noteOnce(_ message: String) {
-        guard !drawerNotes.contains(message) else { return }
+    private var notedKeys = Set<String>()
+    /// `key` names what the note is about when its words carry a number that can move
+    /// from one frame to the next, so an eased value says it once and not every frame.
+    func noteOnce(_ message: String, key: String? = nil) {
+        guard notedKeys.insert(key ?? message).inserted else { return }
         drawerNotes.insert(message)
         print("Ollin: \(message)")
     }
@@ -2703,7 +2706,8 @@ final class Drawer {
     /// appears. Said once, where the sketch's own call is.
     func noteSubPixelSpread(_ filter: Filter) {
         guard let spread = filter.spread, spread.radius > 0, spread.radius < 1 else { return }
-        noteOnce("\(spread.name)(radius: \(spread.radius)) spreads less than a pixel, since the radius is in pixels; for a share of the canvas, write radius: width * \(spread.radius).")
+        noteOnce("\(spread.name)(radius: \(spread.radius)) spreads less than a pixel, since the radius is in pixels; for a share of the canvas, write radius: width * \(spread.radius).",
+                 key: "sub-pixel spread of \(spread.name)")
     }
 
     /// Roll the recorded geometry back to `s`, used by `background(_:)` inside a

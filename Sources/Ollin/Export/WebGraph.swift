@@ -1154,15 +1154,15 @@ final class WebGraphRecorder {
                 } else if case let .gaussianBlur(radius) = filter.kind {
                     // The Mac runs a hardware Gaussian; the page runs its own
                     // separable one over the same sigma (see `WebPlayer`).
-                    let r = rows([SIMD4(Float(max(0.1, measure.inTexels(radius))), 0, 0, 0)])
+                    let r = rows([SIMD4(Float(measure.sigma(radius)), 0, 0, 0)])
                     layer.kind = .filter(input: li, WebPassNode(fragment: WebPassNode.blur, inputs: [.layer(0)],
                                                                 paramOffset: r.offset, paramRows: r.rows))
                 } else if case let .bloom(threshold, intensity, radius) = filter.kind {
-                    let r = rows([SIMD4(Float(max(0.1, measure.inTexels(radius))), Float(threshold), Float(intensity), 0)])
+                    let r = rows([SIMD4(Float(measure.sigma(radius)), Float(threshold), Float(intensity), 0)])
                     layer.kind = .filter(input: li, WebPassNode(fragment: WebPassNode.bloom, inputs: [.layer(0)],
                                                                 paramOffset: r.offset, paramRows: r.rows))
                 } else if case let .halation(threshold, radius, tint, amount) = filter.kind {
-                    let r = rows([SIMD4(Float(max(0.1, measure.inTexels(radius))), Float(threshold), Float(amount), 0), tint])
+                    let r = rows([SIMD4(Float(measure.sigma(radius)), Float(threshold), Float(amount), 0), tint])
                     layer.kind = .filter(input: li, WebPassNode(fragment: WebPassNode.halation, inputs: [.layer(0)],
                                                                 paramOffset: r.offset, paramRows: r.rows))
                 } else if case let .distanceField(source, threshold, maxDistance) = filter.kind {
@@ -1178,7 +1178,9 @@ final class WebGraphRecorder {
                     let prepared: String, first: SIMD4<Float>
                     switch styled.preparation {
                     case .field(let field): prepared = WebPassNode.field; first = field.row
-                    case .blur(let sigma): prepared = WebPassNode.blur; first = SIMD4(Float(sigma), 0, 0, 0)
+                    case let .blur(sigma, move):
+                        prepared = WebPassNode.blur
+                        first = SIMD4(Float(sigma), Float(move.x), Float(move.y), 0)
                     }
                     let r = rows([first] + styled.pass.params)
                     layer.kind = .filter(input: li,

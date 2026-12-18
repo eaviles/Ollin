@@ -62,8 +62,10 @@ A Gaussian blur looks better, and while the radius stays small it is also faster
 radius has to change while a sketch is running and you do not want the frame rate changing
 with it.
 
-Three box blurs in a row come close enough to a Gaussian that the eye stops telling them
-apart, and that is still only three passes at the same fixed price:
+Three box blurs in a row come close to a Gaussian. Away from the canvas's border they are
+within about two hundredths of white, and that is still only three filters at the same fixed
+price. At the border the two differ, since a box averages only what is there. Three of radius `r`
+match a `gaussianBlur` of nearly the same radius, half a pixel wider:
 
 ```swift
 layer.filtered(.boxBlur(radius: 90))

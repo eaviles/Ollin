@@ -1257,8 +1257,12 @@ fullscreen-triangle fragment pass on the `.effect` pipeline, reusing
 `ollin_present_vertex` plus an `ollin_fx_*` fragment, reading and writing
 premultiplied linear. Most are single-sample; a handful (`bilateral`,
 `motionBlur`, `radialBlur`, `oilPaint`, `median`, the halftones) gather several
-taps; only `.gaussianBlur` and bloom's internal blur use MPS
-(`MPSImageGaussianBlur`). `motionBlur` takes its taps in two rows through a
+taps; only `.gaussianBlur`, the two glows, and the soft layer styles use MPS
+(`MPSImageGaussianBlur`). Its edge mode is the one thing that differs between
+them: a picture repeats its border, light and shadows read nothing past it.
+Its `offset` is never used. Probed on 2026-12-18, it put a blur under about
+eight texels in the wrong place in 61 of 300 cases, so a shadow is moved by a
+pass of its own (`ollin_fx_carry`) and blurred where it lands. `motionBlur` takes its taps in two rows through a
 scratch texture (`Filter.motionBlurTaps`, a pair from `pairPass`): a short row
 of taps a texel apart or closer, then a row one short row apart over that
 result. Tap for tap that is one long row a texel apart, so a thin mark smears

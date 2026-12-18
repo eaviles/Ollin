@@ -183,9 +183,9 @@ and `Effects/Glitter` shows the iridescence and glitter pair on shapes. The cata
 
 #### Blur & glow
 
-- **`.gaussianBlur(radius:)`** a Gaussian blur, where `radius` is the extent in pixels, so larger is softer. It runs on a hardware Gaussian kernel.
-- **`.bloom(threshold:amount:radius:)`** glow, where pixels brighter than `threshold` bleed light into their surroundings. Ollin extracts the bright parts, blurs them by `radius` pixels, and adds them back at `amount`. The radius is a pixel count, not a share of the canvas: `radius: 0.02` spreads nothing, and Ollin says so once when a sketch writes one. For a glow that keeps its size on any canvas, write `radius: width * 0.02`. The result is the original **plus** its glow, ready to composite, often additively. Brightness here is the **max color channel** (HSV "value"), not luminance, so a vivid full-brightness mark blooms the same whatever its hue. `threshold` runs `0…1` over the linear-light frame, so HDR highlights (values above 1, from additive light) bloom hardest.
-- **`.halation(threshold:radius:tint:amount:)`** the fringe film shows around its brightest highlights. Light that gets through the emulsion reflects off the base and exposes the layers again around the point it entered, and it exposes the red-sensitive layer most, since that one sits deepest. The pixels above `threshold` (the max channel over the linear-light frame, as `.bloom` reads it) are blurred by `radius` pixels, colored by `tint` (a warm orange by default), and added back at `amount`. What sets it apart from a glow is where the halo lands. Scattered light changes nothing in a layer that is already fully exposed, so each channel takes the halo in proportion to how far it sits below white. A white core stays white and gets a warm ring. A mid-tone beside a highlight takes the whole tint, and a frame with nothing above the threshold comes back byte for byte. The halo is the blurred highlight times the tint. So `tint: .white` keeps each highlight's own color in its fringe, which is the look a saturated scene wants, where the default dyes every fringe the same orange-red. See the `Effects/FilmLook` example.
+- **`.gaussianBlur(radius:)`** a Gaussian blur, where `radius` is the extent in pixels, so larger is softer. It runs on a hardware Gaussian kernel. It reads the border as running on past the canvas, so a picture blurred to its edge keeps its tone there.
+- **`.bloom(threshold:amount:radius:)`** glow, where pixels brighter than `threshold` bleed light into their surroundings. Ollin extracts the bright parts, blurs them by `radius` pixels, and adds them back at `amount`. The radius is a pixel count, not a share of the canvas: `radius: 0.02` spreads nothing, and Ollin says so once when a sketch writes one. For a glow that keeps its size on any canvas, write `radius: width * 0.02`. The result is the original **plus** its glow, ready to composite, often additively. Brightness here is the **max color channel** (HSV "value"), not luminance, so a vivid full-brightness mark blooms the same whatever its hue. `threshold` runs `0…1` over the linear-light frame, so HDR highlights (values above 1, from additive light) bloom hardest. It is an amount of light, not the gray you write: 0.6 is about `Color(white: 0.8)`. [Choosing a threshold](#glow-threshold) says where to set it. What lies past the canvas counts as dark, so a light that leaves the canvas takes its glow with it. A bright ground that fills the canvas glows less along its sides for the same reason.
+- **`.halation(threshold:amount:radius:tint:)`** the fringe film shows around its brightest highlights. Light that gets through the emulsion reflects off the base and exposes the layers again around the point it entered, and it exposes the red-sensitive layer most, since that one sits deepest. The pixels above `threshold` (the max channel over the linear-light frame, as `.bloom` reads it) are blurred by `radius` pixels, colored by `tint` (a warm orange by default), and added back at `amount`. What sets it apart from a glow is where the halo lands. Scattered light changes nothing in a layer that is already fully exposed, so each channel takes the halo in proportion to how far it sits below white. A white core stays white and gets a warm ring. A mid-tone beside a highlight takes part of it, and a dark ground nearly all. A frame with nothing above the threshold comes back byte for byte. The halo is the blurred highlight times the tint. So `tint: .white` keeps each highlight's own color in its fringe, which is the look a saturated scene wants, where the default dyes every fringe the same orange-red. The tint's alpha is the halo's strength, so a clear tint adds nothing. See the `Effects/FilmLook` example.
 - **`.bilateral(radius:sigma:)`** edge-preserving smoothing that blurs flat areas while keeping edges sharp, the base for a cartoon or a denoise look. `sigma` is how different a neighbor's color may be before it stops blending, so a smaller value keeps more edges.
 - **`.motionBlur(angle:distance:)`** a directional smear along `angle`, where `distance` is a fraction of the layer's height, so the smear is one length whichever way it runs on a layer of any shape. It gives you the streak of a moving subject, and a thin mark comes out as one streak however long the smear is.
 - **`.radialBlur(amount:)`** a zoom blur. Every pixel is smeared toward the center by `amount` of its own distance from it, 0 to 1, so the streak is longest at the corners and nothing at the middle. The taps along a streak sit a pixel apart or closer, so a thin mark comes out as one streak and never as a row of copies.
@@ -196,6 +196,19 @@ layer.filtered(.bloom(threshold: 0.6, amount: 1.4, radius: 24))
 layer.filtered(.halation(threshold: 0.8, radius: 24))
 layer.filtered(.bilateral(radius: 6, sigma: 0.18))
 ```
+
+<a id="glow-threshold"></a>
+**Choosing a threshold.** On a dark ground, set it just above the ground. Small moving lights need it there. `.bloom` makes its cut pixel by pixel. A light a pixel or two across, as it slides between pixels, spreads over more of them and each one is dimmer. At 0.6 the glow of a one-pixel light comes and goes as it moves. The nearer the cut is to the ground, the steadier the glow holds, and at 0.05 it stays within a tenth:
+
+```swift
+background(Color(white: 0.06))
+noStroke()
+fill(.white)
+drawCircle(mouseX, mouseY, 0.75)
+postProcess(.bloom(threshold: 0.05, radius: 12))    // sparks, rain, distant stars
+```
+
+A high threshold is for a picture where only the lamps should glow and the walls should not. Keep the lamps there four pixels across or more.
 
 #### Layer styles
 
@@ -347,12 +360,13 @@ codec, through a lens, on film, on paper. Three of them animate by a phase you f
   the blur growing smoothly away from it on both sides, so a wide view reads as a
   model. `focus` is where the line crosses the middle column (a fraction of the
   height), `angle` tilts it, `band` is half the sharp band's height, and `falloff` is
-  how far past it the blur takes to reach a Gaussian of `radius` pixels. The band
-  itself comes through byte for byte.
+  how far past it the blur takes to reach a Gaussian of `radius` pixels, 80 at most.
+  The band itself comes through byte for byte.
 - **`.progressiveBlur(angle:start:end:radius:)`** a blur that fades in across the
   layer: none before `start`, growing to `radius` at `end` along the direction `angle`
   (π/2, the default, is downward), and full past it. Where it is full it is the same as
-  `.gaussianBlur(radius:)`.
+  `.gaussianBlur(radius:)`. Its `radius` stops at 80; for a wider blur, use
+  `.gaussianBlur` and fade it in with a [mask](#combined).
 - **`.lightLeak(anchor:spread:streaks:colors:flicker:intensity:phase:seed:)`** light
   fogging the frame from `anchor` (a point in layer fractions, on the right edge by
   default), the way it leaks past a camera's worn seal. A hot bloom stretched toward
@@ -1092,6 +1106,8 @@ override func draw() {
 
 Call it in `draw()`, and multiple calls chain in order. A whole-frame filter's sizes are canvas pixels, like a layer's: a blur of 12 is as wide in a window of any size as in the exported frame.
 
+On a canvas kept with [`noClear()`](./Accumulation.md#noclear) the filter reads everything kept so far. Its result is shown and never kept, so a glow over a long exposure does not feed on itself.
+
 <a id="withoverlay"></a>
 ### withOverlay(_:)
 
@@ -1471,7 +1487,7 @@ They interleave with `.post(_:)` in call order. An aside can carry filters of it
 - **Linear light, premultiplied.** Layers composite in the same [linear-float](../Drawing/HDR.md) space as the canvas. So blur and bloom are physically correct, blurring in linear light rather than gamma. Tone-mapping and dithering still happen once, at present, so a layer holds raw linear color.
 - **Layers take 2D and 3D alike.** A `withTarget` block is a full drawing surface. 2D marks, meshes, point clouds, and GPU particles all render into it and composite back. A target a 3D scene is drawn into also captures depth, which is what [`depth`](#depth) reads.
 - **Any layer can be drawn inside another.** A block may draw the `image` of a layer drawn, filtered, or combined the same frame, wherever that layer's own block sits in `draw()`. Each layer is filled after the layers it reads. [`withTarget`](#withtarget) has the rule and its one exception, two layers that draw each other. A feedback layer's block and a simulation field's seed follow it too. So last frame blurred and drawn back is three steps: `previous` drawn into a layer, that layer filtered, and the result drawn in the feedback block.
-- **Pair bloom with `.add`.** Bloom output is self-contained, holding the sharp image plus its glow. Compositing it with [`blendMode(.add)`](../Drawing/Drawing.md#blendMode) over a scene reads as added light rather than a covering layer.
+- **Pair bloom with `.add`.** Bloom output is self-contained, holding the sharp image plus its glow. Compositing it with [`blendMode(.add)`](../Drawing/Drawing.md#blendMode) over a scene reads as added light rather than a covering layer. Under `.normal` a glow also covers what it is drawn over, so a colored one darkens a light ground. `.screen` is the gentler choice there, since it adds less the lighter the ground already is.
 - See the `Effects/Layers` example for a blurred backdrop behind a bloomed foreground.
 
 ---

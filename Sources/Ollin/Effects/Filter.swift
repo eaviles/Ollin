@@ -16,7 +16,7 @@ import Foundation
 ///     background(.black)
 ///     fill(.orange); drawCircle(width / 2, height / 2, 200)
 /// }
-/// let glow = layer.filtered(.bloom(threshold: 0.6, intensity: 1.4, radius: 24))
+/// let glow = layer.filtered(.bloom(threshold: 0.6, amount: 1.4, radius: 24))
 /// drawImage(glow.image, 0, 0)
 /// ```
 ///
@@ -170,6 +170,7 @@ public struct Filter: Sendable {
         /// Halation: the part of the image above `threshold`, blurred by `radius`
         /// and colored by `tint`, added back at `amount` only where the emulsion
         /// still has room, so a highlight keeps its core and gains a fringe.
+        /// `tint` is the light the halo takes, and its fourth number how bright that light is.
         case halation(threshold: Double, radius: Double, tint: SIMD4<Float>, amount: Double)
 
         // Color & tone -------------------------------------------------------
@@ -553,10 +554,24 @@ public struct Filter: Sendable {
 
     // MARK: Blur & glow
 
+    /// A size, a cut, or a strength as a filter holds it: never below 0, and a number
+    /// whatever arithmetic made it (the top is the most light a layer can hold). A
+    /// radius divided by a count that was still 0 is no reason to end a frame.
+    static func held(_ value: Double, to most: Double = 65_504) -> Double {
+        value > 0 ? min(value, most) : 0
+    }
+
+    /// An angle or a place as a filter holds it: a number the GPU can hold too, and
+    /// 0 when the arithmetic behind it made none.
+    static func number(_ value: Double) -> Double {
+        value.isFinite ? min(max(value, -65_504), 65_504) : 0
+    }
+
     /// A Gaussian blur. `radius` is the blur extent in pixels (the kernel sigma);
-    /// larger is softer. Backed by a hardware Gaussian kernel.
+    /// larger is softer. Backed by a hardware Gaussian kernel. The border is read as
+    /// running on past the layer, so a picture blurred to its edge keeps its tone there.
     public static func gaussianBlur(radius: Double) -> Filter {
-        Filter(kind: .gaussianBlur(radius: max(0, radius)))
+        Filter(kind: .gaussianBlur(radius: held(radius)))
     }
 
     /// Bloom (glow). Pixels brighter than `threshold` bleed light into their
@@ -565,12 +580,19 @@ public struct Filter: Sendable {
     /// to composite (often additively). Brightness is the max color channel (so a
     /// vivid full-brightness mark blooms whatever its hue); `threshold` runs 0…1
     /// over the linear-light frame, so values above 1 (HDR highlights) bloom hardest.
+    ///
+    /// On a dark ground set `threshold` just above the ground. The cut is made pixel by
+    /// pixel, and a light a pixel or two across dims pixel by pixel as it slides between
+    /// them, so under a high threshold its glow comes and goes; the nearer the cut is to
+    /// the ground, the steadier it holds. What lies past the canvas counts as dark: a
+    /// light that leaves takes its glow with it, and a bright ground that fills the
+    /// canvas glows less along its sides.
     public static func bloom(threshold: Double = 0.6,
                              amount: Double = 1,
                              radius: Double = 16) -> Filter {
-        Filter(kind: .bloom(threshold: max(0, threshold),
-                            intensity: max(0, amount),
-                            radius: max(0, radius)))
+        Filter(kind: .bloom(threshold: held(threshold),
+                            intensity: held(amount),
+                            radius: held(radius)))
     }
 
     /// Halation, the fringe film shows around its brightest highlights. Light that
@@ -583,15 +605,24 @@ public struct Filter: Sendable {
     /// proportion to how far it sits below white, so a white core stays white and
     /// gains a warm ring, and a frame with nothing above the threshold comes
     /// back byte for byte. The halo is the blurred highlight times the tint, so
-    /// `.white` keeps each highlight's own color in its fringe.
+    /// `.white` keeps each highlight's own color in its fringe. The tint's alpha is the
+    /// halo's strength, so a clear tint leaves the layer as it was.
     public static func halation(threshold: Double = 0.8,
+                                amount: Double = 1,
                                 radius: Double = 24,
-                                tint: Color = Color(red: 1, green: 0.35, blue: 0.1),
-                                amount: Double = 1) -> Filter {
-        Filter(kind: .halation(threshold: max(0, threshold),
-                               radius: max(0, radius),
-                               tint: tint.linearRGBA,
-                               amount: max(0, amount)))
+                                tint: Color = Color(red: 1, green: 0.35, blue: 0.1)) -> Filter {
+        // The light the tint lets through, and beside it how bright that is, which is
+        // the share of the halo that covers what the layer is drawn over.
+        let straight = tint.linearRGBA
+        func share(_ value: Float) -> Float { value > 0 ? min(value, 1) : 0 }
+        func channel(_ value: Float) -> Float { value.isFinite ? value : 0 }
+        let strength = share(straight.w)
+        let light = SIMD3(channel(straight.x), channel(straight.y), channel(straight.z)) * strength
+        let brightest = share(max(light.x, light.y, light.z))
+        return Filter(kind: .halation(threshold: held(threshold),
+                                      radius: held(radius),
+                                      tint: SIMD4(light.x, light.y, light.z, brightest),
+                                      amount: held(amount)))
     }
 
     // MARK: Color & tone
@@ -1888,11 +1919,11 @@ public struct Filter: Sendable {
     ///     layer's height.
     ///   - falloff: How far past the band the blur takes to reach full, as a
     ///     fraction of the height.
-    ///   - radius: The full blur, in pixels.
+    ///   - radius: The full blur, in pixels, 80 at most.
     public static func tiltShift(focus: Double = 0.55, angle: Double = 0, band: Double = 0.06,
                                  falloff: Double = 0.3, radius: Double = 14) -> Filter {
-        Filter(kind: .tiltShift(focus: focus, angle: angle, band: max(band, 0),
-                                falloff: max(falloff, 0.001), radius: min(max(radius, 0), 80)))
+        Filter(kind: .tiltShift(focus: number(focus), angle: number(angle), band: held(band),
+                                falloff: max(held(falloff), 0.001), radius: held(radius, to: 80)))
     }
 
     /// A blur that fades in across the layer: none before `start`, growing
@@ -1906,11 +1937,12 @@ public struct Filter: Sendable {
     ///   - start: Where it begins, as a fraction of the layer's extent along
     ///     that direction.
     ///   - end: Where it reaches full.
-    ///   - radius: The full blur, in pixels.
+    ///   - radius: The full blur, in pixels, 80 at most.
     public static func progressiveBlur(angle: Double = .pi / 2, start: Double = 0.5,
                                        end: Double = 1, radius: Double = 16) -> Filter {
-        Filter(kind: .progressiveBlur(angle: angle, start: start, end: max(end, start + 0.001),
-                                      radius: min(max(radius, 0), 80)))
+        Filter(kind: .progressiveBlur(angle: number(angle), start: number(start),
+                                      end: max(number(end), number(start) + 0.001),
+                                      radius: held(radius, to: 80)))
     }
 
     /// A light leak: light bleeding into the frame from `anchor`, the way it
@@ -2196,8 +2228,9 @@ public struct Filter: Sendable {
     /// drawImage(layer.filtered(.boxBlur(radius: 300)).image, 0, 0)
     /// ```
     ///
-    /// Three of them in a row approximate a Gaussian closely enough that the eye stops
-    /// telling them apart, and that is still three passes rather than a kernel that grows.
+    /// Three of them in a row come close to a Gaussian, within about two hundredths of
+    /// white away from the border, and that is still three filters rather than a kernel
+    /// that grows.
     /// A window that hangs over the border averages what is really there, so the edges
     /// keep their brightness instead of fading.
     ///
@@ -2210,7 +2243,7 @@ public struct Filter: Sendable {
     /// 1.5/255 from 37 pixels up. Both point the same way: this is the blur for a wide
     /// reach, and `gaussianBlur` is the one for a narrow one.
     public static func boxBlur(radius: Double = 16) -> Filter {
-        Filter(kind: .boxBlur(radius: max(0, radius)))
+        Filter(kind: .boxBlur(radius: held(radius)))
     }
 
     /// Cut the layer to two tones, pixel by pixel, against the average of the
@@ -2278,6 +2311,13 @@ extension Filter {
         Filter(kind: .outline(width: max(0, width), color: color.linearRGBA, align: align))
     }
 
+    /// A shadow's offset as a filter holds it: each side a number (`held` for a length
+    /// that has a direction).
+    private static func heldOffset(_ offset: Vector2) -> Vector2 {
+        func side(_ value: Double) -> Double { value < 0 ? -held(-value) : held(value) }
+        return Vector2(side(offset.x), side(offset.y))
+    }
+
     /// Lay a shadow under the layer: its alpha blurred by `radius` pixels (the same
     /// Gaussian `gaussianBlur` runs), moved by `offset` pixels, and painted in
     /// `color`, whose alpha is the shadow's opacity.
@@ -2295,7 +2335,7 @@ extension Filter {
     /// A clear `color` leaves the layer exactly as it was.
     public static func dropShadow(offset: Vector2 = Vector2(8, 8), radius: Double = 12,
                                   color: Color = Color(white: 0, alpha: 0.5)) -> Filter {
-        Filter(kind: .shadow(offset: offset, radius: max(0, radius),
+        Filter(kind: .shadow(offset: heldOffset(offset), radius: held(radius),
                              color: color.linearRGBA, inside: false))
     }
 
@@ -2310,7 +2350,7 @@ extension Filter {
     /// `color` leaves the layer exactly as it was.
     public static func innerShadow(offset: Vector2 = Vector2(6, 6), radius: Double = 8,
                                    color: Color = Color(white: 0, alpha: 0.6)) -> Filter {
-        Filter(kind: .shadow(offset: offset, radius: max(0, radius),
+        Filter(kind: .shadow(offset: heldOffset(offset), radius: held(radius),
                              color: color.linearRGBA, inside: true))
     }
 

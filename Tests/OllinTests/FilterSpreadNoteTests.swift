@@ -30,6 +30,18 @@ struct FilterSpreadNoteTests {
         #expect(drawer.drawerNotes.contains { $0.hasPrefix("gaussianBlur(radius: 0.25)") })
     }
 
+    /// A radius eased up from zero passes through every fraction, and the note is
+    /// said for the first of them, not once a frame.
+    @Test func anEasedRadiusIsNotedOnce() {
+        let drawer = freshDrawer()
+        for step in 1...6 {
+            drawer.beginFrame()
+            drawer.postProcess(.bloom(radius: Double(step) / 7))
+            drawer.postProcess(.gaussianBlur(radius: Double(step) / 7))
+        }
+        #expect(drawer.drawerNotes.count == 2)
+    }
+
     /// A radius of a pixel or more says nothing, and neither does zero, which is
     /// how a sketch asks for no spread at all.
     @Test func aRadiusInPixelsOrZeroIsLeftAlone() {

@@ -1178,6 +1178,55 @@ import OllinWebGate
         #expect(worst.isEmpty, Comment(rawValue: worst.joined(separator: "\n")))
     }
 
+    /// Marks on the edge of a layer, each under an effect that blurs: a glow, a
+    /// shadow moved in from the edge and one moved half a pixel, and a variable
+    /// blur at a slant.
+    final class Edged: Sketch {
+        override var canvasSize: CanvasSize { .square(240) }
+        override func draw() {
+            background(Color(white: 0.2))
+            func panel(_ x: Double, _ y: Double, _ filter: Filter, _ marks: () -> Void) {
+                let layer = makeRenderTarget(width: 120, height: 120)
+                withTarget(layer) { noStroke(); fill(.white); marks() }
+                drawImage(layer.filtered(filter).image, x, y)
+            }
+            panel(0, 0, .bloom(threshold: 0.3, radius: 9)) { drawCircle(112, 60, 7); drawCircle(40, 8, 7) }
+            panel(120, 0, .dropShadow(offset: Vector2(-30, 26), radius: 6, color: .red)) {
+                drawRect(90, 2, 29, 40); drawRect(10, 70, 30, 49)
+            }
+            panel(0, 120, .innerShadow(offset: Vector2(8, 11.5), radius: 5, color: .blue)) { drawRect(0, 0, 90, 90) }
+            panel(120, 120, .progressiveBlur(angle: 0.6, start: 0.2, end: 0.6, radius: 8)) {
+                for i in 0..<6 { drawRect(Double(i) * 20, 0, 10, 120) }
+            }
+        }
+    }
+
+    /// What a page makes of a layer's edge is what the Mac does, block by block: a
+    /// mean over the whole picture hides a border.
+    @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
+    func aPageReadsALayersEdgeAsTheMacDoes() async throws {
+        let recording = try OllinApp.recordWebFrames(of: Edged(), frames: 2, fps: 30)
+        let played = try await WebExportTests.pagePixels(try OllinApp.webPage(of: recording, form: .inline), frame: 1)
+        let reference = try OllinApp.image(of: Edged(), frame: 1, fps: 30)
+        try #require(played.width == reference.width && played.height == reference.height)
+        let a = pixels(of: played), b = pixels(of: reference)
+        let side = played.width, block = 8
+        var worst = (by: 0.0, x: 0, y: 0)
+        for by in 0..<(side / block) { for bx in 0..<(side / block) {
+            for c in 0..<3 {
+                var sum = 0
+                for y in 0..<block { for x in 0..<block {
+                    let i = ((by * block + y) * side + bx * block + x) * 4 + c
+                    sum += abs(Int(a[i]) - Int(b[i]))
+                } }
+                let off = Double(sum) / Double(block * block)
+                if off > worst.by { worst = (off, bx * block, by * block) }
+            }
+        } }
+        print("web page against the Mac at a layer's edge: worst block \(worst)")
+        #expect(worst.by < 2.5, "\(worst.by) levels at (\(worst.x), \(worst.y))")
+    }
+
     @Test(.enabled("a browser with WebGL2 is needed") { await HeadlessBrowser.hasWebGL2() })
     func theGateSeesAMissingPass() async throws {
         // A gate that cannot fail proves nothing: the filtered page against

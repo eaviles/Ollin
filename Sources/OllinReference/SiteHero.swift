@@ -49,7 +49,7 @@ enum SiteHero {
       var RIBBON_VS = "";
       var MEDIUM_FS = "";
       var FX_VS = "#version 300 es\nprecision highp float;\nout vec2 uv;\nvoid main() {\n    vec2 p = vec2(float((gl_VertexID \x3C\x3C 1) & 2), float(gl_VertexID & 2));\n    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n    uv = vec2(p.x, 1.0 - p.y);\n}";
-      var BLUR_FS = "#version 300 es\nprecision highp float;\nuniform sampler2D src;\nuniform vec2 step;\nuniform float sigma;\nin vec2 uv;\nout vec4 fragColor;\nvoid main() {\n    vec2 q = vec2(uv.x, 1.0 - uv.y);\n    int radius = int(ceil(sigma * 3.5));\n    float twoSigma2 = 2.0 * sigma * sigma;\n    vec4 sum = texture(src, q);\n    float weight = 1.0;\n    for (int i = 1; i \x3C= radius; i++) {\n        float w = exp(-float(i * i) / twoSigma2);\n        vec2 d = step * float(i);\n        sum += (texture(src, q + d) + texture(src, q - d)) * w;\n        weight += 2.0 * w;\n    }\n    fragColor = sum / weight;\n}";
+      var BLUR_FS = "#version 300 es\nprecision highp float;\nuniform sampler2D src;\nuniform vec2 along;\nuniform vec2 from;\nuniform float sigma;\nuniform float open;\nin vec2 uv;\nout vec4 fragColor;\nvec4 tap(vec2 at) {\n    vec2 size = vec2(textureSize(src, 0));\n    vec2 on = clamp(at * size + 0.5, 0.0, 1.0) * clamp((1.0 - at) * size + 0.5, 0.0, 1.0);\n    return texture(src, at) * mix(1.0, on.x * on.y, open);\n}\nvoid main() {\n    vec2 q = vec2(uv.x, 1.0 - uv.y) + from;\n    int radius = int(ceil(sigma * 3.5));\n    float twoSigma2 = 2.0 * sigma * sigma;\n    vec4 sum = tap(q);\n    float weight = 1.0;\n    for (int i = 1; i \x3C= radius; i++) {\n        float at = float(i);\n        float w = exp(-at * at / twoSigma2);\n        vec2 d = along * float(i);\n        sum += (tap(q + d) + tap(q - d)) * w;\n        weight += 2.0 * w;\n    }\n    fragColor = sum / weight;\n}";
       var WEIGH_FS = "#version 300 es\nprecision highp float;\nuniform sampler2D src;\nout vec4 fragColor;\nvoid main() {\n    vec4 c = texelFetch(src, ivec2(gl_FragCoord.xy), 0);\n    vec3 light = mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb));\n    fragColor = vec4(light * c.a, c.a);\n}";
       var LEVEL_FS = "#version 300 es\nprecision highp float;\nuniform highp sampler2D above;\nlayout(location = 0) out vec4 stored;\nlayout(location = 1) out vec4 kept;\nvoid taps(int at, int size, out int first, out vec3 weight) {\n    first = at * 2;\n    if (size \x3C= 1) { first = 0; weight = vec3(1.0, 0.0, 0.0); return; }\n    if ((size & 1) == 0) { weight = vec3(0.5, 0.5, 0.0); return; }\n    int half_size = size / 2;\n    weight = vec3(float(half_size - at), float(half_size), float(at + 1)) / float(size);\n}\nvoid main() {\n    ivec2 at = ivec2(gl_FragCoord.xy);\n    ivec2 size = textureSize(above, 0);\n    int firstX, firstY;\n    vec3 across, down;\n    taps(at.x, size.x, firstX, across);\n    taps(at.y, size.y, firstY, down);\n    vec4 mean = vec4(0.0);\n    for (int j = 0; j \x3C 3; j++) {\n        if (down[j] == 0.0) continue;\n        for (int i = 0; i \x3C 3; i++) {\n            if (across[i] == 0.0) continue;\n            mean += texelFetch(above, ivec2(firstX + i, firstY + j), 0) * (across[i] * down[j]);\n        }\n    }\n    kept = mean;\n    float coverage = floor(clamp(mean.a, 0.0, 1.0) * 255.0 + 0.5) / 255.0;\n    stored = vec4(min(mean.rgb, vec3(coverage)), coverage);\n}";
       var FX = {};
@@ -244,20 +244,25 @@ enum SiteHero {
         fxPrograms[name] = entry;
         return entry;
       }
-      var blur = null, bSrc, bStep, bSigma;
+      var blur = null, bSrc, bStep, bFrom, bSigma, bOpen;
       function blurProgram() {
         if (blur) return blur;
         blur = program(FX_VS, BLUR_FS);
         bSrc = gl.getUniformLocation(blur, 'src');
-        bStep = gl.getUniformLocation(blur, 'step');
+        bStep = gl.getUniformLocation(blur, 'along');
+        bFrom = gl.getUniformLocation(blur, 'from');
         bSigma = gl.getUniformLocation(blur, 'sigma');
+        bOpen = gl.getUniformLocation(blur, 'open');
         return blur;
       }
       // A separable Gaussian over `sigma`, one pass each way through a spare surface.
-      function runBlur(input, sigma, out) {
+      // `open` (0 or 1) reads nothing past the layer's edge. `dx` and `dy` move the
+      // picture that many pixels right and down while it is blurred; the surfaces
+      // keep their rows from the bottom up, so down is the other way along them.
+      function runBlur(input, sigma, out, open, dx, dy) {
         var p = blurProgram();
         var mid = acquire(out.w, out.h);
-        var passes = [[input, mid, 1 / out.w, 0], [mid.tex, out, 0, 1 / out.h]];
+        var passes = [[input, mid, 1 / out.w, 0, -dx / out.w, 0], [mid.tex, out, 0, 1 / out.h, 0, dy / out.h]];
         for (var i = 0; i < 2; i++) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, passes[i][1].fbo);
           gl.viewport(0, 0, out.w, out.h);
@@ -267,7 +272,9 @@ enum SiteHero {
           gl.bindTexture(gl.TEXTURE_2D, passes[i][0]);
           gl.uniform1i(bSrc, 0);
           gl.uniform2f(bStep, passes[i][2], passes[i][3]);
+          gl.uniform2f(bFrom, passes[i][4], passes[i][5]);
           gl.uniform1f(bSigma, sigma);
+          gl.uniform1f(bOpen, open);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
       }
@@ -340,15 +347,15 @@ enum SiteHero {
         if (colon > 0) {
           var prepared = acquire(out.w, out.h);
           if (name.slice(0, colon) === 'ollin_web_field') runField(input, rows, prepared);
-          else runBlur(input, rows[0], prepared);
+          else runBlur(input, rows[0], prepared, 1, rows[1], rows[2]);
           runFragment(name.slice(colon + 1), [input, prepared.tex], rows.subarray(4), out);
           return;
         }
         if (name === 'ollin_web_field') { runField(input, rows, out); return; }
-        if (name === 'ollin_web_blur') { runBlur(input, rows[0], out); return; }
+        if (name === 'ollin_web_blur') { runBlur(input, rows[0], out, 0, 0, 0); return; }
         var bright = acquire(out.w, out.h), blurred = acquire(out.w, out.h);
         runFragment('ollin_fx_brightpass', [input], [rows[1], 0, 0, 0], bright);
-        runBlur(bright.tex, rows[0], blurred);
+        runBlur(bright.tex, rows[0], blurred, 1, 0, 0);
         if (name === 'ollin_web_halation') {
           runFragment('ollin_fx_halation_combine', [input, blurred.tex],
                       [rows[2], 0, 0, 0, rows[4], rows[5], rows[6], rows[7]], out);

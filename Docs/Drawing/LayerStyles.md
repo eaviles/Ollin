@@ -78,7 +78,7 @@ layer.filtered(.dropShadow(offset: Vector2(8, 12), radius: 14))
 layer.filtered(.innerShadow(offset: Vector2(5, 6), radius: 6, color: Color(white: 0, alpha: 0.6)))
 ```
 
-`.dropShadow(offset:radius:color:)` blurs the layer's alpha by `radius`, moves it by `offset`, paints it in `color`, and lays it under the layer. The blur is the same Gaussian `gaussianBlur` runs, with `radius` as its sigma. The offset is in the canvas's own directions, so a positive `y` drops the shadow down the page. The shadow shows only where the layer is not opaque. A translucent layer therefore shows its shadow through itself, the way glass does. Whatever the offset moves past the canvas's edge is gone rather than smeared along it.
+`.dropShadow(offset:radius:color:)` moves the layer's alpha by `offset`, blurs it there by `radius`, paints it in `color`, and lays it under the layer. The blur is the same Gaussian `gaussianBlur` runs, with `radius` as its sigma. The offset is in the canvas's own directions, so a positive `y` drops the shadow down the page. The shadow shows only where the layer is not opaque. A translucent layer therefore shows its shadow through itself, the way glass does. Past the canvas's edge counts as empty. A shadow moved over the edge is gone rather than smeared along it. A shape that touches the edge casts the shadow it would with room beyond.
 
 `.innerShadow(offset:radius:color:)` is the same blur read the other way round. It blurs and moves what the layer does *not* cover, and holds that inside the layer. The shadow falls along the edges the offset points away from. The default offset points down and to the right, so it darkens the top and left. That is how a light from the upper left falls on a shape cut into the page. Past the canvas's edge counts as empty, so a shape cut off by the edge takes a shadow along it too.
 
@@ -159,7 +159,7 @@ Each style is a few passes over the layer, and a stack pays for each style in it
 The styles were measured against the shape they were drawn from, in linear light.
 
 - **An outline** is within 0.06 pixel of its width on either side, and within 0.125 pixel centered. Within a pixel of the edge the measured field is the distance to the nearest of a row of points along the edge. That reads a little long there, so a band narrower than two pixels carries slightly less than its width.
-- **A drop shadow** is the layer's Gaussian moved by its offset, the same bytes as blurring the layer and drawing the blur moved. A fractional offset reads between the blurred pixels.
+- **A drop shadow** is the shape drawn at the offset and blurred there by `gaussianBlur`, to within a few thousandths. A fractional offset reads between the layer's pixels before the blur.
 - **A glow** follows its falloff to within a few thousandths on average at every distance. A single pixel strays by the drawn edge's own unevenness, about a quarter pixel of distance on a multisampled edge.
 - **A bevel's** light follows the model above exactly on a straight slope, and its direction is held under a degree along a curve, so a disc's rim shades smoothly.
 
