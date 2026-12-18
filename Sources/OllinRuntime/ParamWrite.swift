@@ -85,17 +85,36 @@ package enum ParamWrite {
         package let reason: Reason
     }
 
+    /// One stretch of the text a pass replaced: where it stood, in UTF-8
+    /// bytes of the text handed in, and how many bytes stand there now.
+    package struct Replaced: Equatable, Sendable {
+        package let range: Range<Int>
+        package let length: Int
+
+        package init(range: Range<Int>, length: Int) {
+            self.range = range; self.length = length
+        }
+    }
+
     /// What one pass over the file did: the new text, the parameters written into
     /// it, and the ones refused with their reason.
     package struct Result {
         package let text: String
         package let written: [String]
         package let refused: [Refusal]
+        /// Every stretch replaced, in the order it stands in the text. It is
+        /// what lets a host carry a place in the old text over to the new one
+        /// (`SourceShift`).
+        package let edits: [Replaced]
+
+        package init(text: String, written: [String], refused: [Refusal], edits: [Replaced] = []) {
+            self.text = text; self.written = written; self.refused = refused; self.edits = edits
+        }
     }
 
     /// One parameter to write: its name, what it holds, and what the sketch
     /// knows about it that the text does not say.
-    package struct Value {
+    package struct Value: Equatable, Sendable {
         package let name: String
         package let stored: ParamStored
         /// The payload the declaration gave, when the sketch can say. A call
@@ -118,10 +137,32 @@ package enum ParamWrite {
         @MainActor
         package init(_ handle: ParamHandle) {
             let spelling = handle.param as? any ParamSourceSpelling
-            self.init(name: handle.name, stored: handle.param.stored,
+            // Where the parameter is set to, never where a glide has got to.
+            self.init(name: handle.name, stored: spelling?.targetStored ?? handle.param.stored,
                       declared: spelling?.declaredStored, member: spelling?.choiceMember,
                       typeName: spelling?.valueTypeName)
         }
+    }
+
+    /// Every `@Param` declaration in `text` by name, each as the bytes it is
+    /// written in, from the `@` of its attribute to the end of its value. A
+    /// name declared twice has two. `nil` for a text with a string, a comment,
+    /// or a bracket left open, where no declaration's end can be trusted.
+    package static func declarations(in text: String) -> [String: [[UInt8]]]? {
+        spans(in: text).map { found in found.bytes }
+    }
+
+    /// The same declarations with where each one stands, in UTF-8 bytes.
+    package static func spans(in text: String) -> (bytes: [String: [[UInt8]]], ranges: [String: [Range<Int>]])? {
+        let bytes = Array(text.utf8)
+        guard SourceEdit.firstUnclosed(bytes) == nil else { return nil }
+        var written: [String: [[UInt8]]] = [:]
+        var ranges: [String: [Range<Int>]] = [:]
+        for declaration in paramDeclarations(in: bytes).found {
+            written[declaration.name, default: []].append(Array(bytes[declaration.span]))
+            ranges[declaration.name, default: []].append(declaration.span)
+        }
+        return (written, ranges)
     }
 
     /// `source` with each named parameter's declared default replaced by `stored`.
@@ -249,7 +290,8 @@ package enum ParamWrite {
             bytes.replaceSubrange(edit.range, with: edit.text)
         }
         return Result(text: String(decoding: bytes, as: UTF8.self),
-                      written: written, refused: refused)
+                      written: written, refused: refused,
+                      edits: kept.map { Replaced(range: $0.range, length: $0.text.count) })
     }
 
     // MARK: What to say about it
@@ -915,7 +957,8 @@ package enum ParamWrite {
             // keeps a point too.
             // An `Int` property is whole however its default is spelled
             // (`Int.max`, `.zero`).
-            guard isInt || isIntegerLiteral(existing), let whole = wholeText(value) else {
+            // (An `Int` has one zero, so its payload is read without a sign.)
+            guard isInt || isIntegerLiteral(existing), let whole = wholeText(isInt ? value + 0 : value) else {
                 return .success(number(value))
             }
             return .success(whole)
@@ -1191,42 +1234,37 @@ package enum ParamWrite {
     /// value an `Int` property can hold that its payload overshoots.
     private static func wholeText(_ value: Double) -> String? {
         guard value.isFinite, value == value.rounded() else { return nil }
+        // A zero with a minus sign is not the whole number 0: an `Int`
+        // literal cannot say it, and the sign is part of the number held.
+        if value == 0, value.sign == .minus { return nil }
         if let whole = value.int(rounded: .toNearestOrEven) { return String(whole) }
         return value == 0x1p63 ? String(Int.max) : nil
     }
 
-    /// A `Double` written so it stays a `Double`: always a decimal point, and
-    /// no more digits than the value needs. A dragged slider lands on a value
-    /// like 2.4027931415929205, and written whole that reads as machine
-    /// output; four significant figures is closer than any display shows,
-    /// so the line reads as typed and the picture does not move.
+    /// A `Double` written as the number it is: the shortest text that reads
+    /// back as exactly this value, which always carries a decimal point or an
+    /// exponent and so stays a `Double`. Nothing is rounded here. A value a
+    /// hand put there is short because the inspector's controls land on short
+    /// values (`ParamNumberText.dragged`, a picked color's four decimals); a
+    /// value from anywhere else is written with every digit it has, since a
+    /// file that says another number draws another picture when it is rebuilt.
     private static func number(_ value: Double) -> String {
         guard value.isFinite else { return "0.0" }
-        for digits in 1...9 {
-            let text = String(format: "%.\(digits)f", value)
-            if let read = Double(text), abs(read - value) <= max(1e-9, abs(value) * 1e-4) {
-                return text
-            }
-        }
-        // Swift's own shortest form always carries a point or an exponent.
         return String(value)
     }
 
     /// A number inside a call, where the type is already fixed by what it is
     /// passed to, so a whole number needs no point of its own.
     private static func argument(_ value: Double) -> String {
-        if value == value.rounded(), abs(value) < 1e15, let whole = value.int(rounded: .toNearestOrEven) {
-            return String(whole)
-        }
+        if let whole = wholeText(value), abs(value) < 1e15 { return whole }
         return number(value)
     }
 
-    /// A color written out. Four decimals is finer than a display can show (a
-    /// channel step is 1/255), and it keeps the line readable.
+    /// A color written out, each channel the number held.
     private static func color(_ red: Double, _ green: Double, _ blue: Double,
                               _ alpha: Double) -> String {
         var text = "Color(red: \(channel(red)), green: \(channel(green)), blue: \(channel(blue))"
-        if alpha < 1 { text += ", alpha: \(channel(alpha))" }
+        if alpha != 1 { text += ", alpha: \(channel(alpha))" }
         return text + ")"
     }
 
@@ -1235,7 +1273,7 @@ package enum ParamWrite {
     }
 
     private static func channel(_ value: Double) -> String {
-        argument((value * 10_000).rounded() / 10_000)
+        argument(value)
     }
 
     /// A string written as a Swift literal, scalar by scalar: Swift counts a

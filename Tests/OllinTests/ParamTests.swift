@@ -694,6 +694,111 @@ struct ParamTests {
         #expect(p.wrappedValue == 100)
     }
 
+    /// A live host that has written the parameter's value into its `@Param`
+    /// line moves the declared value there: the line says it now, and a reset
+    /// goes where the line says. The value itself does not move, a payload is
+    /// clamped like any other, and one of another kind changes nothing.
+    @Test func theDeclaredValueMovesWhenTheLineIsWrittenAgain() {
+        let p = Param(wrappedValue: 20.0, 0...100)
+        p.wrappedValue = 64
+        #expect(p.redeclare(.number(64)))
+        #expect(p.declaredValue == 64)
+        #expect(p.declaredStored == .number(64))
+        #expect(p.wrappedValue == 64)
+        p.wrappedValue = 5
+        #expect(p.declaredValue == 64)
+        p.reset()
+        #expect(p.wrappedValue == 64)
+        #expect(p.redeclare(.number(500)))
+        #expect(p.declaredValue == 100)
+        #expect(!p.redeclare(.boolean(true)))
+        #expect(!p.redeclare(.text("64")))
+        #expect(p.declaredValue == 100)
+        // A tempo keeps the beats per bar its declaration gave.
+        let beat = Param(wrappedValue: Tempo(120, beatsPerBar: 3), 40...240)
+        #expect(beat.redeclare(.number(96)))
+        #expect(beat.declaredValue == Tempo(96, beatsPerBar: 3))
+    }
+
+    /// A list the sketch has made longer than its declaration is saved at its
+    /// new length, and declared at it: a reset keeps every bar that was
+    /// written.
+    @Test func aRedeclaredListKeepsTheLengthThatWasWritten() {
+        let bars = Param(wrappedValue: [0.1, 0.2], 0...1)
+        bars.wrappedValue = [0.1, 0.2, 0.3]
+        #expect(bars.redeclare(bars.targetStored))
+        #expect(bars.declaredValue == [0.1, 0.2, 0.3])
+        bars.wrappedValue = [0.9, 0.9, 0.9]
+        bars.reset()
+        #expect(bars.wrappedValue == [0.1, 0.2, 0.3])
+        // And shorter again when the line is (the save undone): the list as
+        // it was written before, at the length it had.
+        #expect(bars.redeclare(.numbers([0.1, 0.2])))
+        #expect(bars.declaredValue == [0.1, 0.2])
+        #expect(bars.declaredStored == .numbers([0.1, 0.2]))
+    }
+
+    /// A tempo's line gives its beats per bar, and a save writes only the
+    /// tempo: the declared value keeps the line's bar, whatever the sketch
+    /// has set the running value's to.
+    @Test func aRedeclaredTempoKeepsTheBarItsLineGives() {
+        let beat = Param(wrappedValue: Tempo(120), 40...240)
+        beat.wrappedValue = Tempo(120, beatsPerBar: 3)
+        #expect(beat.redeclare(.number(96)))
+        #expect(beat.declaredValue == Tempo(96, beatsPerBar: Tempo(120).beatsPerBar))
+    }
+
+    /// A stop added by the button lands on a short place, and takes a color
+    /// with short channels: the middle of a gap and a color sampled there are
+    /// both long numbers as they come.
+    @Test func aStopAddedByTheButtonHasShortNumbers() {
+        let stops: [ParamControl.Swatches.Stop] = [
+            .init(position: 0, color: .black), .init(position: 0.1, color: .black),
+            .init(position: 0.7, color: .white), .init(position: 1, color: .white),
+        ]
+        #expect((0.1 + 0.7) / 2 != 0.4, "the test's own premise: the middle is not the short number")
+        let third = Color(red: 1.0 / 3, green: 2.0 / 3, blue: 0.123456789, alpha: 1)
+        let added = swatchStripAdding(to: stops, blocks: false, sample: { _ in third })
+        #expect(added.selected == 2)
+        #expect(added.stops[2].position == 0.4)
+        #expect(added.stops[2].color == Color(red: 0.3333, green: 0.6667, blue: 0.1235, alpha: 1))
+        // A gap too narrow to hold a thousandth keeps its true middle, which
+        // is still between its neighbors.
+        let packed = (0...1000).map { ParamControl.Swatches.Stop(position: Double($0) / 1000, color: .black) }
+        let squeezed = swatchStripAdding(to: packed, blocks: false, sample: { _ in .black })
+        let at = squeezed.selected
+        #expect(squeezed.stops[at].position > squeezed.stops[at - 1].position)
+        #expect(squeezed.stops[at].position < squeezed.stops[at + 1].position)
+    }
+
+    /// A restore says whether the payload was taken, so a host can stop
+    /// counting a value as turned when the parameter no longer takes it.
+    @Test func aRestoreSaysWhetherItWasTaken() {
+        let p = Param(wrappedValue: 20.0, 0...100)
+        #expect(p.restore(.number(30)))
+        #expect(p.wrappedValue == 30)
+        #expect(!p.restore(.boolean(true)))
+        #expect(!p.restore(.option("dots")))
+        #expect(p.wrappedValue == 30)
+        let flag = Param(wrappedValue: true)
+        #expect(!flag.restore(.number(1)))
+        #expect(flag.restore(.boolean(false)))
+    }
+
+    /// What a save writes and a reload carries is where the parameter is set
+    /// to, which for a smoothed one mid-glide is not what it reads.
+    @Test func theTargetIsWhereAGlideIsHeading() {
+        let p = Param(wrappedValue: 20, 0...100, smoothing: .eased(duration: 1, curve: .linear))
+        p.wrappedValue = 90
+        p.advance(by: 0.25)
+        #expect(p.wrappedValue > 20 && p.wrappedValue < 90)
+        #expect(p.stored == .number(p.wrappedValue))
+        #expect(p.targetStored == .number(90))
+        let plain = Param(wrappedValue: 20.0, 0...100)
+        plain.wrappedValue = 41
+        #expect(plain.targetStored == .number(41))
+    }
+
     @Test func resetJumpsASmoothedParameterWithNoGlide() {
         let p = Param(wrappedValue: 20, 0...100, smoothing: .eased(duration: 1, curve: .linear))
         p.jump(to: 80)

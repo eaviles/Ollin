@@ -1383,6 +1383,7 @@ public final class Param<Value: ParamValue>: @unchecked Sendable, FrameAdvancing
     private struct Storage: Sendable {
         var current: Value                   // the (possibly gliding) value reads return
         var target: Value                    // what `current` is easing toward
+        var declared: Value                  // what the `@Param` line gives (`declaredValue`)
         var easeStart: Double                // `current` when the target was last set (`.eased`)
         var easeElapsed: Double              // seconds into the current `.eased` glide
         var filter: OneEuroFilter<Double>?   // `.smoothed` state, nil otherwise
@@ -1422,9 +1423,12 @@ public final class Param<Value: ParamValue>: @unchecked Sendable, FrameAdvancing
     /// Only the `Double` initializers offer smoothing.
     public let smoothing: ParamSmoothing?
 
-    /// The value the declaration gave, clamped like any other, taken once when
-    /// the parameter was made. `reset()` puts the parameter back to it.
-    public let declaredValue: Value
+    /// The value the declaration gives, clamped like any other. `reset()` puts
+    /// the parameter back to it. It is taken when the parameter is made, and
+    /// it follows the line from there: a live host that writes the parameter's
+    /// value into its `@Param` line moves this to that value, with no rebuild,
+    /// and moves it back when that save is undone.
+    public var declaredValue: Value { storage.withLock { $0.declared } }
 
     /// The current value (the gliding one when smoothed); assigning sets a new
     /// target the value eases toward (or snaps to, with no smoothing).
@@ -1476,7 +1480,6 @@ public final class Param<Value: ParamValue>: @unchecked Sendable, FrameAdvancing
         self.help = help
         self.smoothing = smoothing
         let v = Value.clamped(value, by: constraints)
-        self.declaredValue = v
         self.hasFastBits = Value.bits(of: v) != nil
         var filter: OneEuroFilter<Double>?
         if case .smoothed(let minCutoff, let beta) = smoothing {
@@ -1485,7 +1488,7 @@ public final class Param<Value: ParamValue>: @unchecked Sendable, FrameAdvancing
             filter = f
         }
         self.storage = OSAllocatedUnfairLock(initialState: Storage(
-            current: v, target: v, easeStart: (v as? Double) ?? 0,
+            current: v, target: v, declared: v, easeStart: (v as? Double) ?? 0,
             easeElapsed: .greatestFiniteMagnitude, filter: filter))
         publish(v)
     }
@@ -1971,9 +1974,11 @@ public protocol AnyParam: AnyObject, Sendable {
     var isShown: Bool { get }
     /// The current value in its host-persistable form.
     var stored: ParamStored { get }
-    /// Jump straight to a persisted value with no glide; a payload of the wrong
-    /// kind is ignored. Used by the hosts to re-apply tuned values on reload.
-    func restore(_ stored: ParamStored)
+    /// Jump straight to a persisted value with no glide, and say whether it
+    /// was taken: a payload of the wrong kind is ignored and answers `false`.
+    /// Used by the hosts to re-apply tuned values on reload.
+    @discardableResult
+    func restore(_ stored: ParamStored) -> Bool
     /// Put the parameter back to the value its declaration gave, with no glide.
     func reset()
 }
@@ -1981,9 +1986,11 @@ public protocol AnyParam: AnyObject, Sendable {
 extension Param: AnyParam {
     public var control: ParamControl { Value.control(for: self) }
     public var stored: ParamStored { Value.stored(wrappedValue) }
-    public func restore(_ stored: ParamStored) {
-        guard let value = Value.restored(stored, keeping: wrappedValue) else { return }
+    @discardableResult
+    public func restore(_ stored: ParamStored) -> Bool {
+        guard let value = Value.restored(stored, keeping: wrappedValue) else { return false }
         jump(to: value)
+        return true
     }
 }
 
@@ -2007,10 +2014,43 @@ package protocol ParamSourceSpelling {
     var choiceMember: ParamChoiceMember? { get }
     /// The value's own type, as Swift names it: `Double`, `Color`, `Tint`.
     var valueTypeName: String { get }
+    /// The value the parameter is set to, in its persistable form: where a
+    /// glide is heading rather than where it has got to. It is what a save
+    /// writes and what a reload carries, since a smoothed parameter read
+    /// mid-glide holds a value nobody chose.
+    var targetStored: ParamStored { get }
+    /// Move the declared value to `stored`, because the `@Param` line now
+    /// says it: a save wrote it there. The value itself does not move.
+    /// `false`, with nothing changed, for a payload of another kind.
+    @discardableResult
+    func redeclare(_ stored: ParamStored) -> Bool
 }
 
 extension Param: ParamSourceSpelling {
     package var declaredStored: ParamStored { Value.stored(declaredValue) }
+
+    package var targetStored: ParamStored { Value.stored(storage.withLock { $0.target }) }
+
+    @discardableResult
+    package func redeclare(_ stored: ParamStored) -> Bool {
+        // A list's payload is the whole list, at its own length: the line
+        // was written with every item of it, so that is what it declares,
+        // longer or shorter than before. Any other payload is read against
+        // the declaration it replaces, for what it does not carry itself (a
+        // tempo's beats per bar are the line's, whatever the sketch has set
+        // them to since).
+        let value: Value
+        if case .numbers = stored, let whole = Value.restored(stored) {
+            value = whole
+        } else if let kept = Value.restored(stored, keeping: declaredValue) {
+            value = kept
+        } else {
+            return false
+        }
+        let declared = Value.clamped(value, by: constraints)
+        storage.withLock { $0.declared = declared }
+        return true
+    }
 
     package var valueTypeName: String { String(describing: Value.self) }
 

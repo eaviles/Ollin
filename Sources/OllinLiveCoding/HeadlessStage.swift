@@ -97,21 +97,18 @@ enum HeadlessStage {
     /// frames the run has drawn, and whether `setup()` ran again (its
     /// background would have wiped them).
     ///
-    /// `mark` is the bar's width, the one number an "edit" moves; `build` reads
-    /// 1 from a plain compile and 2 from an optimized one, in `init` because
-    /// a carried run never runs `setup()`.
+    /// `mark` is the bar's width, the one number an "edit" moves; the title
+    /// reads "plain" from a plain compile and "optimized" from an optimized
+    /// one. It is no parameter, since the optimized build takes every
+    /// parameter as the plain one on stage holds it.
     static func pilingProbe(mark: Int) -> String {
         """
         import Ollin
         final class RunProbe: Sketch {
             @Saved var frames = 0
-            @Param(0...2) var build = 0.0
             @Param(1...40) var mark = \(mark).0
             override var canvasSize: CanvasSize { .square(256) }
-            required init() {
-                super.init()
-                build = _isDebugAssertConfiguration() ? 1 : 2
-            }
+            override var title: String { _isDebugAssertConfiguration() ? "plain" : "optimized" }
             override func setup() {
                 noClear()
                 background(.black)

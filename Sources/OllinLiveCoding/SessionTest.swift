@@ -43,20 +43,17 @@ enum SessionTest {
         let loader = SketchLoader(
             sketchPath: (dir as NSString).appendingPathComponent("Sketch.swift"))
 
-        // `build` says which compile the instance came from, read in `init`
-        // because nothing here runs `setup()`: the plain build reads 1, the
-        // optimized one 2.
+        // The title says which compile the instance came from: "plain" or
+        // "optimized". It is no parameter on purpose, since the optimized
+        // build takes every parameter as the plain one on stage holds it, and
+        // a parameter that said which build it was would be carried over.
         func source(radiusDefault: Double, speedDefault: Double) -> String {
             """
             import Ollin
             final class SessionSketch: Sketch {
                 @Param(10...400) var radius = \(radiusDefault)
                 @Param(0...9) var speed = \(speedDefault)
-                @Param(0...2) var build = 0.0
-                required init() {
-                    super.init()
-                    build = _isDebugAssertConfiguration() ? 1 : 2
-                }
+                override var title: String { _isDebugAssertConfiguration() ? "plain" : "optimized" }
                 override func draw() { background(.white) }
             }
             """
@@ -96,8 +93,8 @@ enum SessionTest {
         guard session.status == .watching, session.optimizedBuildFailure == nil else {
             fail("the optimized build landed but the session reads \(session.status)")
         }
-        guard let optimized = session.sketch, optimized !== plain, value(of: "build", session) == 2 else {
-            fail("the optimized build did not replace the plain one (build \(value(of: "build", session) ?? .nan))")
+        guard let optimized = session.sketch, optimized !== plain, build(session) == 2 else {
+            fail("the optimized build did not replace the plain one (build \(build(session)))")
         }
         guard session.reloadCount == 0, session.lastBuildSeconds == nil else {
             fail("first mount miscounted as a reload")
@@ -107,7 +104,10 @@ enum SessionTest {
         }
 
         print("OllinLiveCoding sessiontest: param carry across an evaluation …")
-        session.recordParam("radius", .number(42))   // the user dragged this parameter
+        // The user dragged this parameter: the row writes it, then tells the
+        // host. What is carried is what the stage holds when the swap comes.
+        session.params.first { $0.name == "radius" }?.param.restore(.number(42))
+        session.recordParam("radius", .number(42))
         session.evaluate(loader, input: .source(source(radiusDefault: 300, speedDefault: 2)))
         await settle(session)
         guard value(of: "radius", session) == 42 else {
@@ -116,7 +116,7 @@ enum SessionTest {
         guard value(of: "speed", session) == 2 else {
             fail("the untouched param kept a stale default instead of the edited one")
         }
-        guard value(of: "build", session) == 2 else {
+        guard build(session) == 2 else {
             fail("the carry was read off the plain build, not the optimized one that replaced it")
         }
 
@@ -134,9 +134,9 @@ enum SessionTest {
         await settle(session)
         // Grace for the superseded compiles to finish and be refused.
         try? await Task.sleep(for: .seconds(4))
-        guard value(of: "speed", session) == 7, value(of: "build", session) == 2, !session.isOptimizing else {
+        guard value(of: "speed", session) == 7, build(session) == 2, !session.isOptimizing else {
             fail("a superseded evaluation landed last (speed = \(value(of: "speed", session) ?? .nan), "
-                + "build = \(value(of: "build", session) ?? .nan))")
+                + "build = \(build(session)))")
         }
 
         print("OllinLiveCoding sessiontest: supersede against the optimized build of the older one …")
@@ -157,9 +157,9 @@ enum SessionTest {
         guard olderBuild == 1, newerStartedWhileOptimizing else {
             fail("the older evaluation's plain build did not land first (build \(olderBuild), optimizing \(newerStartedWhileOptimizing))")
         }
-        guard value(of: "speed", session) == 8, value(of: "build", session) == 2, !session.isOptimizing else {
+        guard value(of: "speed", session) == 8, build(session) == 2, !session.isOptimizing else {
             fail("the older evaluation's optimized build landed over the newer one (speed = \(value(of: "speed", session) ?? .nan), "
-                + "build = \(value(of: "build", session) ?? .nan))")
+                + "build = \(build(session)))")
         }
 
         print("OllinLiveCoding sessiontest: a broken buffer fails once and leaves the stage alone …")
@@ -175,7 +175,7 @@ enum SessionTest {
         }
         session.evaluate(loader, input: .source(source(radiusDefault: 300, speedDefault: 8)))
         await settle(session)
-        guard case .idle = session.phase, value(of: "build", session) == 2 else {
+        guard case .idle = session.phase, build(session) == 2 else {
             fail("a good evaluation after the broken one did not land: \(session.phase)")
         }
 
@@ -273,13 +273,81 @@ enum SessionTest {
             fail("reset all did not put every parameter back")
         }
 
+        print("OllinLiveCoding sessiontest: a save made before the optimized build lands …")
+        // The plain build is on stage and the optimized build of the same
+        // text still on its way when a parameter is turned and saved into the
+        // code, and another is moved by something that is no hand (a fader).
+        // The optimized build was compiled from the text before the save, and
+        // it is the same sketch arriving again: it has to land with the saved
+        // value as its own declared one, nothing marked, and the other
+        // parameter where it stood.
+        var savedOnThePlainBuild = false
+        session.evaluate(loader, input: .source(source(radiusDefault: 150, speedDefault: 2))) { sketch in
+            guard session.isOptimizing, build(of: sketch) == 1 else { return }
+            session.params.first { $0.name == "speed" }?.param.restore(.number(6))
+            session.recordParam("speed", .number(6))
+            session.params.first { $0.name == "radius" }?.param.restore(.number(260))
+            session.saved(session.tunedWrites)
+            savedOnThePlainBuild = session.tunedNames.isEmpty
+        }
+        await settle(session)
+        guard savedOnThePlainBuild, build(session) == 2 else {
+            fail("the save was not made on the plain build with the optimized one behind it "
+                + "(saved \(savedOnThePlainBuild), build \(build(session)))")
+        }
+        guard value(of: "speed", session) == 6 else {
+            fail("the optimized build landed with speed \(value(of: "speed", session) ?? .nan), and the code says 6")
+        }
+        let speedSpelling = session.params.first { $0.name == "speed" }?.param as? any ParamSourceSpelling
+        guard speedSpelling?.declaredStored == .number(6), session.tunedNames.isEmpty else {
+            fail("the optimized build should declare the saved value with nothing marked "
+                + "(declared \(String(describing: speedSpelling?.declaredStored)), marked \(session.tunedNames))")
+        }
+        guard value(of: "radius", session) == 260 else {
+            fail("a value moved on the plain build was lost when the optimized one landed "
+                + "(radius \(value(of: "radius", session) ?? .nan))")
+        }
+        // The rows the inspector holds are the optimized build's own, not
+        // the plain build's left behind under a new title.
+        let standing = session.currentSketch?.parameters() ?? []
+        guard standing.count == session.params.count, zip(standing, session.params).allSatisfy({
+            ObjectIdentifier($0.param) == ObjectIdentifier($1.param)
+        }) else {
+            fail("the session's parameters are not the ones of the sketch on stage")
+        }
+        // The same sketch arriving again arrives in the same variation. This
+        // session has a navigated one, which would hide it, so a session
+        // nobody has navigated is asked: its plain build rolls a variation,
+        // and the optimized build behind it has to land in that one.
+        let untouched = SketchSession(keepClock: true, landsPlainBuildFirst: true)
+        var rolled: Int?
+        untouched.evaluate(loader, input: .source(source(radiusDefault: 150, speedDefault: 2))) { sketch in
+            if untouched.isOptimizing, build(of: sketch) == 1 { rolled = sketch.variation }
+        }
+        await settle(untouched)
+        guard let rolled, build(untouched) == 2 else {
+            fail("the plain build of the second session was not caught on stage")
+        }
+        guard untouched.currentSketch?.variation == rolled else {
+            fail("the optimized build rolled a variation of its own "
+                + "(\(untouched.currentSketch?.variation ?? -1), and the plain build had \(rolled))")
+        }
+        // A build started after the save reads the value from its own text,
+        // and nothing is pressed on it: this text says 3.
+        session.evaluate(loader, input: .source(source(radiusDefault: 150, speedDefault: 3)))
+        await settle(session)
+        guard value(of: "speed", session) == 3, value(of: "radius", session) == 150 else {
+            fail("a build started after the save did not take its own text's values "
+                + "(speed \(value(of: "speed", session) ?? .nan), radius \(value(of: "radius", session) ?? .nan))")
+        }
+
         await checkSupersedeAcrossARunner(loader: loader)
         await checkRefusalAfterARebuild(loader: loader)
 
         print("OllinLiveCoding sessiontest passed: the two-speed landing, param carry, variation carry, "
             + "edited defaults, supersede against both builds, the clean failure, the cue carry, "
-            + "putting a parameter back, supersede across a run being carried, and the refusal "
-            + "after a framework rebuild all hold.")
+            + "putting a parameter back, a save made before the optimized build lands, supersede "
+            + "across a run being carried, and the refusal after a framework rebuild all hold.")
         exit(0)
     }
 
@@ -492,12 +560,20 @@ enum SessionTest {
         fail("\(what) never happened")
     }
 
-    /// The build level an instance reads in its `init`: 1 plain, 2 optimized.
+    /// The build level an instance says in its title: 1 plain, 2 optimized.
     @MainActor
     private static func build(of sketch: Sketch) -> Double {
-        guard let handle = sketch.parameters().first(where: { $0.name == "build" }),
-              case .number(let v) = handle.param.stored else { return .nan }
-        return v
+        switch sketch.title {
+        case "plain": 1
+        case "optimized": 2
+        default: .nan
+        }
+    }
+
+    /// The build level of the sketch on stage.
+    @MainActor
+    private static func build(_ session: SketchSession) -> Double {
+        session.currentSketch.map(build(of:)) ?? .nan
     }
 
     @MainActor

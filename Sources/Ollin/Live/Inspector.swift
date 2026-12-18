@@ -766,13 +766,19 @@ public struct ParamSaveAction {
     /// What the button reads, naming where the values land
     /// ("Save parameters to Sketch.swift").
     public let title: String
+    /// A number the host changes when what its last save said has stopped
+    /// being so by some route the list cannot see (the save was undone in
+    /// the host's own editor, or redone). The sentence under the button goes
+    /// when it changes; a host with no such route leaves it at zero.
+    public let revision: Int
     /// Write them, and hand back the one line to show underneath (what landed,
     /// and the first parameter that could not), or `nil` to say nothing. It runs on
     /// the main thread, where the button is pressed and the parameters are read.
     public let perform: @MainActor () -> String?
 
-    public init(title: String, perform: @escaping @MainActor () -> String?) {
+    public init(title: String, revision: Int = 0, perform: @escaping @MainActor () -> String?) {
         self.title = title
+        self.revision = revision
         self.perform = perform
     }
 }
@@ -977,6 +983,9 @@ public struct ParametersListView: View {
                 if save != nil || reset != nil { footer }
             }
             .environment(\.paramReset, noteClearingReset)
+            // The host says its last save no longer stands as the sentence
+            // tells it (undone in its editor, or redone).
+            .onChange(of: save?.revision) { saveNote.changed() }
             // The visibility poll, on the rows' own 100ms sync-pull cadence.
             // Keyed on the handle identities so a reload's fresh params restart
             // it (the old task would keep reading the swapped-out sketch's parameters).
@@ -1265,16 +1274,15 @@ func swatchStripAdding(to stops: [ParamControl.Swatches.Stop], blocks: Bool,
         stops.append(.init(position: 1, color: stops.last?.color ?? .white))
         return (stops, stops.count - 1)
     }
-    var widest = (gap: -1.0, at: 0.5)
-    var previous = 0.0
-    for stop in stops {
-        let gap = stop.position - previous
-        if gap > widest.gap { widest = (gap, (stop.position + previous) / 2) }
-        previous = stop.position
-    }
-    if 1 - previous > widest.gap { widest = (1 - previous, (1 + previous) / 2) }
-    let index = stops.firstIndex { $0.position > widest.at } ?? stops.count
-    stops.insert(.init(position: widest.at, color: sample(widest.at)), at: index)
+    // The middle of the widest gap, and the color the band shows there. The
+    // sampled color has sixteen digits a channel as it comes, and lands on
+    // the picked grid, as a stop colored by hand does.
+    let place = middleOfTheWidestGap(between: stops.map(\.position))
+    let sampled = sample(place)
+    let color = Color(red: ParamNumberText.picked(sampled.red), green: ParamNumberText.picked(sampled.green),
+                      blue: ParamNumberText.picked(sampled.blue), alpha: ParamNumberText.picked(sampled.alpha))
+    let index = stops.firstIndex { $0.position > place } ?? stops.count
+    stops.insert(.init(position: place, color: color), at: index)
     return (stops, index)
 }
 
@@ -1285,15 +1293,23 @@ private func swiftUIColor(_ color: Color) -> SwiftUI.Color {
                   opacity: color.alpha)
 }
 
+/// A color chosen in the system's picker, as the parameter holds it. Each
+/// channel lands on the picked-color grid (`ParamNumberText.picked`), the way
+/// a dragged number lands on its own: the panel hands over sixteen digits a
+/// channel, the sketch would hold all of them, and a save writes the number
+/// held.
 private func ollinColor(_ color: SwiftUI.Color) -> Color? {
     #if os(macOS)
     guard let converted = NSColor(color).usingColorSpace(.sRGB) else { return nil }
-    return Color(red: converted.redComponent, green: converted.greenComponent,
-                 blue: converted.blueComponent, alpha: converted.alphaComponent)
+    return Color(red: ParamNumberText.picked(converted.redComponent),
+                 green: ParamNumberText.picked(converted.greenComponent),
+                 blue: ParamNumberText.picked(converted.blueComponent),
+                 alpha: ParamNumberText.picked(converted.alphaComponent))
     #else
     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
     guard UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
-    return Color(red: Double(r), green: Double(g), blue: Double(b), alpha: Double(a))
+    return Color(red: ParamNumberText.picked(Double(r)), green: ParamNumberText.picked(Double(g)),
+                 blue: ParamNumberText.picked(Double(b)), alpha: ParamNumberText.picked(Double(a)))
     #endif
 }
 
@@ -3291,17 +3307,25 @@ private struct SwatchesParamRow: View {
                 selected = index
                 guard stops.indices.contains(index) else { return }
                 let travel = Swift.max(width - Self.handleInset * 2, 1)
-                let raw = Double((drag.location.x - Self.handleInset) / travel)
+                let quantum = ParamNumberText.dragQuantum(perPoint: 1 / Double(travel))
+                // On the drag's grid, like every dragged value: a place on a
+                // strip three hundred points long is a division with sixteen
+                // digits otherwise.
+                let raw = ParamNumberText.dragged(Double((drag.location.x - Self.handleInset) / travel),
+                                                  perPoint: 1 / Double(travel), in: 0...1)
                 let previous = index > 0 ? stops[index - 1].position : 0
                 let next = index < stops.count - 1 ? stops[index + 1].position : 1
                 let gap = Double(Self.handleSize / travel)
-                let low = index > 0 ? previous + gap : 0
-                let high = index < stops.count - 1 ? next - gap : 1
                 // Stops already packed tighter than a handle (from a file, or a
                 // very narrow strip) keep the plain neighbor clamp.
-                let moved = low <= high
-                    ? Swift.min(Swift.max(raw, low), high)
-                    : Swift.min(Swift.max(raw, previous), next)
+                let moved: Double
+                if let room = ParamNumberText.room(above: index > 0 ? previous + gap : 0,
+                                                   below: index < stops.count - 1 ? next - gap : 1,
+                                                   quantum: quantum) {
+                    moved = Swift.min(Swift.max(raw, room.lowerBound), room.upperBound)
+                } else {
+                    moved = Swift.min(Swift.max(raw, previous), next)
+                }
                 guard moved != stops[index].position else { return }
                 stops[index].position = moved
                 push()
@@ -3376,15 +3400,31 @@ private struct SwatchesParamRow: View {
 /// is added. A curve that does not reach an end gains its point in the gap to
 /// that end when that gap is the widest.
 func curveGraphAdding(to points: [Vector2], sample: (Double) -> Double) -> (points: [Vector2], selected: Int) {
-    var widest = (gap: -1.0, at: 0.5)
-    var previous = 0.0
-    for point in points {
-        let gap = point.x - previous
-        if gap > widest.gap { widest = (gap, (point.x + previous) / 2) }
-        previous = point.x
+    // The middle of the widest gap and the curve's height there, both as a
+    // hand would have left them: on short values.
+    let x = middleOfTheWidestGap(between: points.map(\.x))
+    return curveGraphInserting(at: x, into: points) {
+        ParamNumberText.quantized(sample($0), quantum: ParamNumberText.placeQuantum)
     }
-    if 1 - previous > widest.gap { widest = (1 - previous, (1 + previous) / 2) }
-    return curveGraphInserting(at: widest.at, into: points, sample: sample)
+}
+
+/// The middle of the widest gap between `places` (sorted, in `0...1`, the
+/// two ends of the span counting as neighbors), on a short value. The middle
+/// of a gap is a long number as often as not (0.1 and 0.7 meet at
+/// 0.39999999999999997), so it lands on a thousandth when one stands
+/// strictly between the two neighbors, and stays the true middle in a gap too
+/// narrow to hold one.
+func middleOfTheWidestGap(between places: [Double]) -> Double {
+    var widest = (gap: -1.0, low: 0.0, high: 1.0)
+    var previous = 0.0
+    for place in places {
+        if place - previous > widest.gap { widest = (place - previous, previous, place) }
+        previous = place
+    }
+    if 1 - previous > widest.gap { widest = (1 - previous, previous, 1) }
+    let middle = (widest.low + widest.high) / 2
+    let rounded = ParamNumberText.quantized(middle, quantum: ParamNumberText.placeQuantum)
+    return rounded > widest.low && rounded < widest.high ? rounded : middle
 }
 
 /// A point added at `x`, on the curve (its height there), and its index. A
@@ -3404,15 +3444,22 @@ func curveGraphInserting(at x: Double, into points: [Vector2],
 /// place held between its neighbors and `gap` short of each, so the order the
 /// graph shows is the order the curve holds and the dragged index stays the
 /// dragged index. Neighbors already closer than that keep the plain clamp.
-func curveGraphMoving(_ points: [Vector2], index: Int, to target: Vector2, gap: Double) -> [Vector2] {
+func curveGraphMoving(_ points: [Vector2], index: Int, to target: Vector2, gap: Double,
+                      quantum: Double? = nil) -> [Vector2] {
     guard points.indices.contains(index) else { return points }
     let previous = index > 0 ? points[index - 1].x : 0
     let next = index < points.count - 1 ? points[index + 1].x : 1
-    let low = index > 0 ? previous + gap : 0
-    let high = index < points.count - 1 ? next - gap : 1
-    let x = low <= high
-        ? Swift.min(Swift.max(target.x, low), high)
-        : Swift.min(Swift.max(target.x, previous), next)
+    // With the drag's `quantum`, the room between the neighbors ends on its
+    // grid, so a point pushed against a neighbor stops on a short value
+    // rather than on the neighbor's place plus a division.
+    let x: Double
+    if let room = ParamNumberText.room(above: index > 0 ? previous + gap : 0,
+                                       below: index < points.count - 1 ? next - gap : 1,
+                                       quantum: quantum) {
+        x = Swift.min(Swift.max(target.x, room.lowerBound), room.upperBound)
+    } else {
+        x = Swift.min(Swift.max(target.x, previous), next)
+    }
     var points = points
     points[index] = Vector2(x, Swift.min(Swift.max(target.y, 0), 1))
     return points
@@ -3421,7 +3468,8 @@ func curveGraphMoving(_ points: [Vector2], index: Int, to target: Vector2, gap: 
 /// A drag across a row of bars, from bar `from` at `fromValue` to bar `to` at
 /// `toValue`: every bar between the two takes its share of the way, so a
 /// quick stroke that skips bars between two frames still paints them.
-func barsPainting(_ values: [Double], from: Int, fromValue: Double, to: Int, toValue: Double) -> [Double] {
+func barsPainting(_ values: [Double], from: Int, fromValue: Double, to: Int, toValue: Double,
+                  quantum: Double? = nil) -> [Double] {
     var values = values
     guard values.indices.contains(to) else { return values }
     let start = values.indices.contains(from) ? from : to
@@ -3432,8 +3480,18 @@ func barsPainting(_ values: [Double], from: Int, fromValue: Double, to: Int, toV
     }
     let direction = span > 0 ? 1 : -1
     for (offset, index) in stride(from: start, through: to, by: direction).enumerated() {
+        // The two ends are the values the pointer left, as they are: one
+        // may be the range's own end, which is on no grid.
+        if offset == 0 || offset == abs(span) {
+            values[index] = offset == 0 ? fromValue : toValue
+            continue
+        }
         let t = Double(offset) / Double(abs(span))
-        values[index] = fromValue + (toValue - fromValue) * t
+        let share = fromValue + (toValue - fromValue) * t
+        // A bar between the two ends takes a share of the way, which is a
+        // third or a seventh with every digit; on the stroke's own grid it
+        // is the value the stroke would have left had it stopped there.
+        values[index] = quantum.map { ParamNumberText.quantized(share, quantum: $0) } ?? share
     }
     return values
 }
@@ -3613,7 +3671,9 @@ private struct CurveParamRow: View {
                 }
                 guard let index = dragging else { return }
                 let gap = Double(Self.pointSize / travel(size).width)
-                points = curveGraphMoving(points, index: index, to: value(at: drag.location, in: size), gap: gap)
+                points = curveGraphMoving(points, index: index, to: value(at: drag.location, in: size), gap: gap,
+                                          quantum: ParamNumberText.dragQuantum(
+                                              perPoint: 1 / Double(travel(size).width)))
                 push()
             }
             .onEnded { _ in dragging = nil }
@@ -3836,7 +3896,9 @@ private struct BarsParamRow: View {
                                                             in: control.range))
                 let from = lastPainted ?? (index, value)
                 values = barsPainting(values, from: from.index, fromValue: from.value,
-                                      to: index, toValue: value).map(snapped)
+                                      to: index, toValue: value,
+                                      quantum: ParamNumberText.dragQuantum(
+                                          perPoint: span / Double(size.height))).map(snapped)
                 lastPainted = (index, value)
                 selected = index
                 push()

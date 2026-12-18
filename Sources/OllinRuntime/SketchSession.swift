@@ -13,7 +13,15 @@ import Ollin
 /// - A newer evaluation always supersedes an in-flight one, so a slower older
 ///   compile can never land last and swap in stale code.
 /// - Tuned parameter values are re-applied to the fresh sketch *before* the
-///   swap, so a parameter never visibly snaps back.
+///   swap, so a parameter never visibly snaps back. What is carried is what
+///   each one holds on stage at the swap, the same value a save writes.
+/// - A build that lands behind another of the same text (the optimized build
+///   of two-speed evaluation) takes every parameter as the stage holds it,
+///   turned by hand or not, since it is the same sketch arriving again.
+/// - A value a save wrote into the source is the parameter's declared value
+///   from then on, on the sketch running and on any build still on its way
+///   that was started before the save.
+/// - Another document starts with nothing carried: `forgetDocument()`.
 /// - A failed compile leaves the running sketch untouched.
 /// - The sketch-compile error and the user-shader error are independent
 ///   channels: fixing one never clears the other.
@@ -155,6 +163,20 @@ public final class SketchSession {
     /// under an edit. Only set once the user actually touches the seed card,
     /// so an untouched session keeps rolling fresh variations per reload.
     @ObservationIgnored private var navigatedSeed: Int?
+    /// A variation to carry across the next landing and no further: the one
+    /// on stage when a host's own edit (a dragged shape) asked for a rebuild.
+    @ObservationIgnored private var seedForNextLanding: Int?
+    /// The values saves have written into the source, by name, each with the
+    /// count of evaluations started when it was written. A build started
+    /// before the save was compiled from text that does not hold the value,
+    /// so it is given the value when it lands; one started after reads it
+    /// from its own text, and the entry is dropped.
+    @ObservationIgnored private var savedDefaults: [String: (value: ParamStored, serial: Int)] = [:]
+    /// How many evaluations have been started.
+    @ObservationIgnored private var evaluationSerial = 0
+    /// Whether the next sketch to land belongs to another document than the
+    /// one on stage, so nothing the stage holds is carried into it.
+    @ObservationIgnored private var landsClean = false
 
     public init(keepClock: Bool = false, landsPlainBuildFirst: Bool = false) {
         self.keepClock = keepClock
@@ -217,7 +239,14 @@ public final class SketchSession {
     /// value written is the one on screen (a parameter turned by hand and then moved
     /// by a fader saves where the fader left it).
     public var tunedParams: [(name: String, stored: ParamStored)] {
-        params.filter { paramValues[$0.name] != nil }.map { ($0.name, $0.param.stored) }
+        params.filter { paramValues[$0.name] != nil }.map { ($0.name, Self.held($0)) }
+    }
+
+    /// What a parameter is set to: where a glide is heading, never where it
+    /// has got to, so a smoothed parameter read mid-glide gives the value
+    /// somebody chose.
+    private static func held(_ handle: ParamHandle) -> ParamStored {
+        (handle.param as? any ParamSourceSpelling)?.targetStored ?? handle.param.stored
     }
 
     /// The same set as a save writes it: each tuned parameter with what it
@@ -233,6 +262,109 @@ public final class SketchSession {
     public func forgetTunedParams(_ names: [String]) {
         for name in names { paramValues.removeValue(forKey: name) }
         tunedNames.subtract(names)
+    }
+
+    /// The parameters of the sketch on stage right now, read from the sketch
+    /// itself. `params` is what was published at the last landing, which is
+    /// the same objects unless something swapped the runner's sketch without
+    /// coming through here; what is carried and saved is always the stage's.
+    private var onStage: [ParamHandle] {
+        currentSketch?.parameters() ?? params
+    }
+
+    /// A save wrote these values into the sketch's source, so each named
+    /// parameter's `@Param` line now declares what was written. Nothing is
+    /// rebuilt for that: the sketch on stage already holds the values. Its
+    /// declared values move to them, so a reset goes where the text says, and
+    /// each parameter steps out of the tuned set while it still holds what
+    /// was written (one that moved in the meantime holds a value the text
+    /// does not say, and is turned at it). A build still on its way that was
+    /// compiled from the text before the save is given the values when it
+    /// lands.
+    package func saved(_ values: [ParamWrite.Value]) {
+        let handles = Dictionary(onStage.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        for value in values {
+            savedDefaults[value.name] = (value.stored, evaluationSerial)
+            guard let handle = handles[value.name] else {
+                forgetTunedParams([value.name])
+                continue
+            }
+            (handle.param as? any ParamSourceSpelling)?.redeclare(value.stored)
+            if Self.held(handle) == value.stored {
+                forgetTunedParams([value.name])
+            } else {
+                paramValues[value.name] = Self.held(handle)
+                tunedNames.insert(value.name)
+            }
+        }
+    }
+
+    /// A save's text was taken back: its undo step ran, and the line reads
+    /// again as it did before the save, declaring `value.declared`. This acts
+    /// only while the sketch on stage still declares what the save wrote,
+    /// which is how the save is known to be what stands there (a stage
+    /// rebuilt since from text that says something else is nobody's to
+    /// touch). The declared value goes back, and the mark follows what the
+    /// undo did to the parameter: one that held what the save wrote now holds
+    /// a value the text no longer says, and is turned at it (the next build
+    /// keeps it and the save button offers it); one that holds what the line
+    /// says again needs no mark; one that holds anything else stood off the
+    /// text before and stands off it after, and is left as it was.
+    package func unsaved(_ value: ParamWrite.Value) {
+        guard let was = value.declared, let handle = onStage.first(where: { $0.name == value.name }),
+              let spelling = handle.param as? any ParamSourceSpelling,
+              spelling.declaredStored == value.stored else { return }
+        savedDefaults[value.name] = (was, evaluationSerial)
+        spelling.redeclare(was)
+        declared(handle, wentFrom: value.stored, to: was)
+    }
+
+    /// A save taken back stands again: its redo ran, and the line declares
+    /// `value.stored` once more. The mirror of `unsaved(_:)`, and under the
+    /// same condition: only while the sketch on stage declares what the line
+    /// said before the save.
+    package func resaved(_ value: ParamWrite.Value) {
+        guard let was = value.declared, let handle = onStage.first(where: { $0.name == value.name }),
+              let spelling = handle.param as? any ParamSourceSpelling,
+              spelling.declaredStored == was else { return }
+        savedDefaults[value.name] = (value.stored, evaluationSerial)
+        spelling.redeclare(value.stored)
+        declared(handle, wentFrom: was, to: value.stored)
+    }
+
+    /// A parameter's line stopped declaring `old` and declares `new`, with
+    /// the parameter left holding what it held. Holding `new`, it says what
+    /// the text says and carries no mark. Holding `old`, it said what the
+    /// text said and no longer does, so it is turned at it. Holding anything
+    /// else, it differed before and differs now, and its mark is left alone.
+    private func declared(_ handle: ParamHandle, wentFrom old: ParamStored, to new: ParamStored) {
+        let held = Self.held(handle)
+        if held == new {
+            forgetTunedParams([handle.name])
+        } else if held == old {
+            paramValues[handle.name] = held
+            tunedNames.insert(handle.name)
+        }
+    }
+
+    /// Another document is about to take the stage: forget everything carried
+    /// for the one on it. The tuned values, the navigated variation, and the
+    /// saved values belong to the document they were made in, and a parameter
+    /// of the same name in the next one is another parameter. The sketch on
+    /// stage stays there until the new one lands, and anything turned on it
+    /// in the meantime is not carried either.
+    public func forgetDocument() {
+        forgetCarried()
+        landsClean = true
+    }
+
+    /// Let go of everything kept for the next landing.
+    private func forgetCarried() {
+        paramValues.removeAll()
+        tunedNames.removeAll()
+        savedDefaults.removeAll()
+        navigatedSeed = nil
+        seedForNextLanding = nil
     }
 
     /// Put parameters back to the values their `@Param` lines declare, `names`
@@ -253,6 +385,10 @@ public final class SketchSession {
         } else {
             forgetTunedParams(names ?? Array(paramValues.keys))
         }
+        // Everything put back means nothing is left turned, a name whose
+        // parameter the sketch no longer declares included: kept, it would
+        // come back as turned if the parameter were declared again.
+        if names == nil { forgetTunedParams(Array(paramValues.keys)) }
         // Under the timeline's hold no frame would show the values going
         // back, as none would show a hand edit: draw one.
         runner?.refreshClockFrame(keepingHandValues: true)
@@ -314,6 +450,15 @@ public final class SketchSession {
         navigatedSeed = seed
     }
 
+    /// Keep the variation on stage through the next landing, and that one
+    /// only. A host asks for it when the rebuild on its way is the host's own
+    /// edit of the picture (a shape dragged into place): the rest of the
+    /// composition is what the shape was being placed in, and a new variation
+    /// would move it all. Later reloads roll fresh variations as before.
+    public func carryVariationOnce() {
+        seedForNextLanding = currentSketch?.variation
+    }
+
     /// Set or clear the shader-error channel from a host's own shader path
     /// (a framework-library reload, a user-shader cache drop).
     public func reportShaderError(_ message: String?) {
@@ -355,6 +500,7 @@ public final class SketchSession {
                          onFailure: (@MainActor (SketchLoader.LoadError) -> Void)? = nil) {
         phase = .compiling
         optimizedBuildFailure = nil
+        let serial = beginEvaluation()
         let carryClock = keepClock ?? self.keepClock
         let twoSpeed = landsPlainBuildFirst && loader.optimization == .speed
         // Supersede any in-flight compile so a newer evaluation always wins:
@@ -379,7 +525,7 @@ public final class SketchSession {
                 switch plain {
                 case .success(let dylibPath):
                     switch self.land(dylibPath, with: loader, keepClock: carryClock,
-                                     keepRun: keepRun, started: started, counts: true) {
+                                     keepRun: keepRun, started: started, counts: true, serial: serial) {
                     case .success(let newSketch):
                         plainLanded = true
                         self.phase = .optimizing
@@ -401,7 +547,7 @@ public final class SketchSession {
                     // The silent second swap: the clock carries whatever the
                     // first did, and the host is not told again.
                     switch self.land(dylibPath, with: loader, keepClock: true,
-                                     keepRun: keepRun, started: started, counts: false) {
+                                     keepRun: keepRun, started: started, counts: false, serial: serial) {
                     case .success:
                         self.phase = .idle
                     case .failure(let error):
@@ -409,7 +555,7 @@ public final class SketchSession {
                     }
                 } else {
                     switch self.land(dylibPath, with: loader, keepClock: carryClock,
-                                     keepRun: keepRun, started: started, counts: true) {
+                                     keepRun: keepRun, started: started, counts: true, serial: serial) {
                     case .success(let newSketch):
                         self.phase = .idle
                         onSuccess?(newSketch)
@@ -432,20 +578,21 @@ public final class SketchSession {
     /// tuned parameters are re-applied before it draws. `counts` is whether
     /// this swap is the evaluation's first, the one the reload count and the
     /// build time record; the optimized swap behind a plain build is not.
+    /// `serial` is the evaluation's place in the count of them.
     /// Hands back the instance on stage, or the error when the dylib does
     /// not load, with nothing changed.
     private func land(_ dylibPath: String, with loader: SketchLoader, keepClock: Bool,
                       keepRun: Bool, started: Date,
-                      counts: Bool) -> Result<Sketch, SketchLoader.LoadError> {
+                      counts: Bool, serial: Int) -> Result<Sketch, SketchLoader.LoadError> {
         switch loader.instantiate(dylibPath: dylibPath) {
         case .success(let newSketch):
-            syncParams(newSketch)   // re-apply tuned parameters before it draws
+            // Before it draws: what the stage holds is carried into it.
+            stage(newSketch, continues: !counts, serial: serial)
+            // (With no runner yet, staging it made it the sketch the view mounts.)
             if let runner {
                 if counts { lastBuildSeconds = Date().timeIntervalSince(started) }
                 runner.reload(to: newSketch, keepClock: keepClock, keepRun: keepRun)
                 if counts { reloadCount += 1 }
-            } else {
-                sketch = newSketch   // no runner yet: the view mounts this one
             }
             return .success(newSketch)
         case .failure(let error):
@@ -453,14 +600,49 @@ public final class SketchSession {
         }
     }
 
-    /// Apply previously-tuned values to a freshly loaded sketch's params, and
-    /// publish the handles for the host's inspector. Only re-applies values the
-    /// user changed; untouched params keep the sketch's (possibly edited)
-    /// defaults.
-    private func syncParams(_ sketch: Sketch) {
+    /// Carry what the stage holds into a freshly loaded sketch, before its
+    /// `setup()` runs, and publish its handles for the host's inspector.
+    ///
+    /// `continues` is whether `sketch` is a second build of the text already
+    /// on stage (the optimized build behind a plain one). It is then the same
+    /// sketch arriving again, so it takes every parameter as the stage holds
+    /// it. Otherwise it is new text: only the parameters turned by hand come
+    /// across, and one nobody touched takes its own (possibly edited)
+    /// default. Either way a value a save wrote after the build was started
+    /// is given to it as its declared one.
+    ///
+    /// `serial` is the count of evaluations when this one was started; a
+    /// stand-alone call (a test, a host staging a sketch it built itself)
+    /// leaves it out and counts as a fresh evaluation.
+    package func stage(_ sketch: Sketch, continues: Bool = false, serial: Int? = nil) {
+        let serial = serial ?? beginEvaluation()
+        let replaced = currentSketch
+        let outgoing = landsClean ? [] : onStage
+        if landsClean {
+            // Another document: whatever was turned on the old stage since
+            // the host said so is the old document's too.
+            forgetCarried()
+            landsClean = false
+        }
+        // What each turned parameter holds on stage right now is the value to
+        // carry: a parameter turned by hand and then moved by a fader comes
+        // back where the fader left it, which is also what a save writes.
+        for handle in outgoing where paramValues[handle.name] != nil {
+            paramValues[handle.name] = Self.held(handle)
+        }
         // Carry a navigated variation across the swap. Before setup(), so a
         // sketch that pins its own seed there still wins, same as anywhere.
-        if let navigatedSeed { sketch.seed(navigatedSeed) }
+        // A variation asked to be kept once is kept this once. And a second
+        // build of the text on stage is the same sketch arriving again, so it
+        // arrives in the stage's variation: left to roll its own, a piece
+        // that starts over on each swap would reshuffle a moment after the
+        // plain build put it up.
+        if let seed = navigatedSeed ?? seedForNextLanding {
+            sketch.seed(seed)
+        } else if continues, let replaced {
+            sketch.seed(replaced.variation)
+        }
+        seedForNextLanding = nil
         // Carry the timeline's tracks the same way: installed before setup()
         // runs, so a track the sketch writes there still wins its own parameter.
         if let automation { sketch.automation = automation }
@@ -471,17 +653,45 @@ public final class SketchSession {
         // it put back, so the file's value wins the next reload.
         sketch.parametersReset = { [weak self] names in self?.forgetTunedParams(names) }
         cues = sketch.cueSheet.cues
+
         let handles = sketch.parameters()
+        // A value saved after this build was started is not in the text it
+        // was compiled from, and is its declaration all the same; one saved
+        // before it is in that text, or was edited there, and is let go.
+        savedDefaults = savedDefaults.filter { $0.value.serial >= serial }
+        for handle in handles {
+            guard let saved = savedDefaults[handle.name],
+                  let spelling = handle.param as? any ParamSourceSpelling else { continue }
+            if spelling.redeclare(saved.value) { handle.param.restore(saved.value) }
+        }
+        if continues {
+            // The same text again: every parameter as the stage holds it,
+            // turned by hand or not.
+            let held = Dictionary(outgoing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            for handle in handles {
+                if let standing = held[handle.name] { handle.param.restore(Self.held(standing)) }
+            }
+        }
         for handle in handles {
             guard let stored = paramValues[handle.name] else { continue }
             // Restore instantly (a smoothed parameter shouldn't glide in from its
             // default on every reload; it's resuming where it was, not
-            // retargeting). A payload whose kind no longer matches the param
-            // (the property changed type in the edit) is ignored, so the
-            // freshly written default wins.
-            handle.param.restore(stored)
+            // retargeting). A payload the parameter no longer takes (the
+            // property changed type in the edit, a choice lost its case) is
+            // dropped with its mark, so the freshly written default wins and
+            // the row does not read as turned.
+            if !handle.param.restore(stored) { forgetTunedParams([handle.name]) }
         }
         params = handles
+        if runner == nil { self.sketch = sketch }   // no runner yet: the view mounts this one
+    }
+
+    /// Count an evaluation as started, and hand back its place in the count.
+    /// A save made after this and before the build lands is one the build's
+    /// text does not hold (`saved(_:)`).
+    package func beginEvaluation() -> Int {
+        evaluationSerial += 1
+        return evaluationSerial
     }
 
     private func fail(_ error: SketchLoader.LoadError,

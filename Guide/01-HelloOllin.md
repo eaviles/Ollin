@@ -411,13 +411,13 @@ The button under the rows writes them down for you. Press **Save parameters to H
   <img src="Images/01-HelloOllin/ParametersToSource.jpg" alt="Two panels: a Radius slider at 120 above a waiting Save parameters button, and the same slider turned down to 86.5 with the button pressed, with the @Param line under each panel showing the number it now carries" width="680">
 </picture>
 
-Only the parameters you moved are written, and only the value on the line changes. Your label, your range, your spacing, and the comment you left at the end are all where you put them. The host then reloads the sketch from the file, the same way it does after any save of your own.
+Only the parameters you moved are written, and only the value on the line changes. Your label, your range, your spacing, and the comment you left at the end are all where you put them. The sketch keeps running while this happens. It already holds the values that were written, so there is nothing to reload.
 
 Going the other way is one click. Every parameter you turn shows a small dot after its name. Click it, or right-click the row and choose **Reset**. The value goes back to what the `@Param` line declares while the sketch keeps running. **Reset all** beside the save button puts every parameter back at once.
 
-A change you did not mean is one key away. Press ⌘Z and the last thing you turned goes back, a whole slider drag at a time. ⇧⌘Z brings it forward again. If that was the first time you turned the parameter, its dot leaves along with the value. A reset undoes the same way.
+A change you did not mean is one key away. Press ⌘Z and the last thing you turned goes back, a whole slider drag at a time. ⇧⌘Z brings it forward again. If that was the first time you turned the parameter, its dot leaves along with the value, unless you saved in between: then the file says the newer value, and the older one comes back with its dot. A reset undoes the same way.
 
-A number keeps the shape you gave it. A whole default stays whole while the value is whole, and one written with a point keeps its point. That second rule matters because `86` and `86.0` are different types to Swift, and only `86.0` is the `Double` you declared.
+A number is written as the number the sketch held, and it keeps the shape you gave it. A whole default stays whole while the value is whole, and one written with a point keeps its point. That second rule matters because `86` and `86.0` are different types to Swift, and only `86.0` is the `Double` you declared.
 
 One limit applies. A default the sketch works out has no value to replace. See it for yourself by making the `Size` line a calculation and pressing the button again:
 

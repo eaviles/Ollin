@@ -36,10 +36,21 @@ package protocol ShapeDragHost: AnyObject {
     /// The text the sketch on stage was built from, as it stands now. A host
     /// that cannot hand it over throws a `ShapeDragRefusal` saying why.
     func readSource() throws -> String
+    /// Where a place in the text the sketch was built from stands in the text
+    /// `readSource()` hands over. The two are one text until the host saves
+    /// parameter values into it without rebuilding; after that a line above
+    /// the shape may have grown or shrunk, and the host is the one that knows
+    /// by how much. `nil` when what stood at that place was itself replaced.
+    func place(line: Int, column: Int) -> (line: Int, column: Int)?
     /// Put the edited text where the source lives: the file, or the editor's
     /// buffer. What follows (a reload, an evaluation) is the host's to do.
     func writeSource(_ text: String) throws
     func recordParam(_ name: String, _ value: ParamStored)
+}
+
+extension ShapeDragHost {
+    /// A host whose source is always the built text: every place is its own.
+    package func place(line: Int, column: Int) -> (line: Int, column: Int)? { (line, column) }
 }
 
 /// Why a host would not hand its source over or take an edit, in one sentence
@@ -215,15 +226,15 @@ package final class ShapeDragController: ShapeDragging {
         case .resize:
             guard abs(factor.x - 1) > 1e-4 || abs(factor.y - 1) > 1e-4 else { return }
             let size = factor
-            wrote = write(pick) {
-                try SourceEdit.resizing($0, line: pick.site.line, column: pick.site.column,
+            wrote = write(pick) { text, place in
+                try SourceEdit.resizing(text, line: place.line, column: place.column,
                                         move: pick.site.move, by: size)
             }
         case .turn:
             guard abs(angle) > 1e-4 else { return }
             let turn = angle
-            wrote = write(pick) {
-                try SourceEdit.turning($0, line: pick.site.line, column: pick.site.column,
+            wrote = write(pick) { text, place in
+                try SourceEdit.turning(text, line: place.line, column: place.column,
                                        move: pick.site.move, by: turn)
             }
         }
@@ -255,20 +266,21 @@ package final class ShapeDragController: ShapeDragging {
             hovered = found
         }
         guard let source = read(hovered) else { return true }
+        let place = source.place
         do {
-            let moved = try SourceEdit.reordering(source.text, line: hovered.site.line,
-                                                  column: hovered.site.column, by: step)
+            let moved = try SourceEdit.reordering(source.text, line: place.line,
+                                                  column: place.column, by: step)
             try session.writeSource(moved.text)
             let way = (step == .forward || step == .toFront) ? "forward" : "back"
             let count = moved.steps == 1 ? "one shape" : "\(moved.steps) shapes"
-            print("\(hostName): moved the shape at \(source.name):\(hovered.site.line) \(way) past \(count) ✓")
+            print("\(hostName): moved the shape at \(source.name):\(place.line) \(way) past \(count) ✓")
             if let stopped = moved.stoppedBy {
                 say("Moved \(way) past \(count), then stopped at \(stopped).")
             }
             // The line the outline names has moved; the reload will re-pick.
             label = "\(source.name):\(moved.line)"
         } catch let failure as SourceEdit.Failure {
-            say(Self.sentence(for: failure, at: hovered.site.line, in: source.name))
+            say(Self.sentence(for: failure, at: place.line, in: source.name))
         } catch let refusal as ShapeDragRefusal {
             say(refusal.sentence)
         } catch {
@@ -284,17 +296,18 @@ package final class ShapeDragController: ShapeDragging {
     /// other edit takes; the performance host puts it in the buffer and
     /// evaluates.
     @discardableResult
-    private func write(_ pick: SourcePick, _ change: (String) throws -> String) -> Bool {
+    private func write(_ pick: SourcePick,
+                       _ change: (String, (line: Int, column: Int)) throws -> String) -> Bool {
         guard let source = read(pick) else { return false }
         do {
-            let edited = try change(source.text)
+            let edited = try change(source.text, source.place)
             // A drag too small to change a whole number writes nothing at all.
             guard edited != source.text else { return false }
             try session.writeSource(edited)
-            print("\(hostName): changed the shape at \(source.name):\(pick.site.line) ✓")
+            print("\(hostName): changed the shape at \(source.name):\(source.place.line) ✓")
             return true
         } catch let failure as SourceEdit.Failure {
-            say(Self.sentence(for: failure, at: pick.site.line, in: source.name))
+            say(Self.sentence(for: failure, at: source.place.line, in: source.name))
         } catch let refusal as ShapeDragRefusal {
             say(refusal.sentence)
         } catch {
@@ -308,12 +321,13 @@ package final class ShapeDragController: ShapeDragging {
     /// refused, which costs no recompile.
     private func writeMove(_ pick: SourcePick, by delta: Vector2) -> Bool {
         guard let source = read(pick) else { return false }
+        let line = source.place.line
         do {
-            let plan = try SourceEdit.planningMove(source.text, line: pick.site.line,
-                                                   column: pick.site.column,
+            let plan = try SourceEdit.planningMove(source.text, line: line,
+                                                   column: source.place.column,
                                                    move: pick.site.move, by: delta)
             if let refused = plan.refused {
-                say(Self.sentence(for: .computed(argument: refused), at: pick.site.line,
+                say(Self.sentence(for: .computed(argument: refused), at: line,
                                   in: source.name))
                 return false
             }
@@ -323,7 +337,7 @@ package final class ShapeDragController: ShapeDragging {
             var asked: [String: Double] = [:]
             for named in plan.names {
                 if let other = asked[named.name], abs(other - named.delta) > 1e-9 {
-                    say("\(source.name):\(pick.site.line) places this shape with \(named.name) both across "
+                    say("\(source.name):\(line) places this shape with \(named.name) both across "
                         + "and down, so one drag cannot move it two ways.")
                     return false
                 }
@@ -335,7 +349,7 @@ package final class ShapeDragController: ShapeDragging {
             // Every name has to be a parameter before any of them moves, so a drag
             // that cannot be carried out whole changes nothing at all.
             if let missed = moving.first(where: { parameter($0, pick: pick) == nil }) {
-                say(Self.sentence(for: .computed(argument: missed.name), at: pick.site.line,
+                say(Self.sentence(for: .computed(argument: missed.name), at: line,
                                   in: source.name))
                 return false
             }
@@ -345,15 +359,18 @@ package final class ShapeDragController: ShapeDragging {
             // The text first: a write that fails must leave the parameters as
             // they were, or the drag would have half happened.
             if plan.text != source.text { try session.writeSource(plan.text) }
+            var turned = false
             for named in moving where distances[named.name] == named {
-                setParameter(named, pick: pick)
+                if setParameter(named, pick: pick) { turned = true }
                 distances[named.name] = nil
             }
-            guard plan.text != source.text else { return !moving.isEmpty }
-            print("\(hostName): moved the shape at \(source.name):\(pick.site.line) ✓")
+            // A drag that wrote nothing and turned nothing went nowhere (a
+            // stepped parameter asked for less than half its step).
+            guard plan.text != source.text else { return turned }
+            print("\(hostName): moved the shape at \(source.name):\(line) ✓")
             return true
         } catch let failure as SourceEdit.Failure {
-            say(Self.sentence(for: failure, at: pick.site.line, in: source.name))
+            say(Self.sentence(for: failure, at: line, in: source.name))
         } catch let refusal as ShapeDragRefusal {
             say(refusal.sentence)
         } catch {
@@ -363,8 +380,10 @@ package final class ShapeDragController: ShapeDragging {
     }
 
     /// The source the shape was written in, when this host owns it and can
-    /// hand it over right now.
-    private func read(_ pick: SourcePick) -> (name: String, text: String)? {
+    /// hand it over right now, with the shape's place in it: the line and
+    /// column the sketch gave, carried through whatever the host has saved
+    /// into the text since the sketch was built.
+    private func read(_ pick: SourcePick) -> (name: String, text: String, place: (line: Int, column: Int))? {
         let name = session.sourceName
         guard pick.site.fileName == name else {
             // A shape drawn from another file (a helper, or the framework's own
@@ -373,7 +392,13 @@ package final class ShapeDragController: ShapeDragging {
             return nil
         }
         do {
-            return (name, try session.readSource())
+            let text = try session.readSource()
+            guard let place = session.place(line: pick.site.line, column: pick.site.column) else {
+                say("\(name):\(pick.site.line) was written over by a save of parameters since this "
+                    + "frame was drawn, so the shape's place in it is not known until the sketch is rebuilt.")
+                return nil
+            }
+            return (name, text, place)
         } catch let refusal as ShapeDragRefusal {
             say(refusal.sentence)
         } catch {
@@ -398,13 +423,24 @@ package final class ShapeDragController: ShapeDragging {
     }
 
     /// Turn it by the drag, the way the inspector row does, and remember the
-    /// new value so the next reload keeps it.
-    private func setParameter(_ named: SourceEdit.MovePlan.Named, pick: SourcePick) {
-        guard let (handle, slider) = parameter(named, pick: pick) else { return }
-        slider.write(slider.read() + named.delta)
+    /// new value so the next reload keeps it. `false` when the parameter is
+    /// where it was: its own step or its range held it, and a value that did
+    /// not move is not a turn.
+    @discardableResult
+    private func setParameter(_ named: SourceEdit.MovePlan.Named, pick: SourcePick) -> Bool {
+        guard let (handle, slider) = parameter(named, pick: pick) else { return false }
+        // A pointer's travel is sixteen digits of canvas, and the parameter
+        // would hold every one of them. It lands on the grid of the travel
+        // itself: how far one canvas point moves this number, under whatever
+        // transform the shape was drawn in.
+        let before = slider.read()
+        let perPoint = pick.numbersPerCanvasPoint(across: named.isAcross)
+        slider.write(slider.landed(before + named.delta, perPoint: perPoint))
+        guard slider.read() != before else { return false }
         session.recordParam(handle.name, handle.param.stored)
         print("\(hostName): turned \(handle.name) to "
             + SourceEdit.written(slider.read(), fractionDigits: 2) + " ✓")
+        return true
     }
 
     /// What to tell someone whose drag went nowhere. Each one names the thing
@@ -462,7 +498,13 @@ package final class ShapeDragController: ShapeDragging {
         hoveredFrom = sketch
         outline = found.outline
         handles = found.handles
-        label = "\(found.site.fileName):\(found.site.line)"
+        // The line as the source reads now, which is the one to look for.
+        // Only the host's own source has moved under a save; a shape drawn
+        // from another file stands on the line its site says.
+        let own = found.site.fileName == session.sourceName
+        let line = (own ? session.place(line: found.site.line, column: found.site.column)?.line : nil)
+            ?? found.site.line
+        label = "\(found.site.fileName):\(line)"
     }
 
     private func clear() {

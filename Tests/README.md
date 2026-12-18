@@ -96,7 +96,15 @@ main-actor hop is measured inside the test's own window, so its seventeen tests
 wait on one actor while every drawing test in the phase holds it. The work itself
 is 0.012 s on a quiet machine; the phase ran 255 s on 2026-09-14 and passed, then
 563 s on the next commit with all seventeen failing together at 527 s against a
-one-minute limit, having done nothing.
+one-minute limit, having done nothing. One test of `MQTTSessionTests` is here on
+its own, `theHeartbeatKeepsAQuietLineOpen`: it holds a line to a broker in the
+same process open on a one-second heartbeat, and the client gives a line up for
+gone when it has heard nothing for a beat and a half. In a shard whose tasks
+resumed ten minutes late an answer was that late somewhere on its way (which side
+stalled the count alone does not say), the client dialed again, and the test
+counted two and three connections where it wants one (2026-12-18, run 50341915600,
+twice running: 629 s and 794 s for a test that waits six). The rest of the suite
+waits on deadlines of its own and only waits longer.
 
 A second suite repeated it on 2026-11-30 (run 46527126485): nine tests over
 staged values, main-actor bound because the type they read is, failed together

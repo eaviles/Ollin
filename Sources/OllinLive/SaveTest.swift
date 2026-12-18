@@ -160,7 +160,8 @@ enum SaveTest {
             + "are worked out were named rather than overwritten; the spellings a scanner can "
             + "misread compile and read back; every choice of every built-in menu and option is "
             + "written as a member that exists; and a save through the live session writes a link's "
-            + "target, keeps a byte-order mark, and refuses a read-only file.")
+            + "target, keeps a byte-order mark and the sketch that is running, writes a number as "
+            + "itself, leaves an edited line no build has read alone twice, and refuses a read-only file.")
         exit(0)
     }
 
@@ -492,18 +493,59 @@ enum SaveTest {
         check(text == source.replacingOccurrences(of: "var radius = 120.0", with: "var radius = 86.5"),
               "the link's target does not hold the saved text:\n\(text)")
 
-        // A second save before the first one's reload has landed: the sketch
-        // on screen was built from the text before, and the declaration it is
-        // written into is the one the first save left, which is known.
+        // The piece does not start over: the sketch on screen already holds
+        // what was written, so its parameter declares the saved value and
+        // nothing is rebuilt.
+        func radius() -> (handle: ParamHandle, spelling: any ParamSourceSpelling) {
+            guard let handle = session.core.params.first(where: { $0.name == "radius" }),
+                  let spelling = handle.param as? any ParamSourceSpelling else {
+                fail("the session lost its radius")
+            }
+            return (handle, spelling)
+        }
+        check(radius().spelling.declaredStored == .number(86.5),
+              "the saved value should be the declared one, not \(radius().spelling.declaredStored)")
+
+        // A second save on top of the first: the declaration it is written
+        // into is the one the first save left, which is known.
         turn("radius", to: 90.25)
         let again = session.saveAction.perform() ?? ""
-        check(again.hasPrefix("Saved 1 value into Sketch.swift."), "a second save before the reload said: \(again)")
+        check(again.hasPrefix("Saved 1 value into Sketch.swift."), "a second save said: \(again)")
 
-        // The watcher sees the target change and the session reloads it.
-        wait("the reload after the save", seconds: 40) {
-            guard session.core.isSettled, session.core.currentSketch !== before else { return false }
-            return session.core.params.first(where: { $0.name == "radius" })?.param.stored == .number(90.25)
+        // A value with every digit a `Double` has (a fader's, say) is written
+        // as the number held, not a rounding of it.
+        let long = 73.22834645669292
+        turn("radius", to: long)
+        let exact = session.saveAction.perform() ?? ""
+        check(exact.hasPrefix("Saved 1 value into Sketch.swift."), "the third save said: \(exact)")
+        func onDisk() -> String {
+            String(decoding: (try! Data(contentsOf: URL(fileURLWithPath: target))).dropFirst(3), as: UTF8.self)
         }
+        check(onDisk() == source.replacingOccurrences(of: "var radius = 120.0", with: "var radius = \(long)"),
+              "the file does not hold the number the sketch held:\n\(onDisk())")
+
+        // The watcher hears of all three writes, and each is this host's own:
+        // the same sketch is on screen when they have been and gone.
+        pump(seconds: 3)
+        check(session.core.currentSketch === before, "a save of parameters restarted the piece")
+        check(session.core.phase == .idle, "a save of parameters started a rebuild: \(session.core.phase)")
+        check(radius().handle.param.stored == .number(long), "the value moved under the save")
+        // Reset means the saved value from here on.
+        if case .slider(let slider) = radius().handle.control { slider.write(12) }
+        session.core.resetParams(["radius"])
+        check(radius().handle.param.stored == .number(long),
+              "after a save, a reset should go to the saved value, not \(radius().handle.param.stored)")
+
+        // The same text saved again from an editor is another write, and
+        // rebuilds as a save always did. The fresh sketch has nothing
+        // restored into it, so what it holds is what the file says.
+        try! (mark + Data(onDisk().utf8)).write(to: URL(fileURLWithPath: target))
+        wait("the reload after an editor's save", seconds: 40) {
+            session.core.isSettled && session.core.currentSketch !== before
+        }
+        check(session.core.tunedNames.isEmpty, "nothing was turned, and the session marks \(session.core.tunedNames)")
+        check(radius().handle.param.stored == .number(long),
+              "rebuilt from the file, radius reads \(radius().handle.param.stored)")
 
         // A declaration retyped in the file while the sketch on screen still
         // holds the old one's value: the value may not mean what the new line
@@ -523,6 +565,55 @@ enum SaveTest {
         }
         session.core.resetParams(["count"])
 
+        // A default edited in the file that no build has read (the file does
+        // not compile) stays the editor's through two saves. The first save
+        // refuses it; the second must not take the first save's leavings for
+        // what the sketch was built from.
+        let compiling = String(decoding: try! Data(contentsOf: URL(fileURLWithPath: target)).dropFirst(3), as: UTF8.self)
+        check(compiling.contains("var count = 0.5"), "the file is not where the test left it:\n\(compiling)")
+        turn("radius", to: 55)
+        if case .slider(let slider)? = session.core.params.first(where: { $0.name == "count" })?.control {
+            slider.write(0.25)
+        }
+        session.recordParam("count", .number(0.25))
+        let edited = compiling.replacingOccurrences(of: "var count = 0.5", with: "var count = 0.75")
+            + "let broken: Int = \"no\"\n"
+        try! (mark + Data(edited.utf8)).write(to: URL(fileURLWithPath: target))
+        wait("the compile that fails", seconds: 40) {
+            if case .failed = session.core.phase { return true }
+            return false
+        }
+        let firstOfTwo = session.saveAction.perform() ?? ""
+        check(firstOfTwo.hasPrefix("Saved 1 value into Sketch.swift.") && firstOfTwo.contains("count is declared another way"),
+              "the first save over an edited line said: \(firstOfTwo)")
+        // The save wrote the file, so it is compiled again, and fails again:
+        // the phase the second save meets is that compile's, not the first's.
+        wait("the compile the first save started", seconds: 40) { session.core.phase == .compiling }
+        wait("the second compile that fails", seconds: 40) {
+            if case .failed = session.core.phase { return true }
+            return false
+        }
+        // A second save, with the radius turned again: the radius is written
+        // on top of the first save's, and the edited line is still left alone.
+        turn("radius", to: 56)
+        let secondOfTwo = session.saveAction.perform() ?? ""
+        check(secondOfTwo.hasPrefix("Saved 1 value into Sketch.swift.") && secondOfTwo.contains("count is declared another way"),
+              "a second save over a line no build has read said: \(secondOfTwo)")
+        let kept = String(decoding: try! Data(contentsOf: URL(fileURLWithPath: target)).dropFirst(3), as: UTF8.self)
+        check(kept.contains("var count = 0.75") && kept.contains("var radius = 56.0"),
+              "the edited default did not survive two saves, or the second radius was not written:\n\(kept)")
+        // Mended, it reloads, and the edited default is the sketch's own.
+        let onFailure = session.core.currentSketch
+        try! (mark + Data(kept.replacingOccurrences(of: "let broken: Int = \"no\"\n", with: "").utf8))
+            .write(to: URL(fileURLWithPath: target))
+        wait("the reload of the mended file", seconds: 40) {
+            session.core.isSettled && session.core.currentSketch !== onFailure
+        }
+        if case .failed(let message) = session.core.phase { fail("the mended file did not compile: \(message)") }
+        session.core.resetParams()
+        check(session.core.params.first(where: { $0.name == "count" })?.param.stored == .number(0.75),
+              "the edited default should be what a reset goes to")
+
         // A file its owner marked read-only is left alone, and the value stays
         // tuned for a later save.
         let beforeLock = try! Data(contentsOf: URL(fileURLWithPath: target))
@@ -534,6 +625,14 @@ enum SaveTest {
         check((try? Data(contentsOf: URL(fileURLWithPath: target))) == beforeLock,
               "a read-only file was written to")
         try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: target)
+    }
+
+    /// Let the main run loop turn for `seconds`, long enough for the watcher
+    /// to say what it has to say.
+    @MainActor
+    private static func pump(seconds: Double) {
+        let until = Date().addingTimeInterval(seconds)
+        while Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
     }
 
     /// Let the main run loop turn until `done`, which is where the session's

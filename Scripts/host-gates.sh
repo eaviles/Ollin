@@ -11,7 +11,7 @@
 # session carried across an evaluation) lives in an executable target that
 # `swift test` cannot import. OllinLive: --selftest, --watchtest,
 # --dragtest, --paramtest, --savetest, --inspectortest. OllinLiveCoding: --selftest,
-# --sessiontest, --dragtest, --controltest. OllinRun: --selftest. The
+# --sessiontest, --dragtest, --savetest, --controltest. OllinRun: --selftest. The
 # generator: --stagetest. The gallery: --cycletest. They passed whenever
 # someone typed them, and no script did: under the test suite alone, the
 # coverage read of 2026-10-10 counted every host at 0% of its lines and
@@ -37,6 +37,7 @@ typeset -a gates=(
     "OllinLiveCoding --selftest"
     "OllinLiveCoding --sessiontest"
     "OllinLiveCoding --dragtest"
+    "OllinLiveCoding --savetest"
     "OllinLiveCoding --controltest"
     "OllinRun --selftest"
     "OllinProjectGenerator --stagetest"

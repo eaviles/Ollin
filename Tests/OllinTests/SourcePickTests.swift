@@ -34,6 +34,17 @@ struct SourcePickTests {
         }
     }
 
+    /// One bar drawn in a frame stretched ten times down and not at all across.
+    private final class UnderAnUnevenScale: Sketch {
+        override func draw() {
+            fill(.black)
+            withState {
+                scale(1, 10)
+                drawRect(100, 20, 80, 4)
+            }
+        }
+    }
+
     private func run<S: Sketch>(_ sketch: S, tracking: Bool = true) throws -> S {
         sketch.setCanvasSize(width: 800, height: 800)
         sketch.tracksSourceSites = tracking
@@ -282,5 +293,25 @@ struct SourcePickTests {
         // A quarter turn of the pointer about the middle of the shape.
         let angle = pick.turnAngle(from: Vector2(300, 250), to: Vector2(350, 300))
         #expect(abs(angle - .pi / 2) < 1e-5)
+    }
+    /// How far a point of travel moves each of a call's two numbers is each
+    /// number's own: under a frame stretched ten times down, a point across
+    /// is a whole unit and a point down a tenth of one. A grid taken from
+    /// the across number for both would round a small drag down to nothing,
+    /// or past where it started.
+    @Test func eachNumberHasItsOwnTravelUnderAnUnevenScale() throws {
+        let sketch = try run(UnderAnUnevenScale())
+        let pick = try #require(sketch.sourcePick(at: Vector2(140, 220)))
+        #expect(abs(pick.numbersPerCanvasPoint(across: true) - 1) < 1e-6)
+        #expect(abs(pick.numbersPerCanvasPoint(across: false) - 0.1) < 1e-6)
+        // One point down is a tenth in the call's numbers, and lands as one.
+        let slider = ParamControl.Slider(range: 0...60, step: nil, read: { 0 }, write: { _ in })
+        let down = pick.numbersDelta(forCanvasDelta: Vector2(0, 1)).y
+        let landed = slider.landed(20.2 + down, perPoint: pick.numbersPerCanvasPoint(across: false))
+        #expect(landed == 20.3, "a point down from 20.2 landed on \(landed)")
+        // Unscaled, both are one.
+        let plain = try run(TwoShapes())
+        let circle = try #require(plain.sourcePick(at: Vector2(145, 200)))
+        #expect(circle.numbersPerCanvasPoint(across: true) == 1 && circle.numbersPerCanvasPoint(across: false) == 1)
     }
 }

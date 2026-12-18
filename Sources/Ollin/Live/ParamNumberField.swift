@@ -60,11 +60,45 @@ enum ParamNumberText {
 
     /// `value` on the nearest multiple of `quantum`, as the decimal it names:
     /// 0.01 × 196 is 1.9600000000000002 in binary, and this is 1.96.
-    static func quantized(_ value: Double, quantum: Double) -> Double {
+    static func quantized(_ value: Double, quantum: Double,
+                          rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero) -> Double {
         guard quantum > 0, value.isFinite else { return value }
         let digits = Swift.min(Swift.max(-Int(floor(log10(quantum))), 0), 15)
-        let steps = (value / quantum).rounded()
-        return Double(String(format: "%.\(digits)f", steps * quantum)) ?? steps * quantum
+        let steps = (value / quantum).rounded(rounding)
+        // Plus zero: a value a hair under zero rounds to a zero that still
+        // carries its minus sign, which the box shows as 0 and a save would
+        // write as the number held.
+        return (Double(String(format: "%.\(digits)f", steps * quantum)) ?? steps * quantum) + 0
+    }
+
+    /// The grid a picked color lands on, one part in ten thousand: finer than
+    /// a step of a ten-bit channel, so no display shows the difference, and
+    /// short enough to read as typed where a color panel hands over sixteen
+    /// digits a channel.
+    static let colorQuantum = 0.0001
+
+    /// A channel of a color chosen by hand, on that grid.
+    static func picked(_ channel: Double) -> Double {
+        quantized(channel, quantum: colorQuantum)
+    }
+
+    /// The grid a place along a strip lands on when the inspector works it
+    /// out for the hand (the middle of a gap for a new stop): a thousandth,
+    /// finer than a strip's own points.
+    static let placeQuantum = 0.001
+
+    /// The span a dragged value may land in when it has to keep `gap` clear
+    /// of a neighbor on each side: the ends moved inward onto `quantum`'s
+    /// grid, so a drag stopped by a neighbor stops on a short value. Where
+    /// the grid has no place between the two ends, the span is the room as
+    /// it is: a long number between two neighbors is better than a short one
+    /// on top of a neighbor. `nil` when the neighbors leave no room at all.
+    static func room(above low: Double, below high: Double, quantum: Double?) -> ClosedRange<Double>? {
+        guard low <= high else { return nil }
+        guard let quantum, quantum > 0 else { return low...high }
+        let lower = quantized(low, quantum: quantum, rounding: .up)
+        let upper = quantized(high, quantum: quantum, rounding: .down)
+        return lower <= upper ? lower...upper : low...high
     }
 
     /// A dragged value (a slider, a scrub, a pad) on the drag's grid and inside
@@ -199,7 +233,8 @@ struct ParamStepping: Equatable {
     /// marks of 0.1 read 0.3 rather than 0.30000000000000004.
     private static func decimal(_ value: Double, size: Double, origin: Double) -> Double {
         let digits = Swift.max(fractionDigits(size), fractionDigits(origin))
-        return Double(String(format: "%.\(digits)f", value)) ?? value
+        // Plus zero, so a mark at zero reached from below carries no sign.
+        return (Double(String(format: "%.\(digits)f", value)) ?? value) + 0
     }
 
     /// How many decimals `x` takes, up to twelve.
@@ -210,6 +245,23 @@ struct ParamStepping: Equatable {
             if abs(scaled - scaled.rounded()) < 1e-6 * Swift.max(1, abs(scaled)) { return digits }
         }
         return 12
+    }
+}
+
+extension ParamControl.Slider {
+    /// `value` as a pointer leaves it when one point of its travel moves the
+    /// number by `perPoint`: on the power of ten at or under that, which is
+    /// finer than the pointer can place, and inside the range. For whatever
+    /// moves a number parameter by a pointer's travel without going through
+    /// an inspector row (a shape dragged on the canvas whose coordinate is
+    /// the parameter), so the parameter holds the few digits a person would
+    /// have typed and a save has a short number to write. The grid is the
+    /// travel's own, never the inspector box's: over a wide range the box
+    /// moves in tens, and a shape dragged one point would land behind where
+    /// it was let go. A parameter with a declared step is left to its step.
+    package func landed(_ value: Double, perPoint: Double) -> Double {
+        if let step, step > 0 { return value }
+        return ParamNumberText.dragged(value, perPoint: perPoint, in: range)
     }
 }
 

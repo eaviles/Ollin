@@ -25,7 +25,11 @@ import AppKit
 /// the one the last sketch's step was about. Each entry also remembers
 /// whether the host counted the parameter as turned, so undoing the first
 /// edit of a parameter takes its turned mark away with the value, and a reset
-/// undone brings the marks back.
+/// undone brings the marks back. And it remembers what the parameter's line
+/// declared then: a value that carried no mark was the declared one, or one
+/// the declaration stood behind, and once the declaration has moved (a save
+/// wrote another value into the line, a reload brought an edited default)
+/// the old value is one the file does not say, so it comes back turned.
 ///
 /// The steps live on the undo manager the list was handed (the window's), in
 /// order with everything else that window can undo.
@@ -37,9 +41,12 @@ package final class ParamUndoJournal {
         package let name: String
         package let value: ParamStored
         package let wasTuned: Bool
+        /// What the parameter's line declared while it held that value, when
+        /// the parameter can say.
+        package let declared: ParamStored?
 
-        package init(name: String, value: ParamStored, wasTuned: Bool) {
-            self.name = name; self.value = value; self.wasTuned = wasTuned
+        package init(name: String, value: ParamStored, wasTuned: Bool, declared: ParamStored? = nil) {
+            self.name = name; self.value = value; self.wasTuned = wasTuned; self.declared = declared
         }
     }
 
@@ -129,14 +136,28 @@ package final class ParamUndoJournal {
         seal()
         identities = ids
         handles = Dictionary(parameters.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        known = handles.mapValues { $0.param.stored }
+        known = handles.mapValues(Self.held)
+    }
+
+    /// What a parameter's line declares, when the parameter can say.
+    private static func declared(_ handle: ParamHandle) -> ParamStored? {
+        (handle.param as? any ParamSourceSpelling)?.declaredStored
+    }
+
+    /// What a parameter is set to: where a glide is heading, never where it
+    /// has got to. A row writes a smoothed parameter and reports at once,
+    /// while the value it reads back has not left where it was; a step that
+    /// kept that would be a step to nowhere, and one taken mid-glide would
+    /// put back a value nobody chose.
+    private static func held(_ handle: ParamHandle) -> ParamStored {
+        (handle.param as? any ParamSourceSpelling)?.targetStored ?? handle.param.stored
     }
 
     /// Look at every parameter again. The list calls this on its own poll, so
     /// a value moved from outside the inspector (a fader, a cue, a track) is
     /// the value the next hand edit's step puts back.
     package func observe() {
-        for (name, handle) in handles { known[name] = handle.param.stored }
+        for (name, handle) in handles { known[name] = Self.held(handle) }
         tick()
     }
 
@@ -145,6 +166,9 @@ package final class ParamUndoJournal {
     /// A row changed `name` by hand and it now holds `stored`. `wasTuned` is
     /// whether the host counted it as turned before this edit.
     package func edited(_ name: String, to stored: ParamStored, wasTuned: Bool) {
+        // What the row set it to, which for a smoothed parameter is not yet
+        // what it reads.
+        let stored = handles[name].map(Self.held) ?? stored
         defer { known[name] = stored }
         if let current = open, current.name == name {
             open?.lastEdit = now()
@@ -153,7 +177,10 @@ package final class ParamUndoJournal {
         seal()
         guard manager != nil, let before = known[name], before != stored else { return }
         let label = handles[name]?.label ?? ParamHandle.humanize(name)
-        let step = Step(entries: [Entry(name: name, value: before, wasTuned: wasTuned)],
+        // The line declares now what it declared before the edit: a row
+        // moves the value, never the declaration.
+        let step = Step(entries: [Entry(name: name, value: before, wasTuned: wasTuned,
+                                        declared: handles[name].flatMap(Self.declared))],
                         actionName: "Change \(label)")
         register(step)
         open = (step, name, now())
@@ -180,14 +207,17 @@ package final class ParamUndoJournal {
         seal()
         let affected = handles.values.filter { names?.contains($0.name) ?? true }
         let tuned = reset?.tuned ?? []
-        let before = affected.map { Entry(name: $0.name, value: $0.param.stored, wasTuned: tuned.contains($0.name)) }
+        let before = affected.map {
+            Entry(name: $0.name, value: Self.held($0), wasTuned: tuned.contains($0.name),
+                  declared: Self.declared($0))
+        }
         perform()
         // Only what the reset moved, or unmarked, is worth putting back.
         let entries = before.filter { entry in
             guard let handle = handles[entry.name] else { return false }
-            return entry.wasTuned || handle.param.stored != entry.value
+            return entry.wasTuned || Self.held(handle) != entry.value
         }.sorted { $0.name < $1.name }
-        for handle in affected { known[handle.name] = handle.param.stored }
+        for handle in affected { known[handle.name] = Self.held(handle) }
         guard manager != nil, !entries.isEmpty else { return }
         let actionName: String
         if entries.count == 1, let handle = handles[entries[0].name] {
@@ -214,7 +244,7 @@ package final class ParamUndoJournal {
     package func seal() {
         guard let current = close() else { return }
         let entry = current.entries[0]
-        if let handle = handles[entry.name], handle.param.stored == entry.value {
+        if let handle = handles[entry.name], Self.held(handle) == entry.value {
             forget(current)
         }
     }
@@ -278,28 +308,43 @@ package final class ParamUndoJournal {
         // dropped from under the manager that is running it.
         if let closed = close(), closed !== step {
             let entry = closed.entries[0]
-            if let handle = handles[entry.name], handle.param.stored == entry.value { forget(closed) }
+            if let handle = handles[entry.name], Self.held(handle) == entry.value { forget(closed) }
         }
         steps.removeAll { $0 === step }
         let tuned = reset?.tuned
         var reverse: [Entry] = []
         for entry in step.entries {
             guard let handle = handles[entry.name] else { continue }
-            reverse.append(Entry(name: entry.name, value: handle.param.stored,
-                                 wasTuned: tuned?.contains(entry.name) ?? true))
-            if entry.wasTuned || reset == nil {
-                handle.param.restore(entry.value)
-                onChange(entry.name, handle.param.stored)
+            let declared = Self.declared(handle)
+            let back = Entry(name: entry.name, value: Self.held(handle),
+                             wasTuned: tuned?.contains(entry.name) ?? true, declared: declared)
+            // A value the parameter no longer takes (the property was retyped
+            // in an edit since) is a step about another parameter: nothing
+            // moves, nothing is marked, and there is nothing to redo.
+            guard handle.param.restore(entry.value) else { continue }
+            reverse.append(back)
+            // The mark that goes with the value. While the line declares what
+            // it declared when the step was written, it is the mark the step
+            // remembers. Once the declaration has moved (a save wrote another
+            // value into the line, a reload brought an edited default), it is
+            // read off the line as it stands: a value the line does not say
+            // is the host's to keep, so it comes back turned, and the very
+            // value the line now says needs no mark, whatever it carried.
+            // Read off what the parameter took, which a range narrowed since
+            // may have held short of what the step asked for.
+            let moved = entry.declared != nil && declared != nil && entry.declared != declared
+            let marked = moved ? Self.held(handle) != declared : entry.wasTuned
+            if marked || reset == nil {
+                onChange(entry.name, Self.held(handle))
             } else {
-                // It was not turned while it held this value. The host's own
-                // reset is the one call that takes a turned mark away; the
-                // value is then set past it, since a parameter moved from
-                // outside the inspector can stand off its declared value
-                // with no mark.
+                // The host's own reset is the one call that takes a turned
+                // mark away; the value is then set past it, since a parameter
+                // moved from outside the inspector can stand off its declared
+                // value with no mark.
                 reset?.perform([entry.name])
                 handle.param.restore(entry.value)
             }
-            known[entry.name] = handle.param.stored
+            known[entry.name] = Self.held(handle)
         }
         guard !reverse.isEmpty else { return }
         register(Step(entries: reverse, actionName: step.actionName))

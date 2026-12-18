@@ -19,6 +19,28 @@ struct ParamUndoTests {
         @Param var visible = true
     }
 
+    /// The subject with its radius's default edited in the file.
+    final class Edited: Sketch {
+        @Param(0 ... 200) var radius = 120.0
+        @Param var visible = true
+    }
+
+    /// The subject with its radius made a switch.
+    final class Retyped: Sketch {
+        @Param var radius = true
+        @Param var visible = true
+    }
+
+    /// The subject with its radius's range narrowed to end at its default.
+    final class Narrowed: Sketch {
+        @Param(0 ... 40) var radius = 40.0
+        @Param var visible = true
+    }
+
+    final class Gliding: Sketch {
+        @Param(0 ... 200, smoothing: .eased(1)) var glide = 10.0
+    }
+
     /// A host that keeps a turned set, as a live session does, or none.
     @MainActor
     final class Desk {
@@ -75,6 +97,15 @@ struct ParamUndoTests {
             journal.edited(name, to: stored, wasTuned: tracksTuned ? tuned.contains(name) : true)
             tuned.insert(name)
             heard.append((name, stored))
+            brief()
+        }
+
+        /// The host's save: the radius's line is written with the value it
+        /// holds, so the line declares it and the row stops reading as turned.
+        func save() {
+            guard let handle = handles.first(where: { $0.name == "radius" }) else { return }
+            (handle.param as? any ParamSourceSpelling)?.redeclare(handle.param.stored)
+            tuned.remove("radius")
             brief()
         }
 
@@ -271,6 +302,164 @@ struct ParamUndoTests {
         desk.undo()
         #expect(desk.subject.radius == 130, "undo went to the declared value, not the one the hand turned from")
         #expect(desk.tuned.isEmpty)
+    }
+
+    /// A save writes the turned value into the line, and the line declares it
+    /// from then on. The value the edit started from is then one the file
+    /// does not say, so undo brings it back turned: the next reload keeps it
+    /// and the save button offers it. Redo goes to the value the line
+    /// declares, which needs no mark.
+    @Test func undoAfterASaveBringsTheOldValueBackTurned() {
+        let desk = Desk()
+        desk.turn(80)
+        desk.elapse()
+        desk.save()
+        #expect(desk.tuned.isEmpty)
+        desk.undo()
+        #expect(desk.subject.radius == 50)
+        #expect(desk.tuned == ["radius"], "the file says 80 and the sketch draws 50 with no mark to say so")
+        #expect(desk.heard.last?.stored == .number(50), "the host was not told the value it has to keep")
+        desk.redo()
+        #expect(desk.subject.radius == 80)
+        #expect(desk.tuned.isEmpty, "the value the line declares came back marked as turned")
+        desk.undo()
+        #expect(desk.subject.radius == 50)
+        #expect(desk.tuned == ["radius"])
+    }
+
+    /// The same from the other side: the default was edited in the file and
+    /// a reload brought it, so the value an older step puts back is not the
+    /// declared one any more.
+    @Test func undoAfterTheDefaultWasEditedBringsTheOldValueBackTurned() {
+        let desk = Desk()
+        desk.turn(80)
+        desk.elapse()
+        let fresh = Edited()
+        fresh.radius = 80                       // the host carried the turned value
+        desk.sketch = fresh
+        desk.handles = fresh.parameters()
+        desk.brief()
+        desk.undo()
+        #expect(fresh.radius == 50)
+        #expect(desk.tuned == ["radius"], "the file says 120 and the sketch draws 50 with no mark to say so")
+    }
+
+    /// A step that goes back to the very value the line now declares needs no
+    /// mark, whatever the line declared when the step was written.
+    @Test func undoToTheValueTheLineNowDeclaresNeedsNoMark() {
+        let desk = Desk()
+        desk.subject.radius = 120               // moved from outside, as a fader would
+        desk.journal.observe()
+        desk.turn(80)
+        desk.elapse()
+        let fresh = Edited()                    // the file's default is now that 120
+        fresh.radius = 80
+        desk.sketch = fresh
+        desk.handles = fresh.parameters()
+        desk.brief()
+        desk.undo()
+        #expect(fresh.radius == 120)
+        #expect(desk.tuned.isEmpty)
+    }
+
+    /// The line moved to the very value a step puts back: 50, then 80, 90,
+    /// and 80 again, and the last 80 saved. Undo twice and the 80 that comes
+    /// back is what the file says, so it carries no mark, though it carried
+    /// one when the step was written.
+    @Test func undoToTheSavedValueCarriesNoMark() {
+        let desk = Desk()
+        desk.turn(80)
+        desk.elapse()
+        desk.turn(90)
+        desk.elapse()
+        desk.turn(80)
+        desk.elapse()
+        desk.save()
+        desk.undo()
+        #expect(desk.subject.radius == 90)
+        #expect(desk.tuned == ["radius"])
+        desk.undo()
+        #expect(desk.subject.radius == 80)
+        #expect(desk.tuned.isEmpty, "the value the file says came back marked as turned")
+    }
+
+    /// A step about a number, undone on a sketch where that name is now a
+    /// switch: the value has nowhere to go, so nothing moves, nothing is
+    /// marked, and there is nothing to redo.
+    @Test func aStepTheParameterNoLongerTakesDoesNothing() {
+        let desk = Desk()
+        desk.turn(80)
+        desk.elapse()
+        let retyped = Retyped()
+        desk.sketch = retyped
+        desk.handles = retyped.parameters()
+        desk.tuned = []
+        desk.brief()
+        let heard = desk.heard.count
+        desk.undo()
+        #expect(retyped.radius == true)
+        #expect(desk.tuned.isEmpty, "a parameter that turned the value down was marked as turned")
+        #expect(desk.heard.count == heard)
+        #expect(!desk.manager.canRedo)
+    }
+
+    /// A step asks for 50 on a parameter whose range now ends at 40, which is
+    /// also what its line declares. What it takes is 40, the declared value,
+    /// and the mark is read off that: none.
+    @Test func aStepHeldShortByANarrowerRangeIsMarkedByWhatItBecame() {
+        let desk = Desk()
+        desk.turn(20)
+        desk.elapse()
+        let narrowed = Narrowed()
+        narrowed.radius = 20
+        desk.sketch = narrowed
+        desk.handles = narrowed.parameters()
+        desk.brief()
+        desk.undo()
+        #expect(narrowed.radius == 40)
+        #expect(desk.tuned.isEmpty, "the declared value came back marked as turned")
+    }
+
+    /// A row writes a smoothed parameter and reports at once, while the value
+    /// it reads back has not left where it was. The step is between the
+    /// values the parameter was set to, so there is one, and undone mid-glide
+    /// it goes back to the value chosen before and not to a point on the way.
+    @Test func aSmoothedParameterStepsBetweenTheValuesItWasSetTo() {
+        let sketch = Gliding()
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        let journal = ParamUndoJournal()
+        var clock = 0.0
+        journal.now = { clock }
+        journal.isPressed = { false }
+        var tuned: Set<String> = []
+        func brief() {
+            journal.adopt(parameters: sketch.parameters(), sketch: "Gliding",
+                          onChange: { name, _ in tuned.insert(name) },
+                          reset: ParamResetAction(tuned: tuned) { names in
+                              sketch.resetParameters(named: names)
+                              tuned.subtract(names ?? ["glide"])
+                          },
+                          undoManager: manager)
+        }
+        brief()
+        sketch.glide = 80
+        #expect(sketch.glide == 10, "the test's own premise: the value has not left where it was")
+        journal.edited("glide", to: .number(sketch.glide), wasTuned: false)
+        tuned.insert("glide")
+        brief()
+        clock += 1
+        journal.tick()
+        #expect(manager.canUndo, "a change to a smoothed parameter left no step")
+        sketch.$glide.advance(by: 0.3)
+        manager.undo()
+        brief()
+        #expect(sketch.$glide.targetStored == .number(10))
+        #expect(tuned.isEmpty)
+        manager.redo()
+        brief()
+        #expect(sketch.$glide.targetStored == .number(80))
+        #expect(tuned == ["glide"])
     }
 
     @Test func aResetIsOneStepThatBringsTheMarksBack() {

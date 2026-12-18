@@ -192,12 +192,15 @@ struct CurveAndListParamTests {
     // MARK: The rows' editing
 
     /// The add button puts its point in the widest gap, on the curve, so the
-    /// curve does not move; a press at a place already held selects that point.
+    /// curve does not move (its height there to the nearest thousandth, which
+    /// is a short number and nothing a curve shows); a press at a place
+    /// already held selects that point.
     @Test func anAddedPointLandsOnTheCurve() {
         let curve = ResponseCurve([(0, 1), (0.2, 0.9), (1, 0)])
         let added = curveGraphAdding(to: curve.points, sample: curve.callAsFunction)
         #expect(added.points.count == 4 && added.selected == 2)
-        #expect(added.points[2].x == 0.6 && added.points[2].y == curve(0.6))
+        #expect(added.points[2].x == 0.6 && abs(added.points[2].y - curve(0.6)) <= 0.0005)
+        #expect(String(added.points[2].y).count <= 5, "the height is \(added.points[2].y)")
         let inserted = curveGraphInserting(at: 0.2, into: curve.points, sample: curve.callAsFunction)
         #expect(inserted.points == curve.points && inserted.selected == 1)
     }
@@ -220,5 +223,75 @@ struct CurveAndListParamTests {
         let back = barsPainting([0, 0, 0], from: 2, fromValue: 0, to: 0, toValue: 1)
         #expect(back == [1, 0.5, 0])
         #expect(barsPainting([0, 0], from: 1, fromValue: 0.3, to: 1, toValue: 0.6) == [0, 0.6])
+    }
+    /// A point pushed against its neighbor stops on a short value. The room
+    /// between two neighbors ends a gap short of each, and a gap is a division
+    /// of the row's width: on the drag's grid, the last value before the
+    /// neighbor is one a person could have typed.
+    @Test func aPointPushedAgainstItsNeighborStopsOnAShortValue() {
+        let points = [Vector2(0, 0), Vector2(0.5, 0.5), Vector2(1, 1)]
+        let gap = 11.0 / 300
+        let plain = curveGraphMoving(points, index: 1, to: Vector2(-1, 0.5), gap: gap)
+        #expect(String(plain[1].x).count > 8, "the test's own premise: the plain clamp is a long number")
+        let moved = curveGraphMoving(points, index: 1, to: Vector2(-1, 0.5), gap: gap, quantum: 0.001)
+        #expect(moved[1].x == 0.037)
+        let far = curveGraphMoving(points, index: 1, to: Vector2(2, 0.5), gap: gap, quantum: 0.001)
+        #expect(far[1].x == 0.963)
+        // Inside the room a value on the grid is left where it was put.
+        #expect(curveGraphMoving(points, index: 1, to: Vector2(0.314, 0.5), gap: gap, quantum: 0.001)[1].x == 0.314)
+        // Neighbors already closer than the gap keep the plain clamp.
+        let tight = [Vector2(0, 0), Vector2(0.01, 0.5), Vector2(0.02, 1)]
+        #expect(curveGraphMoving(tight, index: 1, to: Vector2(0.5, 0.5), gap: gap, quantum: 0.001)[1].x == 0.02)
+    }
+
+    /// The bars a stroke skipped take their share of the way on the stroke's
+    /// own grid, so a third is 0.333 and not sixteen digits of it.
+    @Test func theBarsAStrokeSkippedLandOnTheStrokesGrid() {
+        let plain = barsPainting([0, 0, 0, 0], from: 0, fromValue: 0, to: 3, toValue: 1)
+        #expect(String(plain[1]).count > 8, "the test's own premise: a third is a long number")
+        let painted = barsPainting([0, 0, 0, 0], from: 0, fromValue: 0, to: 3, toValue: 1, quantum: 0.001)
+        #expect(painted == [0, 0.333, 0.667, 1])
+    }
+    /// The two ends of a stroke are what the pointer left and are not put on
+    /// the grid again: an end at the range's own maximum is on no grid, and a
+    /// stroke carried on along the top would lower the bar it started on.
+    @Test func theEndsOfAStrokeStayWhereThePointerLeftThem() {
+        let along = barsPainting([0, 0, 0], from: 0, fromValue: 1024, to: 1, toValue: 1024, quantum: 10)
+        #expect(along == [1024, 1024, 0])
+        let across = barsPainting([0, 0, 0, 0], from: 0, fromValue: 1024, to: 3, toValue: 1003, quantum: 10)
+        #expect(across == [1024, 1020, 1010, 1003])
+    }
+
+    /// A point added by the button lands on a short place and a short height.
+    @Test func aPointAddedByTheButtonHasShortNumbers() {
+        let points = [Vector2(0, 0), Vector2(0.1, 0.1), Vector2(0.7, 0.7), Vector2(1, 1)]
+        let added = curveGraphAdding(to: points, sample: { $0 * 1.0 / 3 })
+        #expect(added.selected == 2)
+        #expect(added.points[2] == Vector2(0.4, 0.133))
+    }
+
+    /// The middle of the widest gap, on a thousandth when one stands strictly
+    /// between the two neighbors, and the true middle when none does.
+    @Test func theMiddleOfTheWidestGapIsShortWhereThereIsRoom() {
+        #expect(middleOfTheWidestGap(between: [0, 0.1, 0.7, 1]) == 0.4)
+        #expect(middleOfTheWidestGap(between: []) == 0.5)
+        #expect(middleOfTheWidestGap(between: [0, 0.2]) == 0.6)
+        // Every place a half-thousandth apart but one: the gap left is a
+        // thousandth wide, its middle rounds onto a neighbor, and the true
+        // middle is kept.
+        let packed = (0...2000).filter { $0 != 9 }.map { Double($0) / 2000 }
+        let middle = middleOfTheWidestGap(between: packed)
+        #expect(middle > 0.004 && middle < 0.005)
+    }
+
+    /// Two neighbors too close for the grid to have a place between them
+    /// still leave room for the point, which stays strictly between them:
+    /// landing on a neighbor would make two points one.
+    @Test func aPointBetweenCloseNeighborsNeverLandsOnOne() {
+        let points = [Vector2(0, 0), Vector2(0.03675, 0.5), Vector2(0.0735, 0.7), Vector2(1, 1)]
+        let gap = 11.0 / 300
+        let moved = curveGraphMoving(points, index: 1, to: Vector2(0.9, 0.5), gap: gap, quantum: 0.001)
+        #expect(moved[1].x > 0 && moved[1].x < 0.0735, "the point landed on its neighbor at \(moved[1].x)")
+        #expect(moved[1].x <= 0.0735 - gap)
     }
 }

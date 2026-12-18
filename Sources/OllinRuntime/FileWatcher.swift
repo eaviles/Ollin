@@ -14,6 +14,14 @@ package final class FileWatcher {
 
     private let queue = DispatchQueue(label: "studio.ollin.filewatcher")
     private var stream: FSEventStreamRef?
+    /// What the system's stream holds in place of the watcher: an object of
+    /// its own that the stream keeps alive, pointing weakly at the watcher. A
+    /// stream handed the watcher's bare pointer calls into freed memory on
+    /// the first change after the watcher is let go.
+    private final class Relay {
+        weak var watcher: FileWatcher?
+        init(_ watcher: FileWatcher) { self.watcher = watcher }
+    }
     private var pending: DispatchWorkItem?
     private var changed = Set<String>()
 
@@ -28,15 +36,27 @@ package final class FileWatcher {
         // in `stream` and leave it running where `stop()` cannot reach it,
         // still calling into this watcher after it is gone.
         guard stream == nil else { return }
+        // The stream retains the relay for as long as it lives and lets go
+        // of it when it is released, so the relay outlives every callback.
+        let relay = Relay(self)
         var context = FSEventStreamContext(
             version: 0,
-            info: Unmanaged.passUnretained(self).toOpaque(),
-            retain: nil, release: nil, copyDescription: nil)
+            info: Unmanaged.passUnretained(relay).toOpaque(),
+            retain: { info in
+                if let info { _ = Unmanaged<Relay>.fromOpaque(info).retain() }
+                return info
+            },
+            release: { info in
+                if let info { Unmanaged<Relay>.fromOpaque(info).release() }
+            },
+            copyDescription: nil)
 
-        // C callback: no captures — pulls `self` back out of the context info.
+        // C callback: no captures. The watcher is reached through the relay,
+        // and one that is gone is simply not there.
         let callback: FSEventStreamCallback = { _, info, count, pathsPointer, _, _ in
             guard let info else { return }
-            let watcher = Unmanaged<FileWatcher>.fromOpaque(info).takeUnretainedValue()
+            let relay = Unmanaged<Relay>.fromOpaque(info).takeUnretainedValue()
+            guard let watcher = relay.watcher else { return }
             let paths = unsafeBitCast(pathsPointer, to: NSArray.self) as? [String] ?? []
             watcher.received(paths)
         }
@@ -59,6 +79,11 @@ package final class FileWatcher {
         self.stream = stream
         FSEventStreamSetDispatchQueue(stream, queue)
         FSEventStreamStart(stream)
+    }
+
+    /// A watcher let go while it is running stops with it.
+    deinit {
+        stop()
     }
 
     package func stop() {

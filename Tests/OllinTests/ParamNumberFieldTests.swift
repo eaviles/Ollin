@@ -84,6 +84,79 @@ struct ParamNumberFieldTests {
         #expect(ParamNumberText.quantized(0.01 * 196, quantum: 0.01) == 1.96)
     }
 
+    /// A drag that stops a hair under zero rounds to zero, and the zero it
+    /// lands on carries no minus sign: the box shows 0 either way, and a save
+    /// writes the number held, so a zero with a sign would reach the file.
+    @Test func aDragNeverLandsOnANegativeZero() {
+        #expect(ParamNumberText.quantized(-0.0004, quantum: 0.01).sign == .plus)
+        #expect(ParamNumberText.dragged(-0.0004, perPoint: 2.0 / 250, in: -1...1).sign == .plus)
+        let stepping = ParamStepping(range: -1...1)
+        let slid = stepping.dragged(from: 0.05, points: -6.3, pace: .plain)
+        #expect(slid == 0 && slid.sign == .plus)
+        let nudged = stepping.nudged(0.005, by: -1, pace: .plain)
+        #expect(nudged == 0 && nudged.sign == .plus)
+        // A stepped box, dragged to a hair under its mark at zero.
+        let stepped = ParamStepping(range: -1...1, step: 0.25)
+        let plain = stepped.dragged(from: 0.25, points: -8.3, pace: .plain)
+        let coarse = stepped.dragged(from: 0.25, points: -8.3, pace: .coarse)
+        #expect(plain == 0 && plain.sign == .plus)
+        #expect(coarse == 0 && coarse.sign == .plus)
+    }
+
+    /// A picked color's channel lands on four decimals, as the decimal it
+    /// names, so the sketch holds the short number and a save has nothing to
+    /// round.
+    @Test func aPickedColorLandsOnFourDecimals() {
+        #expect(ParamNumberText.picked(0.5019607843137255) == 0.502)
+        #expect(String(ParamNumberText.picked(128.0 / 255)) == "0.502")
+        #expect(ParamNumberText.picked(1) == 1)
+        #expect(ParamNumberText.picked(0) == 0)
+        #expect(ParamNumberText.picked(0.99996) == 1)
+        #expect(ParamNumberText.picked(-0.00001).sign == .plus)
+        // Every 8-bit and every 10-bit channel value stays its own.
+        #expect(Set((0...255).map { ParamNumberText.picked(Double($0) / 255) }).count == 256)
+        #expect(Set((0...1023).map { ParamNumberText.picked(Double($0) / 1023) }).count == 1024)
+    }
+
+    /// A number parameter moved by a pointer outside its row (a shape on the
+    /// canvas placed by it) lands on the grid of the pointer's own travel:
+    /// the power of ten under what one point of it moves the number. Never
+    /// the inspector box's grid, which over a wide range moves in tens and
+    /// would leave a shape dragged one point behind where it was let go.
+    @Test func aValuePlacedByThePointerLandsOnThePointersGrid() {
+        func slider(_ range: ClosedRange<Double>, step: Double? = nil) -> ParamControl.Slider {
+            ParamControl.Slider(range: range, step: step, read: { 0 }, write: { _ in })
+        }
+        #expect(slider(0...600).landed(337.48291015625, perPoint: 1) == 337)
+        #expect(slider(0...10000).landed(104.2, perPoint: 1) == 104)
+        // Under a transform that makes a point of travel a hundredth.
+        #expect(slider(0...10).landed(4.832901, perPoint: 0.01) == 4.83)
+        #expect(slider(0...1).landed(0.4832901, perPoint: 0.004) == 0.483)
+        #expect(slider(0...600).landed(900, perPoint: 1) == 600)
+        #expect(slider(-1...1).landed(-0.0001, perPoint: 0.01).sign == .plus)
+        // A declared step is the parameter's own to keep: nothing rounds
+        // the value before it gets there.
+        #expect(slider(0...600, step: 0.25).landed(100.25, perPoint: 1) == 100.25)
+        // A step of nothing is no step.
+        #expect(slider(0...600, step: 0).landed(360.4173, perPoint: 1) == 360)
+    }
+
+    /// The room a dragged value has between two neighbors ends on the drag's
+    /// grid, inward, so a value stopped by a neighbor is a short one.
+    @Test func theRoomBetweenNeighborsEndsOnTheGrid() {
+        let gap = 11.0 / 300
+        let room = ParamNumberText.room(above: gap, below: 1 - gap, quantum: 0.001)
+        #expect(room == 0.037...0.963)
+        #expect(ParamNumberText.room(above: 0.2, below: 0.8, quantum: nil) == 0.2...0.8)
+        // Room too narrow to hold a place on the grid is still room: a long
+        // number between two neighbors, never a short one on top of one.
+        #expect(ParamNumberText.room(above: 0.5004, below: 0.5008, quantum: 0.001) == 0.5004...0.5008)
+        #expect(ParamNumberText.room(above: 0.6, below: 0.4, quantum: nil) == nil)
+        #expect(ParamNumberText.room(above: 0.6, below: 0.4, quantum: 0.001) == nil)
+        #expect(ParamNumberText.quantized(0.0366, quantum: 0.001, rounding: .up) == 0.037)
+        #expect(ParamNumberText.quantized(0.9634, quantum: 0.001, rounding: .down) == 0.963)
+    }
+
     @Test func aDragReachesEitherEndWhateverTheGrid() {
         #expect(ParamNumberText.dragged(0.03, perPoint: 0.05, in: 0.05...12) == 0.05)
         #expect(ParamNumberText.dragged(12.4, perPoint: 0.05, in: 0.05...12) == 12)

@@ -62,6 +62,7 @@
   var target: Double { get }
   var wrappedValue: Double { get set }
 @propertyWrapper final class Param<Value where Value : ParamValue>: AnyParam, FrameAdvancing, ParamSourceSpelling, Sendable
+  @discardableResult func restore(_: ParamStored) -> Bool
   convenience init(wrappedValue: Bool, _: String, icon: String? = default, group: ParamGroup? = default, help: String? = default)
   convenience init(wrappedValue: Bool, icon: String? = default, group: ParamGroup? = default, help: String? = default)
   convenience init(wrappedValue: ClosedRange<Double>, _: String, in: ClosedRange<Double>, style: ParamNumericStyle = default, icon: String? = default, group: ParamGroup? = default, help: String? = default)
@@ -104,10 +105,8 @@
   convenience init(wrappedValue: [Int], _: String, _: ClosedRange<Int>, step: Int? = default, icon: String? = default, group: ParamGroup? = default, help: String? = default)
   func jump(to: Value)
   func reset()
-  func restore(_: ParamStored)
   func show(when: Param<Other>, _: (Other) -> Bool)
   let constraints: Value.Constraints
-  let declaredValue: Value
   let group: String?
   let groupIsFolded: Bool
   let help: String?
@@ -115,6 +114,7 @@
   let label: String?
   let smoothing: ParamSmoothing?
   var control: ParamControl { get }
+  var declaredValue: Value { get }
   var isShown: Bool { get }
   var projectedValue: Param<Value> { get }
   var range: ClosedRange<Double> { get }
@@ -2976,8 +2976,8 @@ open class Sketch: Sendable
   var viewZoom: Double { get }
   var width: Double { get }
 protocol AnyParam: Sendable where Self : AnyObject, Self : Sendable
+  @discardableResult func restore(_: ParamStored) -> Bool
   func reset()
-  func restore(_: ParamStored)
   var control: ParamControl { get }
   var group: String? { get }
   var groupIsFolded: Bool { get }
@@ -6098,8 +6098,9 @@ struct ParamResetAction
   let perform: ([String]?) -> Void
   let tuned: Set<String>
 struct ParamSaveAction
-  init(title: String, perform: () -> String?)
+  init(title: String, revision: Int = default, perform: () -> String?)
   let perform: () -> String?
+  let revision: Int
   let title: String
 struct ParamSwatchConstraints: Sendable
   init(count: ClosedRange<Int>, style: ParamSwatchStyle)

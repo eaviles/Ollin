@@ -38,6 +38,7 @@ enum DragTest {
 
         final class StageDragSketch: Sketch {
             @Param(0 ... 600) var cx = 300.0
+            @Param(0 ... 600, step: 50) var sx = 300.0
             override var canvasSize: CanvasSize { .square(600) }
             override func draw() {
                 background(.white)
@@ -45,10 +46,11 @@ enum DragTest {
                 drawCircle(200, 200, 60)          // the one that moves
                 drawRect(400, 400, 120, 80)
                 drawCircle(cx, 100, 25)           // placed by a parameter
+                drawCircle(sx, 520, 25)           // placed by a parameter that moves in steps
             }
         }
         """
-        let circleLine = 9
+        let circleLine = 10
         try! source.write(toFile: file, atomically: true, encoding: .utf8)
 
         // The crash net goes to a scratch folder, never the real support one.
@@ -139,7 +141,9 @@ enum DragTest {
         let byParameter = staged()
         controller.modifierChanged(held: true, at: Vector2(300, 100))
         check(controller.dragBegan(at: Vector2(300, 100)), "the press on the parameter circle was not taken")
-        controller.dragMoved(to: Vector2(360, 100))
+        // A pointer never travels a whole number of points. The parameter
+        // lands on a short value, on the grid of the pointer's own travel.
+        controller.dragMoved(to: Vector2(360.4173, 100))
         let bufferBefore = session.editor.text()
         controller.dragEnded()
         check(session.editor.text() == bufferBefore, "a drag that only sets a parameter must leave the buffer alone")
@@ -148,12 +152,33 @@ enum DragTest {
               case .number(let value) = tuned.stored else {
             fail("cx should be recorded as tuned")
         }
-        check(abs(value - 360) < 1e-6, "cx should now hold 360, not \(value)")
+        check(value == 360, "cx should now hold 360, the nearest step of the pointer's own travel, not \(value)")
         guard let cx = byParameter.parameters().first(where: { $0.name == "cx" }),
               case .slider(let slider) = cx.control else {
             fail("the sketch lost its cx parameter")
         }
-        check(abs(slider.read() - 360) < 1e-6, "the running sketch should read 360, not \(slider.read())")
+        check(slider.read() == 360, "the running sketch should read 360, not \(slider.read())")
+
+        print("OllinLiveCoding dragtest: a stepped parameter a drag did not move is not turned …")
+        // Three points of travel on a parameter that moves in fifties: it
+        // stays where it was, and a value that did not move is no turn.
+        controller.modifierChanged(held: true, at: Vector2(300, 520))
+        check(controller.dragBegan(at: Vector2(300, 520)), "the press on the stepped circle was not taken")
+        controller.dragMoved(to: Vector2(303, 520))
+        controller.dragEnded()
+        check(!session.core.tunedNames.contains("sx"),
+              "a drag that left sx where it was marked it as turned: \(session.core.tunedNames)")
+        check(session.editor.text() == bufferBefore, "a drag of a parameter must leave the buffer alone")
+        // Far enough for a step, it takes one and is turned.
+        _ = staged()
+        controller.modifierChanged(held: true, at: Vector2(300, 520))
+        check(controller.dragBegan(at: Vector2(300, 520)), "the second press on the stepped circle was not taken")
+        controller.dragMoved(to: Vector2(332, 520))
+        controller.dragEnded()
+        guard let stepped = session.core.tunedParams.first(where: { $0.name == "sx" }),
+              stepped.stored == .number(350) else {
+            fail("a drag of 32 points should take sx one step, to 350: \(session.core.tunedParams)")
+        }
 
         print("OllinLiveCoding dragtest: the bracket key reorders through the buffer …")
         let overlapping = """

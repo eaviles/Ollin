@@ -25,18 +25,65 @@ struct ParamWriteTests {
         #expect(result.refused.isEmpty)
     }
 
-    /// A dragged slider lands on a value with sixteen digits, and the line
-    /// should still read as one a person typed: four significant figures,
-    /// which no display resolves past, and never fewer than the value needs.
-    @Test func aDraggedValueIsWrittenRounded() {
-        let result = written("@Param(0...4) var speed = 1.0", ("speed", .number(2.4027931415929205)))
-        #expect(result.text == "@Param(0...4) var speed = 2.403")
-        let stop = written("@Param(0...1) var at = 0.5", ("at", .number(0.1757983826754386)))
-        #expect(stop.text == "@Param(0...1) var at = 0.1758")
-        let small = written("@Param(0...0.01) var eps = 0.005", ("eps", .number(0.00034567891)))
-        #expect(small.text == "@Param(0...0.01) var eps = 0.0003457")
-        let exact = written("@Param(0...4) var speed = 1.0", ("speed", .number(0.25)))
-        #expect(exact.text == "@Param(0...4) var speed = 0.25")
+    /// A saved number is the number the sketch held: the shortest text that
+    /// reads back as exactly that value, so a rebuild from the file draws
+    /// what was on screen when it was saved. A value put there by hand is
+    /// short because the hand's controls land on short values, never because
+    /// the save rounded it.
+    @Test func aNumberIsWrittenAsTheNumberHeld() {
+        let cases: [Double] = [
+            2.4027931415929205, 0.1757983826754386, 0.00034567891, 0.25,
+            987.65, 1000.04, -1.7000431, 1.0 / 3, 1.5e-10, 6.02e23, 0.1 + 0.2,
+            123456.789, 5e-324, 1.7976931348623157e308, 0.7322834645669292,
+        ]
+        for value in cases {
+            let result = written("@Param var speed = 1.0", ("speed", .number(value)))
+            let text = String(result.text.dropFirst("@Param var speed = ".count))
+            #expect(Double(text) == value, "\(value) was written as \(text)")
+            // A `Double` by its own text, whatever stands beside it.
+            #expect(text.contains(".") || text.contains("e"), "\(text) reads as an Int")
+        }
+        #expect(written("@Param(0...4) var speed = 1.0", ("speed", .number(0.25))).text
+            == "@Param(0...4) var speed = 0.25")
+        #expect(written("@Param(0...2000) var reach = 1.0", ("reach", .number(987.65))).text
+            == "@Param(0...2000) var reach = 987.65")
+        #expect(written("@Param(0...2000, step: 0.01) var reach = 1.0", ("reach", .number(1000.04))).text
+            == "@Param(0...2000, step: 0.01) var reach = 1000.04")
+    }
+
+    /// The same promise for every number a value is made of: the ends of a
+    /// range, the items of a list, the fields of a point, a curve's points
+    /// (two that stand a hair apart stay two), and a color's channels.
+    @Test func everyNumberInsideAValueIsTheNumberHeld() {
+        let third = 1.0 / 3
+        #expect(written("@Param(0...1) var band = 0.2...0.8", ("band", .range(lower: third, upper: 0.987654321))).text
+            == "@Param(0...1) var band = \(third)...0.987654321")
+        #expect(written("@Param var steps = [0.5, 1.0]", ("steps", .numbers([third, 0.50001]))).text
+            == "@Param var steps = [\(third), 0.50001]")
+        #expect(written("@Param(x: 0...1, y: 0...1) var at = Vector2(0.5, 0.5)",
+                        ("at", .vector(x: third, y: 0.123456789))).text
+            == "@Param(x: 0...1, y: 0...1) var at = Vector2(\(third), 0.123456789)")
+        let close = written("@Param var ease = ResponseCurve([(0.0, 0.0), (1.0, 1.0)])",
+                            ("ease", .curve([Vector2(0.5, 0), Vector2(0.50001, 1)])))
+        #expect(close.text.contains("0.50001"), "two points a hair apart were written as one: \(close.text)")
+        let tint = written("@Param var tint: Color = .purple",
+                           ("tint", .color(red: 0.5019607843137255, green: third, blue: 0, alpha: 0.98765)))
+        #expect(tint.text.hasSuffix("= Color(red: 0.5019607843137255, green: \(third), blue: 0, alpha: 0.98765)"))
+    }
+
+    /// A zero written with a minus sign is the value held when the sketch
+    /// holds one, and it reads back as one.
+    @Test func aNegativeZeroIsWrittenAsOne() {
+        let result = written("@Param(-1...1) var lean = 0.5", ("lean", .number(-0.0)))
+        let text = String(result.text.dropFirst("@Param(-1...1) var lean = ".count))
+        #expect(Double(text)?.sign == .minus && Double(text) == 0, "written as \(text)")
+        // Under a default written whole, and inside a call, where a whole
+        // number would otherwise be written as an `Int`'s.
+        #expect(written("@Param(-1...1) var lean = 0", ("lean", .number(-0.0))).text
+            == "@Param(-1...1) var lean = -0.0")
+        #expect(written("@Param(x: -1...1, y: -1...1) var at = Vector2(0.5, 0.5)",
+                        ("at", .vector(x: -0.0, y: 0))).text
+            == "@Param(x: -1...1, y: -1...1) var at = Vector2(-0.0, 0)")
     }
 
     /// The declaration's own text is not the value's: the range, the label, the
@@ -146,14 +193,6 @@ struct ParamWriteTests {
         let result = written("@Param var tint: Color = .purple",
                              ("tint", .color(red: 0, green: 0, blue: 0, alpha: 0.4)))
         #expect(result.text.hasSuffix("= Color(red: 0, green: 0, blue: 0, alpha: 0.4)"))
-    }
-
-    /// A color well hands over more digits than a display can show, and four
-    /// decimals is finer than one channel step (1/255).
-    @Test func aColorIsWrittenToFourDecimals() {
-        let result = written("@Param var tint: Color = .purple",
-                             ("tint", .color(red: 0.5019607843137255, green: 0, blue: 0, alpha: 1)))
-        #expect(result.text.hasSuffix("= Color(red: 0.502, green: 0, blue: 0)"))
     }
 
     @Test func theGeometryKindsWriteTheirFields() {

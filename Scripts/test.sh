@@ -112,7 +112,9 @@ loopback='OllinMIDITests.CoreMIDILoopback|OllinLinkTests.LinkLoopbackTests|Ollin
 # PushFeedTests drives a real local HTTP server against deadlines,
 # MaterialSourceTests spawns a swiftc, and PhoneTouchTests is the one
 # @MainActor suite carrying a per-test time limit.
-crowded='OllinTests.PushFeedTests|OllinTests.MaterialSourceTests|OllinPhoneTests.PhoneTouchTests'
+# The MQTT heartbeat test keeps a line open on a one-second beat, which a
+# process whose tasks resume minutes late cannot do.
+crowded='OllinTests.PushFeedTests|OllinTests.MaterialSourceTests|OllinPhoneTests.PhoneTouchTests|OllinMQTTTests.MQTTSessionTests/theHeartbeatKeepsAQuietLineOpen'
 
 # What the CI runner cannot run at all, on top of the phases above, which it
 # skips outright (it has none of the devices they want). Found one runner

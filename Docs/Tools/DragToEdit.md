@@ -12,7 +12,7 @@ Under [OllinLive](../../README.md#live-reload) you can move the shape with the p
 swift run OllinLive Examples/Live/DragToEdit/Sketch.swift
 ```
 
-The file is the only thing that changes, because the window holds nothing that the text does not say. So the shape stays put across a reload, and the change goes into your next commit. Undo is your editor's own undo.
+The file is the only thing that changes, because the window holds nothing that the text does not say. So the shape stays put across a reload, and the change goes into your next commit. Undo is your editor's own undo. The reload a drag causes keeps the variation you were placing the shape in, where a save of your own rolls a new one, so the rest of the picture does not move under the shape.
 
 ## Three things to take hold of
 
@@ -136,7 +136,7 @@ A coordinate can be a parameter's name rather than a number:
 drawCircle(sunX, 120, 40)
 ```
 
-There is no number to write where the x coordinate stands, so the sideways part of a drag sets the parameter instead, exactly as the inspector row would. The value it lands on is kept across a reload, the way any tuned parameter is. A drag straight across leaves the file as you wrote it and nothing recompiles, so this is the quickest of the three.
+There is no number to write where the x coordinate stands, so the sideways part of a drag sets the parameter instead, exactly as the inspector row would. The value lands on a step finer than the pointer can place, so it is a short number, and it is kept across a reload, the way any tuned parameter is. A parameter that declares a `step:` moves by its own step, and a drag too short to reach the next one leaves it where it was. A drag straight across leaves the file as you wrote it and nothing recompiles, so this is the quickest of the three.
 
 The name has to be the one the frame actually drew with. A local variable that shares a parameter's name holds a different value, so the drag is refused rather than changing the wrong thing.
 
@@ -156,7 +156,7 @@ Dragging that shape gives you this message: `Sketch.swift:10 places this shape w
 
 The same goes for a point built somewhere else, and for a shape drawn from a file the host is not watching. A point with something done to it is refused too: in `Vector2(10, 20) * 2` the numbers are not where the shape stands, so moving them would move it twice as far. A point that is only shifted (`Vector2(10, 20) + offset`) moves as its numbers do, though it cannot be turned, since a turn swings the numbers about their own middle. The two numbers have to be the point's x and y, so a point built another way (`Vector2(angle:length:)`) is refused. Each message names what stands where the number would have to be. That is usually enough to decide whether to write a number there instead.
 
-The file also has to be the one the sketch on screen was built from. A shape's place is a line and a column of that text. If you have saved the file since, and it is still compiling or does not compile, other things stand on those lines, and a drag would rewrite their numbers. So the live host checks the file first and says what it found: *`Sketch.swift` has changed since the sketch on screen was built from it, and it does not compile yet. Fix it, then drag.* A shape still held when a reload lands belongs to the sketch that was replaced, so letting go writes nothing and says so. A bracket key pressed again after its own reload, with the pointer still, finds the shape again under the pointer and moves that.
+The file also has to be the one the sketch on screen was built from. A shape's place is a line and a column of that text. If you have saved the file since, and it is still compiling or does not compile, other things stand on those lines, and a drag would rewrite their numbers. So the live host checks the file first and says what it found: *`Sketch.swift` has changed since the sketch on screen was built from it, and it does not compile yet. Fix it, then drag.* A [save of parameters](../Helpers/Parameters.md#saving) is the one change that does not count: the sketch on screen already holds what was saved, nothing is rebuilt, and the host knows how far each line moved, so a drag right after a save lands on the shape's own line. A shape still held when a reload lands belongs to the sketch that was replaced, so letting go writes nothing and says so. A bracket key pressed again after its own reload, with the pointer still, finds the shape again under the pointer and moves that.
 
 Text, images, paths, `Shape`s, and the point-cloud and mesh families cannot be dragged at all. They are placed by a value or a whole path, not by two numbers on the call.
 
@@ -180,9 +180,9 @@ The shape follows the pointer either way, and only the arithmetic behind it chan
 
 ## On the performance stage
 
-[OllinLiveCoding](./LiveCoding.md) has the same drag, and there the code shares the stage with the shape. Hold Command over the stage, and the outline shows through the text. Drag the shape, pull a corner, or turn the knob, and the numbers change in the code the room is reading rather than in a file. The host then evaluates the buffer the way ⌘↩ does, so after the swap the shape is where you left it and the clock carries. `⌘]` and `⌘[` work the same way. ⌘S is still the only thing that writes the file, and the editor's own undo (⌘Z) takes a drag back.
+[OllinLiveCoding](./LiveCoding.md) has the same drag, and there the code shares the stage with the shape. Hold Command over the stage, and the outline shows through the text. Drag the shape, pull a corner, or turn the knob, and the numbers change in the code the room is reading rather than in a file. The host then evaluates the buffer the way ⌘↩ does, so after the swap the shape is where you left it and the clock carries. `⌘]` and `⌘[` work the same way. ⌘S is still the only thing that writes the file, and the editor's own undo (⌘Z) takes back what a drag wrote in the code. A parameter a drag set stays set, with its dot, until you reset it.
 
-A drag edits a line of the text the stage was built from, so the host only edits that text. If you have typed since the last evaluation, it says so rather than guessing where the line went: *The code has changed since the stage was built from it. Evaluate it (Command-Return), then drag.* While a drag's own evaluation is still compiling, a second drag is asked to wait the same way, so a drag never adds to numbers the stage has not shown yet.
+A drag edits a line of the text the stage was built from, so the host only edits that text. If you have typed since the last evaluation, it says so rather than guessing where the line went: *The code has changed since the stage was built from it. Evaluate it (Command-Return), then drag.* Parameters saved into the code are not typing, and a drag after a save needs no evaluation first. While a drag's own evaluation is still compiling, a second drag is asked to wait the same way, so a drag never adds to numbers the stage has not shown yet.
 
 ## What it does not do
 

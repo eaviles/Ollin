@@ -439,13 +439,104 @@ enum DragTest {
         check(!controller.reorderHovered(.forward), "with nothing outlined the key is not the host's")
 
         staleText(source: source)
+        afterASave()
 
         print("OllinLive dragtest: PASS: the shape was found, moved by editing the file, "
             + "found again where the drag left it, resized by a corner, turned about its "
             + "middle, a parameter's name set the parameter instead of the text, a "
-            + "covered shape came forward by its line moving past its neighbor's, and the "
-            + "live session refused a drag against a file that had changed under it.")
+            + "covered shape came forward by its line moving past its neighbor's, the "
+            + "live session refused a drag against a file that had changed under it, and "
+            + "a drag after a save of parameters landed on the shape's own line and kept "
+            + "the variation through its reload.")
         exit(0)
+    }
+
+    /// The live session after a save of parameters. Nothing is rebuilt for a
+    /// save, so the sketch on screen is still the one built from the text
+    /// before it, and a shape's place is a line of that text; the save here
+    /// takes three lines out of the file above the shape. The drag has to
+    /// land on the shape's line as the file reads now, and the reload it
+    /// causes has to keep the variation the shape was being placed in.
+    @MainActor
+    private static func afterASave() {
+        print("OllinLive dragtest: a drag after a save of parameters, with no rebuild between …")
+        let dir = (NSTemporaryDirectory() as NSString)
+            .appendingPathComponent("OllinLive-dragtest-saved-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let file = (dir as NSString).appendingPathComponent("Sketch.swift")
+        let source = """
+        import Ollin
+
+        final class DragAfterSave: Sketch {
+            @Param var caption = \"\"\"
+                one
+                two
+                \"\"\"
+            @Param(0 ... 600) var cx = 300.0
+            override var canvasSize: CanvasSize { .square(600) }
+            override func draw() {
+                background(.white)
+                fill(.black)
+                drawCircle(200, 200, 60)          // the one that moves
+                drawRect(400, 400, 120, 80)
+            }
+        }
+
+        """
+        let circleLine = 13
+        try! source.write(toFile: file, atomically: true, encoding: .utf8)
+        func onDisk() -> String { try! String(contentsOfFile: file, encoding: .utf8) }
+        let session = LiveSession(loader: SketchLoader(sketchPath: file), sketchPath: file,
+                                  displayName: "Sketch.swift", keepClock: false)
+        session.start()
+        wait("the first compile") { session.core.isSettled && session.core.currentSketch != nil }
+        guard let onScreen = session.core.currentSketch else { fail("nothing is on screen") }
+
+        guard let caption = session.core.params.first(where: { $0.name == "caption" }) else {
+            fail("the session lists no caption")
+        }
+        check(caption.param.restore(.text("three")), "the caption would not take a value")
+        session.recordParam("caption", caption.param.stored)
+        let said = session.saveAction.perform() ?? ""
+        check(said.hasPrefix("Saved 1 value into Sketch.swift."), "the save said: \(said)")
+        let saved = onDisk()
+        check(saved.contains("@Param var caption = \"three\"\n"), "the caption was not written on one line:\n\(saved)")
+        // Long enough for the watcher to have said its piece about the write.
+        let until = Date().addingTimeInterval(2)
+        while Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        check(session.core.currentSketch === onScreen, "the save restarted the piece")
+
+        onScreen.tracksSourceSites = true
+        do {
+            _ = try OllinApp.image(of: onScreen, frame: 0)
+        } catch {
+            fail("the frame did not render: \(error)")
+        }
+        check(onScreen.sourcePick(at: Vector2(200, 200))?.site.line == circleLine,
+              "the sketch on screen should place the circle on the line it was built from")
+        let variation = onScreen.variation
+        let controller = ShapeDragController(session: session, hostName: "OllinLive")
+        controller.modifierChanged(held: true, at: Vector2(200, 200))
+        check(controller.label == "Sketch.swift:\(circleLine - 3)",
+              "the outline should name the line as the file reads now, not \(controller.label ?? "nothing")")
+        check(controller.dragBegan(at: Vector2(200, 200)), "the press on the circle was not taken")
+        controller.dragMoved(to: Vector2(300, 250))
+        controller.dragEnded()
+        check(controller.note == nil, "a drag after a save should say nothing, not \(controller.note ?? "")")
+        check(onDisk() == saved.replacingOccurrences(of: "drawCircle(200, 200, 60)", with: "drawCircle(300, 250, 60)"),
+              "the drag did not change the circle's line and that line alone:\n\(onDisk())")
+
+        wait("the reload after the drag", seconds: 60) {
+            session.core.isSettled && session.core.currentSketch !== onScreen
+        }
+        guard case .idle = session.core.phase, let reloaded = session.core.currentSketch else {
+            fail("the dragged file did not reload: \(session.core.phase)")
+        }
+        check(reloaded.variation == variation,
+              "the reload a drag caused rolled a new variation (\(reloaded.variation), was \(variation))")
+        check(session.core.params.first { $0.name == "caption" }?.param.stored == .text("three"),
+              "the saved caption did not come back from the file")
+        controller.modifierChanged(held: false, at: nil)
     }
 
     /// The live session's own half: a shape's place is a line of the text the

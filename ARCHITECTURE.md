@@ -10261,7 +10261,7 @@ to zero width and it silently vanishes; and `.segmented`'s ViewThatFits needs
 the label `.fixedSize()`-pinned (an un-pinned truncatable label never wraps)
 plus `maxWidth` with `alignment: .leading` on the wrapped block (ViewThatFits
 centers a narrower child). Parameter values persist across reloads as `ParamStored`
-payloads (`SketchSession.recordParam`/`syncParams`; a property that changed
+payloads (`SketchSession.recordParam`/`stage`; a property that changed
 *type* in the edit drops its stale value so the new default wins). Headless
 gates: `OllinLive --paramtest` plus `ParamTests`.
 
@@ -10291,7 +10291,7 @@ the AppKit/UIKit portability seam.
 
 `OllinRuntime.SketchSession` holds the compile/reload orchestration both
 OllinLive and OllinLiveCoding wrap (supersede-cancel compile scheduling,
-`syncParams` re-applied *before* the swap so parameters never snap, and the
+tuned values carried by `stage` *before* the swap so parameters never snap, and the
 two-channel Swift-versus-shader error model where neither clears the other);
 `LiveSession` and `PerformanceSession` are thin wrappers. Orchestration
 changes go in `SketchSession`, never re-forked per host. Buffer compiles

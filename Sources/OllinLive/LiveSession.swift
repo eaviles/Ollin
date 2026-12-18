@@ -87,13 +87,23 @@ final class LiveSession {
 
     @ObservationIgnored private let loader: SketchLoader
     @ObservationIgnored private let sketchPath: String
-    /// The text the sketch on screen was compiled from, `nil` until a compile
-    /// lands. What a drag is checked against before it rewrites anything.
-    @ObservationIgnored private var sourceOnStage: String?
-    /// The file's text as the last save left it, until the reload that save
-    /// started lands: its `@Param` declarations are what the sketch on screen
-    /// holds values for, though the sketch was built from the text before.
-    @ObservationIgnored private var declarationsKnown: String?
+    /// The sketch on screen as text, `nil` until a compile lands: the text it
+    /// was compiled from, and that text with the values this host's saves
+    /// have written into it since. What a drag and a save are checked against
+    /// before they rewrite anything.
+    @ObservationIgnored private var staged: StagedSource?
+    /// The stage's text with what a save wrote while a rebuild was already
+    /// on its way, or the file had changed under the sketch: the declarations
+    /// the sketch on screen is known to hold values for, though the reload
+    /// that will say so has not landed. It is the stage's own text with those
+    /// values written in and never the file's, since the file may hold a line
+    /// somebody edited that no build has read, and a second save must not
+    /// take that line for known. `nil` once the reload lands.
+    @ObservationIgnored private var pendingStage: StagedSource?
+    /// The file as this host's last save left it, when that save wrote
+    /// nothing the sketch on screen does not already hold. The watcher's word
+    /// of it is then an echo, and is not a reason to rebuild.
+    @ObservationIgnored private var ownWrite: FileStamp?
     /// Whether the file a drag last read opened with a byte-order mark, which
     /// its write puts back.
     @ObservationIgnored private var readWithByteOrderMark = false
@@ -259,11 +269,18 @@ final class LiveSession {
         }
     }
 
-    /// Write the tuned parameter values into the `@Param` lines they came from, and
-    /// say in one line what happened. Nothing here reaches into the running
-    /// sketch: the file is the only thing that changes, the watcher sees the
-    /// save, and the reload brings the values back from the text. That is why
-    /// the picture does not move when a save lands.
+    /// Write the tuned parameter values into the `@Param` lines they came
+    /// from, and say in one line what happened.
+    ///
+    /// The picture does not move when a save lands, because the piece does
+    /// not start over: the sketch on screen already holds every value that
+    /// was written, so there is nothing to rebuild. The file changes, the
+    /// running parameters take the saved values as their declared ones (so a
+    /// reset goes where the file says), and the watcher's word of the write
+    /// is known for an echo. That holds when the file was the text the sketch
+    /// stands for and nothing was on its way; a save made over a file that
+    /// has changed since, or while a rebuild is in flight, is followed by the
+    /// reload it always was.
     private func saveParams() -> String {
         let values = core.tunedWrites
         guard !values.isEmpty else {
@@ -273,22 +290,35 @@ final class LiveSession {
             return "Could not read \(fileName)."
         }
         let text = contents.text
-        // Against the text the sketch was built from, or that text with what
-        // the last save wrote into it while its reload is still on the way.
-        let result = ParamWrite.writing(text, values: values, built: declarationsKnown ?? sourceOnStage)
+        // Against the text the sketch stands for, with whatever an earlier
+        // save wrote while its reload is still on the way.
+        let result = ParamWrite.writing(text, values: values,
+                                        built: (pendingStage ?? staged)?.equivalent)
+        let written = values.filter { result.written.contains($0.name) }
         if !result.text.utf8.elementsEqual(text.utf8) {
+            // Nothing to rebuild when the file was the sketch's own text and
+            // no build is on its way: what is written is what is running.
+            let settled = core.phase == .idle && pendingStage == nil
+                && staged?.stands(for: text) == true
             do {
                 contents.text = result.text
                 try SourceFile.write(contents, to: sketchPath)
-                declarationsKnown = result.text
             } catch {
                 return "Could not write \(fileName): \(error.localizedDescription)."
             }
+            if settled {
+                staged?.saved(written)
+                ownWrite = FileStamp(of: sketchPath)
+            } else {
+                var pending = pendingStage ?? staged
+                pending?.saved(written)
+                pendingStage = pending
+            }
         }
-        // The values stand in the file now, so the tuned set steps aside. Kept,
-        // it would keep winning, and a later hand edit of one of those defaults
-        // would look ignored.
-        core.forgetTunedParams(result.written)
+        // The values stand in the file now: the running parameters declare
+        // them, and the tuned set steps aside. Kept, it would keep winning,
+        // and a later hand edit of one of those defaults would look ignored.
+        core.saved(written)
         let summary = ParamWrite.summary(of: result, in: fileName)
         print("OllinLive: \(summary)")
         return summary
@@ -324,7 +354,10 @@ final class LiveSession {
 
     /// Dispatch a coalesced batch of changed paths by file type.
     private func handle(_ paths: [String]) {
-        if paths.contains(where: { $0.hasSuffix(".swift") }) {
+        // A batch that is nothing but this host's own save of parameters
+        // coming back is no reason to rebuild; whatever else it holds (a
+        // shader or a picture saved in the same moment) is still acted on.
+        if paths.contains(where: { $0.hasSuffix(".swift") }), !isEchoOfOwnSave(paths) {
             compileAndApply()
             return
         }
@@ -350,6 +383,20 @@ final class LiveSession {
         }
     }
 
+    /// Whether a batch of changed Swift files is nothing but this host's own
+    /// save of parameters coming back from the watcher. The file is known by
+    /// what the save left of it on disk (which file, how long, written when),
+    /// so a save made again from an editor is a new write however alike its
+    /// text, and rebuilds as it always did. Anything on its way, or any other
+    /// file in the batch, rebuilds too.
+    private func isEchoOfOwnSave(_ paths: [String]) -> Bool {
+        guard let ownWrite, core.phase == .idle else { return false }
+        let home = SourceFile.resolved(sketchPath)
+        let sources = paths.filter { $0.hasSuffix(".swift") }
+        guard sources.allSatisfy({ SourceFile.resolved($0) == home }) else { return false }
+        return FileStamp(of: sketchPath) == ownWrite
+    }
+
     /// A user's own `.metal` shader file changed: drop the compiled-shader cache so the
     /// renderer re-reads and recompiles it on the next frame. The error channel is
     /// left to that frame, which reports the shader's state whether or not it
@@ -369,10 +416,11 @@ final class LiveSession {
         // falls between the two leaves this the older text, which refuses a
         // drag until the watcher's next compile settles it, the safe way round.
         let compiling = try? SourceFile.read(sketchPath).text
+        ownWrite = nil
         core.evaluate(loader) { [weak self] newSketch in
             guard let self else { return }
-            self.sourceOnStage = compiling
-            self.declarationsKnown = nil
+            self.staged = compiling.map { StagedSource(built: $0) }
+            self.pendingStage = nil
             if self.core.reloadCount > 0 {
                 print("OllinLive: reloaded \(type(of: newSketch)) ✓")
             } else {
@@ -435,17 +483,15 @@ final class LiveSession {
 extension LiveSession: ShapeDragHost {
     var sourceName: String { fileName }
 
-    /// The file, when it is the text the sketch on screen was built from. A
-    /// shape's place is a line and a column of that text, so an edit is only
-    /// honest against it: a file saved since, whether it is still compiling or
-    /// does not compile at all, has other things on those lines, and a drag
-    /// would rewrite their numbers.
+    /// The file, when it is the text the sketch on screen stands for: the
+    /// text it was built from, with whatever this host's saves have written
+    /// into it since. A shape's place is a line and a column of the built
+    /// text, so an edit is only honest against that: a file saved since,
+    /// whether it is still compiling or does not compile at all, has other
+    /// things on those lines, and a drag would rewrite their numbers.
     func readSource() throws -> String {
         let contents = try SourceFile.read(sourcePath)
-        // Byte for byte: a place in the text is a count of bytes, and two
-        // texts Swift calls equal (an accent written as one scalar or as two)
-        // put the same call at different counts.
-        guard let staged = sourceOnStage, contents.text.utf8.elementsEqual(staged.utf8) else {
+        guard let staged, staged.stands(for: contents.text) else {
             switch core.phase {
             case .compiling, .optimizing:
                 throw ShapeDragRefusal(
@@ -464,8 +510,36 @@ extension LiveSession: ShapeDragHost {
         return contents.text
     }
 
+    /// A place in the built text, where it stands in the file now: the same
+    /// place until a save has written values above it or beside it.
+    func place(line: Int, column: Int) -> (line: Int, column: Int)? {
+        staged?.place(line: line, column: column)
+    }
+
+    /// The edit is the host's own change to the picture, so the reload it
+    /// causes keeps the variation the shape was being placed in.
     func writeSource(_ text: String) throws {
         try SourceFile.write(SourceFile.Contents(text: text, hasByteOrderMark: readWithByteOrderMark),
                              to: sourcePath)
+        core.carryVariationOnce()
+    }
+}
+
+/// What a file is on disk at one moment: which file, how long, and when it
+/// was last written. Two reads that agree are the same write.
+private struct FileStamp: Equatable {
+    let file: UInt64
+    let size: Int64
+    let seconds: Int
+    let nanoseconds: Int
+
+    /// The file `path` leads to, links followed; `nil` when there is none.
+    init?(of path: String) {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        file = UInt64(info.st_ino)
+        size = Int64(info.st_size)
+        seconds = info.st_mtimespec.tv_sec
+        nanoseconds = info.st_mtimespec.tv_nsec
     }
 }

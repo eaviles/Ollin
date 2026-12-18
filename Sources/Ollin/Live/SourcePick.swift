@@ -335,6 +335,18 @@ package struct SourcePick: Sendable {
         return Vector2(Double(d.x), Double(d.y))
     }
 
+    /// How far one canvas point of travel moves one of the call's two place
+    /// numbers, at most: the across one, or the down one. Each has its own
+    /// answer under a transform that scales the two differently (drawn under
+    /// `scale(1, 10)`, a point of travel is a whole unit across and a tenth
+    /// of one down), and a turn mixes both directions of travel into each
+    /// number, so the measure is over both.
+    package func numbersPerCanvasPoint(across: Bool) -> Double {
+        let right = numbersDelta(forCanvasDelta: Vector2(1, 0))
+        let down = numbersDelta(forCanvasDelta: Vector2(0, 1))
+        return across ? hypot(right.x, down.x) : hypot(right.y, down.y)
+    }
+
     /// What the size numbers are multiplied by when `handle` is dragged by
     /// `canvasDelta`: `x` for the size across, `y` for the size down, and `x`
     /// alone for sizes that scale together. `nil` when the call carries no size.

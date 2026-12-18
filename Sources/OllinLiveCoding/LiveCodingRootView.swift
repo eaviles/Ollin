@@ -194,6 +194,12 @@ struct LiveCodingRootView: View {
                                        },
                                        save: session.saveAction,
                                        reset: session.resetAction)
+                        // A list of its own for each document: the list's
+                        // undo steps go by a parameter's name, and another
+                        // sketch of the same file name (every project has a
+                        // Sketch.swift) has parameters of the same names
+                        // that the old steps were never about.
+                        .id(session.documentCount)
                     CuesCardView(cues: session.core.cues,
                                  currentCue: { session.core.currentCue },
                                  onCall: { request, fade in session.core.callCue(request, over: fade) },
