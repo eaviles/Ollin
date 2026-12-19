@@ -209,11 +209,11 @@ final class FeatureEdgeTopology {
         guard positions.count == vertexCount else { return nil }
         return positions.withUnsafeBufferPointer { points -> FeatureEdgeSet? in
             if validating {
-                let grain = LineDrawing.weldGrain(positions)
-                let keys = [SIMD3<Int64>](unsafeUninitializedCapacity: points.count) { buffer, count in
+                let cells = LineDrawing.weldCells(positions)
+                let keys = [SIMD3<Int>](unsafeUninitializedCapacity: points.count) { buffer, count in
                     nonisolated(unsafe) let out = buffer.baseAddress!
                     FeatureEdgeTopology.inRuns(points.count) { run in
-                        for i in run { out[i] = LineDrawing.weldKey(points[i], grain: grain) }
+                        for i in run { out[i] = cells.cell(of: points[i]) ?? SIMD3(.min, .min, i) }
                     }
                     count = points.count
                 }

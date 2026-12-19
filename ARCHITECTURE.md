@@ -3574,15 +3574,18 @@ to the camera-derived guess, and threw no shadow from anything past it. The
 missing sources join the same box in `pointCasterBounds`. An instanced batch
 takes its base run's local bounding sphere once, then folds `center` through
 each placement matrix with the radius stretched by that matrix's
-`largestColumnScale` (the longest of its three column lengths, so the sphere
-still holds what it held under non-uniform scale or shear). A field answers with
+`largestStretch` (the square root of the largest absolute row sum of `MᵀM`,
+which no eigenvalue of it passes, so the sphere still holds what it held under
+non-uniform scale or shear; the longest column is not that bound, since a scale
+on one axis turned under a parent stretches most between two columns). A field answers with
 `localBounds()`, the same per-copy sphere fold worked out in field space and
 **cached against the field's `generation`**, since a retained field is placed
 once and asked every frame; the box's eight corners then go through the
 draw-time matrix, which can turn it as well as move it. The per-copy formula is
 deliberately the cull kernel's own (`ollin_field_cull` scales `en.radius` by the
-largest column of `fieldModel * model`), so a copy is bounded here exactly as it
-is bounded there. The one caster left out is a **compute-written placement
+same stretch of `fieldModel * model`), so both bounds hold the copy. They are not
+the same box: the kernel takes the stretch of the two matrices together, and the
+field's box is turned by its corners afterward. The one caster left out is a **compute-written placement
 buffer**: those matrices never come back to the CPU, by design, which is what
 `CasterBounds.complete` reports so the caller keeps the camera-derived guess as
 a floor for that frame. `CubeShadowTests` carries a probe per source (a plain

@@ -95,7 +95,7 @@ public extension Mesh {
     /// mesh however it was built. A mesh with holes in its surface encloses
     /// nothing definite, and the number it gives back means nothing.
     var volume: Double {
-        abs(Mesh.signedVolumeAndMoment(positions: positions, indices: indices).0)
+        abs(Mesh.signedVolumeAndMoment(positions: positions, indices: wholeIndices).0)
     }
 
     /// The balance point of the solid: where it would sit on a pin.
@@ -104,7 +104,7 @@ public extension Mesh {
     /// densely tessellated end does not drag it. A mesh enclosing no volume
     /// falls back to the average of its points.
     var centroid: Vector3 {
-        let (volume, moment) = Mesh.signedVolumeAndMoment(positions: positions, indices: indices)
+        let (volume, moment) = Mesh.signedVolumeAndMoment(positions: positions, indices: wholeIndices)
         guard abs(volume) > 1e-12 else {
             guard !positions.isEmpty else { return .zero }
             return positions.reduce(.zero, +) / Double(positions.count)
@@ -122,6 +122,7 @@ public extension Mesh {
 
     /// The signed volume and the volume-weighted moment, both from the same
     /// walk over the triangles (each one closing a tetrahedron on the origin).
+    /// Every corner names one of `positions` (`wholeIndices`).
     internal static func signedVolumeAndMoment(positions: [Vector3], indices: [UInt32]) -> (Double, Vector3) {
         var volume = 0.0
         var moment = Vector3.zero

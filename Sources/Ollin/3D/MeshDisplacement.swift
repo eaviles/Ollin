@@ -132,8 +132,11 @@ private struct HeightSampler {
 
     func sample(_ u: Double, _ v: Double) -> Double {
         let width = numbers.width, height = numbers.height
-        let x = u * Double(width) - 0.5
-        let y = v * Double(height) - 0.5
+        // Held to the map before it becomes a whole number: far off it reads the
+        // edge, and a coordinate that is no number reads the first pixel.
+        func held(_ t: Double, _ size: Int) -> Double { t > -1 ? min(t, Double(size)) : -1 }
+        let x = held(u * Double(width) - 0.5, width)
+        let y = held(v * Double(height) - 0.5, height)
         let x0 = Int(x.rounded(.down)), y0 = Int(y.rounded(.down))
         let fx = x - Double(x0), fy = y - Double(y0)
         func texel(_ tx: Int, _ ty: Int) -> Double {

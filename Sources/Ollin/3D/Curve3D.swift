@@ -81,9 +81,11 @@ public struct Curve3D: Equatable, Sendable {
     /// steps: about `segments` of them between two neighboring points, more
     /// across a long gap and fewer across a short one. Closed loops wrap for a
     /// seamless curve; open ones clamp their ends. Fewer than three points are
-    /// kept as given.
+    /// kept as given, and `segments` is held where the path reaches a million
+    /// points.
     public init(curveThrough points: [Vector3], closed: Bool = false, segments: Int = 16) {
-        self.init(Curve3D.catmullRom(through: points, closed: closed, segments: max(segments, 1)),
+        self.init(Curve3D.catmullRom(through: points, closed: closed,
+                                     segments: min(max(segments, 1), Curve3D.mostPoints)),
                   closed: closed)
     }
 
@@ -92,36 +94,36 @@ public struct Curve3D: Equatable, Sendable {
     /// one copy of its shape at each point of the path, so a twist or a taper
     /// along a path of few points turns in visible steps; respaced, it turns
     /// smoothly. An open path keeps its last point, so its last step may come
-    /// out shorter, as may a closed path's step back to the start. A path of
-    /// fewer than two points, or a `spacing` that is not positive, comes back
-    /// unchanged.
-    public func resampled(spacing: Double) -> Curve3D {
-        guard points.count >= 2, spacing > 0, spacing.isFinite, length > 0 else { return self }
-        var walk = points
-        if isClosed { walk.append(points[0]) }
-        var result = [walk[0]]
-        var sinceLast = 0.0
-        for i in 1..<walk.count {
-            let a = walk[i - 1], b = walk[i]
-            let segment = (b - a).length
-            guard segment > 1e-12 else { continue }
-            var t = 0.0
-            while sinceLast + (segment - t) >= spacing {
-                t += spacing - sinceLast
-                result.append(a + (b - a) * (t / segment))
-                sinceLast = 0
-            }
-            sinceLast += segment - t
-        }
-        // A closed walk that lands exactly back on its start has no closing
-        // step left to make.
-        if isClosed, result.count > 1, (result[result.count - 1] - result[0]).length < spacing * 1e-9 {
-            result.removeLast()
+    /// out shorter, as may a closed path's step back to the start. A `spacing`
+    /// past the path's whole length leaves an open path its two ends, and one
+    /// that would cut it into more than a million points is held there. A path
+    /// of fewer than two points, or a `spacing` that is not positive, comes
+    /// back unchanged.
+    public func resampled(spacing wanted: Double) -> Curve3D {
+        guard points.count >= 2, wanted > 0, wanted.isFinite, length > 0, length.isFinite else { return self }
+        let spacing = max(wanted, length / Double(Curve3D.mostPoints - 1))
+        // What counts as landing on an end: a billionth of a step, or of the
+        // whole path where a step is longer than that.
+        let landed = min(spacing, length) * 1e-9
+        // Each point's place is counted from the start, so a million steps drift
+        // no more than one.
+        let steps = Int((length / spacing * (1 + 1e-12) + 1e-9).rounded(.down))
+        var result = [points[0]]
+        result.reserveCapacity(steps + 2)
+        let count = points.count, spans = isClosed ? count : count - 1
+        var i = 0
+        func end(_ i: Int) -> Double { i + 1 < count ? walked[i + 1] : length }
+        for step in 1..<(steps + 1) {
+            let place = Double(step) * spacing
+            // A closed walk that lands back on its start has no closing step left
+            // to make, and an open one keeps its own end.
+            if length - place <= landed { break }
+            while i + 1 < spans, end(i) < place { i += 1 }
+            let a = points[i], b = points[(i + 1) % count], segment = end(i) - walked[i]
+            result.append(segment > 0 ? a + (b - a) * ((place - walked[i]) / segment) : b)
         }
         // An open path keeps its end, however short the last step.
-        if !isClosed, let last = points.last, (result[result.count - 1] - last).length > spacing * 1e-9 {
-            result.append(last)
-        }
+        if !isClosed { result.append(points[count - 1]) }
         return Curve3D(result, closed: isClosed)
     }
 
@@ -223,6 +225,11 @@ extension Curve3D {
         }
         return (Vector3.unitX - tangent * tangent.x).normalized
     }
+
+    /// The most points a path is cut into, a million: what `resampled` and a
+    /// threaded curve stop at, so a spacing of almost nothing is a fine path
+    /// rather than a program that never comes back.
+    static let mostPoints = 1 << 20
 
     /// The direction the path runs at each point: the difference of the two
     /// neighbors (wrapping on a closed path, one-sided at an open end). A
@@ -326,8 +333,8 @@ extension Curve3D {
     /// A Catmull-Rom curve through `anchors`, flattened to points including
     /// the first anchor. Each span takes `segments` steps scaled by its
     /// length against the mean span, at least one and at most eight times
-    /// `segments`. A closed loop leaves out the step that lands back on the
-    /// start.
+    /// `segments`, and past `mostPoints` in all every span gives up the same
+    /// share. A closed loop leaves out the step that lands back on the start.
     static func catmullRom(through anchors: [Vector3], closed: Bool, segments: Int) -> [Vector3] {
         let n = anchors.count
         guard n >= 3 else { return anchors }
@@ -337,11 +344,19 @@ extension Curve3D {
         let spans = closed ? n : n - 1
         let lengths = (0..<spans).map { (at($0 + 1) - at($0)).length }
         let mean = lengths.reduce(0, +) / Double(spans)
+        let wanted = lengths.map { length in
+            let steps = mean > 0 ? (Double(segments) * length / mean).rounded() : 1
+            return steps.isFinite ? Swift.min(Swift.max(steps, 1), Double(segments) * 8) : 1
+        }
+        // One step each is kept back, since a share is rounded down to at least
+        // one; the first anchor is a point as well.
+        let total = wanted.reduce(0, +), most = Double(mostPoints - 1)
+        let share = total > most ? Swift.max(most - Double(spans), 0) / total : 1
         var out = [anchors[0]]
+        out.reserveCapacity(Int(Swift.min(total, Swift.max(most, Double(spans)))) + 1)
         for i in 0..<spans {
             let p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2)
-            let wanted = mean > 0 ? (Double(segments) * lengths[i] / mean).rounded() : 1
-            let steps = wanted.isFinite ? Int(Swift.min(Swift.max(wanted, 1), Double(segments * 8))) : 1
+            let steps = share < 1 ? Swift.max(Int(wanted[i] * share), 1) : Int(wanted[i])
             let top = (closed && i == spans - 1) ? steps - 1 : steps
             guard top >= 1 else { continue }
             for s in 1...top {

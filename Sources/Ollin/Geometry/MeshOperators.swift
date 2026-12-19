@@ -214,8 +214,9 @@ struct MeshTriangle: Equatable {
 /// confetti.
 ///
 /// The tolerance is relative to the mesh's own size rather than absolute,
-/// because a generated cap arrives quantized to float precision and an exact
-/// comparison leaves its rim unjoined.
+/// because one corner reached by two sums differs in its last digits (and a
+/// file's vertices are rounded to single precision), so an exact comparison
+/// leaves seams unjoined. A position that is not a number joins nothing.
 struct WeldedMesh {
 
     /// One position per distinct location, in first-seen order.
@@ -226,25 +227,17 @@ struct WeldedMesh {
     let remap: [Int]
 
     init(_ mesh: Mesh) {
-        var lo = Vector3.zero, hi = Vector3.zero
-        if let first = mesh.positions.first {
-            lo = first; hi = first
-            for p in mesh.positions {
-                lo = Vector3(Swift.min(lo.x, p.x), Swift.min(lo.y, p.y), Swift.min(lo.z, p.z))
-                hi = Vector3(Swift.max(hi.x, p.x), Swift.max(hi.y, p.y), Swift.max(hi.z, p.z))
-            }
-        }
-        let span = hi - lo
-        let extent = Swift.max(span.x, Swift.max(span.y, span.z))
-        let inverse = 1 / Swift.max(extent * 1e-6, 1e-12)
+        let cells = WeldCells(of: mesh.positions) { Swift.max($0.x, Swift.max($0.y, $0.z)) }
 
-        var lookup: [Bucket: Int] = [:]
+        var lookup: [SIMD3<Int>: Int] = [:]
         var mapping = [Int](repeating: 0, count: mesh.positions.count)
         var merged: [Vector3] = []
         for (index, p) in mesh.positions.enumerated() {
-            let key = Bucket(x: Int((p.x * inverse).rounded()),
-                             y: Int((p.y * inverse).rounded()),
-                             z: Int((p.z * inverse).rounded()))
+            guard let key = cells.cell(of: p) else {
+                mapping[index] = merged.count
+                merged.append(p)
+                continue
+            }
             if let existing = lookup[key] {
                 mapping[index] = existing
             } else {
@@ -255,25 +248,55 @@ struct WeldedMesh {
         }
 
         var tris: [MeshTriangle] = []
-        tris.reserveCapacity(mesh.indices.count / 3)
-        var i = 0
-        while i + 2 < mesh.indices.count {
-            let a = Int(mesh.indices[i]), b = Int(mesh.indices[i + 1]), c = Int(mesh.indices[i + 2])
-            guard a < mapping.count, b < mapping.count, c < mapping.count else { i += 3; continue }
-            let t = MeshTriangle(mapping[a], mapping[b], mapping[c])
+        let corners = mesh.wholeIndices
+        tris.reserveCapacity(corners.count / 3)
+        for i in stride(from: 0, to: corners.count, by: 3) {
+            let t = MeshTriangle(mapping[Int(corners[i])], mapping[Int(corners[i + 1])], mapping[Int(corners[i + 2])])
             if !t.isDegenerate { tris.append(t) }
-            i += 3
         }
 
         self.positions = merged
         self.triangles = tris
         self.remap = mapping
     }
+}
 
-    private struct Bucket: Hashable {
-        let x: Int
-        let y: Int
-        let z: Int
+/// The cells positions are merged by: a millionth of their own extent across,
+/// and never finer than the numbers themselves are that far from the origin.
+///
+/// They are counted from the positions' own corner, so a small thing a long way
+/// off keeps its shape and its cells stay whole numbers. The corner is set back
+/// by a part of a cell that no even division of the extent comes to, since a
+/// grid of vertices landing exactly between two cells would have each merged by
+/// its rounding.
+struct WeldCells {
+    let origin: Vector3
+    let size: Double
+
+    /// Cells for the positions that are numbers, by `extent` of their box.
+    init(of positions: [Vector3], extent: (Vector3) -> Double) {
+        var lo = Vector3(.infinity, .infinity, .infinity), hi = -lo
+        for p in positions where p.x.isFinite && p.y.isFinite && p.z.isFinite {
+            lo = Vector3(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z))
+            hi = Vector3(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z))
+        }
+        guard lo.x <= hi.x else {
+            origin = .zero
+            size = 1
+            return
+        }
+        func far(_ v: Vector3) -> Double { max(abs(v.x), max(abs(v.y), abs(v.z))) }
+        let reach = max(far(lo), far(hi))
+        size = min(max(extent(hi - lo) * 1e-6, reach * 4 * .ulpOfOne, 1e-300), 1e300)
+        origin = lo - Vector3(size, size, size) * 0.381966
+    }
+
+    /// The cell `p` falls in, or `nil` for a position that is not a number.
+    func cell(of p: Vector3) -> SIMD3<Int>? {
+        let scaled = (p - origin) / size
+        guard let x = scaled.x.int(rounded: .down), let y = scaled.y.int(rounded: .down),
+              let z = scaled.z.int(rounded: .down) else { return nil }
+        return SIMD3(x, y, z)
     }
 }
 

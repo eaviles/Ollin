@@ -22,16 +22,16 @@ public struct Mesh: Sendable {
 
     /// Vertex positions, world-aware (model units). Paired with `normals` by index.
     public var positions: [Vector3]
-    /// Per-vertex outward normals, paired with `positions` by index. Used to color
-    /// the surface today and to light it once the material model lands.
+    /// Per-vertex outward normals, paired with `positions` by index: the side the
+    /// surface is lit from, and how the light rolls across it.
     public var normals: [Vector3]
     /// Triangle list: three indices into `positions`/`normals` per triangle.
     public var indices: [UInt32]
     /// Per-vertex texture coordinates (0,0 … 1,1), paired with `positions` by index.
     /// Empty (the default) leaves the mesh untextured; a textured `material` needs
     /// these to map (a count matching `positions`), else the surface draws flat in
-    /// its base color. The built-in generators emit them where there's a natural
-    /// parameterization (sphere, plane); a loaded model carries its own.
+    /// its base color. `sphere`, `plane`, `sweep`, `loft`, and `strip` lay them;
+    /// the other solids carry none, and a loaded model brings its own.
     public var uvs: [Vector2]
     /// Per-vertex surface colors, paired with `positions` by index. Empty (the
     /// default) leaves the surface in the current `fill` alone; a full, aligned
@@ -57,16 +57,21 @@ public struct Mesh: Sendable {
     public var tangents: [MeshTangent]
     /// Whether the mesh is a closed surface (every edge shared by two triangles,
     /// an inside and an outside), when the generator that made it knows: `false`
-    /// for a plane, a strip, an open tube; `nil` where nothing says (a loaded or
-    /// hand-built mesh), which the renderer reads as closed. The canvas depth of
+    /// for a plane, a strip, an open tube, and for a surface with one side only;
+    /// `nil` where nothing says (a loaded or hand-built mesh), which the
+    /// renderer reads as closed. A copy that moves the vertices or joins meshes
+    /// carries it along. The canvas depth of
     /// field's hidden layer keeps a closed shape's inside out of the layer by
     /// turning away its back faces, and keeps an open surface's back face in.
     var isClosed: Bool? = nil
 
-    /// A mesh from explicit arrays. `normals` should match `positions` by index
-    /// (defaulting empty leaves the surface flat-normaled toward +z); `indices`
-    /// are a triangle list (length a multiple of 3); `uvs` and `colors`, when
-    /// present, match `positions` by index.
+    /// A mesh from explicit arrays. `normals` should match `positions` by index:
+    /// a vertex without one is lit as though it faced +z, so a mesh built
+    /// without them wants `generatingSmoothNormals()`. `indices` are a triangle
+    /// list, three to a triangle; a triangle that names a vertex the mesh does
+    /// not have is left out wherever the mesh is read, and so are one or two
+    /// indices left over at the end. `uvs` and `colors`, when present, match
+    /// `positions` by index.
     public init(positions: [Vector3], normals: [Vector3] = [], indices: [UInt32],
                 uvs: [Vector2] = [], colors: [Color] = [], material: MeshMaterial? = nil,
                 tangents: [MeshTangent] = []) {
@@ -82,7 +87,30 @@ public struct Mesh: Sendable {
     /// Number of triangles (index count ÷ 3).
     public var triangleCount: Int { indices.count / 3 }
     /// Whether the mesh has any triangles to draw.
-    public var isEmpty: Bool { indices.isEmpty || positions.isEmpty }
+    public var isEmpty: Bool { indices.count < 3 || positions.isEmpty }
+
+    /// The triangle list as everything that walks it should read it: a triangle
+    /// with a corner past the last vertex left out whole, and so one or two
+    /// indices at the end. Leaving out the corner alone would move every corner
+    /// after it into another triangle's place. A list with nothing wrong in it,
+    /// which is nearly every list, comes back as it is.
+    package var wholeIndices: [UInt32] {
+        let count = UInt32(clamping: positions.count)
+        let whole = indices.count - indices.count % 3
+        let last = indices.withUnsafeBufferPointer { corners in
+            var last: UInt32 = 0
+            for corner in corners { last = max(last, corner) }
+            return last
+        }
+        if whole == indices.count, last < count { return indices }
+        var kept: [UInt32] = []
+        kept.reserveCapacity(whole)
+        for t in stride(from: 0, to: whole, by: 3)
+        where indices[t] < count && indices[t + 1] < count && indices[t + 2] < count {
+            kept.append(indices[t]); kept.append(indices[t + 1]); kept.append(indices[t + 2])
+        }
+        return kept
+    }
 }
 
 // MARK: - Bounds & fit
@@ -113,9 +141,9 @@ public extension Mesh {
         let c = b.center
         let longest = b.longestSide
         let factor = longest > 1e-12 ? scale / longest : 1
-        return Mesh(positions: positions.map { ($0 - c) * factor },
-                    normals: normals, indices: indices, uvs: uvs, colors: colors,
-                    material: material, tangents: tangents)
+        var copy = self
+        copy.positions = positions.map { ($0 - c) * factor }
+        return copy
     }
 
     /// A copy with `image` as its texture (tinted by `baseColor`, default white).
@@ -287,7 +315,7 @@ public extension Mesh {
         b.quad(c[0], c[4], c[7], c[3], normal: -.unitX)       // -x left
         b.quad(c[7], c[6], c[2], c[3], normal: .unitY)        // +y top
         b.quad(c[0], c[1], c[5], c[4], normal: -.unitY)       // -y bottom
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A cube centered at the origin, `size` world units on each edge.
@@ -305,8 +333,8 @@ public extension Mesh {
     /// `(-sin(2πu) · sin(πv), cos(πv), -cos(2πu) · sin(πv))` times the radius,
     /// which is what a map written for the ball needs to know.
     static func sphere(radius: Double = 0.5, segments: Int = 32, rings: Int = 16) -> Mesh {
-        let segs = max(segments, 3), rng = max(rings, 2)
-        var b = Builder()
+        let (segs, rng) = Mesh.held(segments, atLeast: 3, by: rings, atLeast: 2, of: "a sphere")
+        var b = Builder(vertices: (segs + 1) * (rng + 1), quads: segs * rng)
         // A (rng+1) × (segs+1) grid of vertices, θ down from the +y pole. The
         // columns start at the back and go round by -x, the front, and +x, which
         // is left to right for a viewer in front, so `u` reads as the image does.
@@ -337,7 +365,7 @@ public extension Mesh {
                 b.gridQuad(a + 1, a, bIdx, bIdx + 1)
             }
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A cylinder centered at the origin, its axis along y, running from `-height/2`
@@ -346,8 +374,8 @@ public extension Mesh {
     /// point along ±y.
     static func cylinder(radius: Double = 0.5, height: Double = 1,
                          segments: Int = 32, caps: Bool = true) -> Mesh {
-        let segs = max(segments, 3), hy = height / 2
-        var b = Builder()
+        let segs = Mesh.held(segments, atLeast: 3, layers: 4, of: "a cylinder"), hy = height / 2
+        var b = Builder(vertices: (segs + 1) * (caps ? 4 : 2) + 2, quads: segs * 2)
         // Side wall: a tube of quads, normals radial.
         let base = 0
         for j in 0...segs {
@@ -389,7 +417,7 @@ public extension Mesh {
                 b.triangle(botCenter, botStart + UInt32(j), botStart + UInt32(j) + 1)
             }
         }
-        return b.mesh()
+        return b.mesh(closed: caps)
     }
 
     /// A flat plane centered at the origin in the x–z ground plane, `width` (x) ×
@@ -397,8 +425,8 @@ public extension Mesh {
     /// each axis (1 = a single quad). Drawn double-sided (no back-face culling), so
     /// it reads from above and below.
     static func plane(width: Double = 1, depth: Double = 1, segments: Int = 1) -> Mesh {
-        let segs = max(segments, 1)
-        var b = Builder()
+        let (segs, _) = Mesh.held(segments, atLeast: 1, by: segments, atLeast: 1, of: "a plane")
+        var b = Builder(vertices: (segs + 1) * (segs + 1), quads: segs * segs)
         for i in 0...segs {
             let v = Double(i) / Double(segs)
             let z = (v - 0.5) * depth
@@ -422,9 +450,7 @@ public extension Mesh {
                 b.gridQuad(a, down, down + 1, a + 1)
             }
         }
-        var mesh = b.mesh()
-        mesh.isClosed = false
-        return mesh
+        return b.mesh(closed: false)
     }
 
     /// A torus (ring/doughnut) centered at the origin, lying in the x–z plane:
@@ -432,8 +458,8 @@ public extension Mesh {
     /// `segments` divisions around the ring, `sides` around the tube.
     static func torus(radius: Double = 0.5, tube: Double = 0.2,
                       segments: Int = 48, sides: Int = 24) -> Mesh {
-        let segs = max(segments, 3), sds = max(sides, 3)
-        var b = Builder()
+        let (segs, sds) = Mesh.held(segments, atLeast: 3, by: sides, atLeast: 3, of: "a torus")
+        var b = Builder(vertices: (segs + 1) * (sds + 1), quads: segs * sds)
         for i in 0...segs {
             let a = Double(i) / Double(segs) * 2 * .pi
             let ca = cos(a), sa = sin(a)
@@ -453,15 +479,15 @@ public extension Mesh {
                 b.gridQuad(a, a + 1, next + 1, next)
             }
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A cone centered at the origin, its axis along y, the base disk at `-height/2`
     /// tapering to an apex at `+height/2`. `segments` divisions around; side normals
     /// follow the slanted wall, the base cap points down (−y).
     static func cone(radius: Double = 0.5, height: Double = 1, segments: Int = 32) -> Mesh {
-        let segs = max(segments, 3), hy = height / 2
-        var b = Builder()
+        let segs = Mesh.held(segments, atLeast: 3, layers: 4, of: "a cone"), hy = height / 2
+        var b = Builder(vertices: segs * 4 + 2, quads: segs)
         // The slanted-wall normal at longitude φ: radial, tilted up by the slope.
         func sideNormal(_ phi: Double) -> Vector3 {
             Vector3(height * cos(phi), radius, height * sin(phi)).normalized
@@ -488,7 +514,7 @@ public extension Mesh {
         for j in 0..<segs {
             b.triangle(center, start + UInt32(j), start + UInt32(j) + 1)
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A cone with its point cut off: a wall of quads between a `bottomRadius`
@@ -498,8 +524,8 @@ public extension Mesh {
     /// colliders draw through it.
     package static func frustum(topRadius: Double, bottomRadius: Double,
                                 height: Double, segments: Int = 32) -> Mesh {
-        let segs = max(segments, 3), hy = height / 2
-        var b = Builder()
+        let segs = Mesh.held(segments, atLeast: 3, layers: 4, of: "a cylinder"), hy = height / 2
+        var b = Builder(vertices: (segs + 1) * 4 + 2, quads: segs * 2)
         // The slanted-wall normal: radial, tilted by the slope between the rings.
         func sideNormal(_ phi: Double) -> Vector3 {
             Vector3(height * cos(phi), bottomRadius - topRadius, height * sin(phi)).normalized
@@ -539,7 +565,7 @@ public extension Mesh {
                 b.triangle(center, start + UInt32(j), start + UInt32(j) + 1)
             }
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A square-base pyramid centered at the origin, `width` (x) × `depth` (z) base
@@ -560,7 +586,7 @@ public extension Mesh {
         b.triFlat(c3, c2, apex)
         b.triFlat(c0, c3, apex)
         b.polygonFlat([c0, c1, c2, c3])   // base (auto-oriented to face −y)
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A helix (coiled tube, like a spring), its axis along y. `turns` full coils
@@ -568,7 +594,7 @@ public extension Mesh {
     /// own radius. `segments` samples the path, `sides` the tube cross-section.
     static func helix(radius: Double = 0.5, tube: Double = 0.12, turns: Double = 3,
                       height: Double = 1, segments: Int = 240, sides: Int = 12) -> Mesh {
-        let n = max(segments, 8)
+        let n = Mesh.held(segments, atLeast: 8, layers: 4, of: "a helix")
         let total = turns * 2 * .pi
         var path: [Vector3] = []
         path.reserveCapacity(n + 1)
@@ -588,7 +614,7 @@ public extension Mesh {
         for f in Mesh.icosahedronFaces {
             b.polygonFlat([v[f.0], v[f.1], v[f.2]])
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A regular dodecahedron (12 pentagonal faces) centered at the origin, its
@@ -622,7 +648,7 @@ public extension Mesh {
             }
             b.polygonFlat(ordered.map { dodeca[$0] })
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A (p, q) torus knot centered at the origin: a tube swept along the knot curve
@@ -630,7 +656,7 @@ public extension Mesh {
     /// q give a true knot). `radius` sizes the knot, `tube` the tube's own radius.
     static func torusKnot(p: Int = 2, q: Int = 3, radius: Double = 0.5, tube: Double = 0.16,
                           segments: Int = 240, sides: Int = 14) -> Mesh {
-        let n = max(segments, 16)
+        let n = Mesh.held(segments, atLeast: 16, layers: 4, of: "a torus knot")
         var path: [Vector3] = []
         path.reserveCapacity(n)
         for i in 0..<n {     // closed loop — don't duplicate the last point
@@ -652,7 +678,7 @@ public extension Mesh {
         for f in [(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)] {
             b.polygonFlat([v[f.0], v[f.1], v[f.2]])
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A regular octahedron (8 triangular faces) centered at the origin, vertices on
@@ -665,7 +691,7 @@ public extension Mesh {
                   (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)] {
             b.polygonFlat([v[f.0], v[f.1], v[f.2]])
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A capsule (a cylinder with hemispherical caps) centered at the origin, its
@@ -674,8 +700,9 @@ public extension Mesh {
     /// latitude bands per hemisphere. Normals are radial from the nearer cap center.
     static func capsule(radius: Double = 0.4, height: Double = 0.8,
                         segments: Int = 32, rings: Int = 8) -> Mesh {
-        let segs = max(segments, 3), rng = max(rings, 1), hy = height / 2
-        var b = Builder()
+        let hy = height / 2
+        let (segs, rng) = Mesh.held(segments, atLeast: 3, by: rings, atLeast: 1, copies: 2, of: "a capsule")
+        var b = Builder(vertices: (segs + 1) * (rng + 1) * 2, quads: segs * (rng * 2 + 1))
         // Ring list: top hemisphere (offset +hy) then bottom (offset −hy). The two
         // equator rings (one per hemisphere) bound the cylinder wall between them.
         var rowOffsets: [(theta: Double, yOffset: Double)] = []
@@ -697,7 +724,7 @@ public extension Mesh {
                 b.gridQuad(a, a + 1, down + 1, down)
             }
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A box with rounded edges and corners centered at the origin, `width` (x) ×
@@ -710,9 +737,9 @@ public extension Mesh {
         let hx = width / 2, hy = height / 2, hz = depth / 2
         let r = min(radius, min(hx, min(hy, hz)))
         let inner = Vector3(hx - r, hy - r, hz - r)
-        let segs = max(segments, 1)
+        let (segs, _) = Mesh.held(segments, atLeast: 1, by: segments, atLeast: 1, copies: 6, of: "a rounded box")
         func clampAbs(_ v: Double, _ m: Double) -> Double { min(max(v, -m), m) }
-        var b = Builder()
+        var b = Builder(vertices: 6 * (segs + 1) * (segs + 1), quads: 6 * segs * segs)
         // Each face: a (segs+1)² grid over the two tangent axes, pushed out from the
         // inset core. `axis` is the face's outward unit, `uAxis`/`vAxis` span it.
         // The two span axes are listed so that `uAxis × vAxis` is the face's own
@@ -748,7 +775,7 @@ public extension Mesh {
                 }
             }
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A rounded cube `size` on each edge, edges filleted by `radius`.
@@ -758,12 +785,14 @@ public extension Mesh {
 
     /// A geodesic sphere built by subdividing an icosahedron `subdivisions` times and
     /// projecting onto a sphere of `radius` — evenly sized triangles with no pole
-    /// pinching (unlike the UV `sphere`). Smooth (radial) normals.
+    /// pinching (unlike the UV `sphere`). Smooth (radial) normals. Each
+    /// subdivision is four times the triangles, so the count is held at 8, which
+    /// is over a million of them.
     static func icosphere(radius: Double = 0.5, subdivisions: Int = 2) -> Mesh {
         var tris: [(Vector3, Vector3, Vector3)] = Mesh.icosahedronFaces.map {
             (Mesh.icosahedronVertices[$0.0], Mesh.icosahedronVertices[$0.1], Mesh.icosahedronVertices[$0.2])
         }
-        for _ in 0..<max(subdivisions, 0) {
+        for _ in 0..<min(max(subdivisions, 0), 8) {
             var next: [(Vector3, Vector3, Vector3)] = []
             next.reserveCapacity(tris.count * 4)
             for t in tris {
@@ -777,7 +806,7 @@ public extension Mesh {
             }
             tris = next
         }
-        var b = Builder()
+        var b = Builder(vertices: tris.count * 3, quads: tris.count / 2)
         for t in tris {
             let i = b.nextIndex
             b.vertex(t.0 * radius, normal: t.0)
@@ -785,7 +814,7 @@ public extension Mesh {
             b.vertex(t.2 * radius, normal: t.2)
             b.triangle(i, i + 1, i + 2)
         }
-        return b.mesh()
+        return b.mesh(closed: true)
     }
 
     /// A Möbius strip — a band with a half-twist, the classic one-sided surface.
@@ -793,7 +822,7 @@ public extension Mesh {
     /// loop, `sides` across the band.
     static func mobius(radius: Double = 0.5, width: Double = 0.3,
                        segments: Int = 140, sides: Int = 12) -> Mesh {
-        Mesh.parametricSurface(uSteps: segments, vSteps: sides, uClosed: false, vClosed: false) { uu, vv in
+        Mesh.parametricSurface(uSteps: segments, vSteps: sides, uClosed: false, vClosed: false, closed: false) { uu, vv in
             let phi = uu * 2 * .pi
             let t = (vv - 0.5) * width
             let r = radius + t * cos(phi / 2)
@@ -804,7 +833,7 @@ public extension Mesh {
     /// A Klein bottle (the figure-8 immersion) centered at the origin — a closed,
     /// one-sided surface. `scale` sizes it; `segments`/`sides` set the grid density.
     static func klein(scale: Double = 0.22, segments: Int = 100, sides: Int = 40) -> Mesh {
-        Mesh.parametricSurface(uSteps: segments, vSteps: sides, uClosed: true, vClosed: true) { uu, vv in
+        Mesh.parametricSurface(uSteps: segments, vSteps: sides, uClosed: true, vClosed: true, closed: false) { uu, vv in
             let u = uu * 2 * .pi, v = vv * 2 * .pi, half = uu * .pi
             let common = 2 + cos(half) * sin(v) - sin(half) * sin(2 * v)
             let x = common * cos(u)
@@ -822,7 +851,7 @@ public extension Mesh {
         func sp(_ base: Double, _ e: Double) -> Double {
             (base < 0 ? -1.0 : 1.0) * pow(abs(base), e)
         }
-        return Mesh.parametricSurface(uSteps: segments, vSteps: rings, uClosed: true, vClosed: false) { uu, vv in
+        return Mesh.parametricSurface(uSteps: segments, vSteps: rings, uClosed: true, vClosed: false, closed: true) { uu, vv in
             let omega = (uu - 0.5) * 2 * .pi
             let eta = (vv - 0.5) * .pi
             let ce = sp(cos(eta), e1)
@@ -847,7 +876,7 @@ public extension Mesh {
             let r = pow(denom, -1 / n1)
             return r.isFinite ? min(r, 4) : 0
         }
-        return Mesh.parametricSurface(uSteps: segments, vSteps: rings, uClosed: true, vClosed: false) { uu, vv in
+        return Mesh.parametricSurface(uSteps: segments, vSteps: rings, uClosed: true, vClosed: false, closed: true) { uu, vv in
             let phi = (uu - 0.5) * 2 * .pi
             let theta = (vv - 0.5) * .pi
             let r1 = sf(phi), r2 = sf(theta)
@@ -900,7 +929,8 @@ public extension Mesh {
                 b.gridQuad(i, i + 3, i + 2, i + 1)
             }
         }
-        return b.mesh()
+        // An outline too small to fill leaves the walls alone.
+        return b.mesh(closed: !tris.isEmpty)
     }
 
     /// Revolve a 2D `silhouette` around the y-axis to build a surface of revolution
@@ -910,13 +940,13 @@ public extension Mesh {
     static func lathe(_ silhouette: [Vector2], segments: Int = 48) -> Mesh {
         let rows = silhouette.count
         guard rows >= 2 else { return Mesh(positions: [], indices: []) }
-        let segs = max(segments, 3)
+        let segs = Mesh.held(segments, atLeast: 3, layers: rows, of: "a lathe")
         func sNormal(_ j: Int) -> Vector2 {
             let t = silhouette[min(j + 1, rows - 1)] - silhouette[max(j - 1, 0)]
             let perp = Vector2(t.y, -t.x)
             return perp.length > 1e-9 ? perp.normalized : Vector2(1, 0)
         }
-        var b = Builder()
+        var b = Builder(vertices: (segs + 1) * rows, quads: segs * (rows - 1))
         for i in 0...segs {
             let phi = Double(i) / Double(segs) * 2 * .pi
             let c = cos(phi), s = sin(phi)
@@ -932,7 +962,12 @@ public extension Mesh {
                 b.gridQuad(a, a + 1, down + 1, down)
             }
         }
-        return b.mesh()
+        // Closed when the silhouette's two ends meet the axis, or each other.
+        let first = silhouette[0], last = silhouette[rows - 1]
+        // Judged against the profile's own size, wherever up the axis it stands.
+        let reach = silhouette.reduce(0) { max($0, abs($1.x), abs($1.y - first.y)) }
+        let near = reach * 1e-9
+        return b.mesh(closed: (abs(first.x) <= near && abs(last.x) <= near) || (first - last).length <= near)
     }
 }
 
@@ -949,7 +984,7 @@ public enum Profile {
 
     /// An ellipse with the given radii, sampled into `segments` points.
     public static func ellipse(radiusX: Double = 0.5, radiusY: Double = 0.5, segments: Int = 48) -> [Vector2] {
-        let n = max(segments, 3)
+        let n = min(max(segments, 3), Curve3D.mostPoints)
         return (0..<n).map {
             let a = Double($0) / Double(n) * 2 * .pi
             return Vector2(cos(a) * radiusX, sin(a) * radiusY)
@@ -964,7 +999,7 @@ public enum Profile {
 
     /// A regular polygon with `sides` sides on a circle of `radius`.
     public static func polygon(sides: Int = 6, radius: Double = 0.5) -> [Vector2] {
-        let n = max(sides, 3)
+        let n = min(max(sides, 3), Curve3D.mostPoints)
         return (0..<n).map {
             let a = Double($0) / Double(n) * 2 * .pi + .pi / 2
             return Vector2(cos(a) * radius, sin(a) * radius)
@@ -973,7 +1008,7 @@ public enum Profile {
 
     /// A star with `points` points alternating between `outerRadius` and `innerRadius`.
     public static func star(points: Int = 5, outerRadius: Double = 0.5, innerRadius: Double = 0.22) -> [Vector2] {
-        let p = max(points, 2)
+        let p = min(max(points, 2), Curve3D.mostPoints)
         return (0..<(p * 2)).map {
             let a = Double($0) / Double(p * 2) * 2 * .pi + .pi / 2
             let r = $0 % 2 == 0 ? outerRadius : innerRadius
@@ -999,7 +1034,7 @@ extension Mesh {
                             sides: Int = 12, closed: Bool = false) -> Mesh {
         let n = path.count
         guard n >= 2 else { return Mesh(positions: [], indices: []) }
-        let sds = max(sides, 3)
+        let sds = Mesh.held(sides, atLeast: 3, layers: n, of: "a tube")
 
         // The first ring starts off the tangent crossed with world up (or with
         // x when the path starts straight up or down).
@@ -1010,7 +1045,7 @@ extension Mesh {
         let normals = curve.frames.map(\.normal)
         let binormals = curve.frames.map(\.binormal)
 
-        var b = Builder()
+        var b = Builder(vertices: n * (sds + 1), quads: n * sds)
         let stride = sds + 1
         for i in 0..<n {
             for j in 0...sds {
@@ -1027,9 +1062,7 @@ extension Mesh {
                            UInt32(a1 + j + 1), UInt32(a1 + j))
             }
         }
-        var mesh = b.mesh()
-        mesh.isClosed = closed
-        return mesh
+        return b.mesh(closed: closed)
     }
 
     /// Rotate `v` around a unit `axis` by `angle` radians (Rodrigues' formula).
@@ -1043,9 +1076,12 @@ extension Mesh {
     /// Möbius, Klein, superellipsoid, supershape — drops in as a closure). `u`/`v`
     /// run 0…1; `uClosed`/`vClosed` wrap that axis (no duplicate seam row) and feed
     /// the difference across the wrap, so a closed surface has smooth normals.
-    static func parametricSurface(uSteps: Int, vSteps: Int, uClosed: Bool, vClosed: Bool,
+    /// `closed` is what the mesh says of itself (`Mesh.isClosed`), which the
+    /// grid cannot tell: a ball closes at its poles with neither axis asking
+    /// for it, and a surface with one side only has no inside to close round.
+    static func parametricSurface(uSteps: Int, vSteps: Int, uClosed: Bool, vClosed: Bool, closed: Bool,
                                   _ f: (Double, Double) -> Vector3) -> Mesh {
-        let uN = max(uSteps, 3), vN = max(vSteps, 2)
+        let (uN, vN) = Mesh.held(uSteps, atLeast: 3, by: vSteps, atLeast: 2, of: "a surface")
         let uCount = uClosed ? uN : uN + 1
         let vCount = vClosed ? vN : vN + 1
         var pos = [Vector3](repeating: .zero, count: uCount * vCount)
@@ -1058,7 +1094,7 @@ extension Mesh {
             let jj = vClosed ? ((j % vCount) + vCount) % vCount : min(max(j, 0), vCount - 1)
             return pos[ii * vCount + jj]
         }
-        var b = Builder()
+        var b = Builder(vertices: uCount * vCount, quads: uN * vN)
         for i in 0..<uCount {
             for j in 0..<vCount {
                 let du = at(i + 1, j) - at(i - 1, j)
@@ -1081,9 +1117,7 @@ extension Mesh {
                            UInt32(i1 * vCount + j1), UInt32(i1 * vCount + j))
             }
         }
-        var mesh = b.mesh()
-        mesh.isClosed = uClosed && vClosed
-        return mesh
+        return b.mesh(closed: closed)
     }
 
     /// The 12 icosahedron vertices (unit-ish, golden-ratio coordinates), normalized
@@ -1107,6 +1141,48 @@ extension Mesh {
     ]
 }
 
+// MARK: - How large a generator's grid gets
+
+extension Mesh {
+
+    /// The most vertices a generator lays, four million. A drawn mesh costs six
+    /// corners for each vertex of a grid, so a grid past this one is gigabytes
+    /// a frame: a count that asks for more is a slipped digit or a parameter
+    /// run off its end, and it is held here and said once.
+    static let mostVertices = 1 << 22
+
+    /// The two counts of a grid, each at least what makes it one, held so that
+    /// `copies` of the grid keep within `mostVertices`: both are brought down
+    /// together, in proportion, so a fine grid stays a grid.
+    static func held(_ a: Int, atLeast leastA: Int, by b: Int, atLeast leastB: Int,
+                     copies: Int = 1, of what: String) -> (Int, Int) {
+        let most = mostVertices / copies
+        var x = max(a, leastA), y = max(b, leastB)
+        // Counted in floating point, since the two may be any whole numbers.
+        let size = (Double(x) + 1) * (Double(y) + 1)
+        guard size > Double(most) else { return (x, y) }
+        let down = (Double(most) / size).squareRoot()
+        x = max(Int(Double(x) * down), leastA)
+        y = max(Int(Double(y) * down), leastB)
+        // One of them at its least: the other takes what is left.
+        x = min(x, max(most / (y + 1) - 1, leastA))
+        y = min(y, max(most / (x + 1) - 1, leastB))
+        Image.noteOnce("\(what) of \(a) by \(b) is more than a mesh holds; it was laid as \(x) by \(y).",
+                       key: "held grid of \(what)")
+        return (x, y)
+    }
+
+    /// One count held so that `layers` runs of it keep within `mostVertices`.
+    static func held(_ count: Int, atLeast least: Int, layers: Int, of what: String) -> Int {
+        let most = max(mostVertices / max(layers, 1) - 1, least)
+        if count > most {
+            Image.noteOnce("\(what) of \(count) segments is more than a mesh holds; it was laid with \(most).",
+                           key: "held count of \(what)")
+        }
+        return min(max(count, least), most)
+    }
+}
+
 // MARK: - Builder (internal — accumulates a generator's geometry)
 
 private struct Builder {
@@ -1117,6 +1193,16 @@ private struct Builder {
     /// that never passes a UV leaves this empty, so `mesh()` ships no `uvs`; one
     /// that passes a UV for *every* vertex ships a full, aligned set.
     var uvs: [Vector2] = []
+
+    init() {}
+
+    /// A builder with room for a grid of known size, so its arrays never move
+    /// while they fill.
+    init(vertices: Int, quads: Int) {
+        positions.reserveCapacity(vertices)
+        normals.reserveCapacity(vertices)
+        indices.reserveCapacity(quads * 6)
+    }
 
     /// The index the next appended vertex will take.
     var nextIndex: UInt32 { UInt32(positions.count) }
@@ -1197,11 +1283,15 @@ private struct Builder {
         gridQuad(i, i + 1, i + 2, i + 3)
     }
 
-    func mesh() -> Mesh {
+    /// The mesh built, `closed` saying whether its surface closes (see
+    /// `Mesh.isClosed`).
+    func mesh(closed: Bool) -> Mesh {
         // Ship UVs only when one was supplied for every vertex (sphere/plane); a
         // partial set would mismap, so an unaligned count drops to untextured.
-        Mesh(positions: positions, normals: normals, indices: indices,
-             uvs: uvs.count == positions.count ? uvs : [])
+        var mesh = Mesh(positions: positions, normals: normals, indices: indices,
+                        uvs: uvs.count == positions.count ? uvs : [])
+        mesh.isClosed = closed
+        return mesh
     }
 }
 
@@ -1222,12 +1312,23 @@ extension simd_float4x4 {
     /// y, z scale differently).
     var normalMatrix: simd_float3x3 { upperLeft3x3.inverse.transpose }
 
-    /// The longest of the three column lengths: how far this matrix can stretch a
-    /// length, whichever way that length points. A bounding sphere scaled by it
-    /// still holds what it held, under non-uniform scale and shear as well.
-    var largestColumnScale: Float {
+    /// How far this matrix can stretch a length, whichever way that length
+    /// points: a bounding sphere scaled by it still holds what it held, under a
+    /// non-uniform scale and under a lean as well.
+    ///
+    /// The longest column alone is not that. A box scaled along one axis and
+    /// then turned under a parent stretches most along a direction between two
+    /// columns, and a sphere scaled by the longer of them lets the far corner
+    /// out. The stretch is the square root of the largest eigenvalue of `MᵀM`,
+    /// and no eigenvalue is larger than the largest sum of sizes along a row.
+    /// Where the columns stand square to each other, as a translate, a turn,
+    /// and a scale leave them, that sum is the longest column's own square.
+    /// The cull kernel works out the same number (`MeshField.visibilitySource`).
+    var largestStretch: Float {
         let m = upperLeft3x3
-        return max(simd_length(m.columns.0),
-                   max(simd_length(m.columns.1), simd_length(m.columns.2)))
+        let (x, y, z) = m.columns
+        let xy = abs(simd_dot(x, y)), yz = abs(simd_dot(y, z)), zx = abs(simd_dot(z, x))
+        return max(simd_length_squared(x) + xy + zx,
+                   max(simd_length_squared(y) + xy + yz, simd_length_squared(z) + yz + zx)).squareRoot()
     }
 }

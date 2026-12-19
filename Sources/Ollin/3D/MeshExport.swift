@@ -106,12 +106,7 @@ public extension Mesh {
     /// each of those is for.
     func data(as format: MeshFileFormat, unit: ModelUnit = .millimeter,
               upAxis: UpAxis = .z) -> Data? {
-        guard let prepared = FabricationMesh(self, upAxis: upAxis) else { return nil }
-        switch format {
-        case .stl: return prepared.stlData()
-        case .obj: return prepared.objData()
-        case .threeMF: return prepared.threeMFData(unit: unit)
-        }
+        FabricationMesh(self, upAxis: upAxis)?.data(as: format, unit: unit)
     }
 
     /// Write this mesh to `url` for fabrication, in the format its extension
@@ -120,17 +115,20 @@ public extension Mesh {
     /// Four things happen to the geometry on the way out, each of which a mesh
     /// coming from a sketch needs:
     ///
-    /// - **Vertices are merged.** Ollin's generators are flat-shaded, so every
-    ///   triangle carries its own three corners and neighbors share no vertex
-    ///   at all. A slicer reading that sees a pile of loose triangles rather
-    ///   than a solid, so the writers merge coincident corners first.
-    /// - **Degenerate triangles are dropped.** A triangle with no area is a
-    ///   crack to anything trying to work out what is inside.
-    /// - **The winding is settled against the mesh's own normals.** A surface
-    ///   can be shaded from one side and wound from the other, and the writers
-    ///   believe the normals, since that is the side you saw when you made it.
-    ///   A mesh with no normals falls back to its signed volume: a closed
-    ///   surface enclosing a negative volume is inside out.
+    /// - **Vertices are merged.** A mesh lays a corner twice at a hard edge or a
+    ///   seam, and a faceted solid shares none between its faces. A slicer
+    ///   reading that sees a crack along every such edge rather than a solid,
+    ///   so the writers merge coincident corners first.
+    /// - **Faces of no area are taken out.** A triangle with its corners in a
+    ///   line has no side to be on, so the faces around it are joined up across
+    ///   it. A triangle with a corner that is missing or is not a number is left
+    ///   out.
+    /// - **The winding is settled against the mesh's own normals,** one separate
+    ///   piece at a time. A surface can be shaded from one side and wound from
+    ///   the other, and the writers believe the normals, since that is the side
+    ///   you saw when you made it. A piece whose normals say nothing falls back
+    ///   to its signed volume: a closed surface enclosing a negative volume is
+    ///   inside out.
     /// - **The mesh is turned z-up**, so it stands on the build platform the way
     ///   it stood in the sketch. Pass `upAxis: .y` to leave it alone.
     ///
@@ -154,10 +152,11 @@ public extension Mesh {
         guard let format = format ?? MeshFileFormat(fileExtension: url.pathExtension) else {
             throw FileError.unwritable(url, "no mesh format by that extension; use .stl, .obj, or .3mf, or pass one")
         }
-        guard let data = data(as: format, unit: unit, upAxis: upAxis) else {
+        guard let prepared = FabricationMesh(self, upAxis: upAxis) else {
             throw FileError.unwritable(url, "the mesh has no triangles to write")
         }
-        let check = printCheck(upAxis: upAxis)
+        let data = prepared.data(as: format, unit: unit)
+        let check = MeshPrintCheck(prepared)
         if !check.isPrintable {
             FileHandle.standardError.write(Data(("Ollin: writing '\(url.lastPathComponent)', which a printer "
                 + "may refuse: \(check.problems.joined(separator: "; ")).\n").utf8))
@@ -194,7 +193,8 @@ public extension Sketch {
 // MARK: - The prepared mesh
 
 /// A mesh put in the shape a fabrication file wants: welded into one connected
-/// surface, degenerates gone, wound outward, and oriented for the platform.
+/// surface, faces of no area gone, each piece wound outward, and the whole
+/// oriented for the platform.
 ///
 /// All three writers share it, so an STL and a 3MF of the same mesh describe the
 /// same solid rather than each format's own idea of it.
@@ -204,27 +204,58 @@ struct FabricationMesh {
     let positions: [Vector3]
     /// Triangle corners as indices into `positions`, three per triangle.
     let indices: [UInt32]
+    /// The separate pieces of the surface, as they are written.
+    let pieces: [Piece]
+    /// How many of the mesh's triangles were no faces: no area, a corner that is
+    /// not there, or one that is not a number.
+    let faultCount: Int
+    /// How many triangles of no area are still among `indices`, since the faces
+    /// beside them leave no way to take them out.
+    let flatFaceCount: Int
 
     var triangleCount: Int { indices.count / 3 }
+
+    /// One connected piece of the surface: the triangles that reach each other
+    /// across an edge two of them share.
+    struct Piece {
+        /// The piece's triangles, by their place in the list.
+        var triangles: [Int]
+        /// Whether the piece closes and its faces agree on which side is out,
+        /// so the volume it encloses means something.
+        var isSolid: Bool
+        /// The volume the piece encloses, below zero when it is wound inward.
+        var volume: Double
+        /// The piece this one sits inside, by index, or `nil`.
+        var inside: Int?
+        var bounds: Box3
+
+        /// Whether the piece closes round nothing: a sheet and its own back.
+        var isFlat: Bool {
+            let d = bounds.size.length
+            return isSolid && abs(volume) <= 1e-12 * d * d * d
+        }
+        /// Whether a printer would find the space around this piece rather than
+        /// the piece: wound inward, and not the wall of a hollow in another.
+        var isInward: Bool { isSolid && !isFlat && volume < 0 && inside == nil }
+    }
 
     /// Prepare `mesh`, or fail if nothing survives (no triangles, or every one
     /// of them degenerate).
     init?(_ mesh: Mesh, upAxis: UpAxis) {
-        guard !mesh.isEmpty else { return nil }
-        let welded = mesh.welded()
+        // Only what a face stands on counts: a stray vertex far away would
+        // otherwise set the size everything is merged and measured by.
+        let used = FabricationMesh.standing(mesh)
+        let welded = used.welded()
         guard welded.indices.count >= 3 else { return nil }
 
-        var positions = welded.positions
-        var indices = welded.indices
+        // The faces of no area go first: one along an edge would hide that the
+        // piece it lies on closes.
+        var (whole, faces, faults, left) = FabricationMesh.withoutFlatFaces(welded.indices, positions: welded.positions)
+        guard whole.count >= 3 else { return nil }
+        FabricationMesh.faceOutward(&whole, faces: faces, of: used, welded: welded)
 
-        if FabricationMesh.isReversed(mesh: mesh, welded: welded) {
-            // Flip every triangle together, so the surface stays consistently
-            // wound however it was handed to us.
-            for t in stride(from: 0, to: indices.count, by: 3) {
-                indices.swapAt(t + 1, t + 2)
-            }
-        }
-
+        let (kept, indices) = FabricationMesh.compacted(whole, of: welded.positions.count)
+        var positions = kept.map { welded.positions[$0] }
         if upAxis == .z {
             // A quarter turn about x: y becomes up, z becomes depth. It is a
             // rotation, so winding and normals come through untouched.
@@ -233,55 +264,352 @@ struct FabricationMesh {
 
         self.positions = positions
         self.indices = indices
+        self.pieces = FabricationMesh.pieces(positions: positions, indices: indices)
+        self.faultCount = mesh.indices.count / 3 - welded.indices.count / 3 + max(faults - left, 0)
+        self.flatFaceCount = left
     }
 
-    /// Whether the mesh is wound against the way it is shaded, so the writers
-    /// should flip it.
-    ///
-    /// A surface can be lit from one side and wound from the other (building a
-    /// mesh by extruding a profile is the usual way to end up there), and the
-    /// normals are the side that was seen, so they win. Agreement is summed over
-    /// the whole surface weighted by triangle area, so a few noisy normals
-    /// cannot outvote the body of the mesh, and every triangle flips together or
-    /// none does.
-    ///
-    /// With no normals to ask, a closed surface enclosing a negative volume is
-    /// inside out, which is the only other unambiguous reading. An open one with
-    /// no normals is left exactly as authored.
-    private static func isReversed(mesh: Mesh, welded: MeshWelding) -> Bool {
-        let positions = welded.positions
-        let indices = welded.indices
-
-        if !mesh.normals.isEmpty && mesh.normals.count == mesh.positions.count {
-            // Gather each welded position's authored normal from the original
-            // vertices that merged onto it.
-            var authored = [Vector3](repeating: .zero, count: positions.count)
-            for (original, target) in welded.remap.enumerated()
-            where original < mesh.normals.count && target < authored.count {
-                authored[target] += mesh.normals[original]
-            }
-            var agreement = 0.0
-            for t in stride(from: 0, to: indices.count, by: 3) {
-                let a = positions[Int(indices[t])]
-                let b = positions[Int(indices[t + 1])]
-                let c = positions[Int(indices[t + 2])]
-                let face = (b - a).cross(c - a)
-                guard face.lengthSquared > 0 else { continue }
-                let said = authored[Int(indices[t])] + authored[Int(indices[t + 1])]
-                    + authored[Int(indices[t + 2])]
-                guard said.lengthSquared > 0 else { continue }
-                let area = face.length * 0.5
-                agreement += area * face.normalized.dot(said.normalized)
-            }
-            return agreement < 0
+    /// The mesh's triangles whose corners are all there, all numbers, and in
+    /// three places, over the vertices they use.
+    private static func standing(_ mesh: Mesh) -> Mesh {
+        let sound = mesh.positions.map { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
+        let corners = mesh.wholeIndices
+        var kept: [UInt32] = []
+        kept.reserveCapacity(corners.count)
+        for t in stride(from: 0, to: corners.count, by: 3) {
+            let a = Int(corners[t]), b = Int(corners[t + 1]), c = Int(corners[t + 2])
+            guard sound[a], sound[b], sound[c], mesh.positions[a] != mesh.positions[b],
+                  mesh.positions[b] != mesh.positions[c], mesh.positions[c] != mesh.positions[a] else { continue }
+            kept.append(corners[t]); kept.append(corners[t + 1]); kept.append(corners[t + 2])
         }
+        let (vertices, indices) = compacted(kept, of: mesh.positions.count)
+        let hasNormals = mesh.normals.count == mesh.positions.count
+        return Mesh(positions: vertices.map { mesh.positions[$0] },
+                    normals: hasNormals ? vertices.map { mesh.normals[$0] } : [], indices: indices)
+    }
 
-        return signedVolume(positions: positions, indices: indices) < 0
+    /// The vertices, of `count`, that a triangle uses, in their own order, and
+    /// the triangles over those alone.
+    private static func compacted(_ indices: [UInt32], of count: Int) -> (vertices: [Int], indices: [UInt32]) {
+        var place = [UInt32?](repeating: nil, count: count)
+        for i in indices { place[Int(i)] = 0 }
+        var vertices: [Int] = []
+        for i in 0 ..< count where place[i] != nil {
+            place[i] = UInt32(vertices.count)
+            vertices.append(i)
+        }
+        return (vertices, indices.map { place[Int($0)]! })
+    }
+
+    // MARK: Which way each piece faces
+
+    /// Turn each piece of the surface to face out, on its own evidence.
+    ///
+    /// A surface can be lit from one side and wound from the other (a part
+    /// placed as a mirror image of itself ends up there), and the normals are
+    /// the side that was seen, so they win. Agreement is summed over the whole
+    /// piece weighted by triangle area, so a few noisy normals cannot outvote
+    /// the body of it, and every triangle of a piece flips together or none
+    /// does. One vote for the whole mesh would let a large part answer for a
+    /// small one beside it that faces the other way.
+    ///
+    /// A piece whose normals say nothing (there are none, or they cancel, as
+    /// one direction filled in for a whole part does) goes by its volume: a
+    /// closed piece enclosing a negative one is inside out, which is the only
+    /// other unambiguous reading, and whatever sits inside it turns with it, so
+    /// a hollow stays one. A closed piece of negative volume inside another is
+    /// such a hollow and is left alone, and so is an open piece.
+    ///
+    /// `faces` says which of the welded triangles each of `indices` lies on,
+    /// whose normals speak for it.
+    private static func faceOutward(_ indices: inout [UInt32], faces: [Int], of mesh: Mesh, welded: MeshWelding) {
+        let pieces = pieces(positions: welded.positions, indices: indices)
+        // Whether to turn each, or `nil` where its normals do not say.
+        var turned = [Bool?](repeating: nil, count: pieces.count)
+        if mesh.normals.count == mesh.positions.count {
+            // The weld drops the triangles it collapses and keeps the rest in
+            // order, so a walk over the mesh's own corners meets each of them
+            // again with the normals it was authored with.
+            var said: [Vector3] = []
+            said.reserveCapacity(welded.indices.count / 3)
+            let corners = mesh.indices
+            for t in stride(from: 0, to: corners.count, by: 3) {
+                let a = Int(corners[t]), b = Int(corners[t + 1]), c = Int(corners[t + 2])
+                let wa = welded.remap[a], wb = welded.remap[b], wc = welded.remap[c]
+                if wa == wb || wb == wc || wc == wa { continue }
+                said.append(mesh.normals[a] + mesh.normals[b] + mesh.normals[c])
+            }
+            for (p, piece) in pieces.enumerated() {
+                var agreement = 0.0, asked = 0.0
+                for t in piece.triangles where said[faces[t]].lengthSquared > 0 {
+                    // The face's own cross product is twice its area along its
+                    // normal, so the sum is weighted by area as it stands.
+                    let face = face(t, positions: welded.positions, indices: indices)
+                    agreement += face.dot(said[faces[t]].normalized)
+                    asked += face.length
+                }
+                if abs(agreement) > 1e-6 * asked { turned[p] = agreement < 0 }
+            }
+        }
+        for p in pieces.indices where turned[p] == nil && pieces[p].inside == nil { turned[p] = pieces[p].isInward }
+        for p in pieces.indices where turned[p] == nil { turned[p] = pieces[p].inside.flatMap { turned[$0] } ?? false }
+        for (p, piece) in pieces.enumerated() where turned[p] == true {
+            for t in piece.triangles { indices.swapAt(t * 3 + 1, t * 3 + 2) }
+        }
+    }
+
+    /// The cross product of triangle `t`'s edges: twice its area, along the side
+    /// its winding faces.
+    private static func face(_ t: Int, positions: [Vector3], indices: [UInt32]) -> Vector3 {
+        let a = positions[Int(indices[t * 3])]
+        return (positions[Int(indices[t * 3 + 1])] - a).cross(positions[Int(indices[t * 3 + 2])] - a)
+    }
+
+    // MARK: Faces of no area
+
+    /// The triangles with the ones whose corners stand in a line taken out:
+    /// which of the triangles given each of them lies on, how many stood in a
+    /// line, and how many still do.
+    ///
+    /// Such a face has no side to be on, and leaving it out alone would open the
+    /// surface, since the two faces along its short edges meet the one along its
+    /// long edge through it. So the face across the long edge is cut in two at
+    /// the corner in the middle, and the two halves meet those neighbors
+    /// directly. A face of no area on the rim of an open surface has nothing
+    /// across its long edge and is dropped, and so is one that only hangs on an
+    /// edge of the surface.
+    ///
+    /// The longest edge is cut first. Every face of no area left then spans no
+    /// more than that edge, so the cut makes only shorter ones and no edge
+    /// comes back, which is what ends the work however many of them lie along
+    /// one line. A cut that would lay an edge the surface already has is not
+    /// made: the two faces stand on both sides of it already.
+    ///
+    /// Two long runs of such faces lying along each other cross one another
+    /// corner by corner, so the cuts are held at a number in proportion to the
+    /// mesh, and what is left after them is counted rather than passed over.
+    private static func withoutFlatFaces(_ indices: [UInt32], positions: [Vector3])
+        -> (indices: [UInt32], faces: [Int], faults: Int, left: Int) {
+        var triangles = stride(from: 0, to: indices.count, by: 3).map {
+            SIMD3(indices[$0], indices[$0 + 1], indices[$0 + 2])
+        }
+        /// The triangle turned so its long edge runs from the third corner to
+        /// the first, and that edge's squared length, when its corners stand in
+        /// a line to the last few digits; `nil` for a real face, however thin.
+        func flat(_ t: SIMD3<UInt32>) -> (corners: SIMD3<UInt32>, long: Double)? {
+            let p = (positions[Int(t.x)], positions[Int(t.y)], positions[Int(t.z)])
+            let xy = (p.1 - p.0).lengthSquared, yz = (p.2 - p.1).lengthSquared, zx = (p.0 - p.2).lengthSquared
+            let long = max(xy, max(yz, zx))
+            // Twice the area over the long edge is the face's height. Positions
+            // carry rounding of their own size, not the edge's.
+            let reach = max(p.0.length, max(p.1.length, p.2.length))
+            let height = (p.1 - p.0).cross(p.2 - p.0).length / long.squareRoot()
+            guard height <= 16 * .ulpOfOne * reach + 1e-12 * long.squareRoot() else { return nil }
+            if long == zx { return (t, long) }
+            return (long == xy ? SIMD3(t.y, t.z, t.x) : SIMD3(t.z, t.x, t.y), long)
+        }
+        var pending = EdgeHeap()
+        var faults = 0
+        for (t, corners) in triangles.enumerated() {
+            guard let (_, long) = flat(corners) else { continue }
+            pending.push((long, UInt64(t)))
+            faults += 1
+        }
+        guard faults > 0 else { return (indices, Array(triangles.indices), 0, 0) }
+        var lies = Array(triangles.indices)
+        var cuts = 32 * triangles.count
+
+        var sharing: [MeshEdge: [Int]] = [:]
+        func edges(_ c: SIMD3<UInt32>) -> [MeshEdge] {
+            [MeshEdge(Int(c.x), Int(c.y)), MeshEdge(Int(c.y), Int(c.z)), MeshEdge(Int(c.z), Int(c.x))]
+        }
+        for (t, c) in triangles.enumerated() { for edge in edges(c) { sharing[edge, default: []].append(t) } }
+        func replace(_ t: Int, with corners: SIMD3<UInt32>?) {
+            for edge in edges(triangles[t]) {
+                sharing[edge]?.removeAll { $0 == t }
+                if sharing[edge]?.isEmpty == true { sharing[edge] = nil }
+            }
+            guard let corners else { return }
+            triangles[t] = corners
+            for edge in edges(corners) { sharing[edge, default: []].append(t) }
+        }
+        var dropped = Set<Int>()
+        while cuts > 0, let (length, key) = pending.pop() {
+            let t = Int(key)
+            // A face cut since it was listed waits under its new edge.
+            guard !dropped.contains(t), let (c, long) = flat(triangles[t]), long == length else { continue }
+            let users = sharing[MeshEdge(Int(c.z), Int(c.x))]!
+            // Nothing across it, or a flap hanging on an edge others share.
+            let hangs = users.count > 2 && sharing[MeshEdge(Int(c.x), Int(c.y))]!.count == 1
+                && sharing[MeshEdge(Int(c.y), Int(c.z))]!.count == 1
+            if users.count == 1 || hangs {
+                replace(t, with: nil)
+                dropped.insert(t)
+                continue
+            }
+            guard users.count == 2 else { continue }
+            let other = users[0] == t ? users[1] : users[0]
+            // The neighbor runs the long edge the other way, first corner to
+            // third, when the two agree on which side is out.
+            let n = triangles[other]
+            let tip: UInt32
+            if n.x == c.x && n.y == c.z { tip = n.z } else if n.y == c.x && n.z == c.z { tip = n.x }
+            else if n.z == c.x && n.x == c.z { tip = n.y } else { continue }
+            guard tip != c.y, sharing[MeshEdge(Int(c.y), Int(tip)), default: []].isEmpty else { continue }
+            replace(t, with: SIMD3(c.x, c.y, tip))
+            replace(other, with: SIMD3(c.y, c.z, tip))
+            lies[t] = lies[other]
+            cuts -= 1
+            for half in [t, other] {
+                if let (_, next) = flat(triangles[half]), next < length { pending.push((next, UInt64(half))) }
+            }
+        }
+        let kept = triangles.indices.filter { !dropped.contains($0) }
+        return (kept.flatMap { [triangles[$0].x, triangles[$0].y, triangles[$0].z] }, kept.map { lies[$0] },
+                faults, kept.count { flat(triangles[$0]) != nil })
+    }
+
+    // MARK: The pieces
+
+    /// The separate pieces of a welded surface, in the order their first
+    /// triangles come.
+    static func pieces(positions: [Vector3], indices: [UInt32]) -> [Piece] {
+        let count = indices.count / 3
+        // Up to two triangles an edge joins, how many use it at all, and whether
+        // the two of them run it opposite ways.
+        struct Sides { var first: Int; var second: Int?; var uses = 1; var opposed = false; let up: Bool }
+        var edges: [MeshEdge: Sides] = [:]
+        edges.reserveCapacity(count * 3 / 2)
+        for t in 0 ..< count {
+            for c in 0 ..< 3 {
+                let a = Int(indices[t * 3 + c]), b = Int(indices[t * 3 + (c + 1) % 3])
+                let key = MeshEdge(a, b)
+                if var sides = edges[key] {
+                    if sides.second == nil { sides.second = t; sides.opposed = sides.up != (a < b) }
+                    sides.uses += 1
+                    edges[key] = sides
+                } else {
+                    edges[key] = Sides(first: t, up: a < b)
+                }
+            }
+        }
+        // Union by the edges exactly two triangles share. Where more meet, two
+        // surfaces touch, and neither is part of the other.
+        var parent = Array(0 ..< count)
+        func root(_ t: Int) -> Int {
+            var r = t
+            while parent[r] != r { parent[r] = parent[parent[r]]; r = parent[r] }
+            return r
+        }
+        for t in 0 ..< count {
+            for c in 0 ..< 3 {
+                let sides = edges[MeshEdge(Int(indices[t * 3 + c]), Int(indices[t * 3 + (c + 1) % 3]))]!
+                guard sides.uses == 2, sides.first == t, let other = sides.second else { continue }
+                let a = root(t), b = root(other)
+                if a != b { parent[max(a, b)] = min(a, b) }
+            }
+        }
+        var place = [Int?](repeating: nil, count: count)
+        var pieces: [Piece] = []
+        for t in 0 ..< count {
+            let r = root(t)
+            let p: Int
+            if let known = place[r] { p = known } else {
+                p = pieces.count
+                place[r] = p
+                let start = positions[Int(indices[t * 3])]
+                pieces.append(Piece(triangles: [], isSolid: true, volume: 0, inside: nil,
+                                    bounds: Box3(min: start, max: start)))
+            }
+            pieces[p].triangles.append(t)
+            for c in 0 ..< 3 {
+                let corner = positions[Int(indices[t * 3 + c])]
+                pieces[p].bounds = pieces[p].bounds.union(Box3(min: corner, max: corner))
+                let sides = edges[MeshEdge(Int(indices[t * 3 + c]), Int(indices[t * 3 + (c + 1) % 3]))]!
+                if sides.uses != 2 || !sides.opposed { pieces[p].isSolid = false }
+            }
+        }
+        for p in pieces.indices where pieces[p].isSolid {
+            // Summed about the piece's own corner, so a small part far from the
+            // origin does not lose its volume to rounding.
+            let origin = pieces[p].bounds.min
+            var total = 0.0
+            for t in pieces[p].triangles {
+                let a = positions[Int(indices[t * 3])] - origin
+                let b = positions[Int(indices[t * 3 + 1])] - origin
+                let c = positions[Int(indices[t * 3 + 2])] - origin
+                total += a.dot(b.cross(c))
+            }
+            pieces[p].volume = total / 6
+        }
+        guard pieces.count > 1 else { return pieces }
+        // What sits inside what: a piece whose box lies within another's, and
+        // whose corners are inside its surface, the smallest that holds it
+        // winning. One that reaches out of the other is no hollow in it but a
+        // solid standing across it.
+        let solid = pieces.indices.filter { pieces[$0].isSolid }
+        let boxes = BoxTree(solid.map { pieces[$0].bounds })
+        for p in solid {
+            let within = boxes.holding(pieces[p].bounds).map { solid[$0] }.filter {
+                $0 != p && abs(pieces[$0].volume) > abs(pieces[p].volume)
+            }.sorted { abs(pieces[$0].volume) < abs(pieces[$1].volume) }
+            guard !within.isEmpty else { continue }
+            let probes = probes(of: pieces[p], positions: positions, indices: indices)
+            pieces[p].inside = within.first { q in
+                probes.allSatisfy { isInside($0, of: pieces[q], positions: positions, indices: indices) }
+            }
+        }
+        // A piece inside one that is itself inside another belongs to the
+        // outermost for the one question asked here: whose turn it takes.
+        for p in pieces.indices {
+            var outer = pieces[p].inside
+            while let o = outer, let further = pieces[o].inside { outer = further }
+            pieces[p].inside = outer
+        }
+        return pieces
+    }
+
+    /// The corners a piece is asked about: all of them when there are few, and
+    /// otherwise the ones that reach furthest each way along the three axes with
+    /// an even choice of the rest.
+    private static func probes(of piece: Piece, positions: [Vector3], indices: [UInt32]) -> [Vector3] {
+        var met = Set<UInt32>()
+        var corners: [Vector3] = []
+        for t in piece.triangles {
+            for i in indices[t * 3 ..< t * 3 + 3] where met.insert(i).inserted { corners.append(positions[Int(i)]) }
+        }
+        guard corners.count > 32 else { return corners }
+        var far = [Vector3](repeating: corners[0], count: 6)
+        for p in corners {
+            if p.x < far[0].x { far[0] = p }
+            if p.x > far[1].x { far[1] = p }
+            if p.y < far[2].y { far[2] = p }
+            if p.y > far[3].y { far[3] = p }
+            if p.z < far[4].z { far[4] = p }
+            if p.z > far[5].z { far[5] = p }
+        }
+        return far + (0 ..< 26).map { corners[$0 * corners.count / 26] }
+    }
+
+    /// Whether `point` is inside a closed piece: the solid angle the piece's
+    /// triangles cover as seen from there, which is all of the way round from
+    /// inside, nothing from outside, and half from a place on a face.
+    private static func isInside(_ point: Vector3, of piece: Piece, positions: [Vector3], indices: [UInt32]) -> Bool {
+        var angle = 0.0
+        for t in piece.triangles {
+            let a = positions[Int(indices[t * 3])] - point
+            let b = positions[Int(indices[t * 3 + 1])] - point
+            let c = positions[Int(indices[t * 3 + 2])] - point
+            let la = a.length, lb = b.length, lc = c.length
+            angle += 2 * atan2(a.dot(b.cross(c)),
+                               la * lb * lc + a.dot(b) * lc + b.dot(c) * la + c.dot(a) * lb)
+        }
+        return abs(angle) > 3 * .pi
     }
 
     /// The signed volume the triangles enclose, by the divergence theorem over
     /// the origin. Positive when the surface is wound outward, and meaningless
-    /// unless it is closed, which is why only a closed mesh is judged by it.
+    /// unless it is closed.
     static func signedVolume(positions: [Vector3], indices: [UInt32]) -> Double {
         var total = 0.0
         for t in stride(from: 0, to: indices.count, by: 3) {
@@ -291,6 +619,72 @@ struct FabricationMesh {
             total += a.dot(b.cross(c))
         }
         return total / 6
+    }
+}
+
+/// Boxes halved into a tree, so asking which of a great many hold a given one
+/// looks at a few.
+private struct BoxTree {
+    private struct Node { var bounds: Box3; var items: Range<Int>; var children: (Int, Int)? }
+    private let boxes: [Box3]
+    private var order: [Int]
+    private var nodes: [Node] = []
+
+    init(_ boxes: [Box3]) {
+        self.boxes = boxes
+        order = Array(boxes.indices)
+        guard !boxes.isEmpty else { return }
+        nodes.append(Node(bounds: boxes[0], items: 0 ..< boxes.count))
+        var next = 0
+        while next < nodes.count {
+            let items = nodes[next].items
+            let bounds = order[items].dropFirst().reduce(boxes[order[items.lowerBound]]) { $0.union(boxes[$1]) }
+            nodes[next].bounds = bounds
+            if items.count > 4 {
+                // Halved by count along the longest side, so the tree is as
+                // shallow as it can be whatever the boxes are.
+                let size = bounds.size
+                func middle(_ i: Int) -> Double {
+                    let sum = boxes[i].min + boxes[i].max
+                    return size.x >= size.y && size.x >= size.z ? sum.x : (size.y >= size.z ? sum.y : sum.z)
+                }
+                order[items].sort { (middle($0), $0) < (middle($1), $1) }
+                let half = items.lowerBound + items.count / 2
+                nodes[next].children = (nodes.count, nodes.count + 1)
+                nodes.append(Node(bounds: bounds, items: items.lowerBound ..< half))
+                nodes.append(Node(bounds: bounds, items: half ..< items.upperBound))
+            }
+            next += 1
+        }
+    }
+
+    /// The boxes `box` lies within, itself among them when it is one.
+    func holding(_ box: Box3) -> [Int] {
+        func holds(_ outer: Box3) -> Bool { outer.contains(box.min) && outer.contains(box.max) }
+        var found: [Int] = []
+        var waiting = nodes.isEmpty ? [] : [0]
+        while let n = waiting.popLast() {
+            guard holds(nodes[n].bounds) else { continue }
+            if let (a, b) = nodes[n].children {
+                waiting.append(a)
+                waiting.append(b)
+            } else {
+                found += order[nodes[n].items].filter { holds(boxes[$0]) }
+            }
+        }
+        return found.sorted()
+    }
+}
+
+extension FabricationMesh {
+
+    /// The prepared mesh encoded in `format`.
+    func data(as format: MeshFileFormat, unit: ModelUnit) -> Data {
+        switch format {
+        case .stl: stlData()
+        case .obj: objData()
+        case .threeMF: threeMFData(unit: unit)
+        }
     }
 }
 

@@ -427,9 +427,9 @@ private func pointsBefore(_ a: [Vector2], _ b: [Vector2]) -> Bool {
     return a.count < b.count
 }
 
-/// A max-heap of boundary edges, longest first with a fixed key tie-break,
-/// so erosion order is deterministic.
-private struct EdgeHeap {
+/// A max-heap of edges, longest first with a fixed key tie-break, so the order
+/// work is taken in is deterministic.
+struct EdgeHeap {
     private var items: [(length: Double, key: UInt64)] = []
 
     mutating func push(_ item: (length: Double, key: UInt64)) {

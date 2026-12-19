@@ -78,7 +78,9 @@ public extension Mesh {
             }
         }
         if scheme == .loop { control.pushToLoopLimit() }
-        return control.mesh(material: material)
+        var smooth = control.mesh(material: material)
+        smooth.isClosed = isClosed
+        return smooth
     }
 }
 
@@ -114,13 +116,11 @@ struct SubdivisionMesh {
         let weld = SubdivisionMesh.weld(mesh.positions)
         points = weld.points
         rawTriangles = []
-        rawTriangles.reserveCapacity(mesh.indices.count / 3)
-        var i = 0
-        while i + 2 < mesh.indices.count {
-            rawTriangles.append((weld.map[Int(mesh.indices[i])],
-                                 weld.map[Int(mesh.indices[i + 1])],
-                                 weld.map[Int(mesh.indices[i + 2])]))
-            i += 3
+        let corners = mesh.wholeIndices
+        rawTriangles.reserveCapacity(corners.count / 3)
+        for t in stride(from: 0, to: corners.count, by: 3) {
+            rawTriangles.append((weld.map[Int(corners[t])], weld.map[Int(corners[t + 1])],
+                                 weld.map[Int(corners[t + 2])]))
         }
         faces = rawTriangles.compactMap { SubdivisionMesh.canonicalFace([$0.0, $0.1, $0.2]) }
         // A welded point takes the color of the first source vertex that claimed
@@ -311,10 +311,9 @@ struct SubdivisionMesh {
     static func windingDisagreesWithNormals(_ mesh: Mesh) -> Bool {
         guard mesh.normals.count == mesh.positions.count else { return false }
         var agreement = 0.0
-        var i = 0
-        while i + 2 < mesh.indices.count {
-            let a = Int(mesh.indices[i]), b = Int(mesh.indices[i + 1]), c = Int(mesh.indices[i + 2])
-            i += 3
+        let corners = mesh.wholeIndices
+        for t in stride(from: 0, to: corners.count, by: 3) {
+            let a = Int(corners[t]), b = Int(corners[t + 1]), c = Int(corners[t + 2])
             let g = (mesh.positions[b] - mesh.positions[a]).cross(mesh.positions[c] - mesh.positions[a])
             agreement += g.dot(mesh.normals[a] + mesh.normals[b] + mesh.normals[c])
         }
@@ -741,36 +740,31 @@ struct SubdivisionMesh {
         return cleaned
     }
 
-    private struct CellKey: Hashable { let x: Int64, y: Int64, z: Int64 }
-
     /// Weld coincident positions into shared vertices: first-come index
     /// assignment over a hash grid (lookup only, never iterated), matching
     /// within about a millionth of the mesh's extent. That tolerance is
-    /// load-bearing: a triangulated cap comes back from the tessellator
-    /// Float-quantized (~1e-8 relative) while the walls it must join carry
-    /// exact doubles, so a tighter weld leaves every rim edge open and the
-    /// caps float free (the extruded-star test pins this).
+    /// load-bearing: the two ends of a full turn, or the same corner reached by
+    /// two sums, differ in their last digits, and a file's own vertices are
+    /// rounded to single precision, so an exact match leaves seams open. A
+    /// position that is not a number matches nothing and stays alone.
     static func weld(_ positions: [Vector3]) -> (points: [Vector3], map: [Int]) {
         guard !positions.isEmpty else { return ([], []) }
-        var lo = positions[0], hi = positions[0]
-        for p in positions {
-            lo = Vector3(Swift.min(lo.x, p.x), Swift.min(lo.y, p.y), Swift.min(lo.z, p.z))
-            hi = Vector3(Swift.max(hi.x, p.x), Swift.max(hi.y, p.y), Swift.max(hi.z, p.z))
-        }
-        let eps = Swift.max((hi - lo).length * 1e-6, 1e-12)
-        let epsSq = eps * eps
-        var cells: [CellKey: [Int]] = [:]
+        let grid = WeldCells(of: positions) { $0.length }
+        let epsSq = grid.size * grid.size
+        var cells: [SIMD3<Int>: [Int]] = [:]
         var points: [Vector3] = []
         var map = [Int](repeating: 0, count: positions.count)
         for (i, p) in positions.enumerated() {
-            let cx = Int64((p.x / eps).rounded(.down))
-            let cy = Int64((p.y / eps).rounded(.down))
-            let cz = Int64((p.z / eps).rounded(.down))
+            guard let cell = grid.cell(of: p) else {
+                map[i] = points.count
+                points.append(p)
+                continue
+            }
             var found = -1
-            search: for dx in Int64(-1)...1 {
-                for dy in Int64(-1)...1 {
-                    for dz in Int64(-1)...1 {
-                        guard let bucket = cells[CellKey(x: cx + dx, y: cy + dy, z: cz + dz)] else { continue }
+            search: for dx in -1...1 {
+                for dy in -1...1 {
+                    for dz in -1...1 {
+                        guard let bucket = cells[cell &+ SIMD3(dx, dy, dz)] else { continue }
                         for id in bucket where (points[id] - p).lengthSquared <= epsSq {
                             found = id
                             break search
@@ -781,7 +775,7 @@ struct SubdivisionMesh {
             if found == -1 {
                 found = points.count
                 points.append(p)
-                cells[CellKey(x: cx, y: cy, z: cz), default: []].append(found)
+                cells[cell, default: []].append(found)
             }
             map[i] = found
         }

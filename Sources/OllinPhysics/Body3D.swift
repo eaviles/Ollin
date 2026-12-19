@@ -573,7 +573,7 @@ extension Collider3D {
             }
             let indices = mesh.indices.isEmpty
                 ? Array(0 ..< UInt32(mesh.positions.count))
-                : mesh.indices
+                : mesh.wholeIndices
             desc.type = CJOLT_SHAPE_MESH
             desc.points = arena.store(points)
             desc.pointCount = Int32(mesh.positions.count)

@@ -196,6 +196,9 @@ struct USDSceneWriter {
     private mutating func meshPrim(_ mesh: Mesh, indices: [UInt32], material: MeshMaterial?,
                                    name: String, at parent: String, depth: Int) -> String {
         let pad = String(repeating: " ", count: depth)
+        // A corner past the points, or a tail that is no triangle, makes a file
+        // other readers refuse.
+        let indices = Mesh(positions: mesh.positions, indices: indices).wholeIndices
         var out = "\(pad)def Mesh \"\(name)\"\n"
         if material != nil {
             // A prim that binds a material must say it has a binding, which the

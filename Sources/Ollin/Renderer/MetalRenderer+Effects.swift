@@ -4572,7 +4572,8 @@ extension MetalRenderer {
                 switch batch.kind {
                 case .mesh3D: cullsBackFaces = !meshWireframe && batch.meshClosed
                 case .meshInstanced: cullsBackFaces = batch.meshClosed
-                case .meshField: cullsBackFaces = true
+                // Set again for each entry as it is drawn.
+                case .meshField: cullsBackFaces = batch.field?.isClosed(entry: 0) ?? true
                 case .points3D, .lines3D, .strands, .ocean, .depthScene: cullsBackFaces = false
                 default: cullsBackFaces = false
                 }
@@ -5231,7 +5232,14 @@ extension MetalRenderer {
                 profile.countDraw(batch.kind, fieldHandle.copyCount)
                 let argStride = MemoryLayout<MTLDrawPrimitivesIndirectArguments>.stride
                 for entry in 0 ..< resources.entryCount {
-                    if entry > 0 { profile.drawCalls += 1 }
+                    if entry > 0 {
+                        profile.drawCalls += 1
+                        if let peel, fieldHandle.isClosed(entry: entry) != fieldHandle.isClosed(entry: entry - 1) {
+                            var rule = peel.params
+                            rule.rule.y = fieldHandle.isClosed(entry: entry) ? 1 : 0
+                            encoder.setFragmentBytes(&rule, length: MemoryLayout<OllinPeel>.stride, index: 10)
+                        }
+                    }
                     encoder.drawPrimitives(type: .triangle,
                                            indirectBuffer: visible.drawArguments,
                                            indirectBufferOffset: entry * argStride)

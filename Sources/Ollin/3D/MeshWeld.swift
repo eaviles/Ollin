@@ -3,11 +3,11 @@ import Foundation
 /// A mesh's vertices merged by position, plus the map back to the original
 /// vertex order.
 ///
-/// Ollin's mesh generators emit flat-shaded surfaces: every triangle carries
-/// its own three vertices so each face can hold its own normal, which means
-/// neighboring triangles share no vertex index at all. Anything that treats a
-/// mesh as a *connected surface* rather than a bag of triangles has to merge
-/// those duplicates first, or it sees a pile of loose triangles.
+/// A mesh lays a vertex twice wherever the surface has a hard edge or a uv seam,
+/// so the faces on either side can hold their own normals, and a faceted solid
+/// shares no vertex between its faces at all. Anything that treats a mesh as a
+/// *connected surface* rather than a bag of triangles has to merge those
+/// duplicates first, or it sees a crack along every such edge.
 ///
 /// The `remap` is what lets the caller keep speaking in the original mesh's
 /// terms: it simulates or solves over `positions`, then republishes through

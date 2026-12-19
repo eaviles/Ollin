@@ -36,8 +36,8 @@ public extension Mesh {
     /// would be ignored by the renderer anyway. Tangents are dropped, so call
     /// `generatingTangents()` afterward if a normal map reads from them.
     func union(_ other: Mesh) -> Mesh {
-        guard !isEmpty else { return other }
-        guard !other.isEmpty else { return self }
+        guard !hasNoFaces else { return other }
+        guard !other.hasNoFaces else { return self }
         return MeshCSG.combine(self, other, as: .union)
     }
 
@@ -46,7 +46,7 @@ public extension Mesh {
     /// Two solids that do not touch intersect in nothing, and the result is an
     /// empty mesh.
     func intersection(_ other: Mesh) -> Mesh {
-        guard !isEmpty, !other.isEmpty else { return Mesh(positions: [], indices: []) }
+        guard !hasNoFaces, !other.hasNoFaces else { return Mesh(positions: [], indices: []) }
         return MeshCSG.combine(self, other, as: .intersection)
     }
 
@@ -56,8 +56,8 @@ public extension Mesh {
     /// facing inward, which is what makes a drilled hole look drilled. A cutter
     /// that misses entirely leaves this mesh alone.
     func subtracting(_ other: Mesh) -> Mesh {
-        guard !isEmpty else { return Mesh(positions: [], indices: []) }
-        guard !other.isEmpty else { return self }
+        guard !hasNoFaces else { return Mesh(positions: [], indices: []) }
+        guard !other.hasNoFaces else { return self }
         return MeshCSG.combine(self, other, as: .difference)
     }
 
@@ -67,10 +67,15 @@ public extension Mesh {
     /// Where they overlap, nothing is left, so two crossing bars come back as
     /// four stumps and a hole where they met.
     func symmetricDifference(_ other: Mesh) -> Mesh {
-        guard !isEmpty else { return other }
-        guard !other.isEmpty else { return self }
+        guard !hasNoFaces else { return other }
+        guard !other.hasNoFaces else { return self }
         return subtracting(other).union(other.subtracting(self))
     }
+}
+
+private extension Mesh {
+    /// Whether no triangle of this mesh can be read, so it bounds nothing.
+    var hasNoFaces: Bool { wholeIndices.isEmpty }
 }
 
 // MARK: - The cut itself
@@ -94,12 +99,28 @@ enum MeshCSG {
         case union, intersection, difference
     }
 
+    /// The box round the corners the mesh's triangles use. A vertex none of
+    /// them names is no part of the solid.
+    private static func bounds(of mesh: Mesh) -> Box3 {
+        let corners = mesh.wholeIndices
+        guard let first = corners.first else { return mesh.bounds }
+        let start = mesh.positions[Int(first)]
+        var low = start, high = start
+        for i in corners {
+            let p = mesh.positions[Int(i)]
+            low = Vector3(min(low.x, p.x), min(low.y, p.y), min(low.z, p.z))
+            high = Vector3(max(high.x, p.x), max(high.y, p.y), max(high.z, p.z))
+        }
+        return Box3(min: low, max: high)
+    }
+
     static func combine(_ a: Mesh, _ b: Mesh, as operation: Operation) -> Mesh {
         // One scale for both solids: the plane thickness that decides whether a
         // corner is on a plane or across it has to mean the same thing in both
         // trees, or a face lands on one side in one tree and the other side in
         // the other, which is how a closed surface opens.
-        let bounds = a.bounds.union(b.bounds)
+        let boundsA = bounds(of: a), boundsB = bounds(of: b)
+        let bounds = boundsA.union(boundsB)
         let scale = Swift.max(bounds.longestSide, 1e-12)
         let epsilon = scale * 1e-9
         let areaFloor = scale * scale * 1e-18
@@ -115,7 +136,7 @@ enum MeshCSG {
         // own tree: planes are unbounded, so a cutter on the far side of the
         // room still runs its six planes through everything, and a surface
         // comes back carved into pieces along seams that were never a cut.
-        if apart(a.bounds, b.bounds, by: scale * 1e-6) {
+        if apart(boundsA, boundsB, by: scale * 1e-6) {
             switch operation {
             case .union: return both(a, b, uvs: uvs, colors: colors)
             case .intersection: return Mesh(positions: [], indices: [])
@@ -183,10 +204,11 @@ enum MeshCSG {
     /// Two solids side by side in one mesh, each keeping its own surface.
     private static func both(_ a: Mesh, _ b: Mesh, uvs: Bool, colors: Bool) -> Mesh {
         let shift = UInt32(a.positions.count)
+        let corners = a.wholeIndices + b.wholeIndices.map { $0 + shift }
         let normals = a.normals.count == a.positions.count && b.normals.count == b.positions.count
         return Mesh(positions: a.positions + b.positions,
                     normals: normals ? a.normals + b.normals : [],
-                    indices: a.indices + b.indices.map { $0 + shift },
+                    indices: corners,
                     uvs: uvs ? a.uvs + b.uvs : [],
                     colors: colors ? a.colors + b.colors : [],
                     material: a.material)
@@ -201,9 +223,10 @@ enum MeshCSG {
         let smoothed = mesh.normals.count == mesh.positions.count
         var built: [CSGPolygon] = []
         built.reserveCapacity(mesh.triangleCount)
+        let corners = mesh.wholeIndices
         var i = 0
-        while i + 2 < mesh.indices.count {
-            let corner = (Int(mesh.indices[i]), Int(mesh.indices[i + 1]), Int(mesh.indices[i + 2]))
+        while i + 2 < corners.count {
+            let corner = (Int(corners[i]), Int(corners[i + 1]), Int(corners[i + 2]))
             let a = mesh.positions[corner.0], b = mesh.positions[corner.1], c = mesh.positions[corner.2]
             let cross = (b - a).cross(c - a)
             i += 3
@@ -639,12 +662,15 @@ private enum CSGSeam {
         var points: [Vector3] = []
         var buckets: [SIMD3<Int>: [Int]] = [:]
         let cell = Swift.max(tolerance * 2, 1e-30)
+        // Counted from a corner of the solid's own, so one standing a long way
+        // off keeps its cells.
+        let origin = triangles.first?.a.position ?? .zero
 
         func index(of position: Vector3) -> Int {
-            let scaled = Vector3(position.x / cell, position.y / cell, position.z / cell)
-            let base = SIMD3<Int>(Int(scaled.x.rounded(.down)),
-                                  Int(scaled.y.rounded(.down)),
-                                  Int(scaled.z.rounded(.down)))
+            let scaled = (position - origin) / cell
+            let base = SIMD3<Int>(scaled.x.int(rounded: .down) ?? 0,
+                                  scaled.y.int(rounded: .down) ?? 0,
+                                  scaled.z.int(rounded: .down) ?? 0)
             // A point within `tolerance` is half a cell away at most, so it
             // lies in this cell or in the neighbor on the side this one leans.
             let lean = SIMD3<Int>(scaled.x - Double(base.x) > 0.5 ? 1 : -1,
@@ -653,7 +679,7 @@ private enum CSGSeam {
             for dx in [0, lean.x] {
                 for dy in [0, lean.y] {
                     for dz in [0, lean.z] {
-                        let key = SIMD3<Int>(base.x + dx, base.y + dy, base.z + dz)
+                        let key = SIMD3<Int>(base.x &+ dx, base.y &+ dy, base.z &+ dz)
                         for candidate in buckets[key] ?? [] where points[candidate].distance(to: position) <= tolerance {
                             return candidate
                         }
@@ -771,6 +797,7 @@ private struct PointGrid {
     private let cell: Double
     private var buckets: [SIMD3<Int>: [Int]] = [:]
     private let all: [Int]
+    private let origin: Vector3
 
     init(indices: [Int], points: [Vector3], tolerance: Double) {
         var lo = Vector3.zero, hi = Vector3.zero
@@ -785,15 +812,17 @@ private struct PointGrid {
         let span = hi - lo
         cell = Swift.max(Swift.max(span.x, Swift.max(span.y, span.z)) / 32, Swift.max(tolerance, 1e-30))
         all = indices
+        origin = lo
         for index in indices {
-            buckets[Self.key(points[index], cell: cell), default: []].append(index)
+            buckets[key(points[index]), default: []].append(index)
         }
     }
 
-    private static func key(_ p: Vector3, cell: Double) -> SIMD3<Int> {
-        SIMD3<Int>(Int((p.x / cell).rounded(.down)),
-                   Int((p.y / cell).rounded(.down)),
-                   Int((p.z / cell).rounded(.down)))
+    private func key(_ p: Vector3) -> SIMD3<Int> {
+        let scaled = (p - origin) / cell
+        return SIMD3<Int>(scaled.x.int(rounded: .down) ?? 0,
+                          scaled.y.int(rounded: .down) ?? 0,
+                          scaled.z.int(rounded: .down) ?? 0)
     }
 
     /// The corners lying on the open segment, in order along it, each with how
@@ -831,8 +860,8 @@ private struct PointGrid {
         let hi = Vector3(Swift.max(from.x, to.x) + tolerance,
                          Swift.max(from.y, to.y) + tolerance,
                          Swift.max(from.z, to.z) + tolerance)
-        let first = Self.key(lo, cell: cell)
-        let last = Self.key(hi, cell: cell)
+        let first = key(lo)
+        let last = key(hi)
         let span = (last.x - first.x + 1) * (last.y - first.y + 1) * (last.z - first.z + 1)
         guard span > 0, span <= 512 else { return all }
 

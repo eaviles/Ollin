@@ -160,8 +160,7 @@ extension Mesh {
                     if !chosenHasTexture, doc.materialHasTexture(mi) { chosenMaterial = mi; chosenHasTexture = true }
                 }
 
-                let primIndices = GLTFDocument.triangles(prim.indices.flatMap(doc.readIndices),
-                                                         vertexCount: localPos.count)
+                let primIndices = doc.triangles(of: prim.indices, vertexCount: localPos.count)
                 for idx in primIndices { indices.append(base + idx) }
 
                 // If this primitive carried no normals, smooth them across its faces.
@@ -273,9 +272,10 @@ struct GLTFDocument {
     /// primitive does not have left out, and with it any stray index past the
     /// last whole triangle: each pass that reads a triangle looks its corners up
     /// in the positions. A primitive with no index accessor draws its vertices
-    /// in order, as the format says.
+    /// in order, as the format says, in whole triangles too: the next primitive's
+    /// would otherwise start on this one's leftovers.
     static func triangles(_ indices: [UInt32]?, vertexCount: Int) -> [UInt32] {
-        guard let indices else { return Array(0..<UInt32(clamping: vertexCount)) }
+        guard let indices else { return Array(0..<UInt32(clamping: vertexCount - vertexCount % 3)) }
         var kept: [UInt32] = []
         kept.reserveCapacity(indices.count)
         var i = 0
@@ -422,6 +422,15 @@ struct GLTFDocument {
             }
         }
         return out
+    }
+
+    /// The triangles of a primitive whose index accessor is `accessor`, or of
+    /// its vertices in order when it names none. One that names an accessor the
+    /// file does not hold, or not as whole numbers, has no triangles: its
+    /// vertices in order would be a surface nobody made.
+    func triangles(of accessor: Int?, vertexCount: Int) -> [UInt32] {
+        guard let accessor else { return GLTFDocument.triangles(nil, vertexCount: vertexCount) }
+        return GLTFDocument.triangles(readIndices(accessor) ?? [], vertexCount: vertexCount)
     }
 
     /// Read a SCALAR index accessor (u8/u16/u32) as `[UInt32]`.
@@ -885,8 +894,7 @@ struct GLTFDocument {
                 if !chosenHasTexture, materialHasTexture(mi) { chosenMaterial = mi; chosenHasTexture = true }
             }
 
-            let primIndices = GLTFDocument.triangles(prim.indices.flatMap(readIndices),
-                                                     vertexCount: localPos.count)
+            let primIndices = triangles(of: prim.indices, vertexCount: localPos.count)
             let spanStart = indices.count
             for idx in primIndices { indices.append(base + idx) }
             primitiveSpans.append((material: prim.material, span: spanStart..<indices.count))

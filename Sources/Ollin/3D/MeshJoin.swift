@@ -83,12 +83,17 @@ public extension Mesh {
     /// follows. A part with no triangles, and a triangle that points past its
     /// part's vertices, are left out. Joining nothing gives an empty mesh.
     static func joined(_ parts: [Mesh]) -> Mesh {
-        let live = parts.filter { !$0.isEmpty }
+        // A part is a part when it has a whole triangle: one stray vertex must not
+        // cost the others their texture coordinates, or stretch the bounds.
+        let live = parts.compactMap { part -> (mesh: Mesh, corners: [UInt32])? in
+            let corners = part.wholeIndices
+            return corners.isEmpty ? nil : (part, corners)
+        }
         guard !live.isEmpty else { return Mesh(positions: [], indices: []) }
-        let anyNormals = live.contains { !$0.normals.isEmpty }
-        let allUVs = live.allSatisfy { $0.uvs.count == $0.positions.count }
-        let anyColors = live.contains { $0.colors.count == $0.positions.count }
-        let allTangents = live.allSatisfy { $0.tangents.count == $0.positions.count }
+        let anyNormals = live.contains { !$0.mesh.normals.isEmpty }
+        let allUVs = live.allSatisfy { $0.mesh.uvs.count == $0.mesh.positions.count }
+        let anyColors = live.contains { $0.mesh.colors.count == $0.mesh.positions.count }
+        let allTangents = live.allSatisfy { $0.mesh.tangents.count == $0.mesh.positions.count }
 
         var positions: [Vector3] = []
         var normals: [Vector3] = []
@@ -96,12 +101,11 @@ public extension Mesh {
         var uvs: [Vector2] = []
         var colors: [Color] = []
         var tangents: [MeshTangent] = []
-        positions.reserveCapacity(live.reduce(0) { $0 + $1.positions.count })
-        indices.reserveCapacity(live.reduce(0) { $0 + $1.indices.count })
+        positions.reserveCapacity(live.reduce(0) { $0 + $1.mesh.positions.count })
+        indices.reserveCapacity(live.reduce(0) { $0 + $1.corners.count })
 
-        for part in live {
+        for (part, corners) in live {
             let base = UInt32(positions.count)
-            let count = UInt32(part.positions.count)
             positions.append(contentsOf: part.positions)
             if anyNormals {
                 for i in 0 ..< part.positions.count {
@@ -117,18 +121,20 @@ public extension Mesh {
                 }
             }
             if allTangents { tangents.append(contentsOf: part.tangents) }
-            var i = 0
-            while i + 2 < part.indices.count {
-                let a = part.indices[i], b = part.indices[i + 1], c = part.indices[i + 2]
-                i += 3
-                guard a < count, b < count, c < count else { continue }
-                indices.append(base + a); indices.append(base + b); indices.append(base + c)
-            }
+            for corner in corners { indices.append(base + corner) }
         }
 
-        return Mesh(positions: positions, normals: normals, indices: indices,
-                    uvs: uvs, colors: colors,
-                    material: live.first { $0.material != nil }?.material,
-                    tangents: tangents)
+        var joined = Mesh(positions: positions, normals: normals, indices: indices,
+                          uvs: uvs, colors: colors,
+                          material: live.first { $0.mesh.material != nil }?.mesh.material,
+                          tangents: tangents)
+        // Closed when every part says so, open when one says it is not, and
+        // unsaid otherwise.
+        if live.contains(where: { $0.mesh.isClosed == false }) {
+            joined.isClosed = false
+        } else if live.allSatisfy({ $0.mesh.isClosed == true }) {
+            joined.isClosed = true
+        }
+        return joined
     }
 }

@@ -3923,9 +3923,10 @@ final class Drawer {
             noteOnce("a mesh inside painted(with:) { } takes the image by its own texture coordinates; this one has none and was not drawn.")
             return
         }
-        // A mesh that does not say whether it is closed is taken as a sheet
-        // when it carries its own paint, since that is what a mask or a label is.
-        ensureFlatMeshBatch(picture: paint?.image, closed: mesh.isClosed ?? !ownCoordinates)
+        // A mesh that carries its own paint is taken as a sheet, whatever it says
+        // of itself: that is what a mask or a label is, and where the paint is
+        // clear a closed shape shows its inside.
+        ensureFlatMeshBatch(picture: paint?.image, closed: !ownCoordinates && mesh.isClosed ?? true)
         let m = modelMatrix
         let nm = modelIsIdentity ? matrix_identity_float3x3 : m.normalMatrix
         if !batches.isEmpty {
@@ -3939,10 +3940,10 @@ final class Drawer {
         let tint = SIMD4<UInt16>(Float16(fill.x).bitPattern, Float16(fill.y).bitPattern,
                                  Float16(fill.z).bitPattern, Float16(fill.w).bitPattern)
         let moverStart = meshVertices.count
-        meshVertices.reserveCapacity(meshVertices.count + mesh.indices.count)
-        for idx in mesh.indices {
+        let corners = mesh.wholeIndices
+        meshVertices.reserveCapacity(meshVertices.count + corners.count)
+        for idx in corners {
             let i = Int(idx)
-            guard i < mesh.positions.count else { continue }
             let p = mesh.positions[i]
             let n = i < mesh.normals.count ? mesh.normals[i] : Vector3.unitZ
             var v = OllinMeshVertex()
@@ -5031,10 +5032,8 @@ final class Drawer {
             let previousModel = hasHistory ? previous!.matrix : m
             let previousStart = moverPreviousPositions.count
             moverPreviousPositions.reserveCapacity(previousStart + count)
-            for idx in mesh.indices {
-                let i = Int(idx)
-                guard i < previousPositions.count else { continue }   // the vertex loop's own skip
-                let p = previousPositions[i]
+            for idx in mesh.wholeIndices {      // the vertex loop's own corners
+                let p = previousPositions[Int(idx)]
                 let w = previousModel * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
                 moverPreviousPositions.append(SIMD4<Float>(w.x, w.y, w.z, 1))
             }
@@ -5339,10 +5338,10 @@ final class Drawer {
         // constant-color path untouched, byte for byte.
         let vertexColored = !wireframe && mesh.colors.count == mesh.positions.count
         let moverStart = meshVertices.count
-        meshVertices.reserveCapacity(meshVertices.count + mesh.indices.count)
-        for idx in mesh.indices {
+        let corners = mesh.wholeIndices
+        meshVertices.reserveCapacity(meshVertices.count + corners.count)
+        for idx in corners {
             let i = Int(idx)
-            guard i < mesh.positions.count else { continue }
             let p = mesh.positions[i]
             let n = i < mesh.normals.count ? mesh.normals[i] : Vector3.unitZ
             var v = OllinMeshVertex()
@@ -5442,9 +5441,7 @@ final class Drawer {
             meshInstances.append(gi)
             let mm = gi.model
             let c = mm * SIMD4<Float>(Float(center.x), Float(center.y), Float(center.z), 1)
-            func axis(_ c: SIMD4<Float>) -> Float { simd_length(SIMD3<Float>(c.x, c.y, c.z)) }
-            let scale = Double(Swift.max(axis(mm.columns.0), Swift.max(axis(mm.columns.1), axis(mm.columns.2))))
-            let r = radius * scale
+            let r = radius * Double(mm.largestStretch)
             lo = Vector3(Swift.min(lo.x, Double(c.x) - r), Swift.min(lo.y, Double(c.y) - r),
                          Swift.min(lo.z, Double(c.z) - r))
             hi = Vector3(Swift.max(hi.x, Double(c.x) + r), Swift.max(hi.y, Double(c.y) + r),
@@ -5576,10 +5573,10 @@ final class Drawer {
                                posW: Float, metalW: Float,
                                into vertices: inout [OllinMeshVertex]) {
         let vertexColored = mesh.colors.count == mesh.positions.count
-        vertices.reserveCapacity(vertices.count + mesh.indices.count)
-        for idx in mesh.indices {
+        let corners = mesh.wholeIndices
+        vertices.reserveCapacity(vertices.count + corners.count)
+        for idx in corners {
             let i = Int(idx)
-            guard i < mesh.positions.count else { continue }
             let p = mesh.positions[i]
             let n = i < mesh.normals.count ? mesh.normals[i] : Vector3.unitZ
             var v = OllinMeshVertex()

@@ -10,8 +10,9 @@ import Foundation
 /// Everything here describes the mesh *as it would be written*: coincident
 /// vertices already merged, degenerate triangles already dropped, winding
 /// already settled. So the counts will not match the mesh's own `positions` and
-/// `triangleCount`, which is the point. Ollin's generators are flat-shaded, and
-/// on those raw numbers every one of them would read as broken.
+/// `triangleCount`, which is the point. A generator lays a vertex twice where the
+/// surface has a hard edge or a seam, and on those raw numbers nearly every one
+/// of them would read as broken.
 public struct MeshPrintCheck: Sendable {
 
     /// Triangles that would be written.
@@ -26,7 +27,9 @@ public struct MeshPrintCheck: Sendable {
     /// sharing an edge agree when they run along it in opposite directions.
     public var isConsistentlyOriented: Bool
     /// Whether the surface is closed but wound inward, so the solid a printer
-    /// would find is the space around the model rather than the model.
+    /// would find is the space around the model rather than the model. One
+    /// separate piece of several that is wound inward counts, since each is
+    /// judged by itself; the inner wall of a hollow faces in and is right.
     public var isInsideOut: Bool
 
     /// Edges belonging to only one triangle: the rim of a hole.
@@ -34,20 +37,31 @@ public struct MeshPrintCheck: Sendable {
     /// Edges shared by three or more triangles, where more than one surface
     /// meets and there is no answer to which side is inside.
     public var nonManifoldEdgeCount: Int
-    /// Triangles with no area, dropped on the way out.
+    /// Triangles of the mesh that were no faces and were taken out or left out
+    /// on the way: no area, or a corner that is missing or is not a number.
     public var degenerateTriangleCount: Int
+    /// Separate pieces that close round no space, a face and its own back.
+    var flatPieceCount = 0
+    /// Triangles of no area that are still there, since the faces beside them
+    /// leave no way to take them out.
+    var flatFaceCount = 0
+    /// Whether a coordinate or the volume is past what a file can hold.
+    var isTooLarge = false
 
     /// The bounding size in model units, in the orientation it would be written
     /// (so with the default `upAxis`, `size.z` is the height on the platform).
     public var size: Vector3
     /// The volume the surface encloses, in cubic model units. Only meaningful
-    /// for a closed mesh, and always reported as a positive amount.
+    /// for a closed mesh, and always reported as a positive amount. Where two
+    /// parts overlap, the overlap is counted in both.
     public var volume: Double
 
     /// Whether the mesh is ready to build: closed, manifold, consistently
-    /// wound, and the right way out.
+    /// wound, the right way out, and enclosing some space. Parts that overlap
+    /// pass, since each is a solid of its own; `union(_:)` makes them one.
     public var isPrintable: Bool {
-        isClosed && isConsistentlyOriented && !isInsideOut && nonManifoldEdgeCount == 0
+        isClosed && isConsistentlyOriented && !isInsideOut && nonManifoldEdgeCount == 0 && flatPieceCount == 0
+            && flatFaceCount == 0 && !isTooLarge
     }
 
     /// The reasons it is not printable, in plain words, or empty when it is.
@@ -69,6 +83,16 @@ public struct MeshPrintCheck: Sendable {
         }
         if isInsideOut {
             found.append("the surface is wound inward, so it describes the space around the model")
+        }
+        if flatPieceCount > 0 {
+            found.append(flatPieceCount == 1 ? "a piece of it is flat and encloses no space"
+                                             : "\(flatPieceCount) pieces of it are flat and enclose no space")
+        }
+        if flatFaceCount > 0 {
+            found.append("\(flatFaceCount) triangle\(flatFaceCount == 1 ? " has" : "s have") no area")
+        }
+        if isTooLarge {
+            found.append("it is larger than a file can hold")
         }
         return found
     }
@@ -105,14 +129,19 @@ public extension Mesh {
     /// closed surfaces to begin with (`Metaballs`, `isosurface`, the solid
     /// primitives) are the shortest way there.
     func printCheck(upAxis: UpAxis = .z) -> MeshPrintCheck {
-        guard let prepared = FabricationMesh(self, upAxis: upAxis) else {
-            return MeshPrintCheck(triangleCount: 0, vertexCount: 0, isClosed: false,
-                                  isConsistentlyOriented: true, isInsideOut: false,
-                                  boundaryEdgeCount: 0, nonManifoldEdgeCount: 0,
-                                  degenerateTriangleCount: triangleCount,
-                                  size: .zero, volume: 0)
-        }
+        if let prepared = FabricationMesh(self, upAxis: upAxis) { return MeshPrintCheck(prepared) }
+        return MeshPrintCheck(triangleCount: 0, vertexCount: 0, isClosed: false,
+                              isConsistentlyOriented: true, isInsideOut: false,
+                              boundaryEdgeCount: 0, nonManifoldEdgeCount: 0,
+                              degenerateTriangleCount: triangleCount,
+                              size: .zero, volume: 0)
+    }
+}
 
+extension MeshPrintCheck {
+
+    /// The examination itself, of a mesh already prepared to be written.
+    init(_ prepared: FabricationMesh) {
         let positions = prepared.positions
         let indices = prepared.indices
 
@@ -144,7 +173,8 @@ public extension Mesh {
         }
 
         let closed = boundary == 0 && nonManifold == 0 && prepared.triangleCount > 0
-        let signed = FabricationMesh.signedVolume(positions: positions, indices: indices)
+        let signed = closed && oriented ? prepared.pieces.reduce(0) { $0 + $1.volume }
+            : FabricationMesh.signedVolume(positions: positions, indices: indices)
 
         var lo = positions.first ?? .zero
         var hi = lo
@@ -153,15 +183,20 @@ public extension Mesh {
             hi = Vector3(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z))
         }
 
-        return MeshPrintCheck(
+        self.init(
             triangleCount: prepared.triangleCount,
             vertexCount: positions.count,
             isClosed: closed,
             isConsistentlyOriented: oriented,
-            isInsideOut: closed && oriented && signed < 0,
+            isInsideOut: closed && oriented && prepared.pieces.contains(where: \.isInward),
             boundaryEdgeCount: boundary,
             nonManifoldEdgeCount: nonManifold,
-            degenerateTriangleCount: max(0, triangleCount - prepared.triangleCount),
+            degenerateTriangleCount: prepared.faultCount,
+            flatPieceCount: prepared.pieces.count(where: \.isFlat),
+            flatFaceCount: prepared.flatFaceCount,
+            isTooLarge: !signed.isFinite || positions.contains {
+                max(abs($0.x), abs($0.y), abs($0.z)) > Double(Float.greatestFiniteMagnitude)
+            },
             size: hi - lo,
             volume: abs(signed))
     }

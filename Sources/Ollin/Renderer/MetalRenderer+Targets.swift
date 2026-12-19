@@ -879,7 +879,7 @@ extension MetalRenderer {
             let c = sphere.center
             let placed = model * SIMD4<Float>(c.x, c.y, c.z, 1)
             let world = SIMD3<Float>(placed.x, placed.y, placed.z)
-            let radius = sphere.radius * model.largestColumnScale
+            let radius = sphere.radius * model.largestStretch
             fold(world - radius)
             fold(world + radius)
         }

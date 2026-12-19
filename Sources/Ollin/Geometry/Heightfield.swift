@@ -495,7 +495,7 @@ public extension Heightfield {
         return bare.textured(texture)
     }
 
-    /// The field as a solid terrain `Mesh`: a `width` × `depth` grid centered
+    /// The field as a terrain `Mesh`, a surface with no underside: a `width` × `depth` grid centered
     /// on the origin in the ground plane, each sample lifted to
     /// `height · value` on +y, with smooth normals and `0…1` UVs. Draw it with
     /// `drawMesh`, light it, or hand it to any of the mesh tools.
@@ -535,7 +535,9 @@ public extension Heightfield {
                 indices.append(contentsOf: [i00, i01, i11, i00, i11, i10])
             }
         }
-        return Mesh(positions: positions, normals: normals, indices: indices, uvs: uvs)
+        var mesh = Mesh(positions: positions, normals: normals, indices: indices, uvs: uvs)
+        mesh.isClosed = false
+        return mesh
     }
 
     /// The field as a grayscale image (black at 0, white at 1, one pixel per

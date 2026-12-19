@@ -106,8 +106,12 @@ public extension Mesh {
     /// section blends back into the first, which keeps its seam where it was
     /// drawn.
     ///
-    /// `at` must hold one fraction per section, in ascending order, within
-    /// `0...1` on an open path and `0..<1` on a closed one.
+    /// The sections keep their order along the path, whatever `at` says, so
+    /// stations that move can be let run: one that reaches the station before it
+    /// is held just past it, and one that leaves the path is held at its end.
+    /// Two sections that meet make a step, the surface going from one outline to
+    /// the other in place. An `at` of another count than the sections spaces
+    /// them evenly, as if it were left out.
     static func loft(_ sections: [Shape], along path: Curve3D, at stations: [Double]? = nil,
                      smoothed: Bool = true,
                      scale: (Double) -> Double = { _ in 1 },
@@ -115,19 +119,15 @@ public extension Mesh {
                      capped: Bool = true) -> Mesh {
         let count = sections.count
         let placed: [Double]
-        if let stations {
-            precondition(stations.count == count, "Mesh.loft: \(count) sections but \(stations.count) stations in `at`")
-            for (k, s) in stations.enumerated() {
-                precondition(s.isFinite && s >= 0 && (path.isClosed ? s < 1 : s <= 1),
-                             "Mesh.loft: station \(k) at \(s) is outside the path (0...1, below 1 on a closed path)")
-                precondition(k == 0 || s > stations[k - 1],
-                             "Mesh.loft: stations in `at` must ascend (station \(k) at \(s) follows \(stations[k - 1]))")
-            }
-            placed = stations
-        } else if path.isClosed {
-            placed = (0..<count).map { Double($0) / Double(count) }
+        if let stations, stations.count == count {
+            placed = SweepBuilder.heldInOrder(stations, closedPath: path.isClosed)
         } else {
-            placed = count > 1 ? (0..<count).map { Double($0) / Double(count - 1) } : [0]
+            if let stations {
+                Image.noteOnce("a loft of \(count) sections was given \(stations.count) stations in `at`; the sections were spaced evenly.",
+                               key: "loft stations count")
+            }
+            let gaps = path.isClosed ? count : max(count - 1, 1)
+            placed = (0..<count).map { Double($0) / Double(gaps) }
         }
         return SweepBuilder.loft(sections, along: path, stations: placed, smoothed: smoothed,
                                  scale: scale, twist: twist, capped: capped)
@@ -189,25 +189,52 @@ private enum SweepBuilder {
     /// Two fractions along a path this close are one place.
     static let sameFraction = 1e-9
 
+    /// The least two stations of a loft are kept apart: past `sameFraction`, so
+    /// each section keeps a row of its own, and far under anything that shows.
+    static let leastApart = 1e-8
+
+    /// `stations` in ascending order along the path, each held at least
+    /// `leastApart` from its neighbors and inside the path's own range (a closed
+    /// path's 1 is its 0). A station that is not a number waits on the one
+    /// before it. Stations already in order come back as they are.
+    static func heldInOrder(_ stations: [Double], closedPath: Bool) -> [Double] {
+        var held = stations
+        var least = 0.0
+        for k in held.indices {
+            held[k] = held[k] > least ? held[k] : least
+            least = held[k] + leastApart
+        }
+        var most = closedPath ? 1 - leastApart : 1
+        for k in held.indices.reversed() {
+            held[k] = min(held[k], most)
+            most = held[k] - leastApart
+        }
+        return held
+    }
+
     /// Every point of the path, in order, with a row inserted at each station
     /// that is not a point's own place (so a section lands exactly where it
     /// was asked for), and a closed path's first row repeated at fraction 1
-    /// so `v` can reach it.
+    /// so `v` can reach it. Both lists ascend, so they are read once together.
     static func rows(of path: Curve3D, stations: [Double]) -> [Row] {
         let n = path.points.count
         var rows: [Row] = []
         rows.reserveCapacity(n + stations.count + 1)
-        for i in 0..<n {
-            let fraction = path.length > 0 ? path.walked[i] / path.length : Double(i) / Double(n - 1)
-            rows.append(Row(fraction: fraction, frame: path.frames[i]))
-        }
-        if path.length > 0 {
-            for s in stations where s > 0 && s < 1 {
-                if rows.contains(where: { abs($0.fraction - s) < sameFraction }) { continue }
-                let at = rows.firstIndex(where: { $0.fraction > s }) ?? rows.count
-                rows.insert(Row(fraction: s, frame: path.frame(at: s)), at: at)
+        var waiting = path.length > 0 ? stations.filter { $0 > 0 && $0 < 1 }[...] : []
+        func insert(before fraction: Double) {
+            while let s = waiting.first, s < fraction {
+                waiting.removeFirst()
+                if fraction - s < sameFraction { continue }
+                if let last = rows.last, s - last.fraction < sameFraction { continue }
+                rows.append(Row(fraction: s, frame: path.frame(at: s)))
             }
         }
+        for i in 0..<n {
+            let fraction = path.length > 0 ? path.walked[i] / path.length : Double(i) / Double(n - 1)
+            insert(before: fraction)
+            rows.append(Row(fraction: fraction, frame: path.frames[i]))
+        }
+        insert(before: .infinity)
         if path.isClosed { rows.append(Row(fraction: 1, frame: path.frames[0])) }
         return rows
     }
@@ -227,6 +254,12 @@ private enum SweepBuilder {
         guard closedCount + openCount > 0 else { return Mesh(positions: [], indices: []) }
 
         let rows = rows(of: path, stations: stations)
+        let points = outlines.reduce(0) { $0 + $1.reduce(0) { $0 + $1.points.count } }
+        guard rows.count * (points + 1) < 1 << 26 else {
+            Image.noteOnce("a sweep of \(points) outline points along \(rows.count) places is more than a mesh holds; nothing was laid.",
+                           key: "sweep too large")
+            return Mesh(positions: [], indices: [])
+        }
         let placements = rows.map {
             SweepPlacement(frame: $0.frame, fraction: $0.fraction, scale: scale($0.fraction), twist: twist($0.fraction))
         }
@@ -245,7 +278,15 @@ private enum SweepBuilder {
                 let columns = LoftColumns(rings)
                 var prepared: [SweepProfile.Prepared] = []
                 prepared.reserveCapacity(rows.count)
-                for (r, row) in rows.enumerated() {
+                // One section is the same outline on every row.
+                if rings.count == 1 {
+                    let only = columns.points[0]
+                    let ready = closed ? SweepProfile.closedColumns(only, sharp: columns.sharp)
+                                       : SweepProfile.openColumns(only, sharp: columns.sharp)
+                    prepared = [SweepProfile.Prepared](repeating: ready, count: rows.count)
+                    if closed { endRings[0].append(only); endRings[1].append(only) }
+                }
+                for (r, row) in rows.enumerated() where rings.count > 1 {
                     let points = blend.points(columns.points, at: row.fraction)
                     if closed && (r == 0 || r == rows.count - 1) {
                         endRings[r == 0 ? 0 : 1].append(points)
@@ -270,21 +311,24 @@ private enum SweepBuilder {
                 // Facing the far cap from outside, the shape's x runs to the
                 // right; facing the near one, to the left.
                 let leftToRight = outward > 0
-                var k = 0
-                while k + 2 < fill.count {
-                    var tri = [fill[k], fill[k + 1], fill[k + 2]]
-                    k += 3
-                    // Counterclockwise in the shape's plane faces along the
-                    // path, so the far cap wants it and the near one not.
-                    let area = (tri[1] - tri[0]).cross(tri[2] - tri[0])
-                    if (area > 0) != (outward > 0) { tri.swapAt(1, 2) }
+                // Counterclockwise in the shape's plane faces along the path,
+                // so the far cap wants it and the near one not. The fill goes
+                // round one way throughout, so the whole of it says which: a
+                // triangle of no area, its corners in a line, has no side of
+                // its own to ask.
+                var area = 0.0
+                for k in stride(from: 0, to: fill.count - 2, by: 3) {
+                    area += (fill[k + 1] - fill[k]).cross(fill[k + 2] - fill[k])
+                }
+                let turned = (area > 0) != (outward > 0)
+                for k in stride(from: 0, to: fill.count - 2, by: 3) {
                     let first = UInt32(positions.count)
-                    for p in tri {
+                    for p in [fill[k], fill[turned ? k + 2 : k + 1], fill[turned ? k + 1 : k + 2]] {
                         positions.append(place.place(p))
                         normals.append(normal)
                         uvs.append(box.map(p, leftToRight: leftToRight))
                     }
-                    indices += [first, first + 1, first + 2]
+                    indices.append(first); indices.append(first + 1); indices.append(first + 2)
                 }
             }
         } else if !path.isClosed {
@@ -303,6 +347,10 @@ private enum SweepBuilder {
         let rows = placements.count
         let width = prepared[0].columns.count
         let base = positions.count
+        positions.reserveCapacity(base + rows * width)
+        normals.reserveCapacity(base + rows * width)
+        uvs.reserveCapacity(base + rows * width)
+        indices.reserveCapacity(indices.count + (rows - 1) * prepared[0].edges.count * 6)
         var grid = [Vector3](repeating: .zero, count: rows * width)
         for row in 0..<rows {
             for c in 0..<width {
@@ -342,7 +390,8 @@ private enum SweepBuilder {
                 let b = UInt32(base + row * width + edge.to)
                 let c = UInt32(base + (row + 1) * width + edge.to)
                 let d = UInt32(base + (row + 1) * width + edge.from)
-                indices += [a, b, c, a, c, d]
+                indices.append(a); indices.append(b); indices.append(c)
+                indices.append(a); indices.append(c); indices.append(d)
             }
         }
     }

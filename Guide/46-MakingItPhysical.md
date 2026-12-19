@@ -110,9 +110,9 @@ print(check.summary)        // "9360 triangles, 60.00 x 52.50 x 26.02 units: rea
 
 `printCheck()` reports whether the surface closes, and whether neighboring triangles agree on which side is outside. It also reports whether the shape is inside out, and how big the file says it is. When something is wrong, `check.problems` says so in words. A mesh that fails is still written, with a note, because an open surface is fine to draw and only a print needs it sealed.
 
-A shape that closes by construction saves the repair. The metaballs and isosurfaces of [Chapter 33](33-SculptingWithFields.md#the-other-way-out-field-to-mesh) close, since a field has an inside. So do the solid primitives and a tube swept with `closed: true`. A plane, or a lathe without caps, does not.
+A shape that closes by construction saves the repair. The metaballs and isosurfaces of [Chapter 33](33-SculptingWithFields.md#the-other-way-out-field-to-mesh) close, since a field has an inside. So do most of the solid primitives, and a tube swept with `closed: true`. A plane does not, nor a helix, nor a lathe whose profile stops short of the axis.
 
-One more thing happens on the way out. Ollin's mesh generators make flat-shaded meshes, so every triangle carries its own three corners, and neighboring triangles share no corner at all. Read as a solid, that is nothing but holes. The writers merge those duplicate corners first and settle which way each triangle faces against the mesh's own normals. They also stand the model up on the z axis, because Ollin's world has y up and a build platform does not. [Fabrication](../Docs/Output/Fabrication.md) has the details, and `Examples/3D/Geometry/Fabrication` is the figure's gold knot, with parameters.
+One more thing happens on the way out. A mesh lays a corner twice wherever the surface has a hard edge or a seam, so the faces on either side can be lit apart. Read as a solid, every one of those places is a crack. The writers merge the doubled corners first and settle which way each separate piece faces by its own normals. They also stand the model up on the z axis, because Ollin's world has y up and a build platform does not. [Fabrication](../Docs/Output/Fabrication.md) has the details, and `Examples/3D/Geometry/Fabrication` is the figure's gold knot, with parameters.
 
 ## Putting it together: the printed knot
 

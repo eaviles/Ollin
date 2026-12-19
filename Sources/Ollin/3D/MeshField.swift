@@ -102,13 +102,18 @@ public final class MeshField {
     public var entryCount: Int { entries.count }
     /// Whether nothing has been placed.
     public var isEmpty: Bool { entries.isEmpty }
+    /// Whether the mesh of an entry is a closed surface (`Mesh.isClosed`, read
+    /// as closed when unknown), which is what keeps its back faces out of the
+    /// layer the lens blur draws behind the first. Each entry is a draw of its
+    /// own, so an open one beside it changes nothing.
+    func isClosed(entry: Int) -> Bool { placements[entry].mesh.isClosed ?? true }
 
     /// Add `copies` of `mesh` to the field. Each `MeshInstance` places one copy
     /// (position, rotation, scale, tint), exactly as `drawMesh(_:instances:)`
     /// reads them. The mesh's triangles expand once, here; the copies' matrices
     /// upload once and the GPU does the rest.
     public func place(_ mesh: Mesh, at copies: [MeshInstance]) {
-        guard !mesh.isEmpty, !copies.isEmpty else { return }
+        guard !mesh.wholeIndices.isEmpty, !copies.isEmpty else { return }
         let surface = mesh.material?.baseColor.simd4 ?? SIMD4<Float>(1, 1, 1, 1)
         let vertexStart = baseVertices.count
         Drawer.expandBaseMesh(mesh, surface: surface, posW: 1, metalW: 0, into: &baseVertices)
@@ -162,7 +167,7 @@ public final class MeshField {
                 let model = instances[i].model
                 let placed = model * SIMD4<Float>(center.x, center.y, center.z, 1)
                 let world = SIMD3<Float>(placed.x, placed.y, placed.z)
-                let radius = entry.radius * model.largestColumnScale
+                let radius = entry.radius * model.largestStretch
                 lo = simd_min(lo, world - radius)
                 hi = simd_max(hi, world + radius)
             }
@@ -334,10 +339,12 @@ public final class MeshField {
         OllinFieldEntry en = entries[entry];
         float4x4 m = p.fieldModel * instances[tid].model;
         float4 wc = m * float4(en.center.xyz, 1.0);
-        // Conservative world radius: the local radius times the matrix's
-        // largest column scale.
-        float sx = length(m[0].xyz), sy = length(m[1].xyz), sz = length(m[2].xyz);
-        float wr = en.radius * max(sx, max(sy, sz));
+        // Conservative world radius: the local radius times the most the
+        // matrix can stretch a length (`simd_float4x4.largestStretch`, which
+        // says why the longest column is not it).
+        float3 x = m[0].xyz, y = m[1].xyz, z = m[2].xyz;
+        float xy = abs(dot(x, y)), yz = abs(dot(y, z)), zx = abs(dot(z, x));
+        float wr = en.radius * sqrt(max(dot(x, x) + xy + zx, max(dot(y, y) + xy + yz, dot(z, z) + yz + zx)));
         for (uint i = 0; i < 6; i += 1) {
             if (dot(p.planes[i].xyz, wc.xyz) + p.planes[i].w < -wr) { return false; }
         }

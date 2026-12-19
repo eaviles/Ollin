@@ -77,19 +77,11 @@ public extension Mesh {
     /// own frame: positions/normals/uvs/colors gain the duplicate and the
     /// triangle indices retarget, exactly what every tool doing this does.
     func generatingTangents() -> Mesh {
-        guard normals.count == positions.count, uvs.count == positions.count,
-              indices.count >= 3, !positions.isEmpty else { return self }
-        var faceBases: [Int] = []
-        faceBases.reserveCapacity(indices.count / 3)
-        var i = 0
-        while i + 2 < indices.count {
-            if indices[i] < positions.count, indices[i + 1] < positions.count,
-               indices[i + 2] < positions.count {
-                faceBases.append(i)
-            }
-            i += 3
-        }
-        guard !faceBases.isEmpty else { return self }
+        // Only whole triangles are kept: a split below adds vertices, and a
+        // corner that named none before could come to name one of them.
+        let indices = wholeIndices
+        guard normals.count == positions.count, uvs.count == positions.count, !indices.isEmpty else { return self }
+        let faceBases = Array(stride(from: 0, to: indices.count, by: 3))
 
         let data = TangentMeshData(positions: positions, normals: normals, uvs: uvs,
                                    indices: indices, faceBases: faceBases)
@@ -145,6 +137,7 @@ public extension Mesh {
             let x: UInt32, y: UInt32, z: UInt32, s: UInt32
         }
         var result = self
+        result.indices = indices
         result.tangents = [MeshTangent](repeating: MeshTangent(Vector3(1, 0, 0)),
                                         count: positions.count)
         var claimed = [Bool](repeating: false, count: positions.count)

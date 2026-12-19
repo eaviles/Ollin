@@ -182,12 +182,15 @@ extension LineDrawing {
     /// copy of a corner per face, and without this every edge would look like a
     /// boundary and be drawn.
     static func weld(_ positions: [Vector3]) -> [Int] {
-        let grain = weldGrain(positions)
-        var seen: [SIMD3<Int64>: Int] = [:]
+        let cells = weldCells(positions)
+        var seen: [SIMD3<Int>: Int] = [:]
         seen.reserveCapacity(positions.count)
         var welded = [Int](repeating: 0, count: positions.count)
         for (index, p) in positions.enumerated() {
-            let key = weldKey(p, grain: grain)
+            guard let key = cells.cell(of: p) else {
+                welded[index] = index
+                continue
+            }
             if let first = seen[key] {
                 welded[index] = first
             } else {
@@ -198,25 +201,10 @@ extension LineDrawing {
         return welded
     }
 
-    /// The cell size two points weld within: a millionth of the points' extent.
-    static func weldGrain(_ positions: [Vector3]) -> Double {
-        var low = Vector3(.infinity, .infinity, .infinity)
-        var high = Vector3(-.infinity, -.infinity, -.infinity)
-        for p in positions {
-            low = Vector3(min(low.x, p.x), min(low.y, p.y), min(low.z, p.z))
-            high = Vector3(max(high.x, p.x), max(high.y, p.y), max(high.z, p.z))
-        }
-        let span = max((high - low).length, 1e-9)
-        return span * 1e-6
-    }
-
-    /// The weld cell a point falls in: two points weld when their cells match.
-    @inline(__always)
-    static func weldKey(_ p: Vector3, grain: Double) -> SIMD3<Int64> {
-        SIMD3<Int64>(Int64((p.x / grain).rounded()),
-                     Int64((p.y / grain).rounded()),
-                     Int64((p.z / grain).rounded()))
-    }
+    /// The cells points are welded by, a millionth of their extent across: two
+    /// weld when they fall in one cell, and a point that is not a number welds
+    /// with none.
+    static func weldCells(_ positions: [Vector3]) -> WeldCells { WeldCells(of: positions) { $0.length } }
 
     /// The edges worth drawing: a boundary, a silhouette, or a crease.
     private static func edges(faces: [Face], solid: [Bool], welded: [Int],
@@ -297,7 +285,10 @@ extension LineDrawing {
                 low = Vector2(min(low.x, face.minX), min(low.y, face.minY))
                 high = Vector2(max(high.x, face.maxX), max(high.y, face.maxY))
             }
-            guard low.x.isFinite, high.x > low.x, high.y > low.y else { buckets = [[]]; return }
+            guard low.x.isFinite, low.y.isFinite, high.x.isFinite, high.y.isFinite, high.x > low.x, high.y > low.y else {
+                buckets = [[]]
+                return
+            }
             origin = low
             // A cell an inch or so across, and never so many that the grid
             // itself costs more than the tests it saves.
@@ -315,8 +306,10 @@ extension LineDrawing {
             }
         }
 
-        func column(_ x: Double) -> Int { min(max(Int((x - origin.x) / cell), 0), columns - 1) }
-        func row(_ y: Double) -> Int { min(max(Int((y - origin.y) / cell), 0), rows - 1) }
+        func column(_ x: Double) -> Int { held((x - origin.x) / cell, columns) }
+        func row(_ y: Double) -> Int { held((y - origin.y) / cell, rows) }
+        /// A place on the grid, the last cell either way for a point off it.
+        private func held(_ place: Double, _ count: Int) -> Int { place > 0 ? Int(min(place, Double(count - 1))) : 0 }
 
         func faces(at point: Vector2) -> [Int] {
             guard !buckets.isEmpty else { return [] }
@@ -390,7 +383,8 @@ extension LineDrawing {
         // of itself where it runs into the silhouette it ends on.
         let shortest = 1.0
         let length = (end.0 - start.0).length
-        let steps = max(1, min(Int((length / max(spacing, 0.25)).rounded(.up)), 4096))
+        guard length.isFinite else { return }
+        let steps = Int(min(max((length / max(spacing, 0.25)).rounded(.up), 1), 4096))
 
         /// The t between a seen sample and a hidden one, to a fraction of a point.
         func between(_ lit: Double, _ dark: Double) -> Double {
@@ -431,10 +425,12 @@ extension LineDrawing {
     private static func chain(_ segments: [(Vector2, Vector2)]) -> [Contour] {
         guard !segments.isEmpty else { return [] }
         let grain = 0.05
-        func key(_ p: Vector2) -> SIMD2<Int64> {
-            SIMD2<Int64>(Int64((p.x / grain).rounded()), Int64((p.y / grain).rounded()))
+        // Whole numbers kept as they are: a segment far off the canvas has an end
+        // past what an integer holds.
+        func key(_ p: Vector2) -> SIMD2<Double> {
+            SIMD2((p.x / grain).rounded(), (p.y / grain).rounded())
         }
-        var ends: [SIMD2<Int64>: [Int]] = [:]
+        var ends: [SIMD2<Double>: [Int]] = [:]
         for (index, segment) in segments.enumerated() {
             ends[key(segment.0), default: []].append(index)
             ends[key(segment.1), default: []].append(index)

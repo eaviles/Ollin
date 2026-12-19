@@ -567,7 +567,6 @@ public struct GestureMark: Equatable, Sendable {
     /// so a growing gesture never moves a ring it has placed but the last.
     public func tube(sides: Int = 16, wobble: Double = 0, wavelength: Double = 4) -> Mesh {
         guard spine.isDrawable else { return Mesh(positions: [], indices: []) }
-        let sides = Swift.max(sides, 3)
         let wavelength = Swift.max(wavelength, 0.05)
         var stations: [Double] = []
         var s = 0.0
@@ -576,6 +575,7 @@ public struct GestureMark: Equatable, Sendable {
             s += GestureSpine.step
         }
         if let last = stations.last, spine.length - last > 1e-9 { stations.append(spine.length) }
+        let sides = Mesh.held(sides, atLeast: 3, layers: stations.count, of: "a gesture's tube")
         // The centerline and the radius at every ring, then the ring's own
         // direction along the tube for the normals' taper.
         let frames = stations.map { spine.frame(at: $0) }
@@ -627,7 +627,10 @@ public struct GestureMark: Equatable, Sendable {
                 indices.append(contentsOf: [p, q, r, p, r, t])
             }
         }
-        return Mesh(positions: positions, normals: normals, indices: indices, uvs: uvs)
+        // Open at both ends.
+        var mesh = Mesh(positions: positions, normals: normals, indices: indices, uvs: uvs)
+        mesh.isClosed = false
+        return mesh
     }
 
     /// Solids strung along the gesture: one at every station the flat `chain`

@@ -70,22 +70,24 @@ if check.isPrintable {
 }
 ```
 
-`MeshPrintCheck` reports `isClosed`, `isConsistentlyOriented`, and `isInsideOut`. It also reports three counts. The `boundaryEdgeCount` is the number of edges with a hole on one side. The `nonManifoldEdgeCount` is the number of edges where more than two triangles meet. The `degenerateTriangleCount` is the number of triangles with no area. It also reports the `vertexCount` and `triangleCount` that will be written, and the `size` and `volume` that the file will describe. `problems` lists whatever went wrong in plain words, and `isPrintable` combines all of it into one answer.
+`MeshPrintCheck` reports `isClosed`, `isConsistentlyOriented`, and `isInsideOut`. It also reports three counts. The `boundaryEdgeCount` is the number of edges with a hole on one side. The `nonManifoldEdgeCount` is the number of edges where more than two triangles meet. The `degenerateTriangleCount` is the number of triangles that were no faces and were taken out: their corners in a line, or one of them missing or not a number. One that cannot be taken out without breaking the surface is left in and listed as a problem, and so is a model with a coordinate past what a file holds. It also reports the `vertexCount` and `triangleCount` that will be written, and the `size` and `volume` that the file will describe. `problems` lists whatever went wrong in plain words, and `isPrintable` combines all of it into one answer.
 
-Everything it reports describes the mesh *as it would be written*, after the merging and the winding pass. So the counts will not match the mesh's own `positions` and `triangleCount`. That is deliberate, because on the raw numbers every Ollin generator would read as broken.
+Everything it reports describes the mesh *as it would be written*, after the merging and the winding pass. So the counts will not match the mesh's own `positions` and `triangleCount`. That is deliberate, because a generator lays a vertex twice at a hard edge or a seam, and on the raw numbers nearly every one would read as broken.
 
-A mesh that fails the check is still written, with a note that says so. An open surface is a perfectly good thing to draw. Only fabrication needs it closed.
+A mesh of several separate pieces is judged piece by piece. Each is turned to face out by its own normals, or by the volume it encloses when it has none, so a small part that faces the other way is put right beside a large one. The inner wall of a hollow faces in, and stays that way. A piece that closes round no space, a face and its own back, fails the check. Two solids that run through each other pass it, since each is closed, and `volume` counts the overlap twice. [`union(_:)`](../3D/3D.md#booleans) makes them one.
+
+A mesh that fails the check is still written, with a note that says so. Only one with no faces at all is refused. An open surface is a perfectly good thing to draw. Only fabrication needs it closed.
 
 ### What makes a shape closed
 
 Some generators produce closed surfaces by construction. Starting from one of these is much easier than repairing an open surface:
 
 - [`Metaballs`](../Generators/Isosurface.md) and `isosurface(at:in:resolution:field:)`. These close by definition, because the surface is where a field crosses a level, and a field has an inside.
-- The solid primitives, `Mesh.box`, `.sphere`, `.icosphere`, `.torus`, `.torusKnot`, `.capsule`, and the rest of the [catalog](../3D/3D.md).
+- The solid primitives, `Mesh.box`, `.sphere`, `.icosphere`, `.torus`, `.torusKnot`, `.capsule`, and most of the [catalog](../3D/3D.md). `.plane` and `.helix` are open.
 - `Mesh.tube(along:radius:sides:closed:)` with `closed: true`, which joins the last ring back to the first so the tube has no ends.
 - [`reconstructSurface`](../Generators/SurfaceReconstruction.md) over a point cloud that covers its subject from every side. Partial coverage leaves the surface open where the data stops. That is the correct result, not a defect.
 
-`Mesh.plane`, a lathe or extrusion without caps, and a tube with open ends are all open surfaces, and a printer will say so.
+`Mesh.plane`, a cylinder or a sweep without caps, a lathe whose profile neither reaches the axis nor comes back to its start, and a tube with open ends are all open surfaces, and a printer will say so.
 
 ### What is not written
 

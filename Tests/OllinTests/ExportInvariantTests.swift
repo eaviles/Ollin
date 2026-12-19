@@ -813,11 +813,9 @@ struct ExportInvariantTests {
             let triangle = try #require(readSTL(file).triangles.first)
             return cross(triangle[1] - triangle[0], triangle[2] - triangle[0]).y
         }
-        #expect(try normal(at: 1) > 0)
-        try pinned("measured 2026-12-02: a mesh is turned inside out when its signed volume is negative, and an open patch has no volume to speak of, only a sign that follows where it sits, so the same upward patch is written facing down at y = -1 and up at y = 1") {
-            let below = try normal(at: -1)
-            #expect(below > 0)
-        }
+        // An open patch has no volume to speak of, only a sign that follows where
+        // it sits, so nothing about it says to turn it.
+        for height in [1.0, 0, -1] { #expect(try normal(at: height) > 0, "at y = \(height)") }
     }
 
     /// A vertex is the same vertex in every format.
