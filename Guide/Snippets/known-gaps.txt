@@ -105,7 +105,7 @@ c16c7a492674  Guide/28-Meshes.md:54  cannot find 'planks' in scope
 380a6f1f3037  Guide/28-Meshes.md:89  cannot find 'base' in scope
 2ac2fa0be26f  Guide/29-MaterialsAndSurroundings.md:178  expected '}' in class
 85cbbae33a12  Guide/29-MaterialsAndSurroundings.md:23  cannot find 'ball' in scope
-065e7cce3310  Guide/29-MaterialsAndSurroundings.md:259  cannot find 'picture' in scope
+0e21984d5fe6  Guide/29-MaterialsAndSurroundings.md:259  cannot find 'picture' in scope
 3a68ceb00213  Guide/29-MaterialsAndSurroundings.md:345  extraneous '}' at top level
 87febb19eda0  Guide/30-Landscapes.md:112  cannot find 'terrain' in scope
 253f73297f5f  Guide/30-Landscapes.md:128  cannot find 'stone' in scope

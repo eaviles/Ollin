@@ -2271,7 +2271,7 @@ open class Sketch: Sendable
   func drawHalftone(_: Image, pitch: Double = default, angle: Double = default, in: Rectangle? = default, inverted: Bool = default, colored: Bool = default)
   func drawHeart(_: Double, _: Double, _: Double, file: StaticString = default, line: Int = default, column: Int = default)
   func drawHeart(center: Vector2, size: Double, file: StaticString = default, line: Int = default, column: Int = default)
-  func drawHelix(radius: Double = default, tube: Double = default, turns: Double = default, height: Double = default, segments: Int = default, sides: Int = default)
+  func drawHelix(radius: Double = default, tube: Double = default, turns: Double = default, height: Double = default, segments: Int = default, sides: Int = default, capped: Bool = default)
   func drawHeptagon(_: Double, _: Double, _: Double, file: StaticString = default, line: Int = default, column: Int = default)
   func drawHeptagon(center: Vector2, radius: Double, file: StaticString = default, line: Int = default, column: Int = default)
   func drawHexagon(_: Double, _: Double, _: Double, file: StaticString = default, line: Int = default, column: Int = default)
@@ -2425,7 +2425,7 @@ open class Sketch: Sendable
   func drawTriangle(apex: Vector2, base: Double, height: Double, file: StaticString = default, line: Int = default, column: Int = default)
   func drawTriangle(center: Vector2, radius: Double, file: StaticString = default, line: Int = default, column: Int = default)
   func drawTruchet(in: Rectangle? = default, columns: Int, rows: Int, tile: Truchet.Tile = default)
-  func drawTube(_: [Vector3], radius: Double = default, sides: Int = default, closed: Bool = default)
+  func drawTube(_: [Vector3], radius: Double = default, sides: Int = default, closed: Bool = default, capped: Bool = default)
   func drawTunnel(_: Double, _: Double, _: Double, _: Double, file: StaticString = default, line: Int = default, column: Int = default)
   func drawTunnel(center: Vector2, width: Double, height: Double, file: StaticString = default, line: Int = default, column: Int = default)
   func drawUlamSpiral(in: Rectangle? = default, size: Int, start: Int = default, padding: Insets = default)
@@ -3920,12 +3920,13 @@ struct Curve3D: Equatable, Sendable
   func frame(at: Double) -> Curve3D.Frame
   func point(at: Double) -> Vector3
   func resampled(spacing: Double) -> Curve3D
-  init(_: [Vector3], closed: Bool = default)
-  init(curveThrough: [Vector3], closed: Bool = default, segments: Int = default)
+  init(_: [Vector3], closed: Bool = default, up: Vector3? = default)
+  init(curveThrough: [Vector3], closed: Bool = default, spline: Spline3D = default, segments: Int = default, up: Vector3? = default)
   let frames: [Curve3D.Frame]
   let isClosed: Bool
   let length: Double
   let points: [Vector3]
+  let up: Vector3?
   struct Frame: Equatable, Sendable
     func point(_: Vector2) -> Vector3
     let binormal: Vector3
@@ -5639,7 +5640,7 @@ struct Mesh: Sendable
   static func dodecahedron(radius: Double = default) -> Mesh
   static func extrude(_: Shape, depth: Double = default) -> Mesh
   static func extrude(_: [Vector2], depth: Double = default) -> Mesh
-  static func helix(radius: Double = default, tube: Double = default, turns: Double = default, height: Double = default, segments: Int = default, sides: Int = default) -> Mesh
+  static func helix(radius: Double = default, tube: Double = default, turns: Double = default, height: Double = default, segments: Int = default, sides: Int = default, capped: Bool = default) -> Mesh
   static func icosahedron(radius: Double = default) -> Mesh
   static func icosphere(radius: Double = default, subdivisions: Int = default) -> Mesh
   static func joined(_: [Mesh]) -> Mesh
@@ -5664,7 +5665,7 @@ struct Mesh: Sendable
   static func textGlyphs(_: String, font: OutlineFont = default, size: Double = default, depth: Double = default, align: HorizontalTextAlign = default) -> [Mesh]
   static func torus(radius: Double = default, tube: Double = default, segments: Int = default, sides: Int = default) -> Mesh
   static func torusKnot(p: Int = default, q: Int = default, radius: Double = default, tube: Double = default, segments: Int = default, sides: Int = default) -> Mesh
-  static func tube(along: [Vector3], radius: Double = default, sides: Int = default, closed: Bool = default) -> Mesh
+  static func tube(along: [Vector3], radius: Double = default, sides: Int = default, closed: Bool = default, capped: Bool = default) -> Mesh
   var bounds: Box3 { get }
   var center: Vector3 { get }
   var centroid: Vector3 { get }
@@ -7025,9 +7026,13 @@ struct Spirolateral: Equatable, Sendable
   var contour: Contour { get }
   var length: Double { get }
   var run: Contour { get }
+struct Spline3D: Equatable, Sendable
+  static let catmullRom: Spline3D
+  static let centripetal: Spline3D
 struct Spline: Equatable, Sendable
   static func hobby(tension: Double = default, curl: Double = default) -> Spline
   static let catmullRom: Spline
+  static let centripetal: Spline
   static let hobby: Spline
 struct SplitMix64: RandomNumberGenerator, Sendable
   init(seed: UInt64)

@@ -5,8 +5,8 @@ import Ollin
 /// sketch is self-contained, but any `Image` works: `(try? loadImage(...))` then
 /// `mesh.textured(image)`.
 ///
-/// `Mesh.textured(_:)` returns a copy carrying the image as its surface; the built-in
-/// `.sphere` and `.plane` generators emit the UVs it maps through. The grid makes the
+/// `Mesh.textured(_:)` returns a copy carrying the image as its surface; every built-in
+/// solid but the icosphere lays the UVs it maps through. The grid makes the
 /// mapping legible: hue runs around the sphere (longitude), brightness checkers, and
 /// the dark lines are the UV gridlines, so you can read the poles pinching and the seam
 /// where u wraps. Drag to spin.

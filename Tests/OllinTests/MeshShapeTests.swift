@@ -351,6 +351,112 @@ struct MeshShapeTests {
         for p in first { #expect(abs((p - center).dot(run)) < 1e-9) }
     }
 
+    // MARK: - The ends of a tube
+
+    @Test func anOpenTubeClosesItsEnds() {
+        let bent = Curve3D(curveThrough: [Vector3(0, 0, 0), Vector3(1, 0.4, 0), Vector3(1.6, 0, 1)]).points
+        let elbow = [Vector3(0, 0, 0), Vector3(2, 0, 0), Vector3(2, 2, 0)]
+        for (name, capped, open) in [
+            ("bent", Mesh.tube(along: bent, radius: 0.2), Mesh.tube(along: bent, radius: 0.2, capped: false)),
+            ("elbow", Mesh.tube(along: elbow, radius: 0.2), Mesh.tube(along: elbow, radius: 0.2, capped: false)),
+            ("two points", Mesh.tube(along: [elbow[0], elbow[1]], radius: 0.2),
+             Mesh.tube(along: [elbow[0], elbow[1]], radius: 0.2, capped: false)),
+            ("helix", Mesh.helix(), Mesh.helix(capped: false)),
+        ] {
+            #expect(capped.isClosed == true && open.isClosed == false, "\(name)")
+            #expect(openEdges(capped) == 0, "\(name): \(openEdges(capped)) open edges")
+            #expect(openEdges(open) == 24, "\(name): \(openEdges(open)) open edges at two ends of 12")
+            #expect(disagreeing(capped) == 0, "\(name)")
+            #expect(capped.printCheck().isPrintable, "\(name)")
+            // Two fans of 12 past the wall, and nothing of the wall moved.
+            #expect(capped.triangleCount == open.triangleCount + 24)
+            #expect(Array(capped.positions.prefix(open.positions.count)) == open.positions)
+            #expect(Array(capped.indices.prefix(open.indices.count)) == open.indices)
+            // The disks lie on the two ends and face away from each other.
+            let ends = capped.positions.indices.dropFirst(open.positions.count)
+            #expect(ends.count == 26)
+            for k in ends.prefix(13) { #expect((capped.positions[k] - capped.positions[ends.first!]).length < 0.2 + 1e-9) }
+        }
+        let straight = Mesh.tube(along: [Vector3(0, 0, -1), Vector3(0, 0, 1)], radius: 0.5, sides: 24)
+        #expect(abs(volume(straight) - 12 * 0.25 * sin(2 * .pi / 24) * 2) < 1e-9)
+    }
+
+    /// A tube's ends show a picture as a capped sweep's do, upright from outside.
+    @Test func aTubesEndsCarryThePictureASweepsDo() {
+        let path = [Vector3(0, 0, -1), Vector3(0, 0, 1)], radius = 0.5
+        let tube = Mesh.tube(along: path, radius: radius, sides: 24)
+        var read = 0
+        for k in tube.positions.indices where abs(tube.normals[k].z) > 0.999 {
+            let p = tube.positions[k], facing = tube.normals[k].z
+            #expect(p.z == facing)
+            let expected = Vector2(0.5 + p.x * facing / (2 * radius), 0.5 - p.y / (2 * radius))
+            #expect((tube.uvs[k] - expected).length < 1e-9, "at \(p): \(tube.uvs[k]), not \(expected)")
+            read += 1
+        }
+        #expect(read == 50)
+        // And on any path, whichever side its rings start on: the picture's right
+        // and top are the ones the sweep's own frames name.
+        let bent = Curve3D(curveThrough: [Vector3(0, 0, 0), Vector3(1, 0.4, 0), Vector3(1.6, 0, 1)])
+        for path in [Curve3D([.zero, .unitY]), Curve3D([.unitY, .zero]), Curve3D([.zero, Vector3(1, 2, -1)]), bent] {
+            let wall = Mesh.tube(along: path.points, radius: 0.2, capped: false).positions.count
+            let tube = Mesh.tube(along: path.points, radius: 0.2)
+            let sweep = Mesh.sweep(Profile.ellipse(radiusX: 0.2, radiusY: 0.2, segments: 12), along: path)
+            for (mesh, from) in [(tube, wall), (sweep, (path.points.count) * 13)] {
+                #expect(mesh.positions.count > from + 12)
+                for k in from..<mesh.positions.count {
+                    let onward = (mesh.positions[k] - path.points[0]).length > path.length / 2
+                    let frame = onward ? path.frames[path.frames.count - 1] : path.frames[0], side = onward ? 1.0 : -1.0
+                    let p = mesh.positions[k] - frame.position
+                    let expected = Vector2(0.5 + side * p.dot(frame.normal) / 0.4, 0.5 - p.dot(frame.binormal) / 0.4)
+                    #expect((mesh.uvs[k] - expected).length < 1e-6, "\(mesh.uvs[k]), not \(expected)")
+                }
+            }
+        }
+    }
+
+    @Test func aTubeWithNoEndsHasNoDisks() {
+        let ring = (0..<24).map { k in Vector3(cos(Double(k) / 12 * .pi), 0, sin(Double(k) / 12 * .pi)) }
+        let closed = Mesh.tube(along: ring, radius: 0.1, closed: true)
+        #expect(closed.triangleCount == 24 * 12 * 2)
+        #expect(openEdges(closed) == 0)
+        #expect(closed.isClosed == true)
+        // A tube of no width is a line, and has nothing to close.
+        let thin = Mesh.tube(along: ring, radius: 0)
+        #expect(thin.triangleCount == 23 * 12 * 2)
+        // A path that goes nowhere is a disk with two sides, and one that is no
+        // path at all is nothing.
+        let nowhere = Mesh.tube(along: [.zero, .zero], radius: 1)
+        #expect(nowhere.positions.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
+        #expect(nowhere.positions.suffix(26).map(\.length).reduce(0, +) > 23.99, "two disks of 12 about one center")
+        #expect((nowhere.normals.last! + nowhere.normals[nowhere.normals.count - 14]).length < 1e-12)
+        // However short, a tube that goes somewhere has two ends.
+        let coin = Mesh.tube(along: [.zero, Vector3(0, 0, 1e-10)], radius: 1)
+        #expect(coin.triangleCount == 48)
+        #expect(Mesh.tube(along: [.zero, Vector3(0, 0, 1e-10)], radius: 1, capped: false).isClosed == false)
+        #expect(Mesh.tube(along: [.zero], radius: 1).isEmpty)
+        // A coil with no rise comes back to its start the way it left, and is a
+        // ring: a disk there would stand inside it.
+        for capped in [true, false] {
+            let flat = Mesh.helix(radius: 1, tube: 0.2, turns: 1, height: 0, segments: 48, capped: capped)
+            #expect(flat.triangleCount == 48 * 12 * 2)
+            #expect(openEdges(flat) == 0)
+            #expect(flat.isClosed == true && flat.printCheck().isPrintable)
+        }
+        #expect(Mesh.helix(radius: 1, tube: 1e-8, turns: 1, height: 0, segments: 48).triangleCount == 48 * 12 * 2)
+        #expect(Mesh.helix(turns: 0.75, height: 0, segments: 48).triangleCount == (48 * 2 + 2) * 12)
+        // So is a path that comes back a quarter turn round, whose rings meet three
+        // sides further on.
+        var at = Vector3.zero, steps = [at]
+        for step in [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, -1, 0),
+                     Vector3(-3, 0, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)] {
+            at += step
+            steps.append(at)
+        }
+        let turned = Mesh.tube(along: steps, radius: 0.1), open = Mesh.tube(along: steps, radius: 0.1, capped: false)
+        #expect(turned.triangleCount == open.triangleCount)
+        #expect(turned.isClosed == true && openEdges(turned) == 0)
+    }
+
     // MARK: - Extrusions
 
     @Test func wallsFaceOutOfAnExtrusionHoweverItWasDrawn() {
@@ -471,7 +577,7 @@ struct MeshShapeTests {
     }
 
     @Test func aTubeKeepsItsWidthRoundACorner() {
-        let mesh = Mesh.tube(along: elbow.points, radius: 0.2, sides: 24)
+        let mesh = Mesh.tube(along: elbow.points, radius: 0.2, sides: 24, capped: false)
         for p in mesh.positions {
             let first = Vector2(p.x, p.y).length, second = Vector2(p.y, p.z - 2).length
             #expect(abs(first - 0.2) < 1e-9 || abs(second - 0.2) < 1e-9)
@@ -583,7 +689,7 @@ struct MeshShapeTests {
         #expect(abs(volume(frame) - 8) < 1e-9, "\(volume(frame))")
         // Two cuts with a quarter left between them, and a ring standing there.
         let path = Curve3D([Vector3(1, 0, 0.75), Vector3(0, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, 1.75), Vector3(1.25, 0, 1.75)])
-        let tube = Mesh.tube(along: path.points, radius: 0.5, sides: 24), round = 24 * sin(Double.pi / 24)
+        let tube = Mesh.tube(along: path.points, radius: 0.5, sides: 24, capped: false), round = 24 * sin(Double.pi / 24)
         #expect(abs(area(tube) - round * path.length) < 1e-9, "\(area(tube)) for \(round * path.length)")
         // A shape that is small only at the corner.
         let pinched = Mesh.sweep(Profile.rectangle(width: 1, height: 1),

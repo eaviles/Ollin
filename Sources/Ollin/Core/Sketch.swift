@@ -2516,10 +2516,12 @@ open class Sketch {
 
     /// Draw a helix (coiled tube) centered at the model origin, its axis along y.
     /// `turns` coils over `height`; `radius` is the coil radius, `tube` the tube's.
+    /// `capped: false` leaves its two ends open.
     public func drawHelix(radius: Double = 0.5, tube: Double = 0.12, turns: Double = 3,
-                          height: Double = 1, segments: Int = 240, sides: Int = 12) {
+                          height: Double = 1, segments: Int = 240, sides: Int = 12,
+                          capped: Bool = true) {
         drawer.drawMesh(.helix(radius: radius, tube: tube, turns: turns,
-                               height: height, segments: segments, sides: sides))
+                               height: height, segments: segments, sides: sides, capped: capped))
     }
 
     /// Draw a regular icosahedron (20 faces) centered at the model origin, its
@@ -2589,9 +2591,11 @@ open class Sketch {
     }
 
     /// Draw a tube of `radius` swept along a 3D `path` (the helix/knot machinery,
-    /// open to any curve). `closed` joins the ends into a loop.
-    public func drawTube(_ path: [Vector3], radius: Double = 0.1, sides: Int = 12, closed: Bool = false) {
-        drawer.drawMesh(.tube(along: path, radius: radius, sides: sides, closed: closed))
+    /// open to any curve). `closed` joins the ends into a loop; an open path's
+    /// ends are closed with flat disks, and `capped: false` leaves them open.
+    public func drawTube(_ path: [Vector3], radius: Double = 0.1, sides: Int = 12,
+                         closed: Bool = false, capped: Bool = true) {
+        drawer.drawMesh(.tube(along: path, radius: radius, sides: sides, closed: closed, capped: capped))
     }
 
     /// Draw a 2D `shape` carried along a 3D `path`, sized by `scale` and turned
@@ -4186,11 +4190,12 @@ open class Sketch {
     }
 
     /// A smooth curve through `points`. By default a Catmull-Rom spline that
-    /// passes through each point with tangents derived from its neighbors;
-    /// `spline: .hobby` fits the whole run at once so the bend flows evenly
-    /// (see `HobbySpline`). `closed: false` (the default) draws an open,
-    /// stroked "wiggle"; `closed: true` makes a closed, fillable loop. Sugar
-    /// over `Shape(curveThrough:closed:spline:)`.
+    /// passes through each point with tangents derived from its neighbors.
+    /// `spline: .centripetal` is the same curve with no loop or cusp where the
+    /// points are unevenly spaced, and `spline: .hobby` fits the whole run at once
+    /// so the bend flows evenly (see `HobbySpline`). `closed: false` (the default)
+    /// draws an open, stroked "wiggle"; `closed: true` makes a closed, fillable
+    /// loop. Sugar over `Shape(curveThrough:closed:spline:)`.
     public func drawCurve(_ points: [Vector2], closed: Bool = false, spline: Spline = .catmullRom) {
         guard points.count >= 2 else { return }
         let flat = spline.sampled(through: points, closed: closed, tolerance: drawer.curveTolerance)

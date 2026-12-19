@@ -595,7 +595,7 @@ public struct OutlineFont: @unchecked Sendable {
             // Flattening at the reference scale leaves the result far denser than the
             // render size needs (~40× the points at 26pt), which the per-frame stroke
             // tessellation and fill bake then pay for every frame. So simplify the
-            // scaled contours back to a sub-pixel tolerance — the clean topology
+            // scaled contours back to a sub-pixel tolerance: the clean topology
             // survives, but the point count drops to render-appropriate.
             let referenceContours = OutlineFont.flatten(path, scale: 1024, originX: 0, originY: 0)
             guard !referenceContours.isEmpty else {
@@ -604,11 +604,10 @@ public struct OutlineFont: @unchecked Sendable {
             let cleaned = Shape(contours: referenceContours, winding: .nonZero)
                 .union(Shape(contours: [], winding: .nonZero))
             let k = size / 1024
-            let contours = cleaned.contours.compactMap { contour -> Contour? in
-                let scaled = contour.points.map { Vector2($0.x * k, $0.y * k) }
-                let simplified = OutlineFont.simplifyClosed(scaled, tolerance: 0.3)
-                return simplified.count >= 3 ? Contour(simplified, closed: contour.isClosed) : nil
+            let scaled = cleaned.contours.map { contour in
+                Contour(contour.points.map { Vector2($0.x * k, $0.y * k) }, closed: contour.isClosed)
             }
+            let contours = OutlineFont.simplified(scaled, tolerance: OutlineFont.tolerance(at: size))
             let fill = Shape(contours: contours, winding: cleaned.winding).triangulatedFill()
             return GlyphGeometryCache.Local(contours: contours, fill: fill)
         }
@@ -788,11 +787,87 @@ public struct OutlineFont: @unchecked Sendable {
         }
     }
 
-    /// Flatten a glyph's `CGPath` (em units, y-up, origin at the glyph's pen) into
-    /// Ollin `Contour`s in canvas space: every point maps through
-    /// `(gx, gy) → (originX + gx·scale, originY − gy·scale)` (the y flip turns the
-    /// font's y-up into Ollin's y-down). Curves flatten through the shared
-    /// `CurveSampling`, so segment density tracks the on-screen size.
+    /// How far a glyph's outline may stray from its curves at `size`: three tenths
+    /// of a pixel, and less under a size of 8. Type that small is seldom read in
+    /// pixels. It is set in the units of a 3D scene or drawn under a scale, where
+    /// three tenths of a one-unit letter is most of the letter, so the share of
+    /// the size allowed goes down with it: at 8 it is what an 8-pixel letter
+    /// takes, at 1 what a 64-pixel one does, and from an eighth down what a
+    /// 512-pixel one does, the share solid type is raised from.
+    static func tolerance(at size: Double) -> Double {
+        let small = min(size / 8, 1)
+        return 0.3 * small * max(small, 1.0 / 64)
+    }
+
+    /// A glyph's outlines brought down to the points that keep them within
+    /// `tolerance`, and traced more finely where that made them cross.
+    ///
+    /// A stroke thinner than the tolerance can have its two sides pass each other:
+    /// the hairline of a light serif at the size of a caption. Its fill then has a
+    /// pinch in it and a solid raised from it does not close, so such a glyph is
+    /// given half the tolerance, and half again, and in the end every point it had.
+    /// Some outlines touch themselves in the font. That much is the letter, and is
+    /// let stand.
+    static func simplified(_ outlines: [Contour], tolerance: Double) -> [Contour] {
+        func traced(_ tolerance: Double) -> [Contour] {
+            outlines.compactMap { outline in
+                // A counter or a dot smaller than the tolerance is traced as finely
+                // as it takes to keep it.
+                for halvings in 0...5 {
+                    let points = simplifyClosed(outline.points, tolerance: tolerance / Double(1 << halvings))
+                    if points.count >= 3 { return Contour(points, closed: outline.isClosed) }
+                }
+                return nil
+            }
+        }
+        let first = traced(tolerance), met = meetings(first)
+        guard met.through > 0 || met.touching > 0 else { return first }
+        let own = meetings(outlines)
+        if met.through <= own.through, met.touching <= own.touching { return first }
+        for halvings in 1...5 {
+            let finer = traced(tolerance / Double(1 << halvings)), met = meetings(finer)
+            if met.through <= own.through, met.touching <= own.touching { return finer }
+        }
+        return outlines
+    }
+
+    /// How many pairs of edges of these closed outlines go `through` each other,
+    /// and how many are only `touching`, two that share a corner aside.
+    static func meetings(_ outlines: [Contour]) -> (through: Int, touching: Int) {
+        struct Edge {
+            let from: Vector2, to: Vector2
+            let outline: Int, place: Int
+        }
+        var edges: [Edge] = [], reach = 0.0
+        for (o, outline) in outlines.enumerated() {
+            let points = outline.points
+            for i in points.indices {
+                edges.append(Edge(from: points[i], to: points[(i + 1) % points.count], outline: o, place: i))
+                reach = max(reach, abs(points[i].x), abs(points[i].y))
+            }
+        }
+        // A hair of room round each box, so that two edges that only touch are
+        // not lost to the rounding of a box's far side.
+        let room = reach * 1e-12
+        let boxes = edges.map { edge in
+            Rectangle(x: min(edge.from.x, edge.to.x) - room, y: min(edge.from.y, edge.to.y) - room,
+                      width: abs(edge.to.x - edge.from.x) + room * 2, height: abs(edge.to.y - edge.from.y) + room * 2)
+        }
+        var through = 0, touching = 0
+        for pair in BoundsIndex(boxes).overlappingPairs() {
+            let a = edges[pair.first], b = edges[pair.second]
+            if a.outline == b.outline {
+                let apart = abs(a.place - b.place)
+                if apart == 1 || apart == outlines[a.outline].points.count - 1 { continue }
+            }
+            let along = a.to - a.from, across = b.to - b.from
+            let ofB = along.cross(b.from - a.from) * along.cross(b.to - a.from)
+            let ofA = across.cross(a.from - b.from) * across.cross(a.to - b.from)
+            if ofA < 0, ofB < 0 { through += 1 } else if ofA <= 0, ofB <= 0 { touching += 1 }
+        }
+        return (through, touching)
+    }
+
     /// Reduce a closed polyline to the points needed to stay within `tolerance`
     /// (Ramer–Douglas–Peucker), keeping the shape's topology. Used to bring a
     /// reference-scale-cleaned glyph contour back to render-appropriate density.
@@ -821,16 +896,25 @@ public struct OutlineFont: @unchecked Sendable {
 
     private static func douglasPeucker(_ pts: [Vector2], tolerance: Double) -> [Vector2] {
         guard pts.count > 2 else { return pts }
-        let a = pts.first!, b = pts.last!
-        var maxDist = -1.0, idx = 0
-        for i in 1..<(pts.count - 1) {
-            let d = perpendicularDistance(pts[i], a, b)
-            if d > maxDist { maxDist = d; idx = i }
+        var keep = [Bool](repeating: false, count: pts.count)
+        keep[0] = true
+        keep[pts.count - 1] = true
+        // The runs still to look at wait on a list, since how deep they nest is
+        // the outline's to say.
+        var runs = [(0, pts.count - 1)]
+        while let (a, b) = runs.popLast() {
+            guard b - a > 1 else { continue }
+            var farthest = -1.0, place = a
+            for i in (a + 1)..<b {
+                let d = perpendicularDistance(pts[i], pts[a], pts[b])
+                if d > farthest { farthest = d; place = i }
+            }
+            guard farthest > tolerance else { continue }
+            keep[place] = true
+            runs.append((a, place))
+            runs.append((place, b))
         }
-        if maxDist <= tolerance { return [a, b] }
-        let left = douglasPeucker(Array(pts[0...idx]), tolerance: tolerance)
-        let right = douglasPeucker(Array(pts[idx...]), tolerance: tolerance)
-        return left.dropLast() + right
+        return pts.indices.filter { keep[$0] }.map { pts[$0] }
     }
 
     private static func perpendicularDistance(_ p: Vector2, _ a: Vector2, _ b: Vector2) -> Double {
@@ -840,6 +924,11 @@ public struct OutlineFont: @unchecked Sendable {
         return abs(dy * p.x - dx * p.y + b.x * a.y - b.y * a.x) / len
     }
 
+    /// Flatten a glyph's `CGPath` (em units, y-up, origin at the glyph's pen) into
+    /// Ollin `Contour`s in canvas space: every point maps through
+    /// `(gx, gy) → (originX + gx·scale, originY − gy·scale)` (the y flip turns the
+    /// font's y-up into Ollin's y-down). Curves flatten through the shared
+    /// `CurveSampling`, so segment density tracks the on-screen size.
     private static func flatten(_ path: CGPath, scale: Double,
                                 originX: Double, originY: Double,
                                 turned: Bool = false) -> [Contour] {

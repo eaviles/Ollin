@@ -20,7 +20,8 @@ drawSweep(Profile.star(points: 5, outerRadius: 0.17, innerRadius: 0.08), along: 
 `Curve3D` is an ordered run of 3D points, open or closed, joined by straight segments.
 
 - `Curve3D(points, closed:)` keeps the points you give it.
-- `Curve3D(curveThrough:closed:segments:)` threads a smooth Catmull-Rom curve through a few anchors. It is the same curve `Contour(curveThrough:)` draws in the plane. It takes about `segments` straight steps between two anchors, more across a long gap and fewer across a short one, and it passes through every anchor.
+- `Curve3D(curveThrough:closed:spline:segments:)` threads a smooth Catmull-Rom curve through a few anchors. It is the same curve `Contour(curveThrough:)` draws in the plane. It takes about `segments` straight steps between two anchors, more across a long gap and fewer across a short one, and it passes through every anchor.
+- `spline:` takes a `Spline3D`, and `.centripetal` is the same curve paced by the distance between anchors. The default gives every gap the same pace, so where two anchors stand close together between far ones it runs past them and loops back. The centripetal curve never loops or comes to a point inside a gap. Use it for anchors that fall where they fall: clicks, a tracked hand, data.
 
 The path walks the way a contour does. `length` is the distance along the segments, the closing one included on a closed path. `point(at:)` takes a fraction of that length. An open path clamps the fraction to `0...1`, and a closed one wraps it, the same way a closed `Contour` does. So `knot.point(at: time * 0.1)` runs round the loop for good.
 
@@ -42,6 +43,15 @@ withState {
 **The frames do not twist.** The obvious frame to carry is the curve's own (Frenet) frame, which points where the path bends. It spins about the path wherever the path leaves a plane. It also flips over where the bend changes side. These frames are *rotation-minimizing* instead. Each is carried to the next point by two reflections, the double reflection method (Wang, Jüttler, Zheng, and Liu, 2008). The first reflects across the plane halfway between the two points. The second brings the reflected tangent onto the next tangent. Together they turn the frame exactly as far as the path bends, and never about the path itself. The method is fourth order, so halving the spacing of the points cuts its error sixteenfold. On a helix at 64 points a turn, the frames are within two millionths of a radian of the exact answer.
 
 The first frame stands upright. Its binormal leans toward world up (`+y`), or its normal toward `+x` when the path starts straight up or down. A path heading along `+z` therefore has normal `+x` and binormal `+y`, the axes an extrusion lays its shape out in.
+
+The rule changes over near vertical, so two paths a few degrees apart can start a quarter turn apart. When the start matters, name it. Both initializers take `up:`, the direction the first binormal leans toward, and the rest of the path carries on from there:
+
+```swift
+let stem = [Vector3(0, 0, 0), Vector3(0.1, 1, 0), Vector3(0.6, 2, 0.4)]
+let rail = Curve3D(curveThrough: stem, up: Vector3(0, 0, -1))   // the shape's top faces away from you
+```
+
+A direction along the path itself says nothing about which way is up, so there the path starts by its own rule.
 
 A closed path has one more thing to settle. Carried once round a loop that is not flat, the frames come back turned, by as much as the curve's total torsion. That leftover turn is spread back out evenly along the walked length. The last frame then leads smoothly into the first, and the loop has no seam.
 
@@ -70,7 +80,7 @@ On a **closed path** the last copy joins the first. So `scale` should come back 
 
 A shape wider than the path's tightest bend folds over itself on the inside of that bend, as a real rope would kink. Keep the shape smaller than the bend, or give the path more room.
 
-`Mesh.tube(along:)` is the circle's case of the same idea, and its rings ride the same frames.
+`Mesh.tube(along:)` is the circle's case of the same idea, and its rings ride the same frames. It closes the ends of an open path the same way, and `capped: false` leaves them open.
 
 ### A surface through several shapes: lofting
 
@@ -108,7 +118,7 @@ A loft of one shape is that shape's sweep, down to the last byte. A hull wants o
 <a id="pictures"></a>
 ### A picture on one
 
-All three carry uvs, so `textured(_:)` puts a picture on them, and a normal map or a height map follows the picture. Seen from the side the normals face, the picture reads as the image does and never as in a mirror. Where its top goes depends on the path.
+All three carry uvs, as the [other solids](3D.md#which-way-round-a-picture-sits) do, so `textured(_:)` puts a picture on them, and a normal map or a height map follows the picture. Seen from the side the normals face, the picture reads as the image does and never as in a mirror. Where its top goes depends on the path.
 
 <img src="../Images/PictureAlongAPath.jpg" alt="Five panels on a dark ground. First the picture, flat: the word OLLIN written twice under an orange top edge. Then a tube swept down its path, the word upright with the orange edge at the top. Then the same tube swept up, the word upside down with the orange edge at the bottom. Then that tube with its uvs given a half turn, the word upright again. Last a gently waving strip handed its lower rail first, both words upright" width="680">
 

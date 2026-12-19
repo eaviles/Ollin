@@ -28,6 +28,8 @@ import Foundation
 /// frame stands upright: its `binormal` leans toward world up (`+y`), or its
 /// `normal` toward `+x` when the path starts straight up or down, so a path
 /// heading along `+z` carries a profile exactly the way `Mesh.extrude` does.
+/// `up` names another direction to lean toward, for a path whose start moves
+/// through the vertical, where the upright rule changes its mind at once.
 /// On a closed curve the frames carried once around generally come back
 /// turned (a curve that is not flat makes them), and that leftover turn is
 /// spread evenly along the walked length so the loop meets itself with no
@@ -46,6 +48,10 @@ public struct Curve3D: Equatable, Sendable {
     /// The distance walked to each point from the first; one entry per point.
     let walked: [Double]
 
+    /// The direction the first frame's `binormal` leans toward, where the path was
+    /// given one; `nil` for the upright start.
+    public let up: Vector3?
+
     /// The points where the path turns a hard corner, by index.
     let corners: [Int: Corner]
 
@@ -54,18 +60,23 @@ public struct Curve3D: Equatable, Sendable {
     public let length: Double
 
     /// A path through `points` as given, joined by straight segments. `closed`
-    /// joins the last point back to the first.
-    public init(_ points: [Vector3], closed: Bool = false) {
-        self.init(points, closed: closed, startNormal: Curve3D.uprightNormal)
+    /// joins the last point back to the first. `up` is the direction a profile's
+    /// +y leans toward where the path starts, +y itself when it is left out; one
+    /// that lies along the path there has nowhere to lean, and the start is then
+    /// the upright one.
+    public init(_ points: [Vector3], closed: Bool = false, up: Vector3? = nil) {
+        self.init(points, closed: closed, up: up, startNormal: { Curve3D.startNormal($0, up: up) })
     }
 
     /// A path whose first frame's normal `startNormal` picks from the first
     /// tangent (`Mesh.tube(along:)` starts its rings off the tangent crossed
     /// with world up). `ends` is the way an open path runs at its first and last
     /// point, when the caller knows the curve the points were taken from.
-    init(_ points: [Vector3], closed: Bool, ends: (Vector3, Vector3)? = nil, startNormal: (Vector3) -> Vector3) {
+    init(_ points: [Vector3], closed: Bool, ends: (Vector3, Vector3)? = nil, up: Vector3? = nil,
+         startNormal: (Vector3) -> Vector3) {
         self.points = points
         self.isClosed = closed
+        self.up = up
         var walked = [Double]()
         walked.reserveCapacity(points.count)
         var total = 0.0
@@ -93,14 +104,20 @@ public struct Curve3D: Equatable, Sendable {
     /// seamless curve; open ones clamp their ends. Fewer than three points are
     /// kept as given, and `segments` is held where the path reaches a million
     /// points.
-    public init(curveThrough points: [Vector3], closed: Bool = false, segments: Int = 16) {
-        self.init(Curve3D.catmullRom(through: points, closed: closed,
-                                     segments: min(max(segments, 1), Curve3D.mostPoints)),
-                  closed: closed)
+    ///
+    /// `spline` picks the curve: `.catmullRom` (the default), or `.centripetal`,
+    /// which keeps from swinging wide or looping where some points stand close
+    /// together and others far apart. `up` is the direction a profile's +y leans
+    /// toward where the path starts, as in `init(_:closed:up:)`.
+    public init(curveThrough points: [Vector3], closed: Bool = false, spline: Spline3D = .catmullRom,
+                segments: Int = 16, up: Vector3? = nil) {
+        self.init(Curve3D.threaded(through: points, closed: closed, spline: spline,
+                                   segments: min(max(segments, 1), Curve3D.mostPoints)),
+                  closed: closed, up: up)
     }
 
-    /// A copy whose points march an even `spacing` apart along the walked
-    /// path, keeping `isClosed`, with the frames worked out again. A sweep lays
+    /// A copy whose points march an even `spacing` apart along the walked path,
+    /// keeping `isClosed` and `up`, with the frames worked out again. A sweep lays
     /// one copy of its shape at each point of the path, so a twist or a taper
     /// along a path of few points turns in visible steps; respaced, it turns
     /// smoothly. An open path keeps its last point, so its last step may come
@@ -134,7 +151,7 @@ public struct Curve3D: Equatable, Sendable {
         }
         // An open path keeps its end, however short the last step.
         if !isClosed { result.append(points[count - 1]) }
-        return Curve3D(result, closed: isClosed)
+        return Curve3D(result, closed: isClosed, up: up)
     }
 
     /// The point a fraction `t` of the way along the path *by walked length*.
@@ -221,6 +238,17 @@ public extension Curve3D {
 // MARK: - The frames (shared with `Mesh.tube(along:)`)
 
 extension Curve3D {
+
+    /// The first frame's normal for a path starting along `tangent`, its binormal
+    /// leaning toward `up`, or upright where no direction is given or the one
+    /// given lies along the path.
+    static func startNormal(_ tangent: Vector3, up: Vector3?) -> Vector3 {
+        guard let up else { return uprightNormal(tangent) }
+        let toward = up.direction(or: .zero)
+        let across = toward - tangent * toward.dot(tangent)
+        guard across.length > 1e-6 else { return uprightNormal(tangent) }
+        return across.normalized.cross(tangent).normalized
+    }
 
     /// The first frame's normal for a path starting along `tangent`: upright,
     /// so the binormal leans toward `+y`, or toward `+x` when the path starts
@@ -586,12 +614,16 @@ extension Curve3D {
         return (pick - axis * pick.dot(axis)).normalized
     }
 
-    /// A Catmull-Rom curve through `anchors`, flattened to points including
+    /// The curve `spline` names through `anchors`, flattened to points including
     /// the first anchor. Each span takes `segments` steps scaled by its
     /// length against the mean span, at least one and at most eight times
     /// `segments`, and past `mostPoints` in all every span gives up the same
     /// share. A closed loop leaves out the step that lands back on the start.
-    static func catmullRom(through anchors: [Vector3], closed: Bool, segments: Int) -> [Vector3] {
+    static func threaded(through anchors: [Vector3], closed: Bool, spline: Spline3D, segments: Int) -> [Vector3] {
+        let centripetal = spline.kind == .centripetal
+        // Two anchors in one place are no time apart.
+        func size(_ v: Vector3) -> Double { hypot(hypot(v.x, v.y), v.z) }
+        let anchors = centripetal ? CurveSampling.distinct(anchors, closed: closed) { size($0 - $1) } : anchors
         let n = anchors.count
         guard n >= 3 else { return anchors }
         func at(_ index: Int) -> Vector3 {
@@ -615,6 +647,22 @@ extension Curve3D {
             let steps = share < 1 ? Swift.max(Int(wanted[i] * share), 1) : Int(wanted[i])
             let top = (closed && i == spans - 1) ? steps - 1 : steps
             guard top >= 1 else { continue }
+            if centripetal {
+                let chord = p2 - p1
+                // An open path's ends go on straight for a span.
+                let before = closed || i > 0 ? p1 - p0 : chord, after = closed || i < spans - 1 ? p3 - p2 : chord
+                let length = size(chord), behind = size(before), beyond = size(after), along = chord / length
+                let into = CurveSampling.centripetalReach(behind: behind, ahead: length)
+                let outOf = CurveSampling.centripetalReach(behind: beyond, ahead: length)
+                let c1 = p1 + (along + before / behind) * into
+                let c2 = p2 - (along + after / beyond) * outOf
+                for s in 1...top {
+                    let t = Double(s) / Double(steps), u = 1 - t
+                    let near = p1 * (u * u * u) + c1 * (3 * u * u * t)
+                    out.append(near + c2 * (3 * u * t * t) + p2 * (t * t * t))
+                }
+                continue
+            }
             for s in 1...top {
                 let u = Double(s) / Double(steps)
                 let u2 = u * u, u3 = u2 * u
@@ -626,6 +674,27 @@ extension Curve3D {
         }
         return out
     }
+}
+
+/// Which curve threads a list of points in space when you ask for a smooth path
+/// through them (`Curve3D(curveThrough:closed:spline:segments:up:)`). The two go
+/// by the same names as their twins in the plane, on `Spline`.
+///
+/// - `.catmullRom` sets each point's tangent from its two neighbors and nothing
+///   else, and is the default.
+/// - `.centripetal` is the same curve paced by the distance between the points,
+///   so it takes a short gap slowly and a long one fast. It bends less where the
+///   points bunch up, and never loops or comes to a cusp between two of them.
+public struct Spline3D: Equatable, Sendable {
+    enum Kind: Equatable, Sendable { case catmullRom, centripetal }
+    let kind: Kind
+
+    /// Tangents from the neighbors, one point at a time.
+    public static let catmullRom = Spline3D(kind: .catmullRom)
+
+    /// Tangents from the neighbors and how far away each of them is: the curve to
+    /// choose where some points stand close together and others far apart.
+    public static let centripetal = Spline3D(kind: .centripetal)
 }
 
 extension Rotation3D {

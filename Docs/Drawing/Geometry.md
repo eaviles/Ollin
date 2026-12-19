@@ -1153,10 +1153,13 @@ var contour: Contour                  // sampled to points
 var shape: Shape                      // ready for drawShape
 
 Spline.catmullRom                     // the default: tangents from the neighbors
+Spline.centripetal                    // the same curve, paced by the distance between points
 Spline.hobby                          // Hobby's fit at its natural tension and curl
 Spline.hobby(tension: 1, curl: 1)     // tuned
 ```
 
 `tension` pulls the control points toward the chords. A value of 1 is the natural fit, 2 hugs the straight lines between the points, and values run from 0.75 up. `curl` shapes the two ends of an open curve. The default of 1 gives an end the same bend as the point after it, and 0 lets it run straight out. A closed curve has no ends, so `curl` does nothing there. `startDirection` and `endDirection` pin the direction an open curve leaves and arrives in, and need not be unit length. Consecutive repeated points are dropped, and two points make a straight line. Each segment is a `CubicBezier` (`HobbySpline.Segment` names the same type) and answers `point(at:)` and `direction(at:)` along itself.
+
+`.centripetal` is the one for unevenly spaced points. The default gives every gap the same pace, so where two points stand close together between far ones the curve runs past them and loops back. Here each gap takes the square root of its length in time, which is the one pace that never loops or comes to a point inside a gap. It is [Yuksel, Schaefer, and Keyser's](https://people.engr.tamu.edu/schaefer/research/cr_cad.pdf) finding, and it stays close to the straight lines between the points.
 
 `spline:` is the same choice on [`drawCurve`](../Drawing/Drawing.md#curve), `Contour(curveThrough:)`, and `Shape(curveThrough:)`. A `Path`'s `curve(to:)` runs stay on the default spline.

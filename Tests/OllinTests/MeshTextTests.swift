@@ -111,23 +111,94 @@ struct MeshTextTests {
 
     // MARK: The second trap: a letter simplified away
 
-    /// A glyph's curves are simplified against the size they are asked for, so a
-    /// one-unit em asked for directly comes back as a blob or as nothing at all.
-    /// The call sets the type large and scales the points, so a small letter is
-    /// still a letter. This is the counterfactual, run both ways.
+    /// A glyph's curves are simplified against the size they are asked for, and
+    /// three tenths of a pixel of a one-unit em is most of the letter. The call
+    /// sets the type large and scales the points, so a small letter is still a
+    /// letter.
     @Test func aSmallLetterIsStillALetter() {
-        let naive = font.glyphShapes(for: "O", size: 1, alignH: .center, alignV: .baseline,
-                                     direction: .automatic, at: .zero)
-        let naiveMesh = naive.isEmpty ? Mesh(positions: [], indices: [])
-                                      : Mesh.extrude(naive[0], depth: 0.25)
         let mesh = Mesh.text("O", font: font, size: 1, depth: 0.25)
-        #expect(mesh.triangleCount > naiveMesh.triangleCount * 4,
-                "\(mesh.triangleCount) triangles against the naive \(naiveMesh.triangleCount)")
+        #expect(mesh.triangleCount > 200, "\(mesh.triangleCount) triangles")
         // Round, not a lump: the widest and tallest readings of the ring agree
         // with a letter rather than with a triangle.
         let b = mesh.bounds
         #expect((b.max.x - b.min.x) > 0.4)
         #expect((b.max.y - b.min.y) > 0.5)
+    }
+
+    /// Outlines asked for at any size, however small, make letters that close:
+    /// under a size of 8 the share of the size an outline may stray by shrinks
+    /// with it, and one whose sides it pushed across each other is traced again.
+    /// At a third of a pixel whatever the size, an 8 set at 2 crossed its own
+    /// counters, an @ set at 1 was a dozen points, and half the letters of a face
+    /// with hairlines did not close at the size of a caption.
+    @Test(arguments: ["", "Times New Roman", "Menlo", "Didot", "Zapfino"])
+    func outlinesOfAnySizeMakeLettersThatClose(_ name: String) throws {
+        let font = try name.isEmpty ? OutlineFont.systemMedium : #require(OutlineFont(name: name))
+        // The k of one of these faces touches its own stem, which is the letter.
+        func outlines(_ size: Double) -> [Shape] {
+            font.glyphShapes(for: "OlinaegmwGSdhquy0123456789BRQfstxCoz&@%$#?", size: size, alignH: .left, alignV: .baseline,
+                             direction: .automatic, at: .zero)
+        }
+        func points(_ shapes: [Shape]) -> Int { shapes.reduce(0) { $0 + $1.contours.reduce(0) { $0 + $1.points.count } } }
+        let onCanvas = points(outlines(8))
+        for size in [0.01, 0.3, 1, 1.5, 2, 3, 5, 7.9, 8, 12] {
+            let shapes = outlines(size)
+            #expect(shapes.count == outlines(64).count)
+            // Nothing under 8 is cruder than a letter 8 pixels tall.
+            #expect(points(shapes) >= onCanvas, "\(points(shapes)) points at \(size)")
+            for shape in shapes {
+                let check = Mesh.extrude(shape, depth: size / 5).printCheck()
+                #expect(check.isClosed && check.isConsistentlyOriented, "a letter of \(name) at \(size) does not close")
+            }
+        }
+        // At 8 and up the tolerance is three tenths of a pixel, as it is on a canvas,
+        // and the least share of a size it comes to is the one solid type is raised from.
+        #expect(OutlineFont.tolerance(at: 8) == 0.3 && OutlineFont.tolerance(at: 500) == 0.3)
+        for size in [0.125, 0.01] { #expect(abs(OutlineFont.tolerance(at: size) / size - 0.3 / 512) < 1e-12) }
+    }
+
+    /// The outlines handed back never meet where the ones given did not, however
+    /// thin the place between them, and one that met already is not traced to the
+    /// last point on that account.
+    @Test func simplifyingAnOutlineNeverCrossesIt() {
+        func outline(_ points: [Vector2]) -> Contour { Contour(points, closed: true) }
+        func square(_ x: Double, _ y: Double, _ size: Double) -> [Vector2] {
+            [Vector2(x, y), Vector2(x + size, y), Vector2(x + size, y + size), Vector2(x, y + size)]
+        }
+        // A point that stands in a dent shallower than any tolerance tried.
+        let dented = outline([Vector2(0, 0), Vector2(2, 0.008), Vector2(4, 0), Vector2(4, 4), Vector2(0, 4)])
+        let point = outline([Vector2(1.9, -1), Vector2(2.1, -1), Vector2(2, 0.004)])
+        func met(_ outlines: [Contour]) -> [Int] {
+            let found = OutlineFont.meetings(outlines)
+            return [found.through, found.touching]
+        }
+        #expect(met([dented, point]) == [0, 0])
+        #expect(met([outline(square(0, 0, 4)), point]) == [2, 0])
+        #expect(met(OutlineFont.simplified([dented, point], tolerance: 0.3)) == [0, 0])
+        // Standing on the bottom of the dent it touches, and without the dent it
+        // would go through.
+        let resting = outline([Vector2(1.9, -1), Vector2(2.1, -1), Vector2(2, 0.008)])
+        #expect(met([dented, resting]) == [0, 4])
+        #expect(met(OutlineFont.simplified([dented, resting], tolerance: 0.3)) == [0, 4])
+
+        // A counter smaller than the tolerance is still a counter.
+        let counter = outline((0..<6).map { k in Vector2(angle: -Double(k) / 3 * .pi) * 0.2 + Vector2(2, 2) })
+        #expect(OutlineFont.simplified([outline(square(0, 0, 4)), counter], tolerance: 0.3).count == 2)
+
+        // Two squares corner to corner meet in the font, and stay as few points as
+        // they need; a dent elsewhere is still kept clear.
+        let ring = outline((0..<400).map { k in Vector2(angle: Double(k) / 200 * .pi) * 20 + Vector2(60, 60) })
+        let touching = [outline(square(10, 10, 5)), outline(square(15, 15, 5)), ring]
+        #expect(met(touching) == [0, 4])
+        let traced = OutlineFont.simplified(touching, tolerance: 0.3)
+        #expect(traced.reduce(0) { $0 + $1.points.count } < 60)
+        let both = OutlineFont.simplified(touching + [dented, point], tolerance: 0.3)
+        #expect(met(both) == [0, 4])
+
+        // Counted alike whichever way the outline lies.
+        let bow = [Vector2(0, 0), Vector2(9, 5), Vector2(9, 0), Vector2(0, 5)]
+        #expect(met([outline(bow)]) == [1, 0])
+        #expect(met([outline(bow.map { Vector2($0.y, $0.x) })]) == [1, 0])
     }
 
     /// The size the glyph is traced at must not change what the letter measures:

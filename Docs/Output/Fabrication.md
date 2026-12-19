@@ -83,11 +83,11 @@ A mesh that fails the check is still written, with a note that says so. Only one
 Some generators produce closed surfaces by construction. Starting from one of these is much easier than repairing an open surface:
 
 - [`Metaballs`](../Generators/Isosurface.md) and `isosurface(at:in:resolution:field:)`. These close by definition, because the surface is where a field crosses a level, and a field has an inside.
-- The solid primitives, `Mesh.box`, `.sphere`, `.icosphere`, `.torus`, `.torusKnot`, `.capsule`, and most of the [catalog](../3D/3D.md). `.plane` and `.helix` are open.
-- `Mesh.tube(along:radius:sides:closed:)` with `closed: true`, which joins the last ring back to the first so the tube has no ends.
+- The solid primitives, `Mesh.box`, `.sphere`, `.icosphere`, `.torus`, `.torusKnot`, `.capsule`, `.helix`, and most of the [catalog](../3D/3D.md). `.plane` is open.
+- `Mesh.tube(along:radius:sides:closed:capped:)`. Flat disks close its two ends. On a path that comes back to its start, pass `closed: true`, which joins the last ring to the first so the tube has no ends.
 - [`reconstructSurface`](../Generators/SurfaceReconstruction.md) over a point cloud that covers its subject from every side. Partial coverage leaves the surface open where the data stops. That is the correct result, not a defect.
 
-`Mesh.plane`, a cylinder or a sweep without caps, a lathe whose profile neither reaches the axis nor comes back to its start, and a tube with open ends are all open surfaces, and a printer will say so.
+`Mesh.plane`, a cylinder or a sweep without caps, a lathe whose profile neither reaches the axis nor comes back to its start, and a tube or a helix whose ends `capped: false` leaves open are all open surfaces, and a printer will say so.
 
 ### What is not written
 

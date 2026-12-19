@@ -30,8 +30,8 @@ public struct Mesh: Sendable {
     /// Per-vertex texture coordinates (0,0 … 1,1), paired with `positions` by index.
     /// Empty (the default) leaves the mesh untextured; a textured `material` needs
     /// these to map (a count matching `positions`), else the surface draws flat in
-    /// its base color. `sphere`, `plane`, `sweep`, `loft`, and `strip` lay them;
-    /// the other solids carry none, and a loaded model brings its own.
+    /// its base color. Every built-in solid but `icosphere` lays them, and a loaded
+    /// model brings its own.
     public var uvs: [Vector2]
     /// Per-vertex surface colors, paired with `positions` by index. Empty (the
     /// default) leaves the surface in the current `fill` alone; a full, aligned
@@ -335,7 +335,13 @@ extension Vector3 {
     /// normals.
     func direction(or fallback: Vector3) -> Vector3 {
         let length = length
-        return length > 0 && length.isFinite ? self / length : fallback
+        if length > 1e-150, length.isFinite { return self / length }
+        // A square that ran out of range at either end: measured again at a size
+        // that holds.
+        let largest = max(abs(x), abs(y), abs(z))
+        guard largest > 0, x.isFinite, y.isFinite, z.isFinite else { return fallback }
+        let scaled = self / largest
+        return scaled / scaled.length
     }
 }
 
@@ -350,6 +356,10 @@ public extension Mesh {
 
     /// An axis-aligned box centered at the origin, `width` (x) × `height` (y) ×
     /// `depth` (z) world units, with one flat normal per face.
+    ///
+    /// A picture on it is whole on each face and upright on the four sides. On
+    /// the top its upper edge is at the back (-z), as on a `plane`, and on the
+    /// bottom at the front.
     static func box(width: Double, height: Double, depth: Double) -> Mesh {
         let hx = abs(width) / 2, hy = abs(height) / 2, hz = abs(depth) / 2
         // The eight corners, indexed by the sign of (x, y, z).
@@ -359,7 +369,8 @@ public extension Mesh {
         ]
         var b = Builder()
         // Each face: four corners listed counter-clockwise as seen from outside,
-        // and the face's outward normal.
+        // from the one under the lower left of its picture, and the face's
+        // outward normal.
         b.quad(c[4], c[5], c[6], c[7], normal: .unitZ)        // +z front
         b.quad(c[1], c[0], c[3], c[2], normal: -.unitZ)       // -z back
         b.quad(c[5], c[1], c[2], c[6], normal: .unitX)        // +x right
@@ -424,51 +435,33 @@ public extension Mesh {
     /// to `+height/2`. `segments` divisions around; `caps` closes the two ends with
     /// flat disks (on by default). Side normals point radially outward; cap normals
     /// point along ±y.
+    ///
+    /// A picture goes once round the wall as it goes round a `sphere`: its middle
+    /// on the front (+z), its two side edges meeting at the back, its top at the
+    /// top. Those edges stand on the column nearest the back, so with a count of
+    /// `segments` that four does not divide the middle is up to half a segment
+    /// off the front. Each cap shows the picture whole, cut to the disk, with its
+    /// upper edge where a `box` has it.
     static func cylinder(radius: Double = 0.5, height: Double = 1,
                          segments: Int = 32, caps: Bool = true) -> Mesh {
         let segs = Mesh.held(segments, atLeast: 3, layers: 4, of: "a cylinder")
         let radius = abs(radius), hy = abs(height) / 2
         var b = Builder(vertices: (segs + 1) * (caps ? 4 : 2) + 2, quads: segs * 2)
         // Side wall: a tube of quads, normals radial.
-        let base = 0
-        for j in 0...segs {
-            let phi = Double(j) / Double(segs) * 2 * .pi
-            let n = Vector3(cos(phi), 0, sin(phi))
-            b.vertex(Vector3(n.x * radius, hy, n.z * radius), normal: n)   // top ring
-            b.vertex(Vector3(n.x * radius, -hy, n.z * radius), normal: n)  // bottom ring
+        let round = Columns(segs)
+        for k in 0...segs {
+            let phi = round.angle(k), n = Vector3(cos(phi), 0, sin(phi))
+            b.vertex(Vector3(n.x * radius, hy, n.z * radius), normal: n, uv: round.uv(k, down: 0))
+            b.vertex(Vector3(n.x * radius, -hy, n.z * radius), normal: n, uv: round.uv(k, down: 1))
         }
-        for j in 0..<segs {
-            let top = UInt32(base + j * 2), bot = top + 1
+        for k in round.inOrder {
+            let top = UInt32(k * 2), bot = top + 1
             let topNext = top + 2, botNext = top + 3
             b.gridQuad(top, topNext, botNext, bot)
         }
         if caps {
-            // Top cap: a fan around a center vertex, normal +y. Wound so its
-            // triangles face the same way out of the solid as the wall's do:
-            // the two caps and the wall have to agree, or the surface has no
-            // consistent inside and anything reading the winding rather than
-            // the normals (a soft body's springs, a subdivision cage) sees a
-            // shape turned partly inside out.
-            let topCenter = b.addVertex(Vector3(0, hy, 0), normal: .unitY)
-            let topStart = b.nextIndex
-            for j in 0...segs {
-                let phi = Double(j) / Double(segs) * 2 * .pi
-                b.vertex(Vector3(cos(phi) * radius, hy, sin(phi) * radius), normal: .unitY)
-            }
-            for j in 0..<segs {
-                b.triangle(topCenter, topStart + UInt32(j) + 1, topStart + UInt32(j))
-            }
-            // Bottom cap: a fan, normal -y, wound the other way so it too faces
-            // out of the solid rather than into it.
-            let botCenter = b.addVertex(Vector3(0, -hy, 0), normal: -.unitY)
-            let botStart = b.nextIndex
-            for j in 0...segs {
-                let phi = Double(j) / Double(segs) * 2 * .pi
-                b.vertex(Vector3(cos(phi) * radius, -hy, sin(phi) * radius), normal: -.unitY)
-            }
-            for j in 0..<segs {
-                b.triangle(botCenter, botStart + UInt32(j), botStart + UInt32(j) + 1)
-            }
+            b.disk(y: hy, radius: radius, segments: segs, facingUp: true)
+            b.disk(y: -hy, radius: radius, segments: segs, facingUp: false)
         }
         return b.mesh(closed: caps)
     }
@@ -512,6 +505,11 @@ public extension Mesh {
     /// `segments` divisions around the ring, `sides` around the tube. A tube
     /// thicker than the ring's radius closes the hole, and the surface is then
     /// the outside alone, dimpled where it meets the axis.
+    ///
+    /// A picture goes once round the ring, its middle on the front (+z) and its
+    /// side edges meeting at the back, and once round the tube, its middle on the
+    /// outer side, its top half above, its upper and lower edges meeting on the
+    /// side that faces the hole.
     static func torus(radius: Double = 0.5, tube: Double = 0.2,
                       segments: Int = 48, sides: Int = 24) -> Mesh {
         let (segs, sds) = Mesh.held(segments, atLeast: 3, by: sides, atLeast: 3, of: "a torus")
@@ -522,22 +520,27 @@ public extension Mesh {
         let shut = tube > radius
         let reach = shut ? acos(-radius / tube) : .pi
         var b = Builder(vertices: (segs + 1) * (sds + 1), quads: segs * sds)
-        for i in 0...segs {
-            let a = Double(i) / Double(segs) * 2 * .pi
-            let ca = cos(a), sa = sin(a)
-            for j in 0...sds {
-                let t = shut ? (Double(j) / Double(sds) * 2 - 1) * reach : Double(j) / Double(sds) * 2 * .pi
+        // The places round the tube run from its inner side under and out and
+        // over, and back to it; `t` is counted from the outer side.
+        let round = Columns(segs), inner = shut ? 0 : (sds + 1) / 2
+        for k in 0...segs {
+            let a = round.angle(k), ca = cos(a), sa = sin(a)
+            for m in 0...sds {
+                let j = (inner + m) % sds
+                let t = shut ? (Double(m) / Double(sds) * 2 - 1) * reach : Double(j) / Double(sds) * 2 * .pi
                 let ct = cos(t), stt = sin(t)
                 let n = Vector3(ct * ca, stt, ct * sa)
-                let out = shut && (j == 0 || j == sds) ? 0 : radius + tube * ct
-                b.vertex(Vector3(out * ca, tube * stt, out * sa), normal: n)
+                let out = shut && (m == 0 || m == sds) ? 0 : radius + tube * ct
+                b.vertex(Vector3(out * ca, tube * stt, out * sa), normal: n,
+                         uv: round.uv(k, down: 1 - Double(m) / Double(sds)))
             }
         }
         let stride = sds + 1
-        for i in 0..<segs {
+        for k in round.inOrder {
             for j in 0..<sds {
-                let a = UInt32(i * stride + j)
-                let next = UInt32((i + 1) * stride + j)
+                let m = (j - inner + sds) % sds
+                let a = UInt32(k * stride + m)
+                let next = UInt32((k + 1) * stride + m)
                 b.gridQuad(a, a + 1, next + 1, next)
             }
         }
@@ -548,6 +551,8 @@ public extension Mesh {
     /// tapering to an apex at `+height/2`. `segments` divisions around; side normals
     /// follow the slanted wall, the base cap points down (−y). A negative `height`
     /// points the cone down.
+    ///
+    /// A picture lies on it as on a `cylinder`, drawn together toward the point.
     static func cone(radius: Double = 0.5, height: Double = 1, segments: Int = 32) -> Mesh {
         let segs = Mesh.held(segments, atLeast: 3, layers: 4, of: "a cone")
         let radius = abs(radius), pointsDown = height < 0, height = abs(height), hy = height / 2
@@ -556,28 +561,22 @@ public extension Mesh {
         func sideNormal(_ phi: Double) -> Vector3 {
             Vector3(height * cos(phi), radius, height * sin(phi)).direction(or: Vector3(cos(phi), 0, sin(phi)))
         }
-        for j in 0..<segs {
-            let p0 = Double(j) / Double(segs) * 2 * .pi
-            let p1 = Double(j + 1) / Double(segs) * 2 * .pi
+        let round = Columns(segs, upsideDown: pointsDown)
+        for k in round.inOrder {
+            let p0 = round.angle(k), p1 = Double(round.place(k) + 1) / Double(segs) * 2 * .pi
             let i = b.nextIndex
-            b.vertex(Vector3(cos(p0) * radius, -hy, sin(p0) * radius), normal: sideNormal(p0))
-            b.vertex(Vector3(cos(p1) * radius, -hy, sin(p1) * radius), normal: sideNormal(p1))
-            b.vertex(Vector3(0, hy, 0), normal: sideNormal((p0 + p1) / 2))
+            b.vertex(Vector3(cos(p0) * radius, -hy, sin(p0) * radius), normal: sideNormal(p0),
+                     uv: round.uv(k, down: 1))
+            b.vertex(Vector3(cos(p1) * radius, -hy, sin(p1) * radius), normal: sideNormal(p1),
+                     uv: round.uv(k + 1, down: 1))
+            b.vertex(Vector3(0, hy, 0), normal: sideNormal((p0 + p1) / 2),
+                     uv: (round.uv(k, down: 0) + round.uv(k + 1, down: 0)) / 2)
             // Wound out of the solid, matching the normals the sides already
             // carry, so the cone has a consistent inside for anything reading
             // its triangles rather than its normals.
             b.triangle(i, i + 2, i + 1)
         }
-        // Base cap: a fan, normal −y, wound out of the solid the same way.
-        let center = b.addVertex(Vector3(0, -hy, 0), normal: -.unitY)
-        let start = b.nextIndex
-        for j in 0...segs {
-            let phi = Double(j) / Double(segs) * 2 * .pi
-            b.vertex(Vector3(cos(phi) * radius, -hy, sin(phi) * radius), normal: -.unitY)
-        }
-        for j in 0..<segs {
-            b.triangle(center, start + UInt32(j), start + UInt32(j) + 1)
-        }
+        b.disk(y: -hy, radius: radius, segments: segs, facingUp: false)
         if pointsDown { b.turnOver() }
         return b.mesh(closed: true)
     }
@@ -598,44 +597,22 @@ public extension Mesh {
             Vector3(height * cos(phi), bottomRadius - topRadius, height * sin(phi))
                 .direction(or: Vector3(cos(phi), 0, sin(phi)))
         }
-        let base = 0
-        for j in 0...segs {
-            let phi = Double(j) / Double(segs) * 2 * .pi
-            let n = sideNormal(phi)
-            b.vertex(Vector3(cos(phi) * topRadius, hy, sin(phi) * topRadius), normal: n)
-            b.vertex(Vector3(cos(phi) * bottomRadius, -hy, sin(phi) * bottomRadius), normal: n)
+        let round = Columns(segs, upsideDown: pointsDown)
+        for k in 0...segs {
+            let phi = round.angle(k), n = sideNormal(phi)
+            b.vertex(Vector3(cos(phi) * topRadius, hy, sin(phi) * topRadius), normal: n, uv: round.uv(k, down: 0))
+            b.vertex(Vector3(cos(phi) * bottomRadius, -hy, sin(phi) * bottomRadius), normal: n, uv: round.uv(k, down: 1))
         }
-        for j in 0..<segs {
-            let top = UInt32(base + j * 2), bot = top + 1
+        for k in round.inOrder {
+            let top = UInt32(k * 2), bot = top + 1
             // A ring of no width is a point, and the half of the quad along it
             // has no area.
             if topRadius > 0 { b.triangle(top, top + 2, top + 3) }
             if bottomRadius > 0 { b.triangle(top, top + 3, bot) }
         }
-        // Caps only where a ring has width, wound out of the solid like the
-        // cylinder's, so the surface keeps a consistent inside.
-        if topRadius > 0 {
-            let center = b.addVertex(Vector3(0, hy, 0), normal: .unitY)
-            let start = b.nextIndex
-            for j in 0...segs {
-                let phi = Double(j) / Double(segs) * 2 * .pi
-                b.vertex(Vector3(cos(phi) * topRadius, hy, sin(phi) * topRadius), normal: .unitY)
-            }
-            for j in 0..<segs {
-                b.triangle(center, start + UInt32(j) + 1, start + UInt32(j))
-            }
-        }
-        if bottomRadius > 0 {
-            let center = b.addVertex(Vector3(0, -hy, 0), normal: -.unitY)
-            let start = b.nextIndex
-            for j in 0...segs {
-                let phi = Double(j) / Double(segs) * 2 * .pi
-                b.vertex(Vector3(cos(phi) * bottomRadius, -hy, sin(phi) * bottomRadius), normal: -.unitY)
-            }
-            for j in 0..<segs {
-                b.triangle(center, start + UInt32(j), start + UInt32(j) + 1)
-            }
-        }
+        // Caps only where a ring has width.
+        if topRadius > 0 { b.disk(y: hy, radius: topRadius, segments: segs, facingUp: true) }
+        if bottomRadius > 0 { b.disk(y: -hy, radius: bottomRadius, segments: segs, facingUp: false) }
         if pointsDown { b.turnOver() }
         return b.mesh(closed: true)
     }
@@ -643,6 +620,9 @@ public extension Mesh {
     /// A square-base pyramid centered at the origin, `width` (x) × `depth` (z) base
     /// at `-height/2` rising to an apex at `+height/2`. Faceted: four flat triangular
     /// sides plus a flat base. A negative `height` points the pyramid down.
+    ///
+    /// Each side shows the triangle a picture leaves between its lower corners
+    /// and the middle of its upper edge, and the base shows it whole.
     static func pyramid(width: Double = 1, depth: Double = 1, height: Double = 1) -> Mesh {
         let hx = abs(width) / 2, hz = abs(depth) / 2, hy = abs(height) / 2
         let apex = Vector3(0, hy, 0)
@@ -653,10 +633,14 @@ public extension Mesh {
         let overX = Vector3(hy * 2, hx, 0).direction(or: .unitX)
         let overZ = Vector3(0, hz, hy * 2).direction(or: .unitZ)
         var b = Builder()
-        b.triangle(c1, c0, apex, normal: Vector3(0, overZ.y, -overZ.z))
-        b.triangle(c2, c1, apex, normal: overX)
-        b.triangle(c3, c2, apex, normal: overZ)
-        b.triangle(c0, c3, apex, normal: Vector3(-overX.x, overX.y, 0))
+        // Each side from the corner under the left of its picture, which stands
+        // the other way up on a pyramid that will be turned over.
+        let cut = height < 0 ? [Vector2(1, 0), Vector2(0, 0), Vector2(0.5, 1)]
+                             : [Vector2(0, 1), Vector2(1, 1), Vector2(0.5, 0)]
+        b.triangle(c1, c0, apex, normal: Vector3(0, overZ.y, -overZ.z), uvs: cut)
+        b.triangle(c2, c1, apex, normal: overX, uvs: cut)
+        b.triangle(c3, c2, apex, normal: overZ, uvs: cut)
+        b.triangle(c0, c3, apex, normal: Vector3(-overX.x, overX.y, 0), uvs: cut)
         b.quad(c0, c1, c2, c3, normal: -.unitY)
         if height < 0 { b.turnOver() }
         return b.mesh(closed: true)
@@ -665,9 +649,12 @@ public extension Mesh {
     /// A helix (coiled tube, like a spring), its axis along y. `turns` full coils
     /// over `height` world units; `radius` is the coil radius and `tube` the tube's
     /// own radius. `segments` samples the path, `sides` the tube cross-section.
+    /// Its two ends are closed with flat disks; `capped: false` leaves them open,
+    /// the coil of a pipe. A picture lies on it as on any `tube(along:)`.
     static func helix(radius: Double = 0.5, tube: Double = 0.12, turns: Double = 3,
-                      height: Double = 1, segments: Int = 240, sides: Int = 12) -> Mesh {
-        let n = Mesh.held(segments, atLeast: 8, layers: 4, of: "a helix")
+                      height: Double = 1, segments: Int = 240, sides: Int = 12,
+                      capped: Bool = true) -> Mesh {
+        let n = Mesh.held(segments, atLeast: 8, layers: 5, of: "a helix")
         let total = turns * 2 * .pi
         var path: [Vector3] = []
         path.reserveCapacity(n + 1)
@@ -676,11 +663,14 @@ public extension Mesh {
             let a = f * total
             path.append(Vector3(cos(a) * radius, (f - 0.5) * height, sin(a) * radius))
         }
+        // Whole turns with no rise end where they began, to the last bit.
+        if height == 0, turns != 0, turns == turns.rounded() { path[n] = path[0] }
         // The way the coil runs at its two ends, from the curve itself: read
         // from the first step it would lean half a step's turn inward, and the
         // end rings with it.
         func runs(_ a: Double) -> Vector3 { Vector3(-sin(a) * radius * total, height, cos(a) * radius * total) }
-        return Mesh.tube(along: path, radius: tube, sides: sides, closed: false, ends: (runs(0), runs(total)))
+        return Mesh.tube(along: path, radius: tube, sides: sides, closed: false, capped: capped,
+                         ends: (runs(0), runs(total)))
     }
 
     /// A regular icosahedron (20 triangular faces) centered at the origin, its
@@ -781,6 +771,10 @@ public extension Mesh {
     /// axis along y. `height` is the length of the straight cylindrical section
     /// (total height is `height + 2·radius`). `segments` divisions around, `rings`
     /// latitude bands per hemisphere. Normals are radial from the nearer cap center.
+    ///
+    /// A picture goes round it as round a `sphere` and runs from the top to the
+    /// bottom by the distance walked over the surface, so the straight part and
+    /// the two ends show it at one scale.
     static func capsule(radius: Double = 0.4, height: Double = 0.8,
                         segments: Int = 32, rings: Int = 8) -> Mesh {
         let radius = abs(radius), hy = abs(height) / 2
@@ -791,19 +785,22 @@ public extension Mesh {
         var rowOffsets: [(theta: Double, yOffset: Double)] = []
         for i in 0...rng { rowOffsets.append((Double(i) / Double(rng) * .pi / 2, hy)) }
         for i in 0...rng { rowOffsets.append((.pi / 2 + Double(i) / Double(rng) * .pi / 2, -hy)) }
-        for row in rowOffsets {
+        let round = Columns(segs), overall = .pi * radius + hy * 2
+        for (i, row) in rowOffsets.enumerated() {
             let st = sin(row.theta), ct = cos(row.theta)
-            for j in 0...segs {
-                let phi = Double(j) / Double(segs) * 2 * .pi
-                let n = Vector3(st * cos(phi), ct, st * sin(phi))
-                b.vertex(Vector3(n.x * radius, n.y * radius + row.yOffset, n.z * radius), normal: n)
+            let walked = row.theta * radius + (hy - row.yOffset)
+            let down = overall > 0 ? walked / overall : Double(i) / Double(rowOffsets.count - 1)
+            for k in 0...segs {
+                let phi = round.angle(k), n = Vector3(st * cos(phi), ct, st * sin(phi))
+                b.vertex(Vector3(n.x * radius, n.y * radius + row.yOffset, n.z * radius), normal: n,
+                         uv: round.uv(k, down: down))
             }
         }
-        let stride = segs + 1
+        let stride = segs + 1, order = round.inOrder
         for i in 0..<(rowOffsets.count - 1) {
-            for j in 0..<segs {
-                let a = UInt32(i * stride + j)
-                let down = UInt32((i + 1) * stride + j)
+            for k in order {
+                let a = UInt32(i * stride + k)
+                let down = UInt32((i + 1) * stride + k)
                 b.gridQuad(a, a + 1, down + 1, down)
             }
         }
@@ -816,6 +813,11 @@ public extension Mesh {
     /// the rounding along its two edges a quarter of its lines or more, at even
     /// turns, and the flat between them the rest, so a long box with a small radius
     /// rounds as smoothly as a cube.
+    ///
+    /// A picture sits on each face the way it sits on a `box`, measured over the
+    /// surface along the middle of the face, so it runs on round each edge at the
+    /// same scale and meets the next face's halfway. Toward a corner, where the
+    /// surface closes in both ways, it draws together.
     static func roundedBox(width: Double = 1, height: Double = 1, depth: Double = 1,
                            radius: Double = 0.15, segments: Int = 20) -> Mesh {
         let hx = abs(width) / 2, hy = abs(height) / 2, hz = abs(depth) / 2
@@ -826,7 +828,12 @@ public extension Mesh {
         /// over, and how far the surface leans there toward the face's edge,
         /// as a slope (0 on the flat, 1 at the edge, where the next face leans
         /// back as far to meet it).
-        struct Line { let core: Double; let lean: Double }
+        struct Line {
+            let core: Double, lean: Double
+            /// How far along the face the line stands, 0 to 1 by the length walked
+            /// along the middle of it.
+            var across = 0.5
+        }
         func lines(_ half: Double) -> [Line] {
             let flat = half - r
             guard r > 0 else {
@@ -848,18 +855,33 @@ public extension Mesh {
                 return Line(core: (Double(i - round) / Double(span) * 2 - 1) * flat, lean: 0)
             }
         }
-        let alongX = lines(hx), alongY = lines(hy), alongZ = lines(hz)
+        func measured(_ half: Double) -> [Line] {
+            let reach = half - r + r * .pi / 4
+            return lines(half).enumerated().map { i, line in
+                let walked = line.core + r * atan(line.lean)
+                let even = Double(i) / Double(segs), share = (walked / reach + 1) / 2
+                return Line(core: line.core, lean: line.lean, across: share.isFinite ? share : even)
+            }
+        }
+        let alongX = measured(hx), alongY = measured(hy), alongZ = measured(hz)
         var b = Builder(vertices: 6 * (segs + 1) * (segs + 1), quads: 6 * segs * segs)
         // Each face: a (segs+1)² grid over the two tangent axes, pushed out from the
         // inset core. `axis` is the face's outward unit, `uAxis`/`vAxis` span it.
         // The two span axes are listed so that `uAxis × vAxis` is the face's own
         // outward direction, which is what makes every quad below come out wound
         // the same way round the solid; listed the other way, half the faces
-        // wind inward and the box has no consistent inside.
-        let faces: [(axis: Vector3, uAxis: Vector3, vAxis: Vector3, out: Double, u: [Line], v: [Line])] = [
-            (.unitX, .unitY, .unitZ, hx, alongY, alongZ), (-.unitX, .unitZ, .unitY, hx, alongZ, alongY),
-            (.unitY, .unitZ, .unitX, hy, alongZ, alongX), (-.unitY, .unitX, .unitZ, hy, alongX, alongZ),
-            (.unitZ, .unitX, .unitY, hz, alongX, alongY), (-.unitZ, .unitY, .unitX, hz, alongY, alongX),
+        // wind inward and the box has no consistent inside. `picture` is the uv
+        // at a place `u` and `v` along those two axes: right and up on the side
+        // it shows from outside.
+        typealias Face = (axis: Vector3, uAxis: Vector3, vAxis: Vector3, out: Double, u: [Line], v: [Line],
+                          picture: (Double, Double) -> Vector2)
+        let faces: [Face] = [
+            (.unitX, .unitY, .unitZ, hx, alongY, alongZ, { y, z in Vector2(1 - z, 1 - y) }),
+            (-.unitX, .unitZ, .unitY, hx, alongZ, alongY, { z, y in Vector2(z, 1 - y) }),
+            (.unitY, .unitZ, .unitX, hy, alongZ, alongX, { z, x in Vector2(x, z) }),
+            (-.unitY, .unitX, .unitZ, hy, alongX, alongZ, { x, z in Vector2(x, 1 - z) }),
+            (.unitZ, .unitX, .unitY, hz, alongX, alongY, { x, y in Vector2(x, 1 - y) }),
+            (-.unitZ, .unitY, .unitX, hz, alongY, alongX, { y, x in Vector2(1 - x, 1 - y) }),
         ]
         for face in faces {
             let base = b.nextIndex
@@ -867,7 +889,8 @@ public extension Mesh {
             for v in face.v {
                 for u in face.u {
                     let n = (face.axis + face.uAxis * u.lean + face.vAxis * v.lean).normalized
-                    b.vertex(center + face.uAxis * u.core + face.vAxis * v.core + n * r, normal: n)
+                    b.vertex(center + face.uAxis * u.core + face.vAxis * v.core + n * r, normal: n,
+                             uv: face.picture(u.across, v.across))
                 }
             }
             let stride = segs + 1
@@ -889,7 +912,10 @@ public extension Mesh {
 
     /// A geodesic sphere built by subdividing an icosahedron `subdivisions` times and
     /// projecting onto a sphere of `radius` — evenly sized triangles with no pole
-    /// pinching (unlike the UV `sphere`). Smooth (radial) normals. Each
+    /// pinching (unlike the UV `sphere`). Smooth (radial) normals. It is the one
+    /// solid that carries no texture coordinates, since its triangles have no
+    /// rows for a picture to lie along: put a picture on a `sphere`, or use
+    /// `triplanarTextured(_:)`. Each
     /// subdivision is four times the triangles, so the count is held at 8, which
     /// is over a million of them.
     static func icosphere(radius: Double = 0.5, subdivisions: Int = 2) -> Mesh {
@@ -911,7 +937,7 @@ public extension Mesh {
             tris = next
         }
         let radius = abs(radius)
-        var b = Builder(vertices: tris.count * 3, quads: tris.count / 2)
+        var b = Builder(vertices: tris.count * 3, quads: tris.count / 2, pictured: false)
         for t in tris {
             let i = b.nextIndex
             b.vertex(t.0 * radius, normal: t.0)
@@ -924,7 +950,8 @@ public extension Mesh {
 
     /// A Möbius strip — a band with a half-twist, the classic one-sided surface.
     /// `radius` is the loop radius, `width` the band's width. `segments` around the
-    /// loop, `sides` across the band.
+    /// loop, `sides` across the band. A picture runs once round the loop, its
+    /// height across the band, and meets itself turned over, as the band does.
     static func mobius(radius: Double = 0.5, width: Double = 0.3,
                        segments: Int = 140, sides: Int = 12) -> Mesh {
         Mesh.twistedSurface(uSteps: segments, vSteps: sides, vClosed: false) { uu, vv in
@@ -937,6 +964,7 @@ public extension Mesh {
 
     /// A Klein bottle (the figure-8 immersion) centered at the origin — a closed,
     /// one-sided surface. `scale` sizes it; `segments`/`sides` set the grid density.
+    /// A picture runs once round the loop and once round the tube.
     static func klein(scale: Double = 0.22, segments: Int = 100, sides: Int = 40) -> Mesh {
         Mesh.twistedSurface(uSteps: segments, vSteps: sides, vClosed: true) { uu, vv in
             let u = uu * 2 * .pi, v = vv * 2 * .pi, half = uu * .pi
@@ -951,6 +979,7 @@ public extension Mesh {
     /// A superellipsoid centered at the origin: a sphere (`e1 = e2 = 1`) that morphs
     /// toward a box (`e → 0`) or an octahedron (`e → 2`) as the exponents change.
     /// `e1` shapes it pole-to-pole, `e2` around the equator. A generative-art toy.
+    /// A picture wraps it as it wraps a `sphere`.
     static func superellipsoid(radius: Double = 0.5, e1: Double = 0.5, e2: Double = 0.5,
                                segments: Int = 64, rings: Int = 32) -> Mesh {
         func sp(_ base: Double, _ e: Double) -> Double {
@@ -967,7 +996,8 @@ public extension Mesh {
     /// parameters sweep through an enormous range of organic, star, and flower-like
     /// forms. `m` sets the symmetry (lobe count); `n1`/`n2`/`n3` shape the lobes.
     /// `m = 0, n* = 1` is a sphere. The same superformula shapes both latitude and
-    /// longitude. Great driven by `time` or a `@Param`.
+    /// longitude. Great driven by `time` or a `@Param`. A picture wraps it as it
+    /// wraps a `sphere`.
     static func supershape(radius: Double = 0.5, m: Double = 7, n1: Double = 0.2,
                            n2: Double = 1.7, n3: Double = 1.7,
                            segments: Int = 120, rings: Int = 60) -> Mesh {
@@ -1003,16 +1033,28 @@ public extension Mesh {
     /// square stays square and a disk's side reads round. The bridge from
     /// Ollin's 2D vector geometry (`Path`, the shape booleans, the `Profile`
     /// helpers) into 3D.
+    ///
+    /// A picture lies on it as on a `sweep` along z. Each face shows it stretched
+    /// to the shape's bounds, the right way round from outside, with the shape's
+    /// +y at the picture's top. The walls carry it once round each outline by
+    /// walked length, its upper edge at the back.
     static func extrude(_ shape: Shape, depth: Double = 0.5) -> Mesh {
+        extrude(shape, depth: depth, picture: nil)
+    }
+
+    /// The extrusion with its two faces' picture laid over the bounds `picture`
+    /// rather than the shape's own, for a shape that is one part of a larger one.
+    internal static func extrude(_ shape: Shape, depth: Double, picture: CapMap?) -> Mesh {
         let hz = abs(depth) / 2
         var b = Builder()
         let (walls, tris) = shape.walls()
+        let box = picture ?? CapMap(tris)
         // Front (+z) and back (−z) caps from the triangulated fill.
         var k = 0
         while k + 2 < tris.count {
             let a = tris[k], bb = tris[k + 1], c = tris[k + 2]
-            b.triangleFlatZ(a, bb, c, z: hz, normal: .unitZ)
-            b.triangleFlatZ(a, c, bb, z: -hz, normal: -.unitZ)
+            b.triangleFlatZ(a, bb, c, z: hz, normal: .unitZ, picture: box)
+            b.triangleFlatZ(a, c, bb, z: -hz, normal: -.unitZ, picture: box)
             k += 3
         }
         // Side walls along each closed contour, which runs with the fill on its
@@ -1027,12 +1069,19 @@ public extension Mesh {
                 guard !Shape.turnsSharply(edges[(i - 1 + m) % m], edges[i]) else { return nil }
                 return outward((points[(i + 1) % m] - points[(i - 1 + m) % m]).normalized)
             }
+            let around = points.indices.reduce(0) { $0 + (points[($1 + 1) % m] - points[$1]).length }
+            var walked = 0.0
             for e in 0..<m {
                 let p0 = points[e], p1 = points[(e + 1) % m], n = outward(edges[e])
                 let n0 = shared(e) ?? n, n1 = shared((e + 1) % m) ?? n
+                let u0 = 1 - walked / around
+                walked += (p1 - p0).length
+                let u1 = e == m - 1 ? 0 : 1 - walked / around
                 let i = b.nextIndex
-                b.vertex(Vector3(p0.x, p0.y, hz), normal: n0); b.vertex(Vector3(p1.x, p1.y, hz), normal: n1)
-                b.vertex(Vector3(p1.x, p1.y, -hz), normal: n1); b.vertex(Vector3(p0.x, p0.y, -hz), normal: n0)
+                b.vertex(Vector3(p0.x, p0.y, hz), normal: n0, uv: Vector2(u0, 1))
+                b.vertex(Vector3(p1.x, p1.y, hz), normal: n1, uv: Vector2(u1, 1))
+                b.vertex(Vector3(p1.x, p1.y, -hz), normal: n1, uv: Vector2(u1, 0))
+                b.vertex(Vector3(p0.x, p0.y, -hz), normal: n0, uv: Vector2(u0, 0))
                 b.gridQuad(i, i + 3, i + 2, i + 1)
             }
         }
@@ -1051,6 +1100,9 @@ public extension Mesh {
     /// flat and a ball is round; a point listed twice keeps its edge hard however
     /// gentle the turn. Where the profile ends on the axis the surface closes
     /// there, and a profile that ends where it began closes into a ring.
+    ///
+    /// A picture goes round it as round a `cylinder`, and along the profile by
+    /// walked length, from the end that is the top of the outside.
     static func lathe(_ silhouette: [Vector2], segments: Int = 48) -> Mesh {
         var points = silhouette.filter { $0.x.isFinite && $0.y.isFinite }
         guard points.count >= 2 else { return Mesh(positions: [], indices: []) }
@@ -1063,12 +1115,14 @@ public extension Mesh {
 
         // The profile as rows: a point, the side it faces, and whether the
         // surface runs on from it to the next row. A hard corner is two rows.
-        var rows: [(point: Vector2, normal: Vector2, runsOn: Bool)] = []
+        var rows: [(point: Vector2, normal: Vector2, runsOn: Bool, walked: Double)] = []
+        var walked = 0.0
         func facing(_ d: Vector2) -> Vector2 { d.lengthSquared > 0 ? Vector2(d.y, -d.x) : Vector2(1, 0) }
         for j in 0...last {
             let before = j > 0 ? edges[j - 1] : (ring ? edges[last - 1] : .zero)
             let after = j < last ? edges[j] : (ring ? edges[0] : .zero)
             let p = points[j]
+            if j > 0 { walked += (p - points[j - 1]).length }
             if before == .zero || after == .zero {
                 let d = after == .zero ? before : after
                 // On the axis the surface meets its own other side. Where the two
@@ -1076,13 +1130,13 @@ public extension Mesh {
                 // along the axis.
                 let onAxis = abs(p.x) <= near && (j == 0 || j == last)
                 let round = onAxis && d.x != 0 && !Shape.turnsSharply(d, Vector2(d.x, -d.y))
-                rows.append((p, round ? Vector2(0, d.x > 0 ? -1 : 1) : facing(d), j < last && edges[j] != .zero))
+                rows.append((p, round ? Vector2(0, d.x > 0 ? -1 : 1) : facing(d), j < last && edges[j] != .zero, walked))
             } else if Shape.turnsSharply(before, after) {
-                if j > 0 { rows.append((p, facing(before), false)) }
-                if j < last { rows.append((p, facing(after), true)) }
+                if j > 0 { rows.append((p, facing(before), false, walked)) }
+                if j < last { rows.append((p, facing(after), true, walked)) }
             } else {
                 let next = points[j < last ? j + 1 : 1], previous = points[j > 0 ? j - 1 : last - 1]
-                rows.append((p, facing((next - previous).normalized), j < last))
+                rows.append((p, facing((next - previous).normalized), j < last, walked))
             }
         }
         // Listed upward the surface faces away from the axis. What the profile
@@ -1100,17 +1154,19 @@ public extension Mesh {
         let count = rows.count
         let segs = Mesh.held(segments, atLeast: 3, layers: count, of: "a lathe")
         var b = Builder(vertices: (segs + 1) * count, quads: segs * (count - 1))
-        for i in 0...segs {
-            let phi = Double(i) / Double(segs) * 2 * .pi
-            let c = cos(phi), s = sin(phi)
+        let round = Columns(segs)
+        for k in 0...segs {
+            let phi = round.angle(k), c = cos(phi), s = sin(phi)
             for row in rows {
                 let p = row.point, n = turned ? -row.normal : row.normal
-                b.vertex(Vector3(p.x * c, p.y, p.x * s), normal: Vector3(n.x * c, n.y, n.x * s))
+                let along = walked > 0 ? row.walked / walked : 0
+                b.vertex(Vector3(p.x * c, p.y, p.x * s), normal: Vector3(n.x * c, n.y, n.x * s),
+                         uv: round.uv(k, down: turned ? along : 1 - along))
             }
         }
-        for i in 0..<segs {
+        for k in round.inOrder {
             for j in 0..<(count - 1) where rows[j].runsOn {
-                let a = UInt32(i * count + j), down = UInt32((i + 1) * count + j)
+                let a = UInt32(k * count + j), down = UInt32((k + 1) * count + j)
                 if turned {
                     b.gridQuad(a, down, down + 1, a + 1)
                 } else {
@@ -1181,16 +1237,22 @@ extension Mesh {
     /// along the curve; `closed` joins the last ring back to the first and
     /// unwinds the loop's leftover turn so there's no seam. Where the path turns
     /// a corner sharper than 30° the two legs meet in a miter and keep their
-    /// width and their edge. For any other cross-section, or one that turns or
-    /// tapers on the way, see `sweep(_:along:scale:twist:capped:)`.
+    /// width and their edge. An open path's two ends are closed with flat disks;
+    /// `capped: false` leaves them open, for a pipe to look into. For any other
+    /// cross-section, or one that turns or tapers on the way, see
+    /// `sweep(_:along:scale:twist:capped:)`.
+    ///
+    /// A picture goes once round the tube, and once along the path from its start,
+    /// at the picture's top, to its end. Each flat end shows it whole, cut to the
+    /// disk, the way up a capped sweep shows it.
     public static func tube(along path: [Vector3], radius: Double = 0.1,
-                            sides: Int = 12, closed: Bool = false) -> Mesh {
-        tube(along: path, radius: radius, sides: sides, closed: closed, ends: nil)
+                            sides: Int = 12, closed: Bool = false, capped: Bool = true) -> Mesh {
+        tube(along: path, radius: radius, sides: sides, closed: closed, capped: capped, ends: nil)
     }
 
     /// The tube, with the way the path runs at its two `ends` when the caller
     /// knows it better than the points say.
-    static func tube(along path: [Vector3], radius: Double, sides: Int, closed: Bool,
+    static func tube(along path: [Vector3], radius: Double, sides: Int, closed: Bool, capped: Bool,
                      ends: (Vector3, Vector3)?) -> Mesh {
         let radius = abs(radius)
         guard path.count >= 2 else { return Mesh(positions: [], indices: []) }
@@ -1201,31 +1263,54 @@ extension Mesh {
             let up = abs(tangent.dot(.unitY)) > 0.99 ? Vector3.unitX : .unitY
             return tangent.cross(up).normalized
         })
-        // A closed tube runs back to its own first ring, unless a corner stands
-        // there, which needs a ring for each side.
+        // A closed tube's last ring lies on its first, so a picture's lower edge
+        // can meet its upper one.
         var rings = curve.rings()
         rings = curve.leaned(rings, reach: [Double](repeating: radius, count: rings.count))
-        let sds = Mesh.held(sides, atLeast: 3, layers: rings.count, of: "a tube")
-        let wraps = closed && rings.count > 1 && !rings[0].opens
-        if wraps { rings.removeLast() }
+        // A tube of no width has no ends to close.
+        let ends = !closed && capped && radius > 0 ? 2 : 0
+        let sds = Mesh.held(sides, atLeast: 3, layers: rings.count + ends, of: "a tube")
 
-        var b = Builder(vertices: rings.count * (sds + 1), quads: rings.count * sds)
+        var b = Builder(vertices: (rings.count + ends) * (sds + 1), quads: rings.count * sds)
         let stride = sds + 1
+        let around = (0...sds).map { j -> Vector2 in
+            let phi = Double(j) / Double(sds) * 2 * .pi
+            return Vector2(cos(phi), sin(phi))
+        }
         for ring in rings {
-            for j in 0...sds {
-                let phi = Double(j) / Double(sds) * 2 * .pi
-                let dir = Vector2(cos(phi), sin(phi))
-                b.vertex(ring.place(dir * radius), normal: ring.leg.normal * dir.x + ring.leg.binormal * dir.y)
+            for (j, dir) in around.enumerated() {
+                b.vertex(ring.place(dir * radius), normal: ring.leg.normal * dir.x + ring.leg.binormal * dir.y,
+                         uv: Vector2(1 - Double(j) / Double(sds), ring.fraction))
             }
         }
-        for i in 0..<(wraps ? rings.count : rings.count - 1) where !rings[i].closes {
-            let a0 = i * stride, a1 = ((i + 1) % rings.count) * stride
+        for i in 0..<(rings.count - 1) where !rings[i].closes {
+            let a0 = i * stride, a1 = (i + 1) * stride
             for j in 0..<sds {
                 b.gridQuad(UInt32(a0 + j), UInt32(a0 + j + 1),
                            UInt32(a1 + j + 1), UInt32(a1 + j))
             }
         }
-        return b.mesh(closed: closed)
+        guard !closed else { return b.mesh(closed: true) }
+        // An open path that comes back to its start the way it set out has joined
+        // itself, its last ring on its first or some sides further round, and a
+        // disk on each side of the join would be a wall across it.
+        let first = rings[0], last = rings[rings.count - 1]
+        let begins = around.dropLast().map { first.place($0 * radius) }
+        let finishes = around.dropLast().map { last.place($0 * radius) }
+        let near = min(radius, curve.length) * 1e-9
+        let joined = curve.length > 0 && begins.indices.contains { turned in
+            finishes.indices.allSatisfy { (begins[($0 + turned) % sds] - finishes[$0]).length <= near }
+        }
+        guard !joined else { return b.mesh(closed: true) }
+        if ends > 0 {
+            // The rings start on one side of the path and a sweep's shape on
+            // another, so the picture on a disk is turned by the angle between.
+            let start = curve.frames[0], upright = Curve3D.uprightNormal(start.tangent)
+            let right = Vector2(upright.dot(start.normal), upright.dot(start.binormal))
+            b.disk(on: first, radius: radius, around: around.dropLast(), right: right, facingOn: false)
+            b.disk(on: last, radius: radius, around: around.dropLast(), right: right, facingOn: true)
+        }
+        return b.mesh(closed: capped)
     }
 
     /// Rotate `v` around a unit `axis` by `angle` radians (Rodrigues' formula).
@@ -1242,14 +1327,16 @@ extension Mesh {
     /// Normals are central differences, read past either end of `u` through the
     /// turn. The last row is its own, not the first one again: the two lie in one
     /// place and face opposite ways, as a surface with one side must somewhere.
+    /// Across a closed band the last column is the first one again, where a
+    /// picture's upper and lower edges meet.
     static func twistedSurface(uSteps: Int, vSteps: Int, vClosed: Bool,
                                _ f: (Double, Double) -> Vector3) -> Mesh {
         let (uN, vN) = Mesh.held(uSteps, atLeast: 3, by: vSteps, atLeast: 2, of: "a surface")
-        let uCount = uN + 1, vCount = vClosed ? vN : vN + 1
+        let uCount = uN + 1, vCount = vN + 1
         var pos = [Vector3](repeating: .zero, count: uCount * vCount)
         for i in 0..<uCount {
             let u = Double(i) / Double(uN)
-            for j in 0..<vCount { pos[i * vCount + j] = f(u, Double(j) / Double(vN)) }
+            for j in 0..<vCount { pos[i * vCount + j] = f(u, Double(vClosed ? j % vN : j) / Double(vN)) }
         }
         func at(_ i: Int, _ j: Int) -> Vector3 {
             let over = i < 0 || i > uN
@@ -1267,14 +1354,14 @@ extension Mesh {
                 // along +v and then +u, so this is the direction their own
                 // winding faces. Taking the other order shades every surface
                 // built here from the side the light is not on.
-                b.vertex(pos[i * vCount + j], normal: dv.cross(du).direction(or: .unitY))
+                b.vertex(pos[i * vCount + j], normal: dv.cross(du).direction(or: .unitY),
+                         uv: Vector2(Double(i) / Double(uN), Double(j) / Double(vN)))
             }
         }
         for i in 0..<uN {
             for j in 0..<vN {
-                let j1 = vClosed ? (j + 1) % vCount : j + 1
-                b.gridQuad(UInt32(i * vCount + j), UInt32(i * vCount + j1),
-                           UInt32((i + 1) * vCount + j1), UInt32((i + 1) * vCount + j))
+                b.gridQuad(UInt32(i * vCount + j), UInt32(i * vCount + j + 1),
+                           UInt32((i + 1) * vCount + j + 1), UInt32((i + 1) * vCount + j))
             }
         }
         return b.mesh(closed: false)
@@ -1299,12 +1386,15 @@ extension Mesh {
         func at(_ i: Int, _ j: Int) -> Vector3 {
             Vector3(plan[i].x * profile[j].x, profile[j].y * radius, plan[i].y * profile[j].x)
         }
-        var b = Builder(vertices: segs * rows, quads: segs * rng)
-        for i in 0..<segs {
-            let next = (i + 1) % segs, previous = (i - 1 + segs) % segs
+        var b = Builder(vertices: (segs + 1) * rows, quads: segs * rng)
+        // The first longitude looks along -x, half a turn from the other solids'.
+        let round = Columns(segs, from: -.pi)
+        for k in 0...segs {
+            let i = round.place(k), next = (i + 1) % segs, previous = (i - 1 + segs) % segs
             for j in 0..<rows {
+                let uv = round.uv(k, down: 1 - Double(j) / Double(rng))
                 guard j > 0, j < rng else {
-                    b.vertex(at(i, j), normal: j == 0 ? -.unitY : .unitY)
+                    b.vertex(at(i, j), normal: j == 0 ? -.unitY : .unitY, uv: uv)
                     continue
                 }
                 let face = (at(i, j + 1) - at(i, j - 1)).cross(at(next, j) - at(previous, j))
@@ -1312,14 +1402,13 @@ extension Mesh {
                 // difference to read, and the ball's own direction stands in.
                 let ball = Vector3(cos(longitudes[i]) * cos(latitudes[j]), sin(latitudes[j]),
                                    sin(longitudes[i]) * cos(latitudes[j]))
-                b.vertex(at(i, j), normal: face.direction(or: ball))
+                b.vertex(at(i, j), normal: face.direction(or: ball), uv: uv)
             }
         }
-        for i in 0..<segs {
-            let next = (i + 1) % segs
+        for k in round.inOrder {
             for j in 0..<rng {
-                b.gridQuad(UInt32(i * rows + j), UInt32(i * rows + j + 1),
-                           UInt32(next * rows + j + 1), UInt32(next * rows + j))
+                b.gridQuad(UInt32(k * rows + j), UInt32(k * rows + j + 1),
+                           UInt32((k + 1) * rows + j + 1), UInt32((k + 1) * rows + j))
             }
         }
         return b.mesh(closed: true)
@@ -1390,6 +1479,51 @@ extension Mesh {
 
 // MARK: - Builder (internal — accumulates a generator's geometry)
 
+/// The columns of a solid turned about y, in the order a picture goes round it:
+/// from the back by +x and the front to -x and the back again, the first and the
+/// last of them standing in one place.
+///
+/// The solid's own columns are counted from `from` (an angle from +x toward +z)
+/// whatever the picture does, so a prism of few sides stands the way its count
+/// says, and the picture starts on the column nearest the back. A count that is
+/// not a multiple of four has no column right at the back, and its picture sits
+/// up to half a side round, each side keeping an even share of it.
+private struct Columns {
+    let count: Int
+    let from: Double
+    /// Whether the solid is laid upside down, to be turned over about x once it
+    /// is built: its back is then +z, and the picture stands the other way up.
+    let upsideDown: Bool
+    /// The column the picture starts on.
+    let first: Int
+
+    init(_ count: Int, from: Double = 0, upsideDown: Bool = false) {
+        self.count = count
+        self.from = from
+        self.upsideDown = upsideDown
+        let back = (upsideDown ? 0.5 : 1.5) * .pi - from
+        first = Int((back / (2 * .pi) * Double(count)).rounded()) % count
+    }
+
+    /// The solid's own column under the picture's `k`th.
+    func place(_ k: Int) -> Int { (first + k) % count }
+
+    /// The angle of the picture's `k`th column, from +x toward +z.
+    func angle(_ k: Int) -> Double { Double(place(k)) / Double(count) * 2 * .pi + from }
+
+    /// The uv on the picture's `k`th column, `down` of the way from the solid's
+    /// upper end to its lower one.
+    func uv(_ k: Int, down: Double) -> Vector2 {
+        let along = Double(k) / Double(count)
+        return upsideDown ? Vector2(along, 1 - down) : Vector2(1 - along, down)
+    }
+
+    /// The picture's columns in the solid's own order, which is the order its
+    /// faces are listed in. Nothing culls back faces, so a see-through solid
+    /// blends its faces in that order, and the picture has no say in it.
+    var inOrder: [Int] { (0..<count).map { ($0 - first + count) % count } }
+}
+
 private struct Builder {
     var positions: [Vector3] = []
     var normals: [Vector3] = []
@@ -1402,10 +1536,11 @@ private struct Builder {
     init() {}
 
     /// A builder with room for a grid of known size, so its arrays never move
-    /// while they fill.
-    init(vertices: Int, quads: Int) {
+    /// while they fill. `pictured` is whether its vertices carry uvs.
+    init(vertices: Int, quads: Int, pictured: Bool = true) {
         positions.reserveCapacity(vertices)
         normals.reserveCapacity(vertices)
+        if pictured { uvs.reserveCapacity(vertices) }
         indices.reserveCapacity(quads * 6)
     }
 
@@ -1418,20 +1553,48 @@ private struct Builder {
     }
 
     /// Append a vertex carrying a texture coordinate. Use it for *every* vertex of
-    /// a generator that emits UVs (sphere, plane), so `uvs` stays aligned with
-    /// `positions`.
+    /// a generator that emits UVs, so `uvs` stays aligned with `positions`.
     mutating func vertex(_ p: Vector3, normal: Vector3, uv: Vector2) {
         positions.append(p)
         normals.append(normal)
         uvs.append(uv)
     }
 
-    /// Append a vertex and return its index.
-    @discardableResult
-    mutating func addVertex(_ p: Vector3, normal: Vector3) -> UInt32 {
-        let i = nextIndex
-        vertex(p, normal: normal)
-        return i
+    /// Append a flat disk square to y, a fan round its center that shows a picture
+    /// whole, cut to the circle: the upper edge at the back (-z) on a disk facing
+    /// up and at the front on one facing down. Each is wound to face out of the
+    /// solid, as the wall between them is, since a surface whose parts disagree
+    /// has no consistent inside for anything that reads the winding rather than
+    /// the normals (a soft body's springs, a subdivision cage).
+    mutating func disk(y: Double, radius: Double, segments: Int, facingUp: Bool) {
+        let normal: Vector3 = facingUp ? .unitY : -.unitY, center = nextIndex
+        vertex(Vector3(0, y, 0), normal: normal, uv: Vector2(0.5, 0.5))
+        for j in 0...segments {
+            let phi = Double(j) / Double(segments) * 2 * .pi, c = cos(phi), s = sin(phi)
+            vertex(Vector3(c * radius, y, s * radius), normal: normal,
+                   uv: Vector2(0.5 + c / 2, 0.5 + (facingUp ? s : -s) / 2))
+        }
+        for j in 1...UInt32(segments) {
+            if facingUp { triangle(center, center + j + 1, center + j) } else { triangle(center, center + j, center + j + 1) }
+        }
+    }
+
+    /// Append the flat disk that closes a tube at `ring`, `around` the directions
+    /// its sides stand in. `facingOn` is the end the path arrives at, whose disk
+    /// faces on along it and has the picture's right side toward `right`; seen on
+    /// the other end, that is its left.
+    mutating func disk(on ring: Curve3D.Ring, radius: Double, around: ArraySlice<Vector2>, right: Vector2, facingOn: Bool) {
+        let normal = facingOn ? ring.frame.tangent : -ring.frame.tangent, center = nextIndex
+        vertex(ring.frame.position, normal: normal, uv: Vector2(0.5, 0.5))
+        for dir in around {
+            vertex(ring.place(dir * radius), normal: normal,
+                   uv: Vector2(0.5 + (facingOn ? 0.5 : -0.5) * dir.dot(right), 0.5 - right.cross(dir) / 2))
+        }
+        let count = UInt32(around.count)
+        for j in 0..<count {
+            let here = center + 1 + j, next = center + 1 + (j + 1) % count
+            if facingOn { triangle(center, here, next) } else { triangle(center, next, here) }
+        }
     }
 
     mutating func triangle(_ a: UInt32, _ b: UInt32, _ c: UInt32) {
@@ -1439,20 +1602,24 @@ private struct Builder {
     }
 
     /// Append a triangle from three 2D points placed at depth `z` (the x–y plane),
-    /// all sharing `normal` — for the flat caps of an extrusion.
-    mutating func triangleFlatZ(_ a: Vector2, _ b: Vector2, _ c: Vector2, z: Double, normal: Vector3) {
-        let i = nextIndex
-        vertex(Vector3(a.x, a.y, z), normal: normal)
-        vertex(Vector3(b.x, b.y, z), normal: normal)
-        vertex(Vector3(c.x, c.y, z), normal: normal)
+    /// all sharing `normal` and showing `picture` from that side: for the flat caps
+    /// of an extrusion.
+    mutating func triangleFlatZ(_ a: Vector2, _ b: Vector2, _ c: Vector2, z: Double, normal: Vector3,
+                                picture: CapMap) {
+        let i = nextIndex, leftToRight = normal.z > 0
+        vertex(Vector3(a.x, a.y, z), normal: normal, uv: picture.map(a, leftToRight: leftToRight))
+        vertex(Vector3(b.x, b.y, z), normal: normal, uv: picture.map(b, leftToRight: leftToRight))
+        vertex(Vector3(c.x, c.y, z), normal: normal, uv: picture.map(c, leftToRight: leftToRight))
         triangle(i, i + 1, i + 2)
     }
 
-    /// Append a flat-shaded triangle as three new vertices facing `normal`, for
-    /// faceted shapes like the pyramid.
-    mutating func triangle(_ a: Vector3, _ b: Vector3, _ c: Vector3, normal: Vector3) {
+    /// Append a flat-shaded triangle as three new vertices facing `normal`, `uvs`
+    /// one for each, for faceted shapes like the pyramid.
+    mutating func triangle(_ a: Vector3, _ b: Vector3, _ c: Vector3, normal: Vector3, uvs: [Vector2]) {
         let i = nextIndex
-        vertex(a, normal: normal); vertex(b, normal: normal); vertex(c, normal: normal)
+        vertex(a, normal: normal, uv: uvs[0])
+        vertex(b, normal: normal, uv: uvs[1])
+        vertex(c, normal: normal, uv: uvs[2])
         triangle(i, i + 1, i + 2)
     }
 
@@ -1462,14 +1629,26 @@ private struct Builder {
     /// polyhedra, where getting every face's winding right by hand is error-prone.
     /// The normal is read from `pts` as given and the corners are laid `scale`
     /// times as far out, so a solid of no size still has faces that face.
+    ///
+    /// Each face shows the part of a picture its outline cuts from it, at one scale
+    /// both ways: the picture's middle on the face's, its nearer edges just
+    /// touching the circle through the corners, and its top toward +y, or toward
+    /// the back on a face that looks straight up and the front on one that looks
+    /// down.
     mutating func polygonFlat(_ pts: [Vector3], scale: Double) {
         guard pts.count >= 3 else { return }
         var ordered = pts
         var n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalized
         let center = pts.reduce(Vector3.zero, +) / Double(pts.count)
         if n.dot(center) < 0 { ordered.reverse(); n = -n }
+        let level = abs(n.y) > 1 - 1e-9, above: Vector3 = level ? (n.y > 0 ? -.unitZ : .unitZ) : .unitY
+        let up = (above - n * above.dot(n)).normalized, right = up.cross(n)
+        let reach = (pts[0] - center).length * 2
         let i = nextIndex
-        for p in ordered { vertex(p * scale, normal: n) }
+        for p in ordered {
+            let off = (p - center) / reach
+            vertex(p * scale, normal: n, uv: Vector2(0.5 + off.dot(right), 0.5 - off.dot(up)))
+        }
         for k in 1..<(ordered.count - 1) {
             triangle(i, i + UInt32(k), i + UInt32(k) + 1)
         }
@@ -1488,19 +1667,20 @@ private struct Builder {
     }
 
     /// Append four new vertices (all sharing `normal`) as a quad listed
-    /// counter-clockwise from outside — for flat-faced shapes like the box.
+    /// counter-clockwise from outside, from the corner under the lower left of the
+    /// picture it shows whole, for flat-faced shapes like the box.
     mutating func quad(_ a: Vector3, _ b: Vector3, _ c: Vector3, _ d: Vector3, normal: Vector3) {
         let i = nextIndex
-        vertex(a, normal: normal); vertex(b, normal: normal)
-        vertex(c, normal: normal); vertex(d, normal: normal)
+        vertex(a, normal: normal, uv: Vector2(0, 1)); vertex(b, normal: normal, uv: Vector2(1, 1))
+        vertex(c, normal: normal, uv: Vector2(1, 0)); vertex(d, normal: normal, uv: Vector2(0, 0))
         gridQuad(i, i + 1, i + 2, i + 3)
     }
 
     /// The mesh built, `closed` saying whether its surface closes (see
     /// `Mesh.isClosed`).
     func mesh(closed: Bool) -> Mesh {
-        // Ship UVs only when one was supplied for every vertex (sphere/plane); a
-        // partial set would mismap, so an unaligned count drops to untextured.
+        // Ship UVs only when one was supplied for every vertex; a partial set
+        // would mismap, so an unaligned count drops to untextured.
         var mesh = Mesh(positions: positions, normals: normals, indices: indices,
                         uvs: uvs.count == positions.count ? uvs : [])
         mesh.isClosed = closed

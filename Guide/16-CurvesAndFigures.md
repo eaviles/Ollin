@@ -23,9 +23,12 @@ The right panel is the same six dots under a different fit. `spline: .hobby` sol
 drawCurve(dots, spline: .hobby)                       // the natural fit
 drawCurve(dots, spline: .hobby(tension: 2))           // pulled toward the straight lines
 drawCurve(dots, closed: true, spline: .hobby)         // a loop you can fill
+drawCurve(dots, spline: .centripetal)                 // the plain curve, paced by distance
 ```
 
 Two settings shape the fit. `tension` pulls the curve toward the straight lines between the points. A tension of 1 is the natural fit, and 2 hugs the lines. `curl` says how the ends of an open curve bend. A curl of 1 gives an end the same bend as its neighbor, and 0 lets it run straight out. The fit is made of cubic curves, the kind [Chapter 15](15-ShapesAsMaterial.md#contours-shapes-and-holes) drew with two control points. Bézier is their usual name. When you want those Béziers themselves, `HobbySpline(through:)` is the typed form. Its `segments` are the cubic curves the fit chose, control points included, and its `path` is the same curve as a `Path`. That is the type [Chapter 15](15-ShapesAsMaterial.md#contours-shapes-and-holes)'s `drawShape { p in }` hands you as `p`.
+
+The last line is for dots that fall where they fall, like clicks or a tracked hand. Where two of them land close together, the plain curve can run past them and tie a small loop. `.centripetal` spends less of the curve on a short gap, and it never loops there.
 
 ## Curves you can write down: the classic curves
 

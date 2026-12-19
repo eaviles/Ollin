@@ -543,10 +543,10 @@ struct MeshSafetyTests {
         // under it is not cut short.
         var x = 0.0
         let uneven = (0..<400_001).map { i in defer { x += i % 2 == 0 ? 1 : 4 }; return Vector3(x, 0, 0) }
-        let shared = Curve3D.catmullRom(through: uneven, closed: false, segments: 4).count
+        let shared = Curve3D.threaded(through: uneven, closed: false, spline: .catmullRom, segments: 4).count
         #expect(shared <= Curve3D.mostPoints && shared > Curve3D.mostPoints / 2)
         let even = (0..<400_000).map { Vector3(Double($0), 0, 0) }
-        #expect(Curve3D.catmullRom(through: even, closed: false, segments: 2).count == 799_999)
+        #expect(Curve3D.threaded(through: even, closed: false, spline: .catmullRom, segments: 2).count == 799_999)
     }
 
     /// A grid asked for past the limit keeps its proportions, and one laid

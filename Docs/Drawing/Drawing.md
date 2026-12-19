@@ -1157,6 +1157,8 @@ A **smooth curve through `points`**. By default it is a Catmull-Rom spline that 
 
 `spline: .hobby` fits the whole run at once, so the bend flows evenly from point to point. The default flattens between far-apart points and swells between close ones. `.hobby(tension:curl:)` tunes the fit. The typed form, with the Béziers it chose, is [`HobbySpline`](../Drawing/Geometry.md#hobby).
 
+`spline: .centripetal` is the default curve paced by the distance between points. It never loops between two that stand close together, so it suits points that fall where they fall.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Images/DrawCurve-dark.jpg">
   <img src="../Images/DrawCurve.jpg" alt="One set of six dotted points drawn twice: open, a smooth stroked line threading through every dot, and closed, the same spline looped back into a filled ring" width="680">

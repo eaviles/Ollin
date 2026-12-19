@@ -39,7 +39,7 @@ final class Fabrication: Sketch {
         perspective(eye: Vector3(0, 2.5, 3.9), target: Vector3(0, 0.15, 0))
 
         let closed = Mesh.tube(along: path, radius: 0.16, sides: 18, closed: true)
-        let open = Mesh.tube(along: path, radius: 0.16, sides: 18, closed: false)
+        let open = Mesh.tube(along: path, radius: 0.16, sides: 18, closed: false, capped: false)
 
         fill(Color(hex: 0xC9A227))
         material(.metal(roughness: 0.3))

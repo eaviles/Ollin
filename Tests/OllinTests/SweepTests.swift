@@ -201,7 +201,7 @@ struct SweepTests {
             let t = Double(k) * 0.2
             return Vector3(cos(t), sin(t), 0.3 * t)
         }
-        let tube = Mesh.tube(along: path, radius: 0.1, sides: 8)
+        let tube = Mesh.tube(along: path, radius: 0.1, sides: 8, capped: false)
         #expect(tube.positions.count == path.count * 9)
         #expect(tube.indices.count == (path.count - 1) * 8 * 6)
         let curve = Curve3D(path, closed: false, startNormal: { t in
@@ -268,11 +268,13 @@ struct SweepTests {
         let swept = Mesh.sweep(shape, along: Curve3D([Vector3(0, 0, -0.25), Vector3(0, 0, 0.25)]))
         let pushed = Mesh.extrude(shape, depth: 0.5)
         #expect(swept.triangleCount == pushed.triangleCount)
-        for (p, n) in zip(swept.positions, swept.normals) {
-            let match = zip(pushed.positions, pushed.normals).contains {
-                ($0.0 - p).length < 1e-6 && ($0.1 - n).length < 1e-9
+        for k in swept.positions.indices {
+            let p = swept.positions[k], n = swept.normals[k], uv = swept.uvs[k]
+            let match = pushed.positions.indices.contains {
+                (pushed.positions[$0] - p).length < 1e-6 && (pushed.normals[$0] - n).length < 1e-9
+                    && (pushed.uvs[$0] - uv).length < 1e-6
             }
-            #expect(match, "no extruded vertex at \(p) facing \(n)")
+            #expect(match, "no extruded vertex at \(p) facing \(n) with \(uv)")
         }
     }
 

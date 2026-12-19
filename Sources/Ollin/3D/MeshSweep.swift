@@ -399,7 +399,7 @@ private enum SweepBuilder {
                 let winding = sections[end == 0 ? 0 : sections.count - 1].winding
                 let fill = SweepProfile.capTriangles(of: endRings[end], winding: winding)
                 guard fill.count >= 3 else { sealed = false; continue }
-                let box = SweepProfile.CapMap(fill)
+                let box = CapMap(fill)
                 let normal = place.ring.frame.tangent * outward
                 // Facing the far cap from outside, the shape's x runs to the
                 // right; facing the near one, to the left.
@@ -1063,31 +1063,35 @@ private enum SweepProfile {
         guard t >= 0 && t <= 1 else { return false }
         return (ap - ab * t).lengthSquared <= 1e-24 * len2
     }
+}
 
-    /// The box a cap's uvs map: the bounds of `points`, read as `0...1` with
-    /// the shape's `+y` as the picture's top.
-    struct CapMap {
-        let low: Vector2
-        let size: Vector2
+/// The box a cap's uvs map: the bounds of `points`, read as `0...1` with
+/// the shape's `+y` as the picture's top.
+struct CapMap {
+    let low: Vector2
+    let size: Vector2
 
-        init(_ points: [Vector2]) {
-            var lo = points[0], hi = points[0]
-            for p in points {
-                lo = Vector2(min(lo.x, p.x), min(lo.y, p.y))
-                hi = Vector2(max(hi.x, p.x), max(hi.y, p.y))
-            }
-            low = lo
-            size = hi - lo
+    init(_ points: [Vector2]) {
+        var lo = points.first ?? .zero, hi = lo
+        for p in points {
+            lo = Vector2(min(lo.x, p.x), min(lo.y, p.y))
+            hi = Vector2(max(hi.x, p.x), max(hi.y, p.y))
         }
+        self.init(low: lo, high: hi)
+    }
 
-        /// The uv of the shape's point `p`. `leftToRight` says whether the
-        /// shape's x runs to the viewer's right on this cap, seen from
-        /// outside, or to the left.
-        func map(_ p: Vector2, leftToRight: Bool) -> Vector2 {
-            let across = size.x > 0 ? (p.x - low.x) / size.x : 0
-            let up = size.y > 0 ? (p.y - low.y) / size.y : 0
-            return Vector2(leftToRight ? across : 1 - across, 1 - up)
-        }
+    init(low: Vector2, high: Vector2) {
+        self.low = low
+        size = high - low
+    }
+
+    /// The uv of the shape's point `p`. `leftToRight` says whether the
+    /// shape's x runs to the viewer's right on this cap, seen from
+    /// outside, or to the left.
+    func map(_ p: Vector2, leftToRight: Bool) -> Vector2 {
+        let across = size.x > 0 ? (p.x - low.x) / size.x : 0
+        let up = size.y > 0 ? (p.y - low.y) / size.y : 0
+        return Vector2(leftToRight ? across : 1 - across, 1 - up)
     }
 }
 

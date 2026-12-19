@@ -387,6 +387,57 @@ enum CurveSampling {
         return out
     }
 
+    /// The centripetal Catmull-Rom curve through `anchors` (Yuksel, Schaefer, and
+    /// Keyser, 2011), returned as `catmullRom` returns the uniform one. A repeated
+    /// anchor is taken once, and an open run's ends go on straight for a span.
+    static func centripetal(through anchors: [Vector2], closed: Bool,
+                            tolerance: Double = CurveSampling.tolerance) -> [Vector2] {
+        func apart(_ a: Vector2, _ b: Vector2) -> Double { hypot(b.x - a.x, b.y - a.y) }
+        let anchors = distinct(anchors, closed: closed, apart: apart), n = anchors.count
+        guard n >= 3 else { return anchors }
+        var out: [Vector2] = [anchors[0]]
+        for i in 0..<(closed ? n : n - 1) {
+            let p1 = anchors[i], p2 = anchors[(i + 1) % n], chord = p2 - p1
+            // The chord itself at an open end, never a point set a chord past it:
+            // on a chord too short for that the point lands back on the anchor.
+            let before = closed || i > 0 ? p1 - anchors[(i - 1 + n) % n] : chord
+            let after = closed || i < n - 2 ? anchors[(i + 2) % n] - p2 : chord
+            let length = hypot(chord.x, chord.y), along = chord / length
+            let behind = hypot(before.x, before.y), beyond = hypot(after.x, after.y)
+            let c1 = p1 + (along + before / behind) * centripetalReach(behind: behind, ahead: length)
+            let c2 = p2 - (along + after / beyond) * centripetalReach(behind: beyond, ahead: length)
+            let steps = cubic(from: p1, control1: c1, control2: c2, end: p2, tolerance: tolerance)
+            out += closed && i == n - 1 ? steps.dropLast() : steps[...]
+        }
+        return out
+    }
+
+    /// `points` with each one no distance from the one before it left out, and on
+    /// a closed run the last when it is none from the first.
+    static func distinct<Point>(_ points: [Point], closed: Bool, apart: (Point, Point) -> Double) -> [Point] {
+        var kept: [Point] = []
+        kept.reserveCapacity(points.count)
+        for p in points {
+            if let last = kept.last, apart(p, last) == 0 { continue }
+            kept.append(p)
+        }
+        while closed, kept.count > 1, apart(kept[kept.count - 1], kept[0]) == 0 { kept.removeLast() }
+        return kept
+    }
+
+    /// How far a centripetal span's handle stands from one of its two points, along
+    /// the sum of the two unit directions the curve runs in there: the span's own
+    /// chord, of length `ahead`, and the neighboring chord, of length `behind`.
+    ///
+    /// The time between two points is the square root of the distance between them.
+    /// The published control point, gathered by chord, gives both directions this
+    /// one length, with no term to cancel against another or to run out of range
+    /// where one chord is far shorter than the other.
+    static func centripetalReach(behind: Double, ahead: Double) -> Double {
+        let a = behind.squareRoot(), b = ahead.squareRoot()
+        return ahead * (a / (a + b)) / 3
+    }
+
     /// Uniform Catmull-Rom interpolation on the segment between `p1` and `p2`.
     private static func catmullRomPoint(_ p0: Vector2, _ p1: Vector2, _ p2: Vector2,
                                         _ p3: Vector2, _ t: Double) -> Vector2 {
@@ -405,6 +456,9 @@ enum CurveSampling {
 /// - `.catmullRom` sets each point's tangent from its two neighbors and
 ///   nothing else. Local and cheap, the default, and the one `Path.curve(to:)`
 ///   runs use.
+/// - `.centripetal` is the same curve paced by the distance between the points,
+///   so it takes a short gap slowly and a long one fast. It bends less where the
+///   points bunch up, and never loops or comes to a cusp between two of them.
 /// - `.hobby` fits the whole run at once so the bend flows evenly from point
 ///   to point, the curve a practiced hand draws through a few dots. The typed
 ///   form is `HobbySpline`, which also hands back the Béziers themselves;
@@ -412,12 +466,17 @@ enum CurveSampling {
 public struct Spline: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case catmullRom
+        case centripetal
         case hobby(tension: Double, curl: Double)
     }
     let kind: Kind
 
     /// Tangents from the neighbors, one point at a time.
     public static let catmullRom = Spline(kind: .catmullRom)
+
+    /// Tangents from the neighbors and how far away each of them is: the curve to
+    /// choose where some points stand close together and others far apart.
+    public static let centripetal = Spline(kind: .centripetal)
 
     /// Hobby's fit at its natural tension and curl.
     public static let hobby = Spline(kind: .hobby(tension: 1, curl: 1))
@@ -436,6 +495,8 @@ public struct Spline: Equatable, Sendable {
         switch kind {
         case .catmullRom:
             return CurveSampling.catmullRom(through: points, closed: closed, tolerance: tolerance)
+        case .centripetal:
+            return CurveSampling.centripetal(through: points, closed: closed, tolerance: tolerance)
         case .hobby(let tension, let curl):
             return HobbySpline(through: points, closed: closed, tension: tension, curl: curl)
                 .sampledPoints(tolerance: tolerance)
@@ -446,7 +507,7 @@ public struct Spline: Equatable, Sendable {
 public extension Contour {
     /// A smooth contour passing through `points`. Closed loops wrap for
     /// seamless smoothness; open ones clamp their ends. `spline` picks the
-    /// curve: `.catmullRom` (the default) or `.hobby`.
+    /// curve: `.catmullRom` (the default), `.centripetal`, or `.hobby`.
     init(curveThrough points: [Vector2], closed: Bool = true, spline: Spline = .catmullRom) {
         self.init(spline.sampled(through: points, closed: closed), closed: closed)
     }

@@ -351,7 +351,7 @@ f987b34cd479  Docs/Drawing/Geometry.md:1026  expected '{' in body of function de
 eb39bc6e25d9  Docs/Drawing/Geometry.md:1063  expected '{' in body of function declaration
 e93deee266d6  Docs/Drawing/Geometry.md:1077  expected ',' separator
 c0091b46b433  Docs/Drawing/Geometry.md:1132  expected '{' in body of function declaration
-51c2624a28b7  Docs/Drawing/Geometry.md:1146  cannot convert value of type '[Vector2].Type' to expected argument type '[Vector2]'
+d6adc8be6d7f  Docs/Drawing/Geometry.md:1146  cannot convert value of type '[Vector2].Type' to expected argument type '[Vector2]'
 4089dff1acc6  Docs/Drawing/Geometry.md:185  cannot convert value of type 'Double.Type' to expected argument type 'Double'
 c8dd6a17c836  Docs/Drawing/Geometry.md:237  cannot convert value of type 'Double.Type' to expected argument type 'Double'
 c9abb7d3d7a5  Docs/Drawing/Geometry.md:251  cannot find 'crate' in scope

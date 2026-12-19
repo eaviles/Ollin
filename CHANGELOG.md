@@ -6,6 +6,9 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **A picture on every solid.** `textured(_:)` now works on the box, cylinder, cone, torus, capsule, pyramid, lathe, tube, helix, extrusion, 3D type, and the rest, where only the sphere and the plane took one. The icosphere is the one without. [Which way round a picture sits](Docs/3D/3D.md#which-way-round-a-picture-sits)
+- **A path says which way up it starts.** `Curve3D(points, up:)` and `Curve3D(curveThrough:up:)` name the direction a swept shape's top leans at the start, where a nearly vertical path could start a quarter turn from its neighbor. [A path through space](Docs/3D/Sweeps.md#a-path-through-space)
+- **A curve that never loops between close points.** `spline: .centripetal` paces the curve by the distance between points, in `drawCurve`, `Contour`, `Shape`, and `Curve3D`. The default is unchanged. [drawCurve](Docs/Drawing/Drawing.md#curve)
 - **A host can retire what its save button said.** `ParamSaveAction` takes a `revision`: change the number and the sentence under the button goes. It is for a host whose own editor can undo the save, where the sentence would describe a save that no longer stands. [Saving what you turned](Docs/Helpers/Parameters.md#saving)
 - **A menu type says how its choices are written.** `ParamChoices` gains `paramChoiceMembers`, for a choice whose name is not the static member that holds it: `["dottedQuarter": "quarter.dotted"]`. A save from the inspector writes the choice as that member. [The typed family](Docs/Helpers/Parameters.md#the-typed-family)
 - **A shader's sizes hold on a smaller layer.** `info.pixel` is one canvas pixel in `uv`: `uv / info.pixel` measures in canvas pixels and `uv + float2(12.0, 0.0) * info.pixel` steps by them, on a layer kept at any `scale`. `info.resolution` is unchanged, so no shader moves. An exported page reads the same value. [Sizes in canvas pixels](Docs/Shaders/Shaders.md#sizes-in-canvas-pixels)
@@ -53,6 +56,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **A tube and a helix close their ends.** `drawTube`, `drawHelix`, `Mesh.tube(along:)`, and `Mesh.helix` put a flat disk on each end of an open path, so the result can be cut or printed. `capped: false` leaves the ends open, as they were. [Solid primitives](Docs/3D/3D.md#primitives)
 - **`halation` takes its arguments in `bloom`'s order.** `.halation(threshold:radius:tint:amount:)` is `.halation(threshold:amount:radius:tint:)`. A call that names `amount` needs it moved ahead of `radius` and `tint`. The tint's alpha is now the halo's strength, as a layer style's color's is. [Blur & glow](Docs/Drawing/Effects.md#blur--glow)
 - **What lies past the canvas is dark to a glow and empty to a shadow.** A bright ground that fills the canvas glows about half as much along its sides. `gaussianBlur` still reads its border as running on. [Blur & glow](Docs/Drawing/Effects.md#blur--glow)
 - **A save says every parameter it left alone.** The line under the save button lists each refused parameter with its reason, where it named the first and counted the rest. A palette, a list, or a curve whose length holds keeps its line breaks and the notes beside its items. [Saving what you turned](Docs/Helpers/Parameters.md#saving)
@@ -100,6 +104,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **Small type keeps its shape.** `textToShapes` at a size under about 8, or a face with hairlines at caption size, gave letters whose sides crossed, so an extruded one did not close. The outline is now traced as finely as the letter needs. [Text as geometry](Docs/Drawing/Text.md#texttoshapes)
 - **A mesh with a wrong corner no longer breaks the ones after it.** A triangle naming a vertex the mesh does not have shifted every corner drawn behind it, or stopped the sketch in subdividing, cutting, and physics. It is left out whole. [Solid primitives](Docs/3D/3D.md#primitives)
 - **A loft's stations can be animated.** `loft(at:)` stopped the sketch when two stations met, crossed, or left the path. They now keep their order, and two that meet make a step. [Lofting](Docs/3D/Sweeps.md#a-surface-through-several-shapes-lofting)
 - **The print check judges each piece by itself.** A mirrored part beside a larger one was written inside out and called printable, and a T or an L swept along a path was refused over faces of no area. A model of thousands of pieces is checked in a moment. [Fabrication](Docs/Output/Fabrication.md)

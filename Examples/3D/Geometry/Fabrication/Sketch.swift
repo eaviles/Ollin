@@ -49,8 +49,8 @@ final class Fabrication: Sketch {
     ///
     /// `closed: true` joins the last ring of the tube back to the first, so the
     /// surface has no ends at all. With it off the tube stops where the path
-    /// stops and stays open at both ends, which is the whole difference between
-    /// a solid and a shell.
+    /// stops, and `capped: false` leaves off the disks that would close it there.
+    /// That is the whole difference between a solid and a shell.
     private func sculpture() -> Mesh {
         let p = Int(windings.rounded())
         let q = Int(turns.rounded())
@@ -62,7 +62,7 @@ final class Fabrication: Sketch {
             let r = 2 + cos(through)
             path.append(Vector3(r * cos(around), sin(through), r * sin(around)) * 0.34)
         }
-        return Mesh.tube(along: path, radius: thickness, sides: 18, closed: sealed)
+        return Mesh.tube(along: path, radius: thickness, sides: 18, closed: sealed, capped: false)
     }
 
     /// The same examination the writers run, drawn where it can be read while

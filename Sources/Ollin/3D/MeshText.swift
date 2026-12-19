@@ -8,8 +8,8 @@ import Foundation
 /// a sketch. Text is laid out in canvas coordinates, where y grows *down*, and a
 /// 3D world counts y *up*, so an extruded word arrives upside down. And a
 /// glyph's curves are flattened and simplified against the size they are asked
-/// for, so asking for a one-unit-tall letter returns a blob rather than a
-/// letter.
+/// for, so a letter asked for at the size of a headline on a canvas carries the
+/// detail a solid wants, whatever size the solid is.
 public extension Mesh {
 
     /// `string` set in `font` and extruded `depth` deep along z: one solid,
@@ -37,8 +37,9 @@ public extension Mesh {
     /// returns the same type as one mesh per glyph, for a word whose letters
     /// move on their own.
     ///
-    /// Like any extrusion this carries no texture coordinates, so it takes a
-    /// color and a material rather than an image.
+    /// A picture lies over the whole string, stretched to the bounds of its ink, so
+    /// the letters show it the way cut-out letters laid on it would. The sides of
+    /// each letter carry it once round, as on any extrusion.
     static func text(_ string: String, font: OutlineFont = .systemMedium,
                      size: Double = 1, depth: Double = 0.25,
                      align: HorizontalTextAlign = .center) -> Mesh {
@@ -70,9 +71,8 @@ public extension Mesh {
                            size: Double = 1, depth: Double = 0.25,
                            align: HorizontalTextAlign = .center) -> [Mesh] {
         guard size > 0, !string.isEmpty else { return [] }
-        // Glyph curves are flattened and then simplified back to a fixed
-        // tolerance in the units they were asked for, so a one-unit em would be
-        // simplified until the letter is gone. Set the type large, then scale
+        // Glyph curves are flattened and then simplified to a tolerance that
+        // goes by the size they were asked for. Set the type large, then scale
         // the points: layout is linear in the size, so this is the same block,
         // finely traced, and every 3D size shares one cached set of outlines.
         let reference = 512.0
@@ -94,6 +94,7 @@ public extension Mesh {
         guard lo.x <= hi.x, lo.y <= hi.y else { return [] }
         let middle = (lo + hi) * 0.5
         let k = size / reference
+        let picture = CapMap(low: (lo - middle) * k, high: (hi - middle) * k)
 
         return shapes.compactMap { shape in
             let placed = Shape(contours: shape.contours.map { contour in
@@ -101,7 +102,7 @@ public extension Mesh {
                     Vector2(($0.x - middle.x) * k, ($0.y - middle.y) * k)
                 }, closed: contour.isClosed)
             }, winding: shape.winding)
-            let solid = Mesh.extrude(placed, depth: depth)
+            let solid = Mesh.extrude(placed, depth: depth, picture: picture)
             return solid.isEmpty ? nil : solid.standingUp()
         }
     }
@@ -115,11 +116,13 @@ private extension Mesh {
     /// A half turn rather than a mirror of y, on purpose: a mirror reverses every
     /// triangle's winding and turns its normal into the solid, which lights the
     /// letter from the inside. A rotation keeps both, and since it leaves x
-    /// alone the word still reads left to right.
+    /// alone the word still reads left to right. The picture on it takes a half
+    /// turn as well, which stands it up again on the face that is now the front.
     func standingUp() -> Mesh {
         var turned = self
         turned.positions = positions.map { Vector3($0.x, -$0.y, -$0.z) }
         turned.normals = normals.map { Vector3($0.x, -$0.y, -$0.z) }
+        turned.uvs = uvs.map { Vector2(1 - $0.x, 1 - $0.y) }
         return turned
     }
 }
