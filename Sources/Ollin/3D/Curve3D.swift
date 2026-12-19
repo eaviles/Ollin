@@ -46,6 +46,9 @@ public struct Curve3D: Equatable, Sendable {
     /// The distance walked to each point from the first; one entry per point.
     let walked: [Double]
 
+    /// The points where the path turns a hard corner, by index.
+    let corners: [Int: Corner]
+
     /// The distance walked along the segments end to end, plus the closing
     /// segment back to the start when the curve is closed.
     public let length: Double
@@ -58,8 +61,9 @@ public struct Curve3D: Equatable, Sendable {
 
     /// A path whose first frame's normal `startNormal` picks from the first
     /// tangent (`Mesh.tube(along:)` starts its rings off the tangent crossed
-    /// with world up).
-    init(_ points: [Vector3], closed: Bool, startNormal: (Vector3) -> Vector3) {
+    /// with world up). `ends` is the way an open path runs at its first and last
+    /// point, when the caller knows the curve the points were taken from.
+    init(_ points: [Vector3], closed: Bool, ends: (Vector3, Vector3)? = nil, startNormal: (Vector3) -> Vector3) {
         self.points = points
         self.isClosed = closed
         var walked = [Double]()
@@ -72,7 +76,13 @@ public struct Curve3D: Equatable, Sendable {
         if closed, points.count > 1 { total += (points[0] - points[points.count - 1]).length }
         self.walked = walked
         self.length = total
-        self.frames = Curve3D.rotationMinimizingFrames(points, closed: closed, walked: walked,
+        var (tangents, corners) = Curve3D.tangents(points, closed: closed, length: total)
+        if let ends, !closed, let last = points.indices.last, last > 0 {
+            tangents[0] = ends.0.direction(or: tangents[0])
+            tangents[last] = ends.1.direction(or: tangents[last])
+        }
+        self.corners = corners
+        self.frames = Curve3D.rotationMinimizingFrames(points, tangents: tangents, corners: corners, closed: closed, walked: walked,
                                                        length: total, startNormal: startNormal)
     }
 
@@ -148,11 +158,7 @@ public struct Curve3D: Equatable, Sendable {
         let a = frames[place.index]
         guard place.weight > 0 else { return a }
         let b = frames[(place.index + 1) % frames.count]
-        let turn = a.rotation.interpolated(to: b.rotation, place.weight)
-        return Frame(position: point(at: t),
-                     tangent: Vector3.unitZ.rotated(by: turn),
-                     normal: Vector3.unitX.rotated(by: turn),
-                     binormal: Vector3.unitY.rotated(by: turn))
+        return Curve3D.between(a, b, place.weight, position: point(at: t))
     }
 
     /// Which segment a fraction lands on (its first point's index) and how far
@@ -186,7 +192,9 @@ public extension Curve3D {
     struct Frame: Equatable, Sendable {
         /// The point on the path.
         public let position: Vector3
-        /// The direction the path runs here.
+        /// The direction the path runs here. At a corner sharper than 30° it is
+        /// the direction halfway between the one it arrives in and the one it
+        /// leaves in.
         public let tangent: Vector3
         /// The first direction across the path: where a profile's x goes.
         public let normal: Vector3
@@ -231,29 +239,92 @@ extension Curve3D {
     /// rather than a program that never comes back.
     static let mostPoints = 1 << 20
 
+    /// A place where the path turns more than 30°: the directions it arrives
+    /// and leaves in, and the turn from one to the other.
+    struct Corner: Equatable, Sendable {
+        let arriving: Vector3
+        let leaving: Vector3
+        /// The axis the path turns about here. A path that doubles straight back
+        /// turns about any line across it.
+        let axis: Vector3
+        /// How far it turns, up to π.
+        let turn: Double
+
+        init(arriving: Vector3, leaving: Vector3) {
+            self.arriving = arriving
+            self.leaving = leaving
+            let cross = arriving.cross(leaving)
+            turn = cross.length > 1e-6 ? atan2(cross.length, arriving.dot(leaving)) : .pi
+            axis = cross.length > 1e-6 ? cross.normalized : Curve3D.perpendicular(.unitY, to: arriving)
+        }
+
+        /// How much of its width a ring keeps when it is laid in the plane that
+        /// halves the corner.
+        var width: Double { cos(turn / 2) }
+        /// The direction across the corner, from outside the bend to inside it.
+        var bend: Vector3 { (leaving - arriving).normalized }
+        /// The direction halfway between the two.
+        var middle: Vector3 { Curve3D.perpendicular(Mesh.rotate(arriving, around: axis, by: turn / 2), to: axis) }
+    }
+
+    /// Two places this much of a path's length apart are one place.
+    static let samePlace = 1e-9
+
     /// The direction the path runs at each point: the difference of the two
-    /// neighbors (wrapping on a closed path, one-sided at an open end). A
-    /// point whose neighbors coincide borrows the nearest direction that has
-    /// a length, and a path with none at all runs along `+z`.
-    static func tangents(_ points: [Vector3], closed: Bool) -> [Vector3] {
+    /// neighbors (wrapping on a closed path, one-sided at an open end), and
+    /// where the path turns a hard corner, the direction halfway between the two
+    /// it joins, which is square to the plane that halves the corner. A point
+    /// given twice looks past its double for its neighbors. A point whose
+    /// neighbors coincide borrows the nearest direction that has a length, and a
+    /// path with none at all runs along `+z`.
+    static func tangents(_ points: [Vector3], closed: Bool, length: Double) -> ([Vector3], [Int: Corner]) {
         let n = points.count
-        var tangents = [Vector3?](repeating: nil, count: n)
-        for i in 0..<n where n > 1 {
-            let d: Vector3
-            if closed {
-                d = points[(i + 1) % n] - points[(i - 1 + n) % n]
-            } else if i == 0 {
-                d = points[1] - points[0]
-            } else if i == n - 1 {
-                d = points[n - 1] - points[n - 2]
-            } else {
-                d = points[i + 1] - points[i - 1]
+        guard n > 1 else { return ([Vector3](repeating: .unitZ, count: n), [:]) }
+        let near = length.isFinite ? length * samePlace : 0
+        func same(_ a: Int, _ b: Int) -> Bool { (points[a] - points[b]).length <= near }
+        /// The nearest point before each (`step` -1) or after it (1) that stands
+        /// somewhere else.
+        func neighbors(_ step: Int) -> [Int?] {
+            var found = [Int?](repeating: nil, count: n)
+            let order = step < 0 ? Array(0..<n) : Array((0..<n).reversed())
+            for (k, i) in order.enumerated() {
+                let beside = i + step
+                if k == 0 {
+                    guard closed else { continue }
+                    var j = (beside + n) % n
+                    while j != i, same(i, j) { j = (j + step + n) % n }
+                    found[i] = j == i ? nil : j
+                } else {
+                    found[i] = same(i, beside) ? found[beside] : beside
+                }
             }
+            return found
+        }
+        let before = neighbors(-1), after = neighbors(1)
+        var tangents = [Vector3?](repeating: nil, count: n)
+        var corners: [Int: Corner] = [:]
+        for i in 0..<n {
+            // A point given again is the one before it, corner and all.
+            if i > 0, same(i, i - 1) {
+                corners[i] = corners[i - 1]
+                tangents[i] = tangents[i - 1]
+                continue
+            }
+            if let b = before[i], let a = after[i] {
+                let arriving = (points[i] - points[b]).normalized, leaving = (points[a] - points[i]).normalized
+                let corner = Corner(arriving: arriving, leaving: leaving)
+                if arriving.dot(leaving) < Shape.creaseCosine - 1e-9 {
+                    corners[i] = corner
+                    tangents[i] = corner.middle
+                    continue
+                }
+            }
+            let d = points[after[i] ?? i] - points[before[i] ?? i]
             let length = d.length
             if length > 0, length.isFinite { tangents[i] = d / length }
         }
         guard let firstGood = tangents.firstIndex(where: { $0 != nil }) else {
-            return [Vector3](repeating: .unitZ, count: n)
+            return ([Vector3](repeating: .unitZ, count: n), [:])
         }
         var out = [Vector3](repeating: .unitZ, count: n)
         var last = tangents[firstGood]!
@@ -261,7 +332,7 @@ extension Curve3D {
             if let t = tangents[i] { last = t }
             out[i] = last
         }
-        return out
+        return (out, corners)
     }
 
     /// Rotation-minimizing frames along `points` by double reflection (Wang,
@@ -269,25 +340,35 @@ extension Curve3D {
     /// plane bisecting the segment to the next point, then across the plane
     /// that brings its reflected tangent onto the next tangent. Two
     /// reflections make a rotation, and this one turns the frame with the
-    /// path without spinning it about the path. `startNormal` picks the first
+    /// path without spinning it about the path. At a corner the frame turns with
+    /// the corner, about its axis, so it runs unturned along a straight leg
+    /// however the corners at its two ends lie. `startNormal` picks the first
     /// frame's normal from the first tangent. On a closed path the turn left
     /// over after one trip round is undone gradually, in proportion to the
     /// walked length, so the last frame leads smoothly back into the first.
-    static func rotationMinimizingFrames(_ points: [Vector3], closed: Bool,
+    static func rotationMinimizingFrames(_ points: [Vector3], tangents t: [Vector3],
+                                         corners: [Int: Corner], closed: Bool,
                                          walked: [Double], length: Double,
                                          startNormal: (Vector3) -> Vector3) -> [Frame] {
         let n = points.count
         guard n > 0 else { return [] }
-        let t = tangents(points, closed: closed)
         var r = [Vector3](repeating: .zero, count: n)
         r[0] = perpendicular(startNormal(t[0]), to: t[0])
-        for i in 0..<(n - 1) {
-            r[i + 1] = reflected(r[i], t[i], from: points[i], to: points[i + 1], toward: t[i + 1])
+        let near = length.isFinite ? length * samePlace : 0
+        /// The normal at point `i` carried along the leg to point `j`.
+        func carried(_ normal: Vector3, from i: Int, to j: Int) -> Vector3 {
+            // A point given twice is one place, with one frame.
+            if (points[j] - points[i]).length <= near { return perpendicular(normal, to: t[j]) }
+            let start = corners[i].map { perpendicular(Mesh.rotate(normal, around: $0.axis, by: $0.turn / 2), to: $0.leaving) }
+            let end = reflected(start ?? normal, corners[i]?.leaving ?? t[i], from: points[i], to: points[j],
+                                toward: corners[j]?.arriving ?? t[j])
+            return corners[j].map { perpendicular(Mesh.rotate(end, around: $0.axis, by: $0.turn / 2), to: t[j]) } ?? end
         }
+        for i in 0..<(n - 1) { r[i + 1] = carried(r[i], from: i, to: i + 1) }
         if closed, n > 2, length > 0 {
             // Carry the last frame across the closing segment and read how far
             // it has turned from the first one, about the first tangent.
-            let back = reflected(r[n - 1], t[n - 1], from: points[n - 1], to: points[0], toward: t[0])
+            let back = carried(r[n - 1], from: n - 1, to: 0)
             let s0 = t[0].cross(r[0])
             let theta = atan2(back.dot(s0), back.dot(r[0]))
             for i in 1..<n {
@@ -298,6 +379,181 @@ extension Curve3D {
         return (0..<n).map { i in
             Frame(position: points[i], tangent: t[i], normal: r[i], binormal: t[i].cross(r[i]).normalized)
         }
+    }
+
+    // MARK: The rings a solid is laid on
+
+    /// One ring of a solid carried along the path: where a flat shape is laid,
+    /// and which way its walls face there.
+    struct Ring {
+        /// How far along the path, by walked length.
+        let fraction: Double
+        /// The plane the shape is laid in.
+        let frame: Frame
+        /// The frame square to the leg this ring belongs to. Away from a corner
+        /// it is `frame`.
+        let leg: Frame
+        /// The direction a corner stretches the shape along, and by how much.
+        var bend = Vector3.zero
+        var stretch = 1.0
+        /// How far the shape leans along the path, for each unit it reaches
+        /// across it: beside a corner a ring leans toward the corner's plane.
+        var lean = Vector3.zero
+        /// Whether the surface begins here, or ends here, rather than running
+        /// on: a corner is a ring that closes and one that opens in its place,
+        /// so the two legs keep a hard edge between them.
+        var opens = false
+        var closes = false
+
+        /// A vector in the shape's plane, laid across the path here.
+        func lay(_ d: Vector2) -> Vector3 {
+            let across = frame.normal * d.x + frame.binormal * d.y
+            if stretch != 1 { return across + bend * (across.dot(bend) * (stretch - 1)) }
+            return lean == .zero ? across : across + frame.tangent * across.dot(lean)
+        }
+
+        /// The shape's point `p` on this ring.
+        func place(_ p: Vector2) -> Vector3 { frame.position + lay(p) }
+    }
+
+    /// The sharpest corner whose legs meet in a miter: past a stretch of 4, the
+    /// limit a stroke's miter has, the corner is cut off square to each leg.
+    static let miterLimit = 4.0
+
+    /// The rings a solid is laid on: one for each point of the path, a closed
+    /// path's first again at its end, and at a corner one for each leg.
+    ///
+    /// The ring at a corner lies in the plane that halves it, where a leg's
+    /// section is wider across the bend than it is square to the leg, so the
+    /// shape is stretched by exactly that and both legs keep their width. Past
+    /// `miterLimit` each leg instead ends square to itself, and a band joins
+    /// the two ends.
+    func rings() -> [Ring] {
+        let n = points.count
+        guard length > 0, length.isFinite else {
+            let plain = (0..<n).map { i in Ring(fraction: Double(i) / Double(max(n - 1, 1)), frame: frames[i], leg: frames[i]) }
+            return isClosed ? plain + [Ring(fraction: 1, frame: frames[0], leg: frames[0])] : plain
+        }
+        var out: [Ring] = []
+        out.reserveCapacity(n + corners.count * 3 + 1)
+        let near = length * Curve3D.samePlace
+        var last = -Double.infinity
+        for i in 0..<n {
+            // A point given twice is one ring, and a closed path's last point
+            // given on its first is the end.
+            if walked[i] - last <= near || (isClosed && i > 0 && length - walked[i] <= near) { continue }
+            last = walked[i]
+            out += rings(at: i, fraction: walked[i] / length, arriving: !isClosed || i > 0, leaving: true)
+        }
+        if isClosed { out += rings(at: 0, fraction: 1, arriving: true, leaving: false) }
+        return out
+    }
+
+    private func rings(at i: Int, fraction: Double, arriving: Bool, leaving: Bool) -> [Ring] {
+        let frame = frames[i]
+        guard let corner = corners[i] else { return [Ring(fraction: fraction, frame: frame, leg: frame)] }
+        let into = legFrame(i, leaving: false), out = legFrame(i, leaving: true)
+        var rings: [Ring] = []
+        let stretch = 1 / corner.width
+        if stretch <= Curve3D.miterLimit {
+            if arriving {
+                rings.append(Ring(fraction: fraction, frame: frame, leg: into, bend: corner.bend, stretch: stretch, closes: true))
+            }
+            if leaving {
+                rings.append(Ring(fraction: fraction, frame: frame, leg: out, bend: corner.bend, stretch: stretch, opens: true))
+            }
+        } else {
+            if arriving {
+                rings.append(Ring(fraction: fraction, frame: into, leg: into, closes: true))
+                rings.append(Ring(fraction: fraction, frame: into, leg: frame, opens: true))
+                rings.append(Ring(fraction: fraction, frame: out, leg: frame, closes: true))
+            }
+            if leaving { rings.append(Ring(fraction: fraction, frame: out, leg: out, opens: true)) }
+        }
+        return rings
+    }
+
+    /// The frame square to the leg that arrives at point `i`, or leaves it: the
+    /// point's own frame, and at a corner that frame turned half the corner's
+    /// turn back or on.
+    private func legFrame(_ i: Int, leaving: Bool) -> Frame {
+        let frame = frames[i]
+        guard let corner = corners[i] else { return frame }
+        let turn = corner.turn / (leaving ? 2 : -2)
+        let tangent = leaving ? corner.leaving : corner.arriving
+        let normal = Curve3D.perpendicular(Mesh.rotate(frame.normal, around: corner.axis, by: turn), to: tangent)
+        return Frame(position: frame.position, tangent: tangent, normal: normal,
+                     binormal: tangent.cross(normal).normalized)
+    }
+
+    /// The ring at a fraction between two points. It turns from one point's
+    /// frame to the next like `frame(at:)`, and beside a corner it starts from
+    /// the leg, so a straight leg is square to itself along its whole length.
+    func ring(at t: Double) -> Ring {
+        var frame = frame(at: t)
+        if !corners.isEmpty, let place = locate(t), place.weight > 0 {
+            let next = (place.index + 1) % points.count
+            if corners[place.index] != nil || corners[next] != nil {
+                frame = Curve3D.between(legFrame(place.index, leaving: true), legFrame(next, leaving: false),
+                                        place.weight, position: frame.position)
+            }
+        }
+        return Ring(fraction: t, frame: frame, leg: frame)
+    }
+
+    /// `rings` with the ones that stand close to a mitered corner leaned toward
+    /// the corner's plane, `reach[i]` how far from the path the shape goes at
+    /// ring `i`. On the inside of the bend a leg is cut short, by as much as the
+    /// shape reaches that way, and a ring square to the leg there would stand
+    /// beyond the cut, so the surface would fold back over itself. The lean
+    /// fades out over twice the most the leg is cut, and keeps the leg's own
+    /// cross-section as it is. Where that is more than the leg has room for, as
+    /// between two corners close together, it fades evenly from one end of the
+    /// leg to the other, so the rings keep their order as long as the two cuts
+    /// do not cross.
+    func leaned(_ rings: [Ring], reach: [Double]) -> [Ring] {
+        guard !corners.isEmpty else { return rings }
+        // The legs: the rings from one corner, or an end, to the next.
+        var legs: [[Int]] = []
+        for i in rings.indices {
+            if i == 0 || rings[i].opens || rings[i - 1].closes { legs.append([]) }
+            legs[legs.count - 1].append(i)
+        }
+        // A closed path that starts away from a corner runs on through its first
+        // point, where its last ring lies on its first.
+        if isClosed, legs.count > 1, !rings[0].opens { legs[0] = legs.removeLast() + legs[0] }
+
+        var out = rings
+        for leg in legs where leg.count > 2 {
+            let first = rings[leg[0]], last = rings[leg[leg.count - 1]]
+            var walk = [0.0]
+            for k in 1..<leg.count {
+                walk.append(walk[k - 1] + max(rings[leg[k]].fraction - rings[leg[k - 1]].fraction, 0) * length)
+            }
+            let run = walk[walk.count - 1], most = leg.reduce(0) { max($0, reach[$1]) }
+            /// The tangent of half the turn: how far along the leg the cut runs
+            /// for each unit across it.
+            func slope(_ ring: Ring) -> Double { (ring.stretch * ring.stretch - 1).squareRoot() }
+            let opening = first.opens && first.stretch > 1 ? slope(first) : 0
+            let closing = last.closes && last.stretch > 1 ? slope(last) : 0
+            let crowded = !(2 * (opening + closing) * most <= run)
+            for (slope, cut, back) in [(opening, first, false), (closing, last, true)] where slope > 0 {
+                let fade = crowded ? run : 2 * slope * most
+                let inside = Curve3D.perpendicular(cut.bend, to: cut.leg.tangent)
+                for k in 1..<(leg.count - 1) {
+                    let away = back ? run - walk[k] : walk[k]
+                    guard away < fade else { continue }
+                    out[leg[k]].lean = out[leg[k]].lean + inside * (slope * (1 - away / fade) * (back ? -1 : 1))
+                }
+            }
+        }
+        return out
+    }
+
+    private static func between(_ a: Frame, _ b: Frame, _ weight: Double, position: Vector3) -> Frame {
+        let turn = a.rotation.interpolated(to: b.rotation, weight)
+        return Frame(position: position, tangent: Vector3.unitZ.rotated(by: turn),
+                     normal: Vector3.unitX.rotated(by: turn), binormal: Vector3.unitY.rotated(by: turn))
     }
 
     /// The double reflection's step: `normal` (square to `tangent` at `from`)
@@ -322,7 +578,7 @@ extension Curve3D {
 
     /// `v` with its part along the unit `axis` removed, at unit length; any
     /// direction square to `axis` when nothing is left.
-    private static func perpendicular(_ v: Vector3, to axis: Vector3) -> Vector3 {
+    static func perpendicular(_ v: Vector3, to axis: Vector3) -> Vector3 {
         let p = v - axis * v.dot(axis)
         let length = p.length
         if length > 1e-12, length.isFinite { return p / length }

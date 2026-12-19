@@ -2507,7 +2507,7 @@
       "frame": 480,
       "motion": 3.5,
       "sound": false,
-      "source": "23b2c3d7dba4ec2b",
+      "source": "57caa0ad279c936c",
       "rendered": "2026-11-29",
       "bytes": {
         "loop": 2340238,
@@ -2519,7 +2519,8 @@
       "loopSmall": "examples/3D/Geometry/Solids/loop-640.mp4?v=67291cb4",
       "still": "examples/3D/Geometry/Solids/still.jpg?v=8bc68275",
       "stillSmall": "examples/3D/Geometry/Solids/still-640.jpg?v=c83463c8",
-      "seed": 1
+      "seed": 1,
+      "settled": "2026-12-19"
     },
     "3D/Geometry/SpatialExport": {
       "width": 1080,
@@ -11639,11 +11640,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "7aae09056cd24e33",
+      "source": "086932d02e2fefd8",
       "still": "examples/Recreations/ManuelFelguerez/EspacioMultiple/still.jpg?v=d5066600",
       "stillSmall": "examples/Recreations/ManuelFelguerez/EspacioMultiple/still-640.jpg?v=84947186",
       "width": 1296,
-      "settled": "2026-11-29"
+      "settled": "2026-12-19"
     },
     "Recreations/ManuelFelguerez/ImagenRitmicaPorRotacion": {
       "width": 1080,
@@ -11728,11 +11729,11 @@
       "seconds": 10.0,
       "seed": 1,
       "sound": false,
-      "source": "19ab4b88c13d654d",
+      "source": "40174e62e3602da6",
       "still": "examples/Recreations/ManuelFelguerez/RelieveLacado/still.jpg?v=ee0f2c17",
       "stillSmall": "examples/Recreations/ManuelFelguerez/RelieveLacado/still-640.jpg?v=272a87e6",
       "width": 1440,
-      "settled": "2026-11-29"
+      "settled": "2026-12-19"
     },
     "Recreations/MathiasGoeritz/LaSerpiente": {
       "width": 1080,

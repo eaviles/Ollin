@@ -625,16 +625,15 @@ vertex EdgeOut ollin_edge_vertex(uint vid [[vertex_id]],
     bool perspective = u.projection[2][3] != 0.0;
 
     // Whether this edge shows on this copy. The faces' normals go to view space
-    // by the adjugate of the model's linear part (the instanced mesh's own
-    // transform), its sign kept so a mirrored copy faces the way it looks.
+    // by the instanced mesh's own transform, so a mirrored copy faces the way it
+    // looks.
     int kind = int(e.a.w + 0.5);
     float2 outward = float2(0.0);
     if (kind != 0) {
         float3x3 lin = float3x3(model[0].xyz, model[1].xyz, model[2].xyz);
-        float turn = dot(lin[0], cross(lin[1], lin[2])) < 0.0 ? -1.0 : 1.0;
         float3x3 viewLin = float3x3(u.view[0].xyz, u.view[1].xyz, u.view[2].xyz);
-        float3 n0 = viewLin * ollin_instance_normal(lin, e.normal0.xyz) * turn;
-        float3 n1 = viewLin * ollin_instance_normal(lin, e.normal1.xyz) * turn;
+        float3 n0 = viewLin * ollin_instance_normal(lin, e.normal0.xyz);
+        float3 n1 = viewLin * ollin_instance_normal(lin, e.normal1.xyz);
         float3 toEye = perspective ? -(va.xyz + vb.xyz) * 0.5 : float3(0.0, 0.0, 1.0);
         bool front0 = dot(n0, toEye) > 0.0, front1 = dot(n1, toEye) > 0.0;
         bool shows = kind == 1 ? (front0 || front1 || style.closed < 0.5) : (front0 != front1);
@@ -5411,11 +5410,20 @@ fragment float4 ollin_mesh_point_shadow_fragment(MeshCubeShadowOut in [[stage_in
 // (exact after normalization, non-uniform scale included) without an inverse,
 // and computed from the matrix alone so a compute kernel writing instances
 // fills only model + color.
+//
+// The adjugate carries the determinant's sign, which a mirrored placement makes
+// negative: taken back out, a mirror image faces out like the copy beside it.
+// A placement that flattens leaves the rim's normals no length, and they take
+// the side the rest of the copy was flattened onto. The CPU bake answers the
+// same way (`simd_float3x3.normal`).
 static inline float3 ollin_instance_normal(float3x3 lin, float3 n) {
-    // adjugate(lin) * n via the column cross products.
-    return cross(lin[1], lin[2]) * n.x
-         + cross(lin[2], lin[0]) * n.y
-         + cross(lin[0], lin[1]) * n.z;
+    float3 yz = cross(lin[1], lin[2]), zx = cross(lin[2], lin[0]), xy = cross(lin[0], lin[1]);
+    float3 turned = yz * n.x + zx * n.y + xy * n.z;
+    if (dot(turned, turned) == 0.0 && dot(n, n) > 0.0) {
+        float a = dot(yz, yz), b = dot(zx, zx), c = dot(xy, xy);
+        return a >= b && a >= c ? yz : (b >= c ? zx : xy);
+    }
+    return dot(lin[0], yz) < 0.0 ? -turned : turned;
 }
 
 vertex MeshOut ollin_mesh_instanced_vertex(uint vid [[vertex_id]],

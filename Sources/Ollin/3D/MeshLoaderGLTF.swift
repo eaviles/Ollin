@@ -91,6 +91,9 @@ extension Mesh {
         for inst in instances {
             guard inst.mesh >= 0, inst.mesh < meshes.count else { continue }
             let normalMat = inst.world.normalMatrix
+            // A node that mirrors runs its triangles the other way round, which
+            // the format leaves to the reader.
+            let mirrored = inst.world.isMirrored
             for prim in meshes[inst.mesh].primitives {
                 guard (prim.mode ?? 4) == 4, let posIndex = prim.attributes["POSITION"],
                       let localPos = doc.readVec3(posIndex) else { continue }
@@ -104,9 +107,9 @@ extension Mesh {
                 if let normIndex = prim.attributes["NORMAL"], let localNorm = doc.readVec3(normIndex),
                    localNorm.count == localPos.count {
                     for n in localNorm {
-                        let wn = normalMat * SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z))
+                        let wn = normalMat.normal(SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
                         let v = Vector3(Double(wn.x), Double(wn.y), Double(wn.z))
-                        normals.append(v.lengthSquared > 1e-12 ? v.normalized : .unitY)
+                        normals.append(v.direction(or: .unitY))
                     }
                 } else {
                     normals.append(contentsOf: repeatElement(Vector3.zero, count: localPos.count))   // fill below
@@ -133,7 +136,8 @@ extension Mesh {
 
                 // Authored tangents: xyz transforms with the positions (the world's
                 // linear part, like a surface direction, not the normal matrix),
-                // w (the bitangent handedness) passes through untouched.
+                // w (the bitangent handedness) passes through, its sign changed
+                // under a node that mirrors.
                 if let tanIndex = prim.attributes["TANGENT"], let localTan = doc.readVec4(tanIndex),
                    localTan.count == localPos.count {
                     sawTangent = true
@@ -143,9 +147,9 @@ extension Mesh {
                     for t in localTan {
                         var d = lin * SIMD3<Float>(t.x, t.y, t.z)
                         let len = simd_length(d)
-                        if len > 1e-8 { d /= len }
+                        if len > 0 { d /= len }
                         tangents.append(MeshTangent(Vector3(Double(d.x), Double(d.y), Double(d.z)),
-                                                    handedness: Double(t.w < 0 ? -1 : 1)))
+                                                    handedness: (t.w < 0) != mirrored ? -1 : 1))
                     }
                 } else {
                     allHaveTangent = false
@@ -161,7 +165,7 @@ extension Mesh {
                 }
 
                 let primIndices = doc.triangles(of: prim.indices, vertexCount: localPos.count)
-                for idx in primIndices { indices.append(base + idx) }
+                for idx in mirrored ? primIndices.turnedOver : primIndices { indices.append(base + idx) }
 
                 // If this primitive carried no normals, smooth them across its faces.
                 if prim.attributes["NORMAL"] == nil {
@@ -191,19 +195,11 @@ extension Mesh {
     /// no `NORMAL` attribute.
     static func smoothNormals(into normals: inout [Vector3], positions: [Vector3],
                               indices: [UInt32], vertexRange: Range<Int>) {
-        var accum = [Vector3](repeating: .zero, count: positions.count)
-        var i = 0
-        while i + 2 < indices.count {
-            let a = Int(indices[i]), b = Int(indices[i + 1]), c = Int(indices[i + 2])
-            if vertexRange.contains(a) {
-                let fn = (positions[b] - positions[a]).cross(positions[c] - positions[a])
-                accum[a] = accum[a] + fn; accum[b] = accum[b] + fn; accum[c] = accum[c] + fn
-            }
-            i += 3
+        var sums = NormalSums(count: positions.count)
+        for t in stride(from: 0, to: indices.count - indices.count % 3, by: 3) where vertexRange.contains(Int(indices[t])) {
+            sums.add(Int(indices[t]), Int(indices[t + 1]), Int(indices[t + 2]), of: positions)
         }
-        for v in vertexRange {
-            normals[v] = accum[v].lengthSquared > 1e-12 ? accum[v].normalized : .unitY
-        }
+        for v in vertexRange { normals[v] = sums.normal(v) ?? .unitY }
     }
 }
 

@@ -133,7 +133,7 @@ struct MeshTests {
     /// A generator's normals face the same way its winding does.
     ///
     /// The two can disagree, and when they do the surface draws lit from the
-    /// side the light is not on: `parametricSurface` derived its normals as
+    /// side the light is not on: the surface builder derived its normals as
     /// `du × dv` while winding its quads the other way round, which shaded the
     /// superellipsoid, the supershape, the Möbius band, and the Klein bottle
     /// inside-out. An open surface can hide the same defect behind its own

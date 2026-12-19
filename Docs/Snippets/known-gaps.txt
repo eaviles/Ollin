@@ -13,28 +13,27 @@
 # To shrink a page's share, add Docs/Snippets/<Group>-<Page>.swift declaring the
 # names its prose establishes; it is spliced into every probe from that page.
 
-a5b3460feb06  Docs/3D/3D.md:1050  cannot find 'e' in scope
-59a8691ecc04  Docs/3D/3D.md:1116  overriding declaration requires an 'override' keyword
-76ba2c72194a  Docs/3D/3D.md:1494  cannot find 'ribbon' in scope
-344f7f4b3cc6  Docs/3D/3D.md:1705  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
-b315a31afeb9  Docs/3D/3D.md:1744  cannot find 'planks' in scope
-a7e4b3ba4197  Docs/3D/3D.md:1784  cannot find 'mesh' in scope
-32de5a744231  Docs/3D/3D.md:1793  cannot find 'mesh' in scope
-e0187f40506d  Docs/3D/3D.md:1813  cannot find 'rockColor' in scope
-677c77a8c73e  Docs/3D/3D.md:1831  cannot find 'h' in scope
-d51355214a9e  Docs/3D/3D.md:1858  cannot find 'paint' in scope
-e74d2eeb069f  Docs/3D/3D.md:1875  cannot find 'ribbon' in scope
-2a67d7fc8d2c  Docs/3D/3D.md:1897  cannot find 'brickColor' in scope
-5193d7f3850b  Docs/3D/3D.md:1913  cannot find 'reliefImage' in scope
-124899510ce1  Docs/3D/3D.md:1933  cannot find 'rock' in scope
-d1a6a8c0f0eb  Docs/3D/3D.md:1964  cannot find 'rock' in scope
+a5b3460feb06  Docs/3D/3D.md:1052  cannot find 'e' in scope
+59a8691ecc04  Docs/3D/3D.md:1118  overriding declaration requires an 'override' keyword
+76ba2c72194a  Docs/3D/3D.md:1496  cannot find 'ribbon' in scope
+344f7f4b3cc6  Docs/3D/3D.md:1707  cannot convert value of type '@MainActor (Int, Int, Insets, Double, Grid.Distribution) -> Grid' to expected argument type 'Image'
+b315a31afeb9  Docs/3D/3D.md:1746  cannot find 'planks' in scope
+a7e4b3ba4197  Docs/3D/3D.md:1786  cannot find 'mesh' in scope
+32de5a744231  Docs/3D/3D.md:1795  cannot find 'mesh' in scope
+e0187f40506d  Docs/3D/3D.md:1815  cannot find 'rockColor' in scope
+677c77a8c73e  Docs/3D/3D.md:1833  cannot find 'h' in scope
+d51355214a9e  Docs/3D/3D.md:1860  cannot find 'paint' in scope
+e74d2eeb069f  Docs/3D/3D.md:1877  cannot find 'ribbon' in scope
+2a67d7fc8d2c  Docs/3D/3D.md:1899  cannot find 'brickColor' in scope
+5193d7f3850b  Docs/3D/3D.md:1915  cannot find 'reliefImage' in scope
+124899510ce1  Docs/3D/3D.md:1935  cannot find 'rock' in scope
+d1a6a8c0f0eb  Docs/3D/3D.md:1966  cannot find 'rock' in scope
 f120c3e411c4  Docs/3D/3D.md:198  cannot find 'x' in scope
-b0d19a4efbe1  Docs/3D/3D.md:1988  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
-945a0d5a84a5  Docs/3D/3D.md:2034  cannot find 'blob' in scope
+b0d19a4efbe1  Docs/3D/3D.md:1990  cannot use instance member 'loadImage' within property initializer; property initializers run before 'self' is available
+945a0d5a84a5  Docs/3D/3D.md:2036  cannot find 'blob' in scope
 7d5e1e905641  Docs/3D/3D.md:252  cannot find 'x' in scope
-f6d0fb32d6d9  Docs/3D/3D.md:291  cannot find 'block' in scope
-16f7145339d7  Docs/3D/3D.md:494  'module' is inaccessible due to 'internal' protection level
-9bd70590640e  Docs/3D/3D.md:507  cannot find 'eye' in scope
+16f7145339d7  Docs/3D/3D.md:496  'module' is inaccessible due to 'internal' protection level
+9bd70590640e  Docs/3D/3D.md:509  cannot find 'eye' in scope
 a0b9671c7ce3  Docs/3D/3D.md:60  '@main' attribute cannot be applied to this declaration
 f0ec15e3ed0a  Docs/3D/3D.md:91  cannot find 'a' in scope
 1fbb55b7ead2  Docs/3D/Atmosphere.md:13  cannot convert value of type '(UnboundedRange_) -> ()' to expected argument type 'Camera3D'
@@ -174,7 +173,7 @@ a44d249678b0  Docs/Core/Sketch.md:397  consecutive statements on a line must be 
 a5c2f1d106c9  Docs/Core/Variations.md:104  cannot find 'MySketch' in scope
 57d474d715d6  Docs/Core/Variations.md:127  unary operator cannot be separated from its operand
 c66602c69304  Docs/Drawing/Accumulation.md:24  cannot convert value of type '()' to expected argument type 'LayerPrecision'
-8e32b85cbfa6  Docs/Drawing/Accumulation.md:86  cannot find 'samples' in scope
+8e32b85cbfa6  Docs/Drawing/Accumulation.md:88  cannot find 'samples' in scope
 5ff62c226df1  Docs/Drawing/Anamorphosis.md:109  cannot find 'mirror' in scope
 b7f3f4d2132a  Docs/Drawing/Anamorphosis.md:38  cannot convert value of type 'Vector2.Type' to expected argument type 'Vector2'
 25d93404f30d  Docs/Drawing/Anamorphosis.md:66  cannot find 'mirror' in scope
@@ -319,21 +318,21 @@ b19cb6e95c72  Docs/Drawing/Drawing.md:875  expected ',' separator
 1f3d372da7f1  Docs/Drawing/Drawing.md:942  expected ',' separator
 b774992b6378  Docs/Drawing/Drawing.md:962  expected ',' separator
 1545ca2f9764  Docs/Drawing/Drawing.md:982  expected ',' separator
-a8f0d552b0f0  Docs/Drawing/Effects.md:1019  cannot find 'marks' in scope
+e4e4b523e2b8  Docs/Drawing/Effects.md:1001  cannot find 'solved' in scope
+a8f0d552b0f0  Docs/Drawing/Effects.md:1033  cannot find 'marks' in scope
 09c8e57cb7b7  Docs/Drawing/Effects.md:133  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'image'
-b75c82ed9f5c  Docs/Drawing/Effects.md:1441  cannot find 'photo' in scope
+b75c82ed9f5c  Docs/Drawing/Effects.md:1457  cannot find 'photo' in scope
 f9dd3d125f11  Docs/Drawing/Effects.md:167  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
 8528c8e05574  Docs/Drawing/Effects.md:193  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-de01af674fc3  Docs/Drawing/Effects.md:204  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-287a7fa55e41  Docs/Drawing/Effects.md:231  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-5aa234bd9c13  Docs/Drawing/Effects.md:294  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-cfebd0c142fa  Docs/Drawing/Effects.md:313  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-664b1351cb25  Docs/Drawing/Effects.md:455  cannot find 'scene' in scope
-0cf1d8be56d4  Docs/Drawing/Effects.md:478  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-69cf570bc684  Docs/Drawing/Effects.md:654  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-314af6ac5659  Docs/Drawing/Effects.md:953  cannot find 'horizon' in scope
-1c1c7cea776b  Docs/Drawing/Effects.md:975  cannot find 'glow' in scope
-e4e4b523e2b8  Docs/Drawing/Effects.md:987  cannot find 'solved' in scope
+de01af674fc3  Docs/Drawing/Effects.md:217  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+287a7fa55e41  Docs/Drawing/Effects.md:244  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+5aa234bd9c13  Docs/Drawing/Effects.md:307  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+cfebd0c142fa  Docs/Drawing/Effects.md:326  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+664b1351cb25  Docs/Drawing/Effects.md:469  cannot find 'scene' in scope
+0cf1d8be56d4  Docs/Drawing/Effects.md:492  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+69cf570bc684  Docs/Drawing/Effects.md:668  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+314af6ac5659  Docs/Drawing/Effects.md:967  cannot find 'horizon' in scope
+1c1c7cea776b  Docs/Drawing/Effects.md:989  cannot find 'glow' in scope
 eb9d4c173b18  Docs/Drawing/Envelopes.md:105  expected ',' separator
 3ba94f2cae8b  Docs/Drawing/Envelopes.md:112  cannot find 'shore' in scope
 6959c47ac423  Docs/Drawing/Envelopes.md:41  expected ',' separator
@@ -435,8 +434,8 @@ be2f14badf3d  Docs/Drawing/LayerStyles.md:76  value of type '@MainActor (@escapi
 c688967ded07  Docs/Drawing/LayerStyles.md:89  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
 97680c91e2c8  Docs/Drawing/Light.md:92  cannot find 'scene' in scope
 451a7dfb0e72  Docs/Drawing/LocalAverages.md:55  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-759585e59cf7  Docs/Drawing/LocalAverages.md:68  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
-105875d9ed18  Docs/Drawing/LocalAverages.md:88  cannot find 'photo' in scope
+759585e59cf7  Docs/Drawing/LocalAverages.md:70  value of type '@MainActor (@escaping () -> Void) -> ComposeLayer' has no member 'filtered'
+105875d9ed18  Docs/Drawing/LocalAverages.md:90  cannot find 'photo' in scope
 90375fd4b3e3  Docs/Drawing/Looks.md:126  cannot find 'look' in scope
 dc108f2622c5  Docs/Drawing/Looks.md:31  'module' is inaccessible due to 'internal' protection level
 58686098885f  Docs/Drawing/Looks.md:72  'module' is inaccessible due to 'internal' protection level
@@ -909,15 +908,15 @@ b3812f188f90  Docs/Helpers/Math.md:26  expected ',' separator
 1af5b1655501  Docs/Helpers/Math.md:62  expected ',' separator
 eaee9918e7ae  Docs/Helpers/Math.md:68  cannot find 'progress' in scope
 7dfe97ef7006  Docs/Helpers/Math.md:78  expected ',' separator
-62c82222d99f  Docs/Helpers/Parameters.md:127  cannot find 'radius' in scope
-7e61c6f57b45  Docs/Helpers/Parameters.md:200  unary operator cannot be separated from its operand
-8b0cd896963b  Docs/Helpers/Parameters.md:215  property wrappers are not yet supported in top-level code
-379ac151b7a3  Docs/Helpers/Parameters.md:245  cannot find type 'Opacity' in scope
-c0829da400f9  Docs/Helpers/Parameters.md:291  cannot find '$toonBands' in scope
-c0df20275b80  Docs/Helpers/Parameters.md:318  invalid redeclaration of 'radius'
-1bd9827ae463  Docs/Helpers/Parameters.md:327  cannot find 'side' in scope
-a954d343551e  Docs/Helpers/Parameters.md:397  cannot find 'osc' in scope
-d5eb0c2ff7b4  Docs/Helpers/Parameters.md:413  cannot find '$radius' in scope
+62c82222d99f  Docs/Helpers/Parameters.md:144  cannot find 'radius' in scope
+7e61c6f57b45  Docs/Helpers/Parameters.md:217  unary operator cannot be separated from its operand
+8b0cd896963b  Docs/Helpers/Parameters.md:232  property wrappers are not yet supported in top-level code
+379ac151b7a3  Docs/Helpers/Parameters.md:262  cannot find type 'Opacity' in scope
+c0829da400f9  Docs/Helpers/Parameters.md:308  cannot find '$toonBands' in scope
+c0df20275b80  Docs/Helpers/Parameters.md:335  invalid redeclaration of 'radius'
+1bd9827ae463  Docs/Helpers/Parameters.md:346  cannot find 'side' in scope
+a954d343551e  Docs/Helpers/Parameters.md:420  cannot find 'osc' in scope
+d5eb0c2ff7b4  Docs/Helpers/Parameters.md:436  cannot find '$radius' in scope
 1c6c8dbec021  Docs/Helpers/Parameters.md:94  property wrappers are not yet supported in top-level code
 c79734a3b2fe  Docs/Helpers/Sonification.md:105  cannot find 'reading' in scope
 c1fdf39373c0  Docs/Helpers/Sonification.md:118  cannot find 'confidence' in scope
@@ -1085,7 +1084,7 @@ c1560bc3ed9b  Docs/Output/Export.md:471  'canvasSize' has already been overridde
 63d4bbf9aef5  Docs/Output/Export.md:565  cannot find 'sketch' in scope
 d687b05f736d  Docs/Output/Export.md:788  cannot find 'MySketch' in scope
 b050cb53bae3  Docs/Output/Export.md:815  cannot find 'MySketch' in scope
-5d07534919d9  Docs/Output/Fabrication.md:104  expected expression in list of expressions
+5d07534919d9  Docs/Output/Fabrication.md:106  expected expression in list of expressions
 bea28874882f  Docs/Output/Fabrication.md:21  cannot find 'sculpture' in scope
 ab8b301ea87b  Docs/Output/Fabrication.md:62  cannot find 'sculpture' in scope
 721cb3b17055  Docs/Output/Fabrication.md:9  cannot find 'sculpture' in scope

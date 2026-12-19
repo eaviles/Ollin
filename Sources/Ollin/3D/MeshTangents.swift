@@ -68,9 +68,10 @@ public extension Mesh {
     /// normal-map bakers target, so a generated basis matches a baked texture.
     ///
     /// `normalMapped(_:scale:)` and the model loaders call this for you; reach
-    /// for it directly after a rebuild that dropped the tangents (`subdivided`,
-    /// a hand-edit of the arrays). Needs `normals` and `uvs` aligned with
-    /// `positions`; without them the mesh comes back unchanged.
+    /// for it directly after you change the positions, normals, or uvs by hand,
+    /// since the basis is worked out from all three. Needs `normals` and `uvs`
+    /// aligned with `positions`; without them the mesh comes back unchanged, so
+    /// a mesh that lost its uvs (`subdivided` drops them) wants a new set first.
     ///
     /// Where the standard basis genuinely differs between two triangles sharing
     /// a vertex (a mirrored-UV seam), the vertex is split so each side keeps its
@@ -159,8 +160,17 @@ public extension Mesh {
                 // Khronos test assets) store the negation. One convention
                 // everywhere: authored glTF tangents pass through unchanged and
                 // generated ones land in the same sign.
-                let tangent = MeshTangent(Vector3(Double(tx), Double(ty), Double(tz)),
-                                          handedness: -Double(sign))
+                //
+                // Where the uvs cover no area there is no direction to find, and
+                // what comes back may lie along the normal itself. Any direction
+                // across the surface serves there.
+                var across = Vector3(Double(tx), Double(ty), Double(tz))
+                let normal = normals[orig]
+                if across.cross(normal).lengthSquared < 1e-6 * normal.lengthSquared {
+                    let pick = abs(normal.x) < 0.9 * normal.length ? Vector3.unitX : .unitY
+                    across = (pick - normal * (pick.dot(normal) / normal.lengthSquared)).direction(or: .unitX)
+                }
+                let tangent = MeshTangent(across, handedness: -Double(sign))
                 if let target = assigned[key] {
                     result.indices[base + corner] = target
                 } else if !claimed[orig] {

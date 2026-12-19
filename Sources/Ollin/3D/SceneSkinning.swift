@@ -89,6 +89,14 @@ extension SceneNode {
     /// to drawing undeformed.
     func skinnedMesh(_ base: Mesh, skin: SceneSkin,
                      worlds: [Int: simd_float4x4]) -> Mesh? {
+        posedMesh(base, skin: skin, worlds: worlds)?.mesh
+    }
+
+    /// The posed mesh, and which of its vertices the pose mirrors (empty when it
+    /// mirrors none), so a list of triangles kept beside the mesh can be turned
+    /// over with it.
+    func posedMesh(_ base: Mesh, skin: SceneSkin,
+                   worlds: [Int: simd_float4x4]) -> (mesh: Mesh, mirrored: [Bool])? {
         let n = base.positions.count
         guard !skin.joints.isEmpty, vertexJoints.count == n, vertexWeights.count == n
         else { return nil }
@@ -108,6 +116,9 @@ extension SceneNode {
 
         var copy = base
         let hasNormals = base.normals.count == n
+        // A joint that mirrors turns the part of the mesh it carries into its
+        // mirror image, told at each vertex from the joints it follows.
+        var mirrored = jointMatrices.contains(where: \.isMirrored) ? [Bool](repeating: false, count: n) : []
         // Tangents pose with the positions (the blended joint matrix's linear
         // part; a surface direction, not the normal's inverse-transpose), so a
         // normal map keeps lighting correctly on a bent limb.
@@ -129,6 +140,12 @@ extension SceneNode {
             }
             guard used > 1e-6 else { continue }
             let inv = 1 / used
+            if !mirrored.isEmpty {
+                // Between a joint that mirrors and one that does not, the normal
+                // is the blended surface's own: the two joints' face apart.
+                mirrored[i] = m.isMirrored
+                nm = m.normalMatrix
+            }
             let p = base.positions[i]
             let hp = m * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
             copy.positions[i] = Vector3(Double(hp.x * inv), Double(hp.y * inv),
@@ -148,10 +165,11 @@ extension SceneNode {
                                             Float(bt.direction.z))
                 let v = Vector3(Double(ht.x), Double(ht.y), Double(ht.z))
                 if v.lengthSquared > 1e-12 {
-                    copy.tangents[i] = MeshTangent(v.normalized, handedness: bt.handedness)
+                    copy.tangents[i] = MeshTangent(v.normalized, handedness: !mirrored.isEmpty && mirrored[i] ? -bt.handedness : bt.handedness)
                 }
             }
         }
-        return copy
+        copy.indices = copy.indices.turnedOver(where: mirrored)
+        return (copy, mirrored)
     }
 }

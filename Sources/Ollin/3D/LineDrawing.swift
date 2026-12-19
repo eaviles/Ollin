@@ -496,17 +496,8 @@ public extension Mesh {
     }
 
     /// This mesh with a matrix applied to every point of it. Normals go through
-    /// the inverse transpose, so a squashed mesh still lights correctly.
-    func transformed(by matrix: simd_float4x4) -> Mesh {
-        var moved = self
-        moved.positions = positions.map { matrix.transforming($0) }
-        if !normals.isEmpty {
-            let direction = matrix.inverse.transpose
-            moved.normals = normals.map { normal in
-                let n = direction * SIMD4<Float>(normal.simd3, 0)
-                return Vector3(Double(n.x), Double(n.y), Double(n.z)).normalized
-            }
-        }
-        return moved
-    }
+    /// the inverse transpose, so a squashed mesh still lights correctly, and a
+    /// matrix that mirrors turns every triangle the other way round, so the
+    /// mirror image still faces out.
+    func transformed(by matrix: simd_float4x4) -> Mesh { baked(through: matrix) }
 }

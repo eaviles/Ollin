@@ -18,9 +18,9 @@ public extension Mesh {
     /// fakes this relief in shading alone; `displaced(by:scale:)` makes it
     /// true of the geometry, which is what changes the outline.
     ///
-    /// The generators emit flat-shaded surfaces (each triangle its own three
-    /// vertices), so displacement works on the position-welded surface:
-    /// coincident vertices move together, along one averaged normal, by one
+    /// A generator lays a vertex twice at a hard edge or a uv seam, so
+    /// displacement works on the position-welded surface: coincident vertices
+    /// move together, along one averaged normal, by one
     /// averaged height, and a uv seam cannot tear the mesh open. Normals come
     /// back smooth (area-weighted over the welded surface); tangents, if the
     /// mesh carried them, are regenerated for the new shape. Needs per-vertex
@@ -54,17 +54,9 @@ public extension Mesh {
                 groupNormal[welding.remap[v]] = groupNormal[welding.remap[v]] + normals[v]
             }
         } else {
-            var i = 0
-            while i + 2 < welding.indices.count {
-                let a = Int(welding.indices[i]), b = Int(welding.indices[i + 1])
-                let c = Int(welding.indices[i + 2])
-                i += 3
-                let fn = (welding.positions[b] - welding.positions[a])
-                    .cross(welding.positions[c] - welding.positions[a])
-                groupNormal[a] = groupNormal[a] + fn
-                groupNormal[b] = groupNormal[b] + fn
-                groupNormal[c] = groupNormal[c] + fn
-            }
+            var sums = NormalSums(count: welding.count)
+            sums.add(welding.indices, of: welding.positions)
+            for g in groupNormal.indices { groupNormal[g] = sums.normal(g) ?? .zero }
         }
         var groupHeight = [Double](repeating: 0, count: welding.count)
         var groupCount = [Int](repeating: 0, count: welding.count)
@@ -80,6 +72,7 @@ public extension Mesh {
         var offset = [Vector3](repeating: .zero, count: welding.count)
         for g in 0..<welding.count {
             let n = groupNormal[g]
+            // Opposite normals at one place leave next to nothing, and no way to go.
             guard n.lengthSquared > 1e-12, groupCount[g] > 0 else { continue }
             let h = groupHeight[g] / Double(groupCount[g])
             offset[g] = n.normalized * ((h - 1) * scale)
@@ -96,20 +89,10 @@ public extension Mesh {
         if copy.normals.count == positions.count {
             var moved = welding.positions
             for g in 0..<welding.count { moved[g] = moved[g] + offset[g] }
-            var accum = [Vector3](repeating: .zero, count: welding.count)
-            var i = 0
-            while i + 2 < welding.indices.count {
-                let a = Int(welding.indices[i]), b = Int(welding.indices[i + 1])
-                let c = Int(welding.indices[i + 2])
-                i += 3
-                let fn = (moved[b] - moved[a]).cross(moved[c] - moved[a])
-                accum[a] = accum[a] + fn
-                accum[b] = accum[b] + fn
-                accum[c] = accum[c] + fn
-            }
+            var sums = NormalSums(count: welding.count)
+            sums.add(welding.indices, of: moved)
             for v in positions.indices {
-                let n = accum[welding.remap[v]]
-                if n.lengthSquared > 1e-12 { copy.normals[v] = n.normalized }
+                if let n = sums.normal(welding.remap[v]) { copy.normals[v] = n }
             }
         }
 

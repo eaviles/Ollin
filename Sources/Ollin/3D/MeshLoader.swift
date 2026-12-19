@@ -183,19 +183,9 @@ extension Mesh {
 
         // Smooth (area-weighted) normals for any vertex the file gave none.
         if provided.contains(false) {
-            var accum = [Vector3](repeating: .zero, count: positions.count)
-            var i = 0
-            while i + 2 < indices.count {
-                let a = Int(indices[i]), b = Int(indices[i + 1]), c = Int(indices[i + 2])
-                let faceNormal = (positions[b] - positions[a]).cross(positions[c] - positions[a])
-                accum[a] = accum[a] + faceNormal
-                accum[b] = accum[b] + faceNormal
-                accum[c] = accum[c] + faceNormal
-                i += 3
-            }
-            for k in positions.indices where !provided[k] {
-                outNormals[k] = accum[k].lengthSquared > 1e-12 ? accum[k].normalized : .unitY
-            }
+            var sums = NormalSums(count: positions.count)
+            sums.add(indices, of: positions)
+            for k in positions.indices where !provided[k] { outNormals[k] = sums.normal(k) ?? .unitY }
         }
         // Re-unitize file-provided normals (some exporters write non-unit vectors).
         for k in positions.indices where provided[k] {
@@ -294,9 +284,9 @@ extension Mesh {
                 positions.append(Vector3(Double(w.x), Double(w.y), Double(w.z)))
             }
             for n in mesh.normals {
-                let w = normalMatrix * SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z))
+                let w = normalMatrix.normal(SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
                 let v = Vector3(Double(w.x), Double(w.y), Double(w.z))
-                normals.append(v.lengthSquared > 1e-12 ? v.normalized : .unitY)
+                normals.append(v.direction(or: .unitY))
             }
             if mesh.uvs.count == mesh.positions.count {
                 uvs.append(contentsOf: mesh.uvs)
@@ -304,7 +294,8 @@ extension Mesh {
                 allHaveUV = false
                 uvs.append(contentsOf: repeatElement(.zero, count: mesh.positions.count))
             }
-            indices.append(contentsOf: mesh.indices.map { base + $0 })
+            let corners = mesh.wholeIndices
+            indices.append(contentsOf: (world.isMirrored ? corners.turnedOver : corners).map { base + $0 })
             if material == nil { material = mesh.material }
         }
         var pending = scene.nodes.reversed().map { ($0, matrix_identity_float4x4) }

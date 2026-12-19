@@ -384,15 +384,9 @@ final class EspacioMultiple: Sketch {
         return (points.map { $0 - center }, center)
     }
 
-    /// The same outline in the 3D plane: y up, wound counter-clockwise.
+    /// The same outline in the 3D plane, where y runs up.
     private func raised(_ outline: [Vector2]) -> [Vector2] {
-        let flipped = outline.map { Vector2($0.x, -$0.y) }
-        var area = 0.0
-        for i in flipped.indices {
-            let a = flipped[i], b = flipped[(i + 1) % flipped.count]
-            area += a.x * b.y - b.x * a.y
-        }
-        return area < 0 ? flipped.reversed() : flipped
+        outline.map { Vector2($0.x, -$0.y) }
     }
 
     private func halfHeight(of plane: Plane) -> Double {

@@ -219,6 +219,41 @@ struct SceneSkinningTests {
         #expect(near(posed.positions[5], Vector3(-1, 1.1, 0)))
     }
 
+    @Test func aJointThatMirrorsTurnsOverWhatItCarries() throws {
+        let scene = try #require(loadGLTFScene(skinnedJSON()))
+        var bar = try #require(scene.node("bar"))
+        let mesh = try #require(bar.mesh)
+        var mirror = matrix_identity_float4x4
+        mirror.columns.0.x = -1
+        // Every vertex follows joint 1, which mirrors. Joint 0 carries nothing
+        // and has no say.
+        bar.vertexJoints = [SIMD4<UInt16>](repeating: SIMD4(1, 0, 0, 0), count: mesh.positions.count)
+        bar.vertexWeights = [SIMD4<Float>](repeating: SIMD4(1, 0, 0, 0), count: mesh.positions.count)
+        let worlds = [scene.skins[0].joints[0]: matrix_identity_float4x4, scene.skins[0].joints[1]: mirror]
+        let all = try #require(bar.posedMesh(mesh, skin: scene.skins[0], worlds: worlds))
+        #expect(all.mesh.indices == mesh.indices.turnedOver)
+        #expect(all.mirrored.allSatisfy { $0 } && all.mirrored.count == mesh.positions.count)
+        // With only the last row following it, the triangles down at the other
+        // end run as they did.
+        for i in 0..<4 { bar.vertexJoints[i] = SIMD4(0, 0, 0, 0) }
+        let some = try #require(bar.posedMesh(mesh, skin: scene.skins[0], worlds: worlds))
+        #expect(some.mesh.indices != mesh.indices && some.mesh.indices != mesh.indices.turnedOver)
+        #expect(some.mirrored == [false, false, false, false, true, true])
+        // Half way between a joint that stays and one that mirrors at twice the
+        // size, the surface is the mirror image at half its width, and a face
+        // looking along +x looks along -x.
+        var across = mesh, wide = mirror
+        across.normals = [Vector3](repeating: .unitX, count: mesh.positions.count)
+        wide.columns.0.x = -2
+        bar.vertexJoints = [SIMD4<UInt16>](repeating: SIMD4(0, 1, 0, 0), count: mesh.positions.count)
+        bar.vertexWeights = [SIMD4<Float>](repeating: SIMD4(0.5, 0.5, 0, 0), count: mesh.positions.count)
+        let between = try #require(bar.posedMesh(across, skin: scene.skins[0],
+                                                 worlds: [scene.skins[0].joints[0]: matrix_identity_float4x4, scene.skins[0].joints[1]: wide]))
+        #expect(between.mesh.normals.allSatisfy { near($0, -.unitX) })
+        // A pose with no mirror in it leaves the list alone.
+        #expect(try #require(bar.posedMesh(mesh, skin: scene.skins[0], worlds: [:])).mirrored.isEmpty)
+    }
+
     @Test func skinnedPosingIsDeterministic() throws {
         var a = try #require(loadGLTFScene(skinnedJSON()))
         var b = try #require(loadGLTFScene(skinnedJSON()))

@@ -27,13 +27,32 @@ public extension Mesh {
     /// transpose (so a non-uniform scale keeps them perpendicular), tangents
     /// by its linear part, and the placement's `color`, when it has one,
     /// multiplied into the vertex colors (a mesh with none gets a full set of
-    /// that color).
+    /// that color). A placement that mirrors (a negative scale) turns every
+    /// triangle the other way round as well, so the mirror image faces out and
+    /// can be cut, joined, and printed.
     ///
     /// The arithmetic is the one `drawMesh` runs on a mesh under the
     /// transform stack, so a placed mesh drawn at the origin renders where
     /// the original would under the same `translate`/`rotate`/`scale` calls.
     func placed(_ placement: MeshInstance) -> Mesh {
-        let m = placement.matrix
+        var out = baked(through: placement.matrix)
+        if let tint = placement.color {
+            if colors.count == positions.count {
+                out.colors = colors.map { c in
+                    Color(red: c.red * tint.red, green: c.green * tint.green,
+                          blue: c.blue * tint.blue, alpha: c.alpha * tint.alpha)
+                }
+            } else {
+                out.colors = [Color](repeating: tint, count: positions.count)
+            }
+        }
+        return out
+    }
+
+    /// A copy with the matrix `m` baked into its vertices: positions, normals,
+    /// tangents, and which way round each triangle runs. Every call that moves a
+    /// whole mesh goes through here.
+    internal func baked(through m: simd_float4x4) -> Mesh {
         let nm = m.normalMatrix
         let lin = simd_float3x3(SIMD3<Float>(m.columns.0.x, m.columns.0.y, m.columns.0.z),
                                 SIMD3<Float>(m.columns.1.x, m.columns.1.y, m.columns.1.z),
@@ -44,28 +63,18 @@ public extension Mesh {
             return Vector3(Double(w.x), Double(w.y), Double(w.z))
         }
         out.normals = normals.map { n in
-            let w = nm * SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z))
-            let len = simd_length(w)
-            guard len > 1e-12 else { return .zero }
-            let u = w / len
+            let u = nm.normal(SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
             return Vector3(Double(u.x), Double(u.y), Double(u.z))
         }
+        let mirrored = m.isMirrored
+        if mirrored { out.indices = wholeIndices.turnedOver }
         out.tangents = tangents.map { t in
             let d = lin * SIMD3<Float>(Float(t.direction.x), Float(t.direction.y), Float(t.direction.z))
             let len = simd_length(d)
-            guard len > 1e-8 else { return t }
+            let hand = mirrored ? -t.handedness : t.handedness
+            guard len > 0 else { return MeshTangent(t.direction, handedness: hand) }
             let u = d / len
-            return MeshTangent(Vector3(Double(u.x), Double(u.y), Double(u.z)), handedness: t.handedness)
-        }
-        if let tint = placement.color {
-            if colors.count == positions.count {
-                out.colors = colors.map { c in
-                    Color(red: c.red * tint.red, green: c.green * tint.green,
-                          blue: c.blue * tint.blue, alpha: c.alpha * tint.alpha)
-                }
-            } else {
-                out.colors = [Color](repeating: tint, count: positions.count)
-            }
+            return MeshTangent(Vector3(Double(u.x), Double(u.y), Double(u.z)), handedness: hand)
         }
         return out
     }

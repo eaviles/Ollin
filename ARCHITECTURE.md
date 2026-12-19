@@ -7710,8 +7710,8 @@ Found while probing this, and fixed rather than worked around: a soft body built
 from `Mesh.cylinder` detonated inside half a second, because the generator wound
 both cap fans into the solid while its wall wound out of it, leaving the surface
 with no consistent inside. `Mesh.pyramid`, `Mesh.roundedBox`, `Mesh.extrude`,
-and `Mesh.cone` carried versions of the same defect, and `parametricSurface`
-derived its normals as `du × dv` while winding its quads the other way, which
+and `Mesh.cone` carried versions of the same defect, and the builder behind the
+parametric surfaces derived its normals as `du × dv` while winding its quads the other way, which
 shaded the superellipsoid, the supershape, the Möbius band, and the Klein bottle
 from the side the light is not on. Nothing culls back faces and every mesh
 carries its own normals, so none of it showed in a snapshot; `MeshTests`

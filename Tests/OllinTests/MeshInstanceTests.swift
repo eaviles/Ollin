@@ -164,6 +164,35 @@ struct MeshInstanceRenderTests {
                 "instanced vs per-mesh max difference \(diff.max) (mean \(diff.mean))")
     }
 
+    /// A ball and its mirror image are one ball, so a mirrored draw, a mirrored
+    /// copy, and a copy under a mirrored transform are lit as the plain one is.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aMirroredCopyIsLitLikeTheOneBesideIt() throws {
+        let plain = try OllinApp.image(of: MirroredBallSketch(way: .plain))
+        // The ball is there, and lit from above: its top is bright.
+        #expect(Pixels(plain).gray(64, 40) > 120)
+        for way in [MirroredBallSketch.Way.draw, .copy, .copyUnderMirror] {
+            let mirrored = try OllinApp.image(of: MirroredBallSketch(way: way))
+            let diff = try #require(imageDifference(plain, mirrored))
+            #expect(diff.mean < 0.5, "\(way): mean difference \(diff.mean) (max \(diff.max))")
+        }
+    }
+
+    /// A lopsided solid drawn under a mirror is the picture of its own mirror
+    /// image drawn plainly, ink line and all: the line is the faces that look
+    /// away from the eye, so it needs them on the right side.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aMirroredSolidKeepsItsInkLine() throws {
+        let mirrored = try OllinApp.image(of: MirroredInkSketch(mirrorsTheDraw: true))
+        let image = try OllinApp.image(of: MirroredInkSketch(mirrorsTheDraw: false))
+        let diff = try #require(imageDifference(mirrored, image))
+        #expect(diff.mean < 0.5, "mean difference \(diff.mean) (max \(diff.max))")
+        // White paper, a gray solid, and black ink round it.
+        let tones = Pixels(mirrored)
+        let grays = (0..<(128 * 128)).map { tones.gray($0 % 128, $0 / 128) }
+        #expect(grays.count { $0 < 20 } > 150 && grays.count { $0 > 60 && $0 < 220 } > 500)
+    }
+
     /// A tint past 1 is a highlight past white (the `Color` page's rule), so a
     /// copy tinted 1.05 draws a little brighter than one tinted 1, lit or not,
     /// with temporal antialiasing or without, and never vanishes. (Copies were
@@ -309,6 +338,74 @@ private final class InstancedBenchScene: Sketch {
                     drawMesh(pillar)
                 }
             }
+        }
+    }
+}
+
+/// One ball under one light, drawn plainly or mirrored three ways.
+@MainActor
+private final class MirroredBallSketch: Sketch {
+    enum Way { case plain, draw, copy, copyUnderMirror }
+    override var canvasSize: CanvasSize { .square(128) }
+    private let way: Way
+
+    init(way: Way) {
+        self.way = way
+        super.init()
+    }
+
+    required init() {
+        self.way = .plain
+        super.init()
+    }
+
+    override func draw() {
+        background(.black)
+        camera(Camera3D(eye: Vector3(0, 0, 4), target: .zero))
+        ambientLight(Color(white: 0.1))
+        // From above and in front: a mirror across x changes nothing of it.
+        directionalLight(.white, direction: Vector3(0, -0.6, -0.8), intensity: 1)
+        fill(.white)
+        let ball = Mesh.sphere(radius: 1, segments: 48, rings: 24), mirror = Vector3(-1, 1, 1)
+        switch way {
+        case .plain: drawMesh(ball)
+        case .draw: withState { scale(-1, 1, 1); drawMesh(ball) }
+        case .copy: drawMesh(ball, instances: [MeshInstance(scale: mirror)])
+        case .copyUnderMirror: withState { scale(-1, 1, 1); drawMesh(ball, instances: [MeshInstance()]) }
+        }
+    }
+}
+
+/// A leaning solid with an ink line round it, mirrored by the transform it is
+/// drawn under or in the mesh itself.
+@MainActor
+private final class MirroredInkSketch: Sketch {
+    override var canvasSize: CanvasSize { .square(128) }
+    private let mirrorsTheDraw: Bool
+
+    init(mirrorsTheDraw: Bool) {
+        self.mirrorsTheDraw = mirrorsTheDraw
+        super.init()
+    }
+
+    required init() {
+        self.mirrorsTheDraw = false
+        super.init()
+    }
+
+    override func draw() {
+        background(.white)
+        camera(Camera3D(eye: Vector3(0, 0, 4), target: .zero))
+        ambientLight(Color(white: 0.3))
+        directionalLight(.white, direction: Vector3(0.4, -0.6, -0.8), intensity: 0.6)
+        fill(Color(white: 0.6))
+        outline(width: 3, color: .black)
+        let solid = Mesh.sphere(radius: 0.8, segments: 48, rings: 24)
+            .placed(MeshInstance(position: Vector3(0.3, 0.1, 0), rotation: .aboutZ(0.6), scale: Vector3(1, 0.5, 0.8)))
+        if mirrorsTheDraw {
+            withState { scale(-1, 1, 1); drawMesh(solid) }
+        } else {
+            drawMesh(solid.placed(MeshInstance(scale: Vector3(-1, 1, 1))))
         }
     }
 }

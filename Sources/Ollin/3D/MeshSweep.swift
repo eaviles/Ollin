@@ -148,30 +148,35 @@ public extension Mesh {
 
 /// One station of a sweep: where the shape is laid, how big, how turned.
 private struct SweepPlacement {
-    let frame: Curve3D.Frame
-    let fraction: Double
+    let ring: Curve3D.Ring
     let cosine: Double
     let sine: Double
     let size: Double
+    /// -1 where the shape is turned half round by a negative size, else 1. A
+    /// size of exactly 0 has no side of its own and takes its neighbor's.
+    let side: Double
 
-    init(frame: Curve3D.Frame, fraction: Double, scale: Double, twist: Double) {
-        self.frame = frame
-        self.fraction = fraction
-        self.size = scale
+    init(ring: Curve3D.Ring, size: Double, side: Double, twist: Double) {
+        self.ring = ring
+        self.size = size
+        self.side = side
         self.cosine = cos(twist)
         self.sine = sin(twist)
     }
 
     /// The shape's point `p` placed at this station.
-    func place(_ p: Vector2) -> Vector3 {
-        frame.position + direction(p)
-    }
+    func place(_ p: Vector2) -> Vector3 { ring.place(laid(p)) }
 
-    /// A shape-plane vector `d` sized, turned, and laid across the path here.
-    func direction(_ d: Vector2) -> Vector3 {
-        let x = (d.x * cosine - d.y * sine) * size
-        let y = (d.x * sine + d.y * cosine) * size
-        return frame.normal * x + frame.binormal * y
+    /// The shape's point `p` in its own plane, turned and sized for this station.
+    func laid(_ p: Vector2) -> Vector2 { turned(p) * size }
+
+    /// A direction in the shape's plane turned and laid across the path here.
+    /// It keeps its length whatever the shape's size, so a shape shrunk to a
+    /// point still has sides that face.
+    func direction(_ d: Vector2) -> Vector3 { ring.lay(turned(d) * side) }
+
+    private func turned(_ d: Vector2) -> Vector2 {
+        Vector2(d.x * cosine - d.y * sine, d.x * sine + d.y * cosine)
     }
 }
 
@@ -179,12 +184,6 @@ private struct SweepPlacement {
 /// (plus one per section that sits between points), and per contour the same
 /// columns on every row, each row's outline the blend of the sections there.
 private enum SweepBuilder {
-
-    /// One row: how far along the path it sits, and the frame there.
-    struct Row {
-        let fraction: Double
-        let frame: Curve3D.Frame
-    }
 
     /// Two fractions along a path this close are one place.
     static let sameFraction = 1e-9
@@ -212,31 +211,100 @@ private enum SweepBuilder {
         return held
     }
 
-    /// Every point of the path, in order, with a row inserted at each station
-    /// that is not a point's own place (so a section lands exactly where it
-    /// was asked for), and a closed path's first row repeated at fraction 1
-    /// so `v` can reach it. Both lists ascend, so they are read once together.
-    static func rows(of path: Curve3D, stations: [Double]) -> [Row] {
-        let n = path.points.count
-        var rows: [Row] = []
-        rows.reserveCapacity(n + stations.count + 1)
+    /// The path's own rings, with one inserted at each station that is not a
+    /// point's own place, so a section lands exactly where it was asked for.
+    /// Both lists ascend, so they are read once together.
+    static func rows(of path: Curve3D, stations: [Double]) -> [Curve3D.Ring] {
         var waiting = path.length > 0 ? stations.filter { $0 > 0 && $0 < 1 }[...] : []
-        func insert(before fraction: Double) {
-            while let s = waiting.first, s < fraction {
+        var rows: [Curve3D.Ring] = []
+        for ring in path.rings() {
+            while let s = waiting.first, s < ring.fraction {
                 waiting.removeFirst()
-                if fraction - s < sameFraction { continue }
+                if ring.fraction - s < sameFraction { continue }
                 if let last = rows.last, s - last.fraction < sameFraction { continue }
-                rows.append(Row(fraction: s, frame: path.frame(at: s)))
+                rows.append(path.ring(at: s))
+            }
+            rows.append(ring)
+        }
+        return rows
+    }
+
+    /// The fewest rows a stretch between two sections is cut into where the
+    /// surface curves from one to the other.
+    static let blendSteps = 16.0
+
+    /// `rows` with more laid between the sections wherever the surface curves
+    /// and the path's own points are too far apart to show it: a bottle lofted
+    /// along two points would otherwise run straight from section to section.
+    static func curved(_ rows: [Curve3D.Ring], of path: Curve3D, by blend: LoftBlend,
+                       through outlines: [[[Vector2]]]) -> [Curve3D.Ring] {
+        guard path.length > 0 else { return rows }
+        let sizes = outlines.map { $0.reduce(0) { $1.reduce($0) { max($0, $1.length) } } }
+        let bends = blend.stations.indices.map { k in
+            zip(outlines, sizes).contains { blend.bends($0, after: k, size: $1) }
+        }
+        guard bends.contains(true) else { return rows }
+        var out: [Curve3D.Ring] = []
+        for (r, row) in rows.enumerated() {
+            out.append(row)
+            guard r + 1 < rows.count, !row.closes else { continue }
+            let gap = rows[r + 1].fraction - row.fraction
+            guard let (k, width) = blend.stretch(at: row.fraction + gap / 2), bends[k] else { continue }
+            let steps = (gap / width * blendSteps - 1e-6).rounded(.up)
+            guard steps > 1 else { continue }
+            for j in 1..<Int(steps) { out.append(path.ring(at: row.fraction + gap * Double(j) / steps)) }
+        }
+        return out
+    }
+
+    /// The most vertices one sweep or loft lays, sixteen million.
+    static let mostVertices = 1 << 24
+
+    /// The side each row's shape is on: -1 where a negative size turns it half
+    /// round, else 1. Where the size passes through 0 on the way, the solid
+    /// closes to a point and opens again, as two cones do tip to tip, so the
+    /// point is laid as two rows: one that ends the first cone, facing as it
+    /// does, and one that begins the second. A crossing between two rows is
+    /// given a point of its own.
+    static func tipped(_ rows: inout [Curve3D.Ring], sizes: inout [Double], turns: inout [Double],
+                       along path: Curve3D) -> [Double] {
+        let from = (rows: rows, sizes: sizes, turns: turns), n = rows.count
+        func side(_ size: Double) -> Double { size < 0 ? -1 : 1 }
+        // A size of exactly 0 has no side of its own and takes its neighbor's.
+        var before = [Double](repeating: 1, count: n), after = before
+        if let sized = sizes.firstIndex(where: { $0 != 0 }) {
+            var last = side(sizes[sized])
+            for r in 0..<n { if sizes[r] != 0 { last = side(sizes[r]) }; before[r] = last }
+            for r in (0..<n).reversed() { if sizes[r] != 0 { last = side(sizes[r]) }; after[r] = last }
+        }
+        func crosses(_ r: Int) -> Bool { r + 1 < n && !from.rows[r].closes && from.sizes[r] * from.sizes[r + 1] < 0 }
+        func tip(_ r: Int) -> Bool { r > 0 && r + 1 < n && from.sizes[r] == 0 && !from.rows[r].closes && !from.rows[r].opens }
+        let own = (0..<n).map { from.rows[$0].opens ? after[$0] : before[$0] }
+        guard (0..<n).contains(where: { crosses($0) || tip($0) }) else { return own }
+
+        rows = []; sizes = []; turns = []
+        var sides: [Double] = []
+        func lay(_ ring: Curve3D.Ring, _ size: Double, _ turn: Double, _ side: Double) {
+            rows.append(ring); sizes.append(size); turns.append(turn); sides.append(side)
+        }
+        func layTip(_ ring: Curve3D.Ring, _ turn: Double, from: Double, to: Double) {
+            var ending = ring, beginning = ring
+            ending.closes = true
+            beginning.opens = true
+            lay(ending, 0, turn, from)
+            lay(beginning, 0, turn, to)
+        }
+        for r in 0..<n {
+            if tip(r) { layTip(from.rows[r], from.turns[r], from: before[r], to: after[r]); continue }
+            lay(from.rows[r], from.sizes[r], from.turns[r], own[r])
+            if crosses(r) {
+                let t = from.sizes[r] / (from.sizes[r] - from.sizes[r + 1])
+                let a = from.rows[r].fraction, b = from.rows[r + 1].fraction
+                layTip(path.ring(at: a + (b - a) * t), from.turns[r] + (from.turns[r + 1] - from.turns[r]) * t,
+                       from: before[r], to: after[r + 1])
             }
         }
-        for i in 0..<n {
-            let fraction = path.length > 0 ? path.walked[i] / path.length : Double(i) / Double(n - 1)
-            insert(before: fraction)
-            rows.append(Row(fraction: fraction, frame: path.frames[i]))
-        }
-        insert(before: .infinity)
-        if path.isClosed { rows.append(Row(fraction: 1, frame: path.frames[0])) }
-        return rows
+        return sides
     }
 
     static func loft(_ sections: [Shape], along path: Curve3D, stations: [Double], smoothed: Bool,
@@ -246,24 +314,47 @@ private enum SweepBuilder {
         }
         // Every section's outlines, cleaned the way a sweep lays them, matched
         // in order: as many closed and as many open as every section has.
-        let outlines = sections.map { SweepProfile.outlines(of: $0) }
-        let closedRings = outlines.map { $0.filter { $0.isClosed }.map { LoftRing(points: $0.points, isClosed: true) } }
-        let openRings = outlines.map { $0.filter { !$0.isClosed }.map { LoftRing(points: $0.points, isClosed: false) } }
+        let closedRings = SweepProfile.closedOutlines(of: sections).map { $0.map { LoftRing(points: $0, isClosed: true) } }
+        let openRings = sections.map { SweepProfile.openOutlines(of: $0).map { LoftRing(points: $0, isClosed: false) } }
         let closedCount = closedRings.map(\.count).min() ?? 0
         let openCount = openRings.map(\.count).min() ?? 0
         guard closedCount + openCount > 0 else { return Mesh(positions: [], indices: []) }
+        // The columns are counted before they are laid out, over all the outlines.
+        var contours: [(closed: Bool, columns: LoftColumns)] = []
+        var room = Mesh.mostVertices
+        for (closed, rings) in (0..<closedCount).map({ c in (true, closedRings.map { $0[c] }) })
+            + (0..<openCount).map({ c in (false, openRings.map { $0[c] }) }) {
+            guard let columns = LoftColumns(rings, atMost: room) else {
+                Image.noteOnce("a loft of \(sections.count) sections has more outline points than a mesh holds; nothing was laid.",
+                               key: "loft too large")
+                return Mesh(positions: [], indices: [])
+            }
+            room -= columns.sharp.count * sections.count
+            contours.append((closed, columns))
+        }
 
-        let rows = rows(of: path, stations: stations)
-        let points = outlines.reduce(0) { $0 + $1.reduce(0) { $0 + $1.points.count } }
-        guard rows.count * (points + 1) < 1 << 26 else {
-            Image.noteOnce("a sweep of \(points) outline points along \(rows.count) places is more than a mesh holds; nothing was laid.",
+        let blend = LoftBlend(stations: stations, closedPath: path.isClosed, smoothed: smoothed)
+        var rows = curved(rows(of: path, stations: stations), of: path, by: blend,
+                          through: contours.map(\.columns.points))
+        // A sharp corner is two columns, and a closed outline's first comes again.
+        let width = contours.reduce(0) { $0 + $1.columns.sharp.count + $1.columns.sharp.count(where: { $0 }) + 1 }
+        guard rows.count * width <= mostVertices else {
+            Image.noteOnce("a sweep of \(width) outline points along \(rows.count) places is more than a mesh holds; nothing was laid.",
                            key: "sweep too large")
             return Mesh(positions: [], indices: [])
         }
-        let placements = rows.map {
-            SweepPlacement(frame: $0.frame, fraction: $0.fraction, scale: scale($0.fraction), twist: twist($0.fraction))
+        // The rings of one corner are one place, asked about once.
+        var sizes: [Double] = [], turns: [Double] = []
+        for (r, row) in rows.enumerated() {
+            let again = r > 0 && rows[r - 1].fraction == row.fraction
+            sizes.append(again ? sizes[r - 1] : scale(row.fraction))
+            turns.append(again ? turns[r - 1] : twist(row.fraction))
         }
-        let blend = LoftBlend(stations: stations, closedPath: path.isClosed, smoothed: smoothed)
+        let sides = tipped(&rows, sizes: &sizes, turns: &turns, along: path)
+        let reach = contours.reduce(0) { $1.columns.points.reduce($0) { $1.reduce($0) { max($0, $1.length) } } }
+        let placements = zip(path.leaned(rows, reach: sizes.map { abs($0) * reach }).enumerated(), sides).map { row, side in
+            SweepPlacement(ring: row.element, size: sizes[row.offset], side: side, twist: turns[row.offset])
+        }
 
         var positions: [Vector3] = []
         var normals: [Vector3] = []
@@ -271,43 +362,45 @@ private enum SweepBuilder {
         var indices: [UInt32] = []
         // The closed outlines at the first and the last row, for the caps.
         var endRings: [[[Vector2]]] = [[], []]
-
-        for (closed, count) in [(true, closedCount), (false, openCount)] {
-            for c in 0..<count {
-                let rings = closed ? closedRings.map { $0[c] } : openRings.map { $0[c] }
-                let columns = LoftColumns(rings)
-                var prepared: [SweepProfile.Prepared] = []
-                prepared.reserveCapacity(rows.count)
-                // One section is the same outline on every row.
-                if rings.count == 1 {
-                    let only = columns.points[0]
-                    let ready = closed ? SweepProfile.closedColumns(only, sharp: columns.sharp)
-                                       : SweepProfile.openColumns(only, sharp: columns.sharp)
-                    prepared = [SweepProfile.Prepared](repeating: ready, count: rows.count)
-                    if closed { endRings[0].append(only); endRings[1].append(only) }
-                }
-                for (r, row) in rows.enumerated() where rings.count > 1 {
-                    let points = blend.points(columns.points, at: row.fraction)
-                    if closed && (r == 0 || r == rows.count - 1) {
-                        endRings[r == 0 ? 0 : 1].append(points)
-                    }
-                    prepared.append(closed ? SweepProfile.closedColumns(points, sharp: columns.sharp)
-                                           : SweepProfile.openColumns(points, sharp: columns.sharp))
-                }
-                appendWalls(prepared, placements: placements, closedPath: path.isClosed,
-                            positions: &positions, normals: &normals, uvs: &uvs, indices: &indices)
+        var skins: [Skin] = []
+        for (closed, columns) in contours {
+            var prepared: [SweepProfile.Prepared] = []
+            prepared.reserveCapacity(rows.count)
+            // One section is the same outline on every row.
+            if sections.count == 1 {
+                let only = columns.points[0]
+                let ready = closed ? SweepProfile.closedColumns(only, sharp: columns.sharp)
+                                   : SweepProfile.openColumns(only, sharp: columns.sharp)
+                prepared = [SweepProfile.Prepared](repeating: ready, count: rows.count)
+                if closed { endRings[0].append(only); endRings[1].append(only) }
             }
+            for (r, row) in rows.enumerated() where sections.count > 1 {
+                let points = blend.points(columns.points, at: row.fraction)
+                if closed && (r == 0 || r == rows.count - 1) {
+                    endRings[r == 0 ? 0 : 1].append(points)
+                }
+                prepared.append(closed ? SweepProfile.closedColumns(points, sharp: columns.sharp)
+                                       : SweepProfile.openColumns(points, sharp: columns.sharp))
+            }
+            skins.append(Skin(prepared, placements: placements, closed: closed))
+        }
+        let joins = path.isClosed ? joins(skins, placements: placements) : nil
+        for c in skins.indices {
+            appendWalls(skins, c, placements: placements, joins: joins,
+                        positions: &positions, normals: &normals, uvs: &uvs, indices: &indices)
         }
 
         var sealed = openCount == 0 && closedCount > 0
         if capped && !path.isClosed && closedCount > 0 {
             for (end, outward) in [(0, -1.0), (1, 1.0)] {
                 let place = placements[end == 0 ? 0 : rows.count - 1]
+                // A sweep that ends in a point is closed by its walls.
+                if place.size == 0 { continue }
                 let winding = sections[end == 0 ? 0 : sections.count - 1].winding
                 let fill = SweepProfile.capTriangles(of: endRings[end], winding: winding)
                 guard fill.count >= 3 else { sealed = false; continue }
                 let box = SweepProfile.CapMap(fill)
-                let normal = place.frame.tangent * outward
+                let normal = place.ring.frame.tangent * outward
                 // Facing the far cap from outside, the shape's x runs to the
                 // right; facing the near one, to the left.
                 let leftToRight = outward > 0
@@ -333,58 +426,124 @@ private enum SweepBuilder {
             }
         } else if !path.isClosed {
             sealed = false
+        } else if joins == nil {
+            // The size or the turn ends elsewhere than it began, which leaves a
+            // step where the loop closes.
+            sealed = false
         }
         var mesh = Mesh(positions: positions, normals: normals, indices: indices, uvs: uvs)
         mesh.isClosed = sealed
         return mesh
     }
 
-    /// One contour's walls: `prepared[row]` is its outline at that row, every
-    /// row with the same columns and edges.
-    static func appendWalls(_ prepared: [SweepProfile.Prepared], placements: [SweepPlacement], closedPath: Bool,
+    /// One outline's walls before they are laid: its columns at every row, and
+    /// where each of them stands.
+    struct Skin {
+        let prepared: [SweepProfile.Prepared]
+        let closed: Bool
+        /// `grid[row * width + column]`.
+        let grid: [Vector3]
+        var width: Int { prepared[0].columns.count }
+
+        init(_ prepared: [SweepProfile.Prepared], placements: [SweepPlacement], closed: Bool) {
+            self.prepared = prepared
+            self.closed = closed
+            var grid: [Vector3] = []
+            grid.reserveCapacity(placements.count * prepared[0].columns.count)
+            for (place, row) in zip(placements, prepared) {
+                for column in row.columns { grid.append(place.place(column.point)) }
+            }
+            self.grid = grid
+        }
+
+        /// For each of these columns, the one of `other` that stands `shift`
+        /// outline points further round.
+        func columns(of other: Skin, shift: Int) -> [Int] {
+            let there = other.prepared[0], points = there.outline.count
+            var first = [Int](repeating: 0, count: points)
+            for c in there.columns.indices.reversed() { first[there.columns[c].place] = c }
+            return prepared[0].columns.map { first[(($0.place + shift) % points + points) % points] }
+        }
+    }
+
+    /// Where an outline of a closed path's last ring lies on the first ring: on
+    /// which outline, and by how many of its points round.
+    struct Join { let onto: Int; let shift: Int }
+
+    /// How a closed path's last ring lies on its first, for each outline in
+    /// turn. An outline lies on itself when the size and turn come back as they
+    /// were, some points further round when it looks the same after the turn it
+    /// made (a square after a quarter), and on another when the two changed
+    /// places (a pair after a half). `nil` when one lies nowhere, which leaves a
+    /// step where the loop closes.
+    static func joins(_ skins: [Skin], placements: [SweepPlacement]) -> [Join]? {
+        guard let first = placements.first, let last = placements.last else { return nil }
+        let begins = skins.map { $0.prepared[0].outline.map(first.laid) }
+        let ends = skins.map { $0.prepared[$0.prepared.count - 1].outline.map(last.laid) }
+        let near = 1e-9 * (begins + ends).reduce(0) { $1.reduce($0) { max($0, $1.length) } }
+        var free = Set(skins.indices), found: [Join] = []
+        for c in skins.indices {
+            func shift(onto k: Int) -> Int? {
+                let n = begins[k].count
+                guard n == ends[c].count, skins[k].closed == skins[c].closed else { return nil }
+                return (0..<(skins[c].closed ? n : 1)).first { s in
+                    ends[c].indices.allSatisfy { (begins[k][($0 + s) % n] - ends[c][$0]).length <= near }
+                }
+            }
+            guard let join = ([c] + skins.indices.filter { $0 != c }).lazy.filter({ free.contains($0) })
+                .compactMap({ k in shift(onto: k).map { Join(onto: k, shift: $0) } }).first else { return nil }
+            free.remove(join.onto)
+            found.append(join)
+        }
+        return found
+    }
+
+    /// The walls of outline `c`: every row has the same columns and edges, and
+    /// `joins` is how a closed path's last ring lies on its first.
+    static func appendWalls(_ skins: [Skin], _ c: Int, placements: [SweepPlacement], joins: [Join]?,
                             positions: inout [Vector3], normals: inout [Vector3],
                             uvs: inout [Vector2], indices: inout [UInt32]) {
+        let skin = skins[c], prepared = skin.prepared, grid = skin.grid
         let rows = placements.count
-        let width = prepared[0].columns.count
+        let width = skin.width
         let base = positions.count
         positions.reserveCapacity(base + rows * width)
         normals.reserveCapacity(base + rows * width)
         uvs.reserveCapacity(base + rows * width)
         indices.reserveCapacity(indices.count + (rows - 1) * prepared[0].edges.count * 6)
-        var grid = [Vector3](repeating: .zero, count: rows * width)
-        for row in 0..<rows {
-            for c in 0..<width {
-                grid[row * width + c] = placements[row].place(prepared[row].columns[c].point)
-            }
+        // Neighboring rows for the direction along the path: a path whose last
+        // ring lies on its first reads past the join, on the outline it lies on
+        // there, and any other is one-sided at its ends, as each leg is at a
+        // corner.
+        var past: [Vector3]?, ahead: [Vector3]?
+        if let joins, !placements[0].ring.opens, rows > 2, let from = joins.firstIndex(where: { $0.onto == c }) {
+            let behind = skins[from], on = skins[joins[c].onto]
+            past = skin.columns(of: behind, shift: -joins[from].shift).map { behind.grid[(rows - 2) * behind.width + $0] }
+            ahead = skin.columns(of: on, shift: joins[c].shift).map { on.grid[on.width + $0] }
         }
-        // Neighboring rows for the direction along the path: a closed path
-        // wraps over its real rows (the repeated one copies the first), an
-        // open one is one-sided at its ends.
-        let real = closedPath ? rows - 1 : rows
         for row in 0..<rows {
             let place = placements[row]
-            let i = row % real
-            let before = closedPath ? (i - 1 + real) % real : max(i - 1, 0)
-            let after = closedPath ? (i + 1) % real : min(i + 1, real - 1)
             for c in 0..<width {
                 let column = prepared[row].columns[c]
-                let along = grid[after * width + c] - grid[before * width + c]
-                let across = place.direction(column.direction)
-                var normal = across.cross(along)
-                if !(normal.lengthSquared > 1e-24) || !normal.lengthSquared.isFinite {
-                    // A shape shrunk to nothing at this station: fall back
-                    // to the outline's own outward direction there.
+                let here = grid[row * width + c]
+                let before = place.ring.opens ? here : (row > 0 ? grid[(row - 1) * width + c] : past?[c] ?? here)
+                let after = place.ring.closes ? here : (row + 1 < rows ? grid[(row + 1) * width + c] : ahead?[c] ?? here)
+                let along = after - before
+                var normal = place.direction(column.direction).cross(along)
+                if !(normal.lengthSquared > 1e-16 * along.lengthSquared) || !normal.lengthSquared.isFinite {
+                    // Nowhere to go along the path from here: the outline's own
+                    // outward direction.
                     normal = place.direction(Vector2(column.direction.y, -column.direction.x))
                 }
-                positions.append(grid[row * width + c])
-                normals.append(normal.lengthSquared > 0 ? normal.normalized : place.frame.normal)
+                positions.append(here)
+                normals.append(normal.direction(or: place.ring.frame.normal))
                 // The wall faces across × along. With `v` counting along the
                 // path, a picture reads the right way round from that side
                 // only when `u` counts against the outline's walk.
-                uvs.append(Vector2(1 - column.walked, place.fraction))
+                uvs.append(Vector2(1 - column.walked, place.ring.fraction))
             }
         }
-        for row in 0..<(rows - 1) {
+        for row in 0..<(rows - 1) where !placements[row].ring.closes {
             for edge in prepared[0].edges {
                 let a = UInt32(base + row * width + edge.from)
                 let b = UInt32(base + row * width + edge.to)
@@ -462,7 +621,8 @@ private struct LoftColumns {
     /// round it, against the ring before read from its own seam.
     static let seamSteps = 256
 
-    init(_ rings: [LoftRing]) {
+    /// `nil` when the rings ask for more than `most` points between them.
+    init?(_ rings: [LoftRing], atMost most: Int) {
         let closed = rings[0].isClosed
         var seams = [Double](repeating: 0, count: rings.count)
         if closed {
@@ -487,22 +647,21 @@ private struct LoftColumns {
         }
         entries.sort { $0.fraction != $1.fraction ? $0.fraction < $1.fraction : ($0.ring != $1.ring ? $0.ring < $1.ring : $0.point < $1.point) }
         var fractions: [Double] = []
-        var holders: [[Int?]] = []          // holders[column][ring] = the ring's point there, if its own
+        var own: [[Int: Int]] = Array(repeating: [:], count: rings.count)   // own[ring][column] = the ring's point there
         for e in entries {
             if let last = fractions.last, abs(e.fraction - last) < SweepBuilder.sameFraction,
-               holders[holders.count - 1][e.ring] == nil {
-                holders[holders.count - 1][e.ring] = e.point
+               own[e.ring][fractions.count - 1] == nil {
+                own[e.ring][fractions.count - 1] = e.point
             } else {
+                own[e.ring][fractions.count] = e.point
                 fractions.append(e.fraction)
-                var row = [Int?](repeating: nil, count: rings.count)
-                row[e.ring] = e.point
-                holders.append(row)
             }
         }
+        guard fractions.count * rings.count <= most else { return nil }
         var points: [[Vector2]] = []
         for (k, ring) in rings.enumerated() {
             points.append(fractions.indices.map { c in
-                if let own = holders[c][k] { return ring.points[own] }
+                if let mine = own[k][c] { return ring.points[mine] }
                 return ring.point(at: fractions[c] + seams[k])
             })
         }
@@ -515,9 +674,10 @@ private struct LoftColumns {
     }
 
     /// The fraction of `ring`'s walk at which to start it so that, read from
-    /// there, it sits nearest `previous` read from `previousSeam`: the one of
-    /// `seamSteps` even starts round the ring with the least summed squared
-    /// distance (ties keep the earliest).
+    /// there, it sits nearest `previous` read from `previousSeam`: the best of
+    /// `seamSteps` even starts round the ring by summed squared distance (ties
+    /// keep the earliest), and then the exact start beside it, so a section
+    /// that turns a little turns its seam by as much and not by a step.
     static func seam(of ring: LoftRing, nearest previous: LoftRing, from previousSeam: Double) -> Double {
         let n = seamSteps
         let a = (0..<n).map { previous.point(at: previousSeam + Double($0) / Double(n)) }
@@ -532,7 +692,72 @@ private struct LoftColumns {
             }
             if sum < bestSum { bestSum = sum; best = offset }
         }
-        return Double(best) / Double(n)
+        let start = Double(best) / Double(n)
+        // The two outlines already lie on each other from there.
+        if bestSum <= 1e-24 * a.reduce(0, { $0 + $1.lengthSquared }) { return start }
+
+        // The distance is least where the two outlines agree most, and how much
+        // more they agree as the start moves on is a sum over `ring`'s straight
+        // edges: each edge's direction against the stretch of `previous` that
+        // lies beside it, taken from that outline's running integral.
+        let fractions = ring.fractions + [1]
+        let m = ring.points.count
+        let slopes = (0..<m).map { i -> Vector2 in
+            let span = fractions[i + 1] - fractions[i]
+            return span > 0 ? (ring.points[(i + 1) % m] - ring.points[i]) * (1 / span) : .zero
+        }
+        let integral = RunningIntegral(previous)
+        func gain(_ s: Double) -> Double {
+            var sum = 0.0
+            var from = integral.value(to: previousSeam - s)
+            for i in 0..<m {
+                let to = integral.value(to: previousSeam - s + fractions[i + 1])
+                sum += slopes[i].dot(to - from)
+                from = to
+            }
+            return sum
+        }
+        var low = start - 1 / Double(n), high = start + 1 / Double(n)
+        guard gain(low) > 0, gain(high) < 0 else { return start }
+        while high - low > 1e-13 {
+            let middle = (low + high) / 2
+            if gain(middle) > 0 { low = middle } else { high = middle }
+        }
+        let exact = (low + high) / 2
+        return exact - exact.rounded(.down)
+    }
+
+    /// The integral of a closed outline's points over its walk, from its start
+    /// to any fraction, laps included.
+    private struct RunningIntegral {
+        let ring: LoftRing
+        let fractions: [Double]
+        let sums: [Vector2]
+
+        init(_ ring: LoftRing) {
+            self.ring = ring
+            fractions = ring.fractions + [1]
+            let m = ring.points.count
+            var sums = [Vector2.zero]
+            for i in 0..<m {
+                let middle = (ring.points[i] + ring.points[(i + 1) % m]) * 0.5
+                sums.append(sums[i] + middle * (fractions[i + 1] - fractions[i]))
+            }
+            self.sums = sums
+        }
+
+        func value(to f: Double) -> Vector2 {
+            let laps = f.rounded(.down), t = f - laps, m = ring.points.count
+            var low = 0, high = m - 1
+            while low < high {
+                let middle = (low + high + 1) / 2
+                if fractions[middle] <= t { low = middle } else { high = middle - 1 }
+            }
+            let a = ring.points[low], b = ring.points[(low + 1) % m]
+            let span = fractions[low + 1] - fractions[low], into = t - fractions[low]
+            let here = span > 0 ? a + (b - a) * (into / span) : a
+            return sums[m] * laps + sums[low] + (a + here) * (0.5 * into)
+        }
     }
 }
 
@@ -551,50 +776,75 @@ private struct LoftBlend {
         let n = sections.count
         guard n >= 2 else { return sections[0] }
         let near = SweepBuilder.sameFraction
-        for (k, s) in stations.enumerated() where abs(fraction - s) < near { return sections[k] }
-        if closedPath && abs(fraction - 1 - stations[0]) < near { return sections[0] }
-
-        // The interval the fraction falls in, and how far through it.
-        let k: Int, next: Int, t: Double
-        if fraction < stations[0] || fraction >= stations[n - 1] {
-            guard closedPath else { return sections[fraction < stations[0] ? 0 : n - 1] }
-            k = n - 1
-            next = 0
-            let width = 1 - stations[n - 1] + stations[0]
-            let walked = fraction >= stations[n - 1] ? fraction - stations[n - 1] : fraction + 1 - stations[n - 1]
-            t = width > 0 ? walked / width : 0
-        } else {
-            var last = 0
-            while last + 1 < n && stations[last + 1] <= fraction { last += 1 }
-            k = last
-            next = last + 1
-            let width = stations[next] - stations[k]
-            t = width > 0 ? (fraction - stations[k]) / width : 0
-        }
-        if t <= 0 { return sections[k] }
-        if t >= 1 { return sections[next] }
+        guard let (k, width) = stretch(at: fraction) else { return sections[fraction < stations[0] ? 0 : n - 1] }
+        let next = (k + 1) % n
+        var walked = fraction - stations[k]
+        if walked < 0 { walked += 1 }
+        if walked < near { return sections[k] }
+        if width - walked < near { return sections[next] }
+        let t = walked / width
         let from = sections[k], to = sections[next]
-        if !smoothed || (n == 2 && !closedPath) {
-            return from.indices.map { from[$0] + (to[$0] - from[$0]) * t }
-        }
+        if !curves { return from.indices.map { from[$0] + (to[$0] - from[$0]) * t } }
         // A cubic through the sections, written from the start section and
-        // differences so equal sections blend to themselves exactly: the
-        // tangent at a section is half the chord across its neighbors, or
-        // the whole chord to its one neighbor at an open end.
-        func tangent(_ j: Int, _ c: Int) -> Vector2 {
-            if closedPath {
-                return (sections[(j + 1) % n][c] - sections[(j - 1 + n) % n][c]) * 0.5
-            }
-            if j == 0 { return sections[1][c] - sections[0][c] }
-            if j == n - 1 { return sections[n - 1][c] - sections[n - 2][c] }
-            return (sections[j + 1][c] - sections[j - 1][c]) * 0.5
-        }
+        // differences so equal sections blend to themselves exactly.
         let t2 = t * t, t3 = t2 * t
         let h01 = -2 * t3 + 3 * t2
         let h10 = t3 - 2 * t2 + t
         let h11 = t3 - t2
         return from.indices.map { c in
-            from[c] + (to[c] - from[c]) * h01 + tangent(k, c) * h10 + tangent(next, c) * h11
+            from[c] + (to[c] - from[c]) * h01
+                + slope(sections, k, c) * (h10 * width) + slope(sections, next, c) * (h11 * width)
+        }
+    }
+
+    /// Whether the sections are joined by curves at all: two on an open path
+    /// have nothing to curve toward.
+    private var curves: Bool { smoothed && (stations.count > 2 || (stations.count == 2 && closedPath)) }
+
+    /// The stretch between two stations that `fraction` falls in, by the one it
+    /// starts from, and how much of the path it takes; `nil` before the first
+    /// or past the last on an open path.
+    func stretch(at fraction: Double) -> (from: Int, width: Double)? {
+        let n = stations.count
+        guard fraction >= stations[0], fraction < stations[n - 1] else {
+            return closedPath ? (n - 1, gap(after: n - 1)) : nil
+        }
+        // The last station at or before the fraction.
+        var k = 0, past = n - 1
+        while past - k > 1 {
+            let middle = (k + past) / 2
+            if stations[middle] <= fraction { k = middle } else { past = middle }
+        }
+        return (k, gap(after: k))
+    }
+
+    /// How much of the path lies between a station and the next, round the join
+    /// after the last.
+    private func gap(after k: Int) -> Double {
+        k + 1 < stations.count ? stations[k + 1] - stations[k] : 1 - stations[k] + stations[0]
+    }
+
+    /// How fast a column moves along the path as it passes section `j`: from
+    /// the section before to the one after, over the path between them, so the
+    /// surface leaves a section the way it arrived however unevenly the
+    /// sections are spaced. An open end takes the run to its one neighbor.
+    private func slope(_ sections: [[Vector2]], _ j: Int, _ c: Int) -> Vector2 {
+        let n = sections.count
+        if !closedPath, j == 0 { return (sections[1][c] - sections[0][c]) * (1 / gap(after: 0)) }
+        if !closedPath, j == n - 1 { return (sections[n - 1][c] - sections[n - 2][c]) * (1 / gap(after: n - 2)) }
+        let before = (j - 1 + n) % n
+        return (sections[(j + 1) % n][c] - sections[before][c]) * (1 / (gap(after: before) + gap(after: j)))
+    }
+
+    /// Whether any column curves on its way from section `k` to the next: its
+    /// speed at either end is not the straight run's.
+    func bends(_ sections: [[Vector2]], after k: Int, size: Double) -> Bool {
+        let n = sections.count
+        guard curves, closedPath || k + 1 < n else { return false }
+        let next = (k + 1) % n, width = gap(after: k)
+        return sections[k].indices.contains { c in
+            let run = sections[next][c] - sections[k][c]
+            return max((slope(sections, k, c) * width - run).length, (slope(sections, next, c) * width - run).length) > 1e-9 * size
         }
     }
 }
@@ -611,54 +861,41 @@ private enum SweepProfile {
         let point: Vector2
         let direction: Vector2
         let walked: Double
+        /// Which of the outline's points it is.
+        let place: Int
     }
 
     struct Prepared {
         var columns: [Column]
         /// Each segment of the outline as the two columns it joins.
         var edges: [(from: Int, to: Int)]
+        /// The outline's points, each once.
+        let outline: [Vector2]
     }
 
-    /// Corners turning more than this (30°) keep a hard edge.
-    static let creaseCosine = cos(Double.pi / 6)
+    /// The closed outlines of each section, each running with the fill on its
+    /// left so its wall faces out of the solid (see `Shape.walls`). Where the
+    /// sections would then differ in how many they have, because one of them
+    /// crosses itself or counts an outline twice over, they are matched as they
+    /// were drawn and only turned.
+    static func closedOutlines(of sections: [Shape]) -> [[[Vector2]]] {
+        let walls = sections.map { $0.walls().outlines }
+        if walls.allSatisfy({ $0.count == walls[0].count }) { return walls }
+        return sections.map { shape in
+            let rings = shape.contours.compactMap { $0.isClosed ? Shape.cleanRing($0.points) : nil }
+            return Shape.facing(rings, winding: shape.winding, keepingAll: true)
+        }
+    }
 
-    /// A shape's contours as plain point runs, cleaned for sweeping: repeated
-    /// points and a closed contour's duplicated closing point dropped, a
-    /// closed contour reversed where its wall would face in, and a contour
-    /// too short to sweep left out.
-    static func outlines(of shape: Shape) -> [(points: [Vector2], isClosed: Bool)] {
+    /// A shape's open contours as plain point runs, repeats dropped and one too
+    /// short to sweep left out.
+    static func openOutlines(of shape: Shape) -> [[Vector2]] {
         shape.contours.compactMap { contour in
+            guard !contour.isClosed else { return nil }
             var points: [Vector2] = []
-            for p in contour.points where p.x.isFinite && p.y.isFinite {
-                if let last = points.last, last == p { continue }
-                points.append(p)
-            }
-            if contour.isClosed, points.count > 1, points[0] == points[points.count - 1] {
-                points.removeLast()
-            }
-            if contour.isClosed {
-                guard points.count >= 3 else { return nil }
-                if facesInward(points, in: shape) { points.reverse() }
-                return (points, true)
-            }
-            guard points.count >= 2 else { return nil }
-            return (points, false)
+            for p in contour.points where p.x.isFinite && p.y.isFinite && p != points.last { points.append(p) }
+            return points.count >= 2 ? points : nil
         }
-    }
-
-    /// Whether the right-hand side of the outline's travel is inside the
-    /// shape's fill, read across its longest edge; the walls face right, so
-    /// such an outline is reversed first.
-    static func facesInward(_ points: [Vector2], in shape: Shape) -> Bool {
-        var longest = 0, best = -1.0
-        for i in points.indices {
-            let length = (points[(i + 1) % points.count] - points[i]).lengthSquared
-            if length > best { best = length; longest = i }
-        }
-        let a = points[longest], b = points[(longest + 1) % points.count]
-        let d = (b - a).normalized
-        let probe = (a + b) * 0.5 + Vector2(d.y, -d.x) * (best.squareRoot() * 1e-4)
-        return shape.contains(probe)
     }
 
     /// The indices where `points` turns more than 30°: round a closed
@@ -668,7 +905,7 @@ private enum SweepProfile {
         func edge(_ i: Int) -> Vector2 { (points[(i + 1) % m] - points[i]).normalized }
         var sharp: [Int] = []
         let range = closed ? 0..<m : (m > 2 ? 1..<(m - 1) : 0..<0)
-        for i in range where edge((i - 1 + m) % m).dot(edge(i)) < creaseCosine - 1e-9 {
+        for i in range where Shape.turnsSharply(edge((i - 1 + m) % m), edge(i)) {
             sharp.append(i)
         }
         return sharp
@@ -691,22 +928,22 @@ private enum SweepProfile {
         var edges: [(from: Int, to: Int)] = []
         // The seam at point 0 opens the walk (its outgoing side) and closes it
         // again a whole walk later (its incoming side), one column each.
-        columns.append(Column(point: points[0], direction: sharp[0] ? edge(0) : smooth(0), walked: 0))
+        columns.append(Column(point: points[0], direction: sharp[0] ? edge(0) : smooth(0), walked: 0, place: 0))
         for i in 1..<m {
             let incoming = columns.count - 1
             if sharp[i] {
-                columns.append(Column(point: points[i], direction: edge(i - 1), walked: fraction(i)))
+                columns.append(Column(point: points[i], direction: edge(i - 1), walked: fraction(i), place: i))
                 edges.append((incoming, columns.count - 1))
-                columns.append(Column(point: points[i], direction: edge(i), walked: fraction(i)))
+                columns.append(Column(point: points[i], direction: edge(i), walked: fraction(i), place: i))
             } else {
-                columns.append(Column(point: points[i], direction: smooth(i), walked: fraction(i)))
+                columns.append(Column(point: points[i], direction: smooth(i), walked: fraction(i), place: i))
                 edges.append((incoming, columns.count - 1))
             }
         }
         let last = columns.count - 1
-        columns.append(Column(point: points[0], direction: sharp[0] ? edge(m - 1) : smooth(0), walked: 1))
+        columns.append(Column(point: points[0], direction: sharp[0] ? edge(m - 1) : smooth(0), walked: 1, place: 0))
         edges.append((last, columns.count - 1))
-        return Prepared(columns: columns, edges: edges)
+        return Prepared(columns: columns, edges: edges, outline: points)
     }
 
     /// An open outline's columns, `sharp[i]` as for a closed one (the two
@@ -722,24 +959,24 @@ private enum SweepProfile {
         var edges: [(from: Int, to: Int)] = []
         for i in 0..<m {
             if i == 0 {
-                columns.append(Column(point: points[0], direction: edge(0), walked: 0))
+                columns.append(Column(point: points[0], direction: edge(0), walked: 0, place: 0))
                 continue
             }
             let incoming = columns.count - 1
             if i == m - 1 {
-                columns.append(Column(point: points[i], direction: edge(i - 1), walked: 1))
+                columns.append(Column(point: points[i], direction: edge(i - 1), walked: 1, place: i))
                 edges.append((incoming, columns.count - 1))
             } else if sharp[i] {
-                columns.append(Column(point: points[i], direction: edge(i - 1), walked: fraction(i)))
+                columns.append(Column(point: points[i], direction: edge(i - 1), walked: fraction(i), place: i))
                 edges.append((incoming, columns.count - 1))
-                columns.append(Column(point: points[i], direction: edge(i), walked: fraction(i)))
+                columns.append(Column(point: points[i], direction: edge(i), walked: fraction(i), place: i))
             } else {
                 let d = points[i + 1] - points[i - 1]
-                columns.append(Column(point: points[i], direction: d.normalized, walked: fraction(i)))
+                columns.append(Column(point: points[i], direction: d.normalized, walked: fraction(i), place: i))
                 edges.append((incoming, columns.count - 1))
             }
         }
-        return Prepared(columns: columns, edges: edges)
+        return Prepared(columns: columns, edges: edges, outline: points)
     }
 
     /// The triangles that fill the closed outlines `rings` (one cap), every

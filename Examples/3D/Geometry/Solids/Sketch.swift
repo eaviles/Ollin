@@ -1,6 +1,6 @@
 import Ollin
 
-/// Solid 3D primitives: the built-in closed shapes, drawn through a `Camera3D`.
+/// Solid 3D primitives: the built-in shapes, drawn through a `Camera3D`.
 ///
 /// Each is a `Mesh`, built once in `setup()` and drawn every frame with `drawMesh`
 /// (the recommended pattern: generating a sphere or swept knot each frame is

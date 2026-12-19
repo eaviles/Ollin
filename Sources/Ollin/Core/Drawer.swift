@@ -3940,7 +3940,7 @@ final class Drawer {
         let tint = SIMD4<UInt16>(Float16(fill.x).bitPattern, Float16(fill.y).bitPattern,
                                  Float16(fill.z).bitPattern, Float16(fill.w).bitPattern)
         let moverStart = meshVertices.count
-        let corners = mesh.wholeIndices
+        let corners = bakedCorners(of: mesh)
         meshVertices.reserveCapacity(meshVertices.count + corners.count)
         for idx in corners {
             let i = Int(idx)
@@ -3951,7 +3951,7 @@ final class Drawer {
             // reading of a plain surface, for a pass that reads them.
             let wp = m * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
             v.position = SIMD4<Float>(wp.x, wp.y, wp.z, 1)
-            let wn = simd_normalize(nm * SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
+            let wn = nm.normal(SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
             v.normal = SIMD4<Float>(wn.x, wn.y, wn.z, 0)
             if let paint {
                 if let toPicture = paint.toPicture {
@@ -3971,7 +3971,7 @@ final class Drawer {
             }
             meshVertices.append(v)
         }
-        recordMoverRange(from: moverStart, wireframe: false, mesh: mesh)
+        recordMoverRange(from: moverStart, wireframe: false, corners: corners)
     }
 
     /// Lay `image` on four points of space, its corners on the four and
@@ -5003,6 +5003,13 @@ final class Drawer {
         drawMesh(mesh)
     }
 
+    /// The corners a mesh is baked by under the current 3D transform, three to a
+    /// triangle. A transform that mirrors runs every triangle the other way
+    /// round, which puts its faces back on the side its normals are on.
+    private func bakedCorners(of mesh: Mesh) -> [UInt32] {
+        !modelIsIdentity && modelMatrix.isMirrored ? mesh.wholeIndices.turnedOver : mesh.wholeIndices
+    }
+
     /// The `drawMesh` tail hook: record the just-appended vertex range as a mover
     /// when a `withMotion` block is open. Main canvas only (temporal AA never runs
     /// on a render target) and never for a wireframe (the velocity pass rasterizes
@@ -5011,11 +5018,11 @@ final class Drawer {
     /// no motion to state, and the resolve's fallback handles the frame. A draw
     /// that handed previous positions (`drawMesh(_:previous:)`) records on its
     /// first sighting too, since the sketch has said where the vertices were:
-    /// they are expanded in the mesh's index order like the vertices themselves
+    /// they are expanded by the same `corners` as the vertices themselves
     /// and baked through last frame's model matrix when the key has one (a
     /// mover that also moved whole writes the sum of both motions), else through
     /// this frame's (a transform that held still).
-    private func recordMoverRange(from start: Int, wireframe: Bool, mesh: Mesh) {
+    private func recordMoverRange(from start: Int, wireframe: Bool, corners: [UInt32]) {
         guard !moverStack.isEmpty, currentTarget == nil, !wireframe else { return }
         let count = meshVertices.count - start
         guard count > 0 else { return }
@@ -5032,7 +5039,7 @@ final class Drawer {
             let previousModel = hasHistory ? previous!.matrix : m
             let previousStart = moverPreviousPositions.count
             moverPreviousPositions.reserveCapacity(previousStart + count)
-            for idx in mesh.wholeIndices {      // the vertex loop's own corners
+            for idx in corners {
                 let p = previousPositions[Int(idx)]
                 let w = previousModel * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
                 moverPreviousPositions.append(SIMD4<Float>(w.x, w.y, w.z, 1))
@@ -5338,7 +5345,8 @@ final class Drawer {
         // constant-color path untouched, byte for byte.
         let vertexColored = !wireframe && mesh.colors.count == mesh.positions.count
         let moverStart = meshVertices.count
-        let corners = mesh.wholeIndices
+        let corners = bakedCorners(of: mesh)
+        let mirrored = !modelIsIdentity && m.isMirrored
         meshVertices.reserveCapacity(meshVertices.count + corners.count)
         for idx in corners {
             let i = Int(idx)
@@ -5352,7 +5360,7 @@ final class Drawer {
             } else {
                 let wp = m * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
                 v.position = SIMD4<Float>(wp.x, wp.y, wp.z, posW)
-                let wn = simd_normalize(nm * SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
+                let wn = nm.normal(SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
                 v.normal = SIMD4<Float>(wn.x, wn.y, wn.z, metalW)
             }
             v.color = vertexColored ? color * mesh.colors[i].simd4 : color
@@ -5379,15 +5387,15 @@ final class Drawer {
                     d = lin * d
                 }
                 let len = simd_length(d)
-                if len > 1e-8 { d /= len }
+                if len > 0 { d /= len }
                 v.tangent = SIMD4<UInt16>(Float16(d.x).bitPattern,
                                           Float16(d.y).bitPattern,
                                           Float16(d.z).bitPattern,
-                                          Float16(Float(t.handedness)).bitPattern)
+                                          Float16(Float(mirrored ? -t.handedness : t.handedness)).bitPattern)
             }
             meshVertices.append(v)
         }
-        recordMoverRange(from: moverStart, wireframe: wireframe, mesh: mesh)
+        recordMoverRange(from: moverStart, wireframe: wireframe, corners: corners)
         if featureEdgeAngle != nil, !wireframe {
             var placement = OllinMeshInstance()
             placement.model = modelIsIdentity ? matrix_identity_float4x4 : m
@@ -5840,11 +5848,11 @@ final class Drawer {
                 let shaped = node.morphedMesh() ?? mesh
                 if let si = node.skinIndex, let worlds {
                     if scene.skins.indices.contains(si),
-                       let posed = node.skinnedMesh(shaped, skin: scene.skins[si],
-                                                    worlds: worlds) {
+                       let posed = node.posedMesh(shaped, skin: scene.skins[si],
+                                                  worlds: worlds) {
                         modelMatrix = root
                         modelIsIdentity = rootIsIdentity
-                        drawNodeMesh(posed, node: node)
+                        drawNodeMesh(posed.mesh, node: node, mirrored: posed.mirrored)
                         modelMatrix = model
                         modelIsIdentity = false
                     } else {
@@ -5868,8 +5876,10 @@ final class Drawer {
     /// triangle list and material, which keeps every mesh rule (fill tint,
     /// lighting, shadows, reflections) applying per slice with no new machinery.
     /// A mesh swapped under the node no longer matches the parts and draws
-    /// whole with its own material (the skin-alignment treatment).
-    private func drawNodeMesh(_ shaped: Mesh, node: SceneNode) {
+    /// whole with its own material (the skin-alignment treatment). `mirrored` is
+    /// which vertices the pose turned into their mirror image, for the slices'
+    /// own triangle lists.
+    private func drawNodeMesh(_ shaped: Mesh, node: SceneNode, mirrored: [Bool] = []) {
         guard !node.meshParts.isEmpty,
               node.partsVertexCount == shaped.positions.count else {
             drawMesh(shaped)
@@ -5877,7 +5887,7 @@ final class Drawer {
         }
         for part in node.meshParts {
             var slice = shaped
-            slice.indices = part.indices
+            slice.indices = part.indices.turnedOver(where: mirrored)
             slice.material = part.material
             drawMesh(slice)
         }
