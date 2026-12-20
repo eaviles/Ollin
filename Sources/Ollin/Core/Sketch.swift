@@ -823,8 +823,13 @@ open class Sketch {
             params: params.bytes))
     }
 
+    /// The size of what is being drawn on: the canvas, or inside a layer's block
+    /// (`withTarget`) the layer. What a camera's picture is fitted to.
+    package var surfaceSize: Vector2 { drawer.surfaceSize(canvas: Vector2(width, height)) }
+
     /// The active camera's view and projection matrices packed as `ComputeParams`
-    /// (an `OllinCameraMatrices`, 128 bytes) for the canvas's aspect, so a kernel
+    /// (an `OllinCameraMatrices`, 128 bytes) for the canvas's aspect (a layer's own,
+    /// inside its block), so a kernel
     /// can project world points through the sketch's own camera with the library's
     /// `ollin_project(camera, world, u.resolution)`. Append your own values after
     /// it and start the kernel's `constant` struct with an `OllinCameraMatrices`.
@@ -832,7 +837,8 @@ open class Sketch {
     public func cameraParams() -> ComputeParams {
         var params = ComputeParams()
         if let camera = drawer.camera3D {
-            params.append(camera: camera, aspect: height > 0 ? width / height : 1)
+            let surface = surfaceSize
+            params.append(camera: camera, aspect: surface.y > 0 ? surface.x / surface.y : 1)
         }
         return params
     }
@@ -1260,6 +1266,7 @@ open class Sketch {
 
     private func runCameraMove(_ move: CameraMove, near: Double, far: Double) {
         cameraRig.driver = .move
+        cameraRig.take(near: near, far: far, viewport: surfaceSize)
         if takesRigStep() {
             cameraRig.updateMove(move, dt: deltaTime)
             cameraRig.applyViewSnap(dt: deltaTime)
@@ -1301,6 +1308,7 @@ open class Sketch {
 
     private func runCameraControl(near: Double, far: Double) {
         cameraRig.driver = .control
+        cameraRig.take(near: near, far: far, viewport: surfaceSize)
         let input = CameraInput(mouseX: mouseX, mouseY: mouseY,
                                 leftPressed: mouseIsPressed, rightPressed: rightMouseIsPressed,
                                 modifiers: modifiers, scrollDeltaY: scrollDeltaY,
@@ -1341,6 +1349,7 @@ open class Sketch {
     private func runCameraShowcase(_ move: CameraMove, near: Double, far: Double,
                                    idleReturn: Double, returnDuration: Double) {
         cameraRig.driver = .showcase
+        cameraRig.take(near: near, far: far, viewport: surfaceSize)
         let input = CameraInput(mouseX: mouseX, mouseY: mouseY,
                                 leftPressed: mouseIsPressed, rightPressed: rightMouseIsPressed,
                                 modifiers: modifiers, scrollDeltaY: scrollDeltaY,
@@ -1359,7 +1368,9 @@ open class Sketch {
     /// view, e.g. a loaded scene's `scene.camera`), then the move owns it. A later
     /// call with a camera posed elsewhere moves the shot there, like the plain
     /// form's framing arguments. `near`/`far` default to the camera's own clip
-    /// range. The rig orbits y-up, so an authored roll is dropped.
+    /// range. A measured lens (`Camera3D.intrinsic(_:)`) stays the lens. The rig
+    /// orbits y-up, so an authored roll is dropped, except straight above or below
+    /// the target, where it is the angle the shot opens at.
     public func cameraMove(_ move: CameraMove, from camera: Camera3D,
                            near: Double? = nil, far: Double? = nil) {
         frameCameraRig(from: camera)
@@ -1399,13 +1410,15 @@ open class Sketch {
         let pose = camera.orbitPose
         cameraRig.frame(target: pose.target, radius: pose.radius, azimuth: pose.azimuth,
                         elevation: pose.elevation, fieldOfView: pose.fieldOfView,
-                        orthographic: pose.orthographic)
+                        orthographic: pose.orthographic, lens: camera.measuredLens,
+                        stereo: (camera.stereoLateral, camera.stereoConvergence))
     }
 
     /// Snap the camera to a canonical inspection angle, the way a modeling tool's
     /// numpad jumps the viewport to a known view. `.reset` returns to the sketch's
     /// framing; the six axis views (`.front`/`.back`/`.left`/`.right`/`.top`/
-    /// `.bottom`) look straight down each axis; and `.isometric` is the three-quarter
+    /// `.bottom`) look exactly down each axis, which an orthographic camera draws
+    /// flat and a perspective one still foreshortens; and `.isometric` is the three-quarter
     /// view that shows all three axes at once. The axis and isometric views keep the
     /// current center and distance and only swing the orbit angle.
     ///
@@ -2804,8 +2817,10 @@ open class Sketch {
     /// encodes far as white.
     public func drawDepthScene(color: Image, depth: Image, in rect: Rectangle? = nil,
                                whiteIsNear: Bool = true) {
+        let surface = surfaceSize
         drawer.drawDepthScene(color: color, depth: depth,
-                              in: rect ?? canvasRectangle, whiteIsNear: whiteIsNear)
+                              in: rect ?? Rectangle(x: 0, y: 0, width: surface.x, height: surface.y),
+                              whiteIsNear: whiteIsNear)
     }
 
     /// Draw a **metric** depth scene from an `RGBDFrame` (a LiDAR or depth-camera
@@ -2822,7 +2837,9 @@ open class Sketch {
     /// match, so placed 3D geometry lands on the picture. Pass `in rect` only to
     /// move the backdrop; for aligned 3D placement keep the default (the full canvas).
     public func drawDepthScene(_ frame: RGBDFrame, in rect: Rectangle? = nil) {
-        drawer.drawDepthScene(metricFrame: frame, in: rect ?? canvasRectangle)
+        let surface = surfaceSize
+        drawer.drawDepthScene(metricFrame: frame,
+                              in: rect ?? Rectangle(x: 0, y: 0, width: surface.x, height: surface.y))
     }
 
     /// The meshes drawn as line work, with everything the surface hides taken
@@ -2870,14 +2887,22 @@ open class Sketch {
         lineDrawing(of: [mesh], creaseAngle: creaseAngle, spacing: spacing)
     }
 
-    /// Project a world point through the active camera to its position on the canvas
+    /// Where a point of the 3D scene falls on the canvas through the active camera
     /// (top-left origin, points), or `nil` if there's no camera or the point is
     /// behind it. The screen place to draw a 2D billboard for a 3D point. Inside a
     /// layer's block (`withTarget`) the answer is a place on the layer, through
     /// the camera the layer is drawn with.
-    public func project(_ worldPoint: Vector3) -> Vector2? {
-        let surface = drawer.surfaceSize(canvas: Vector2(width, height))
-        return drawer.project(worldPoint, viewport: SIMD2<Float>(Float(surface.x), Float(surface.y)))
+    ///
+    /// The point is in the coordinates 3D geometry is drawn in here, so inside a
+    /// `withState` that moves or turns the scene it is the same point a mesh drawn
+    /// there would put at those numbers. With nothing moved, those are the world's
+    /// own. `cameraRay(through:)`, its inverse, always answers in the world's.
+    ///
+    /// A place is where the point falls, not a promise it is seen: it can be off
+    /// the canvas, past `far`, or hidden by something. For a camera that is not the
+    /// one in effect, ask the camera: `Camera3D.canvasPoint(of:in:)`.
+    public func project(_ point: Vector3) -> Vector2? {
+        drawer.project(point, viewport: drawer.surfaceSize(canvas: Vector2(width, height)))
     }
 
     /// The inverse of `project`: the world-space ray from the active camera
@@ -2895,49 +2920,16 @@ open class Sketch {
     ///
     /// A perspective camera's rays share its eye, and so do those of a camera
     /// built from a real lens (`Camera3D.intrinsic(_:)`, a phone's camera); an
-    /// orthographic camera's are parallel, each starting on its view plane.
-    /// `nil` when there is no active camera or the canvas has no size yet.
+    /// orthographic camera's are parallel, each starting on the eye's plane, or on
+    /// the near plane when that stands behind the eye, so a ray reaches everything
+    /// the camera draws. `nil` when there is no active camera or the canvas has no
+    /// size yet. For a camera that is not the one in effect, ask the camera:
+    /// `Camera3D.ray(through:in:)`.
     public func cameraRay(through canvasPoint: Vector2) -> Ray3? {
         // Inside a layer's block the point is a place on the layer (where a
         // window showing it reports its pointer), and the camera the layer's.
-        let surface = drawer.surfaceSize(canvas: Vector2(width, height))
-        let width = surface.x, height = surface.y
-        guard let camera = activeCamera, width > 0, height > 0 else { return nil }
-        let ndcX = 2 * (canvasPoint.x / width) - 1
-        let ndcY = 1 - 2 * (canvasPoint.y / height)
-        let aspect = width / height
-        let forward = (camera.target - camera.eye).normalized
-        let right = forward.cross(camera.up).normalized
-        let up = right.cross(forward)
-        switch camera.projection {
-        case .perspective(let fieldOfView):
-            let tanHalf = tan(fieldOfView / 2)
-            let direction = forward
-                + right * (ndcX * tanHalf * aspect)
-                + up * (ndcY * tanHalf)
-            return Ray3(origin: camera.eye, direction: direction)
-        case .orthographic(let frameHeight):
-            let origin = camera.eye
-                + right * (ndcX * frameHeight / 2 * aspect)
-                + up * (ndcY * frameHeight / 2)
-            return Ray3(origin: origin, direction: forward)
-        case .intrinsic(let lens):
-            // The lens's own frustum, undone: the picture is fitted into the
-            // canvas with its proportion kept (the projection's rule), so the
-            // canvas point is first carried back onto the picture, and the
-            // pinhole rule read backward gives the direction one unit ahead.
-            let w = Double(lens.width), h = Double(lens.height)
-            guard w > 0, h > 0, lens.fx != 0, lens.fy != 0 else { return nil }
-            let imageAspect = w / h
-            var fitX = 1.0, fitY = 1.0
-            if aspect > imageAspect { fitX = imageAspect / aspect } else { fitY = aspect / imageAspect }
-            let column = (ndcX / fitX + 1) / 2 * w
-            let row = (1 - ndcY / fitY) / 2 * h
-            let direction = forward
-                + right * ((column - lens.cx) / lens.fx)
-                + up * (-(row - lens.cy) / lens.fy)
-            return Ray3(origin: camera.eye, direction: direction)
-        }
+        drawer.cameraProjector(for: drawer.surfaceSize(canvas: Vector2(width, height)))?
+            .ray(through: canvasPoint)
     }
 
     /// The point of `plane` under a canvas point, through the active camera:

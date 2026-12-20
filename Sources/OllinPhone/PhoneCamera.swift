@@ -221,7 +221,7 @@ public extension Sketch {
     /// drawn in 3D afterwards sits in the room the picture shows.
     func drawPhonePicture(_ view: PhoneCamera) {
         guard let picture = view.picture else { return }
-        let placed = view.pictureRectangle(covering: Vector2(width, height))
+        let placed = view.pictureRectangle(covering: surfaceSize)
         drawImage(picture, placed.x, placed.y, placed.width, placed.height)
     }
 
@@ -230,7 +230,7 @@ public extension Sketch {
     /// lands on its own pixel. `near` and `far` are the clip distances in
     /// meters.
     func camera(_ view: PhoneCamera, near: Double = 0.01, far: Double = 100) {
-        camera(view.camera3D(covering: Vector2(width, height), near: near, far: far))
+        camera(view.camera3D(covering: surfaceSize, near: near, far: far))
     }
 
     /// Paint the meshes drawn in `body` with the phone camera's picture, as

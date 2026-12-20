@@ -49,6 +49,7 @@ capability index regardless.
 | Text & glyphs (libtess2 fill, winding / overlap-clean gotchas, fringe stroke, SDF atlas) | Pending here; CLAUDE.md + `Docs/Drawing/Text.md` |
 | Compute & GPU particles | Pending here; CLAUDE.md + `Docs/Shaders/Compute.md` |
 | User-supplied shaders | **This doc**, *User-supplied shaders* |
+| Camera frame, lens, and the repair of a bad one | **This doc**, *The camera: one frame, one lens* |
 | Camera rig (showcase orbit, view snaps, scene chrome) | **This doc**, *Camera rig: showcase orbit, view snaps, and scene chrome* |
 | Satellites (audio, OSC, MIDI, Syphon, virtual camera, video, physics, vision, Record3D, phone) | `Docs/` per satellite + the cross-cutting satellite gotchas in CLAUDE.md |
 
@@ -10605,19 +10606,81 @@ A layer that keeps its picture across frames is left on the camera it set. Its p
 
 **Measured** (`GIFWriterTests`, `GIFMemoryTests`, 2026-09-17), against the system writer on the same frames: on a flat ground with antialiased rings and a crossing disc the whole file is 12% smaller, 5500 against 6226 bytes, with a 64-entry table; on a two-axis gradient with a crossing disc, every pixel its own color, the first frame is the system's plus 5% at a lower error (2.56 against 2.63 levels mean absolute, since the two tilings differ) and every sub-frame lands on the same rectangle within a few bytes; every frame of every probe decodes within 1.25 times the system's error. On the Guide's garden figure (83 frames at 420 square, a cream tree and lichen arriving over dark soil) the file is 63.7 KB against the system's 67.0, with no local table and no pixel more than 32 levels from the system's. A 480² writer holds the same bytes after one frame and after sixty, the process grows under 40 MB over 190 more frames where holding them would add 175, and a real export's sampled peak at 120 frames is within 40 MB of the same sketch at 20.
 
+## The camera: one frame, one lens
+
+Everything that asks a camera a question reads two things: the frame it stands in, and
+the lens it looks through. Each has one home (`Sources/Ollin/3D/Camera3D.swift` and
+`CameraProjection.swift`), in doubles, and a matrix is those numbers rounded once.
+
+**The frame** is `Camera3D.basis`: `back` points from the target to the eye, `right` is
+`up × back`, `up` squares it off. The view matrix, a light that stands with the camera,
+a projected place, a cast ray, a stereo eye's step, the listener of a placed sound, and a
+USD camera's transform all read it. The part that goes wrong is a camera looking straight
+along its `up`: the cross product is nothing, the view was three axes of which one was
+zero, and the picture was a single color. `basis` takes the turn an orbit arrives there
+with: −z at the top looking down, +z looking up. A camera standing on its target looks
+down −z.
+
+**An orbit carries on over the pole.** `Camera3D.orbiting` passes the world's up, which
+turns the picture over between one side of the pole and the other. From a hair before the
+pole and down the far side (`cos(elevation) < 1e-3`) it passes the direction the camera
+itself is climbing in, which is the same turn wherever both are defined. So an elevation
+that is animated past π/2 goes over the top, and every ordinary orbit has the pose it had.
+Its matrix is worked out in doubles and rounded once, so an entry can differ in its last
+bit from the one the old single-precision products gave.
+
+**The lens** is `CameraLensTerms`: two scales and two slides, with the fit of a measured
+picture into the viewport and the lean of a stereo eye already in them.
+`projectionMatrix(aspect:)`, `canvasPoint(of:in:)`, `ray(through:in:)`, the line work, and
+the rebuild the depth effects do (`DepthReconstruction`) are five readings of those four
+numbers. Written out separately they drifted: a ray through one eye of a pair missed the
+point drawn there, and the depth of field read an unfitted lens.
+
+**A camera is repaired where it is set** (`Camera3D.drawable`, called by
+`Drawer.camera(_:)`). A `fieldOfView` of 60, a `near` of 0, a `far` below `near`, a height
+of 0, or a value that is not a number used to give a blank frame with no word said. Each
+is replaced by the nearest number that draws, and a note says so once. Each end of the clip
+range is made usable before the two are compared: a `far` of 0 swapped with its `near`
+first left a range of a tenth of a unit and cut the subject away. Two planes are kept down
+to eight steps of single precision apart: closer, the rounding of the projection alone puts
+something halfway between them outside the range, 1% of the time at four steps and 38% at
+one. A lens past a full
+turn is read as degrees: held at the widest angle, the scene was a speck. A camera with
+nothing wrong is returned untouched, so it costs a handful of comparisons.
+
+**A depth sample stands at the middle of its pixel.** `CameraIntrinsics` counts from the
+picture's corner, as the phone's camera does, so the sample at index `i` is lifted through
+`i + 0.5`. Lifted through `i`, a cloud sat half a depth pixel up and to the left of its own
+picture, 7 mm at two meters on a 256-sample map. A point that is given as a place on the
+picture is lifted through that place, and only its depth comes from the pixel.
+
+**USD's aperture offset slides the window, not the lens.** OpenUSD adds the offset to the
+film window (`GfCamera::GetFrustum`), so a principal point left of the middle is a
+*positive* horizontal offset, `(width / 2 − cx) · aperture / width`, and one above the
+middle a negative vertical one. An eye of a stereo pair slides its window by
+`−focal · lateral / convergence` besides, and names the pair in two attributes of its own
+(`ollin:stereoLateral`, `ollin:stereoConvergence`), so this reader gives the eye back as an
+eye: read as a slid window alone it became a measured picture, fitted another way into a
+tall canvas, and a flat camera's lean is a shear, which the format has no word for. A
+measured lens says so too (`ollin:measuredLens`), since a centered one reads the same as a
+plain one in every number the format keeps and the two are fitted into a tall canvas
+differently. Another program's centered camera stays a plain one: reading every film back as
+a measured picture would letterbox every imported camera. `CameraFrameTests` holds all of
+this.
+
 ## Camera rig: showcase orbit, view snaps, and scene chrome
 
 `cameraShowcase(_:)` (the default the 3D examples use) is an auto-orbit the viewer can
 take over, easing back to the sketch's framing when left alone. It adds no new camera
 math: it is a small state machine in `CameraRig` (`Sources/Ollin/3D/CameraRig.swift`)
 that orchestrates the two halves that already exist: the cinematic-move driver
-(`updateMove`/`startMove`/`apply`) and the damped interactive controller
+(`updateMove`/`start(_:from:)`/`asked(of:)`) and the damped interactive controller
 (`updateControl`).
 
 **Three phases.** `updateInteractiveMove(move:input:dt:viewportHeight:idleTimeout:returnDuration:)`
 runs one of:
 
-- `driving`: calls `updateMove` verbatim (the move plays). A drag, dolly, or pan
+- `driving`: runs the move exactly as `cameraMove` does. A drag, dolly, or pan
   this frame switches to `manual` and resets the idle clock. The interaction check
   runs *before* the branch, so the input that starts the takeover (a single scroll
   tick included) lands the same frame.
@@ -10629,21 +10692,21 @@ runs one of:
 **Reset to the sketch's shot, not resume-in-place.** The framing the last camera
 call passed (target, radius, azimuth, elevation, field of view) is the rig's
 `home`, a `CameraFraming` kept apart from the live pose the controller mutates.
-When the return begins, `beginReturn` snapshots the viewer's pose (`returnFrom*`),
-restarts the move at the home framing (`startMove` with the pose temporarily set to
-it, so the move's base is the sketch's shot), then restores the displayed pose to
-the viewer's so the blend starts there with no jump. `advanceReturn` advances the
-move (a *live* orbit at the home framing) and blends `returnFrom → movePose` by a Hermite
-`easeInOut(returnClock/returnDuration)` (4s default). Hermite is flat at both ends,
-so the orbit's angular velocity ramps from rest to full, the "progressive" return.
-Azimuth blends along the shortest arc (`lerpAngle`) so a viewer who spun several
-turns returns the short way instead of unwinding every turn. At `t=1` the blend
-equals `movePose`, and `driving`'s next `updateMove` reads the same base/clock, so
-the handoff is seamless; a fresh interaction during the return cancels straight back
-to `manual`.
+When the return begins, `beginReturn` snapshots the viewer's pose (`returnFrom*`)
+and starts the move from the home framing (`start(_:from:)`), so the move's base is the
+sketch's shot while the pose on screen is still the viewer's and the blend starts there
+with no jump. `advanceReturn` advances the move (a *live* orbit at the home framing) and
+blends from the viewer's pose to it by a Hermite `easeInOut(returnClock/returnDuration)`
+(4s default). Hermite is flat at both ends, so the orbit's angular velocity ramps from
+rest to full, the "progressive" return. Azimuth blends along the shortest arc, so a viewer
+who spun several turns returns the short way instead of unwinding every turn. At `t=1` the
+blend equals the move's pose, so `driving` goes on from it; a fresh interaction during the
+return cancels straight back to `manual`, from the pose on screen. A move of another kind
+chosen on the way starts the return again from the pose on screen, since it too has to
+begin at home.
 
 **Byte-identical when uninteracted (load-bearing).** With no input the machine never
-leaves `driving` and runs the unchanged `updateMove`, so the headless/export and
+leaves `driving` and runs the move as `cameraMove` does, so the headless/export and
 snapshot paths are pixel-identical to a plain cinematic move, and `cameraMove` /
 `camera` themselves are untouched, so every existing 3D snapshot is unaffected
 (`cameraShowcase` is a *new* opt-in call, not a behavior change to the old ones). The
@@ -10651,33 +10714,91 @@ state machine is exercised by CPU units in `CameraRigTests` (interrupt, idle ret
 to the home framing, seam continuity, mid-return cancel), since a snapshot cannot
 drive synthetic input events.
 
-**The framing follows the call.** Every camera call hands the rig its framing through
-`frame(_:orthographic:)`. The first call opens the shot on it; after that it is the
-`home`, and an argument that changed moves the home there. What else moves depends on
-who owns the pose. A running move (or the showcase's auto-orbit) modulates a base pose,
-and each base part whose argument changed glides to it (`baseGoal*`), so a push-in
-retuned mid-move ends at the new radius times its factor and a move that departed from
-a hand-framed angle keeps that angle when only the distance changes. The controller
-glides after the framing only while it still rests at home (`restsAtHome`: true from
-the first call and after a reset, false once the viewer orbits, pans, dollies, or snaps
-to another view); after that only the home moves, for the next reset. The lens has no
-gesture, so a changed `fieldOfView` glides under every driver. The glide is an
-exponential approach at `homeGlideRate` (8/s, under a percent off in about 0.6 s, the
-`cameraView` glide), not an eased one, because a parameter dragged in the inspector
-changes the framing every frame and an eased glide restarted every frame never leaves
-its flat start; each part lands exactly once it is within 1e-9, so a settled window
-holds the very value an export frames with. Unchanged arguments do nothing at all,
-which keeps a sketch passing constants byte-identical (`aConstantFramingMovesNothing`).
-`startMove` clears the base goals: a new move departs from the pose as it stands.
+**A step is taken in one order.** The rig is told things at any time (a framing by the
+camera call, a view by a key, another move, another driver) and acts on them in one place,
+the frame's step. Where the camera is and where it is going come first, then what this
+frame was handed, then what is left between the two, which closes. The order is what keeps
+a hand-over whole. Taken as the camera call came in, a radius edited on the frame a push
+gave way to a turntable went to the push, and the turntable was handed half of it.
+
+- *Where it is going* is one pose, `destination`: what the running move asks for
+  (`lastAsked`), or where the hands are taking it (`goal`). Whatever drives next goes on
+  toward it.
+- *The framing* is compared with the one the last step took (`steppedHome`), and only a
+  part that changed is taken (`following(_:from:)`), so a move that departed from a
+  hand-framed angle keeps it when only the distance is edited. A move takes the part at
+  once. The hands take it while the shot still rests at home (`restsAtHome`: true from the
+  first call, after a reset, and after an idle return; false once the viewer orbits, pans,
+  dollies, or asks for another view); after that only the home moves, for the next reset.
+  The lens has no gesture, so a changed `fieldOfView` glides under every driver. Unchanged
+  arguments do nothing at all, which keeps a sketch passing constants as it was
+  (`aConstantFramingMovesNothing`, and `everyMoveIsWhereItWas` against poses sampled before
+  the state was reworked).
+- *A view* changes where the camera is going the moment it is asked for, and the glide is
+  only how it gets there. A driver that changes on the way, or a framing edited on the way,
+  finds the view already in the pose it goes on from. The move under it waits at its clock
+  until the view has landed.
+- *What is left* is one `PoseGap`, measured against what the move asks and decaying at
+  `homeGlideRate` (8/s, under a percent off in about 0.6 s). It is an exponential approach
+  and not an eased one, because a parameter dragged in the inspector changes the framing
+  every frame and an eased glide restarted every frame never leaves its flat start. A
+  camera further out than asked closes a distance, and one nearer closes a ratio, so the
+  eye stays on its own side of the target and within reach while the distance asked for
+  goes on changing: a ratio alone threw it hundreds of units out when an overshooting push
+  was tuned as it touched the target. A ratio still closing over a push that walks in
+  would show the camera nearer than both where it stood and where it is going, with the
+  near plane in the subject on the way, so it stops at the nearer of the two
+  (`DistanceGap`). An angle is closed the short way around from where the camera is.
+
+`CameraRigSequenceTests` is the net under this. The hand-overs go wrong in pairs, and
+listing the pairs by hand missed them twice. One test walks 400 seeded sequences of
+drivers, framings, and views against the rule written out again with no glide in it; before
+the state was reworked, 68% of such sequences came to rest in the wrong place. The other
+adds every move and the hands, and checks that nothing cuts the shot.
+
+**The same kind of move with other numbers is the same move (`retune(to:)`).** A
+`@Param` driving a period or a factor hands the rig another `CameraMove` every frame.
+Starting each as a new move froze a turntable for as long as the slider moved, and a
+push started from its own last radius, so six nudges of a 0.45 factor compounded to a
+hundredth. `isSameKind(as:)` is what makes a move new; other numbers keep the clock and
+the base. Three things then hold the shot together:
+
+- *The phase is re-based.* What the clock has turned is `phaseShift + moveClock · speed`,
+  and a changed speed adds `moveClock · (old − new)` to the shift, so the angle reached
+  stays where it is.
+- *The gap closes.* The new numbers are the move's at once, so the window rests on the
+  pose an export shows. With no gap the pose is the asked one, bit for bit.
+- *A finished move has somewhere to go again.* One change a quarter of a second or more
+  after the last starts a fresh ease from the pose shown to the new end, over the move's
+  own duration (`easedStart`, `easedFrom`): two tilts called one after the other are two
+  tilts. Changes nearer together are a value being driven, and the gap follows them. A
+  part a view or a reset was holding is the move's again once the move's own numbers send
+  it somewhere else. A framing that changes is not that: a shot resting at home after a
+  reset goes where home goes, and does not fall back to the end of a push long finished.
+
+**A push never reaches its target.** The eased radius is held above a billionth of the
+base, or above the move's own end when that is nearer (`shortOfTheTarget`). A factor of 0
+or a curve that overshoots past it would put the eye on the target, where there is no
+direction left to look in, or out the far side. Around a target far from the origin the
+floor is a hundred steps of its coordinates, since a billionth would be lost in them. Every
+distance a curve reaches on this side
+is the move's own.
 
 **A move's clock reads the frame being posed.** `updateMove` poses at `moveClock` and
 advances it after, the order `time` keeps, so a move's first frame is its start and
 export frame N shows the move at N/fps at any frame rate (`CameraClockTests`, 30 and
 60 fps). Advancing first put every exported frame one step ahead, and two exports of
 one frame at different `--fps` differed. The eased part of a finite move is computed
-from the base at the clock each frame (`eased`), not held in a `Timeline` built at
-`startMove`, so a gliding base carries it; `easedPartHeld` is what a snap after a
-finished move sets so the snapped pose stays the move's resting state.
+from the base at the clock each frame (`eased`), not held in a `Timeline` built when the
+move starts, so a base that changes carries it.
+
+**A view hands the move its angle and nothing else** (`settle(_:into:home:)`). The move
+takes the azimuth and the elevation as its own and keeps its distance: an interrupted push
+or reveal eases on from the radius it had reached to where it was going, and one that had
+finished stays finished, with the parts the view set held (`elevationHeld`, and after a
+reset `radiusHeld` too). A reveal interrupted early used to take its own short radius as
+its base and end there. A view asked for before the first camera call waits, and starts
+once that call has framed the shot and stepped its driver (`applyViewSnap`).
 
 `activeCamera` (on `Sketch`) returns the resolved `Camera3D` for the frame, so a
 sketch that places geometry relative to the camera (e.g. `DepthCompositing` seats
@@ -10688,12 +10809,41 @@ its pins at the camera `eye`) keeps working when the interactive rig owns the po
 `cameraControl()` is the canonical orbit-control model, reimplemented from the
 references (studied, not ported): spherical azimuth/elevation with a
 `2 * pi * delta / height` rotate, a multiplicative `pow(0.97)` dolly, a
-`2 * radius * tan(fov/2) / height` pan, all `deltaTime`-corrected for
+`2 * radius * tan(fov/2) / height` pan (read from the fitted lens when the shot looks
+through a measured one), all `deltaTime`-corrected for
 frame-rate independence, with exponential damping toward an input-driven goal
-plus a capped release-momentum flick. Both halves take their framing as the
-home (see *The framing follows the call*) and compose over the current pose (`CameraRig.lastMode` re-syncs the
-controller's goal after a move), so "frame by hand, then drift" is one call
-after another, and the rig clamps elevation off the poles.
+plus a capped release-momentum flick. Both halves take their framing as the home and go on
+from where the other left the camera (see *A step is taken in one order*), so "frame by hand, then drift" is one call
+after another. The hands stop at the poles and can stand exactly on them, so the top
+view is a plan.
+
+**The flick's coast is the integral of the decaying speed over the frame**,
+`v · (1 − e^(−k·dt)) / k`, not `v · dt` from the speed at the frame's start, which
+carried a flick 5% further at 30 frames a second than at 120.
+
+**A dolly's stops hold it from going on and never push it back** (`dollied`). They follow
+the shot: in to a two-hundredth of the framing, or to just outside the near plane, and
+out to a hundred times the framing. They are measured from the camera, not from where an
+earlier scroll was sending it. `take(near:far:viewport:)` gives the rig the near plane and
+the surface before it steps, so the first scroll already knows them, and a dolly still on
+its way is held to them on every step, since the near plane can move while nobody touches
+the wheel. Fixed stops threw a model framed at 0.02 out to 0.05 on the first scroll inward.
+
+**A flat view is zoomed by its height, with the eye held back** (`makeCamera`). An
+orthographic eye that walks in changes nothing in the picture but what its near plane cuts
+off, so zooming used to slice the front off the subject. How much further out than its
+distance the eye stands is a factor, and it is part of the rig's pose (`Pose.stretch`, with
+`Pose.eye` the distance it gives), 1 until the hands zoom a flat view. Zoomed wider than
+where it stood, the eye goes out with the view, to show what is there, and comes back with
+it, also when a view was asked for in between: the hands keep the factor under 1, and only
+what is shown is held at 1. A dolly in perspective moves the eye itself, so it puts the
+factor back to 1, and a view made flat after it stands there. A move that follows walks the
+eye by its own factor from where it stands, and home has the factor at 1. Being part of the
+pose is what keeps the hand-overs right: the eye has a place it is going as the distance
+and the angles do, so a reset, a return, a gap, and a driver that changes on the way all
+carry it. Held beside the pose it jumped when a wheel was turned during a reset, and a
+camera taken over on its way home carried its zoom out past home, eight shots' distance for
+a view zoomed eight times.
 
 **Seeding from an authored camera (the `from:` forms).** `cameraControl(from:)`
 / `cameraMove(_:from:)` / `cameraShowcase(_:from:)` seed the rig from any
@@ -10703,13 +10853,20 @@ splits into radius / azimuth (`atan2(x, z)`, inverting `Camera3D.orbiting`
 exactly, round-trip-pinned) / elevation (`asin(y/r)`), and the projection maps
 to a field of view. An orthographic camera converts its frame height to the
 equivalent fov at the target distance (`2 * atan(h / 2r)`) and seeds
-`isOrthographic` through a `frame(orthographic:)` parameter that lands only
-on the first call, so the shot shows the authored extent, the axis widget's
-projection toggle still owns the flag afterward, and flipping projections
-holds the scale (the existing `makeCamera` convention). `near`/`far` default
+`isOrthographic` through `frame(orthographic:)`, so the shot shows the authored
+extent and flipping projections holds the scale (the existing `makeCamera`
+convention). The window's toggle has the last word while the sketch goes on framing
+the shot the same way. The two meet in the runner: a projection the sketch frames
+anew is written to the toggle's key (as the axis and grid flags are), and the rig
+takes the key's value only when there is one, since an untouched toggle read as
+`false` turned every flat shot into a perspective one on its second frame. A measured
+lens is handed on as it is (`lens`), its middle wherever it was, and so is the lean of one
+eye of a stereo pair (`stereo`). The framing keeps the angle a camera draws rather than
+the number it was given, so a lens written as 60 and then as a third of pi is one lens:
+gliding between the two numbers passed through every angle there is. `near`/`far` default
 to the camera's own clip range, read every frame rather than seeded. What
-doesn't carry, by design: the rig is y-up, so authored roll drops, and a
-straight-down camera clamps just off the pole. The overloads hand the rig the
+doesn't carry, by design: the rig is y-up, so authored roll drops. Straight above
+or below the target a roll *is* an azimuth, and `orbitPose` reads it as one. The overloads hand the rig the
 authored pose as their framing and run the same driver the plain forms do, so
 every downstream behavior (the home, the idle return, view snaps) sees the
 authored framing as the sketch's shot.

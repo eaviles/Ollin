@@ -84,7 +84,7 @@ if let p = frame.unproject(normalized: Vector2(0.5, 0.5)) {
 }
 ```
 
-A single depth pixel is often a hole (zero or invalid), especially at a silhouette edge, which is where limbs sit. So the lookup samples a small window of `radius` pixels and takes the **median** of the valid samples in it. The median ignores the occasional dropout. Widen `radius` for noisier depth, and narrow it for sharper edges. `depth(atNormalizedX:y:)` returns the metric depth alone, for when you want the distance without the 3D point.
+A single depth pixel is often a hole (zero or invalid), especially at a silhouette edge, which is where limbs sit. So the lookup samples a small window of `radius` pixels and takes the **median** of the valid samples in it. The depth comes from that window, and the direction comes from the point you passed, so a point that moves by less than a pixel moves in space too. The median ignores the occasional dropout. Widen `radius` for noisier depth, and narrow it for sharper edges. `depth(atNormalizedX:y:)` returns the metric depth alone, for when you want the distance without the 3D point.
 
 This call works the same way whatever the depth source is. Hand it any 2D image point and any depth source, and you get a 3D position back.
 

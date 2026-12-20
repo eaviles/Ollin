@@ -1,5 +1,6 @@
 import Observation
 import Dispatch
+import Foundation
 
 /// Shared keys for the detached stats/inspector panel.
 public enum OllinHUD {
@@ -17,6 +18,12 @@ public enum OllinHUD {
     /// `@AppStorage` key for the "Orthographic" camera-menu toggle, read each frame
     /// by the runner and applied to the rig (perspective when off).
     public static let orthographicKey = "ollin.hud.orthographic"
+    /// What the "Orthographic" toggle has been set to, or `nil` while nobody has
+    /// touched it, so a shot the sketch framed flat is not turned into a
+    /// perspective one by a menu that never said anything.
+    static var orthographicChoice: Bool? {
+        UserDefaults.standard.object(forKey: orthographicKey) as? Bool
+    }
     /// `UserDefaults` key the "Capture GPU Frame" command sets. Unlike the
     /// toggles above this is a one-shot: the runner takes it on the next frame
     /// and clears it, so the menu item reads as an action rather than a state.

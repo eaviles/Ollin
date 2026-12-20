@@ -148,9 +148,15 @@ enum StageCamera {
                 }
             }
         }
+        // The lens this camera reports is half a pixel off the one it looked through,
+        // as a measured lens can be. Every frame is bent the same small way by it, and
+        // lining a bent frame up leaves a little over each time, which is what piles up.
+        let reported = CameraIntrinsics(fx: intrinsics.fx, fy: intrinsics.fy,
+                                        cx: intrinsics.cx + 0.5, cy: intrinsics.cy + 0.5,
+                                        width: w, height: h)
         let color = try! Image(width: w, height: h, premultipliedRGBA: rgba)
         return RGBDFrame(color: color, depth: depths, confidence: nil,
-                         depthWidth: w, depthHeight: h, intrinsics: intrinsics)
+                         depthWidth: w, depthHeight: h, intrinsics: reported)
     }
 
     static func pose(eye: Vector3, target: Vector3) -> simd_float4x4 {

@@ -224,6 +224,7 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
     /// re-asserts its default (and the viewer's session override resets with it).
     private var lastAxisFlag: Bool?
     private var lastGridFlag: Bool?
+    private var lastFramedOrthographic: Bool?
 
     /// True while a `noLoop()` sketch is owed frames for one piece of work: a
     /// camera snap or an axis-widget drag so the glide can animate, or a swap
@@ -1482,7 +1483,8 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
 
         // Projection (orthographic vs perspective) is a Camera-menu toggle; apply it
         // to the rig before draw() so a rig-driven camera flattens accordingly.
-        sketch.cameraRig.isOrthographic = UserDefaults.standard.bool(forKey: OllinHUD.orthographicKey)
+        // A toggle nobody has touched says nothing, and a shot authored flat stays flat.
+        sketch.cameraRig.takeProjection(orthographic: OllinHUD.orthographicChoice)
 
         // Time only the CPU tessellation (`performDraw`), not the render: the
         // renderer blocks on the triple-buffer semaphore (the vsync wait), which
@@ -1509,6 +1511,13 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
             lastGridFlag = sketch.showsGroundGrid
             UserDefaults.standard.set(sketch.showsGroundGrid, forKey: OllinHUD.showGridKey)
         }
+        // The projection the shot is framed with, the same way: a flat shot opens
+        // with the toggle on. Kept across a reload, so a viewer's own choice stays
+        // until the sketch frames the shot differently.
+        if let framed = sketch.cameraRig.framedOrthographic, framed != lastFramedOrthographic {
+            lastFramedOrthographic = framed
+            UserDefaults.standard.set(framed, forKey: OllinHUD.orthographicKey)
+        }
 
         // Ground grid: a shader-drawn y=0 reference floor, injected after the sketch's
         // draw so it depth-composites with the scene (objects occlude it). Live-only:
@@ -1527,8 +1536,12 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
         let frameAskers = sketch.renderedFrameAskers()
         if let cam = sketch.activeCamera, !sketch.drawer.accumulates, frameAskers.isEmpty,
            UserDefaults.standard.bool(forKey: OllinHUD.showGridKey) {
-            let eye = cam.eye.simd3
-            let eyeDist = max(Double(simd_distance(eye, cam.target.simd3)), 0.001)
+            // How far the grid reaches follows how much of the world is in view. An
+            // orthographic camera says that by its frame and not by how far back it
+            // stands, so it is read as the perspective camera that frames as much.
+            var eyeDist = max(cam.eye.distance(to: cam.target), 0.001)
+            if case .orthographic(let height) = cam.projection { eyeDist = max(height / (2 * tan(.pi / 6)), 0.001) }
+            let eye = (cam.target + cam.basis.back * eyeDist).simd3
             let fadeStart = eyeDist * 2.0, fadeEnd = eyeDist * 11.0
             let params = OllinGridParams(
                 cameraPos: SIMD4<Float>(eye, 0),
@@ -1704,7 +1717,7 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
                 holdoverPose = nil
             } else if pendingCameraView == nil, widgetDragBase == nil {
                 let pose = sketch.activeCamera
-                let settled = pose == nil || (holdoverPose.map { poseSettled($0, pose!) } ?? false)
+                let settled = pose == nil || (holdoverPose.map { Self.poseSettled($0, pose!) } ?? false)
                 holdoverPose = pose
                 if settled {
                     pauseHoldover = false
@@ -1727,10 +1740,14 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
     /// equality would keep a flicked `noLoop()` camera running long after the
     /// motion stopped being visible; the tolerance is relative to the viewing
     /// distance, far below a pixel.
-    private func poseSettled(_ a: Camera3D, _ b: Camera3D) -> Bool {
+    ///
+    /// The way up is asked as well as the place: looking straight down, a turn
+    /// moves the picture and leaves the eye where it is.
+    static func poseSettled(_ a: Camera3D, _ b: Camera3D) -> Bool {
         let tolerance = max((a.eye - a.target).length, 1e-3) * 1e-6
         return (a.eye - b.eye).length <= tolerance
             && (a.target - b.target).length <= tolerance
+            && (a.basis.up - b.basis.up).length <= 1e-6
             && a.projection == b.projection
     }
 

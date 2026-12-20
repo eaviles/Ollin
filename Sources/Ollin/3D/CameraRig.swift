@@ -68,31 +68,41 @@ final class CameraRig {
     /// flipping it leaves the scale put.
     var isOrthographic = false
 
+    /// The measured lens the last camera call handed on, when the authored camera
+    /// looks through one: the rig orbits through that lens, its middle wherever it
+    /// was, rather than through a plain one of the same height.
+    private var lens: CameraIntrinsics?
+    /// The lean of the authored camera when it is one eye of a stereo pair.
+    private var stereo = (lateral: 0.0, convergence: 1.0)
+
+    /// The projection the last camera call framed the shot with, which the window's
+    /// menu opens on. `nil` before the first.
+    private(set) var framedOrthographic: Bool?
+
     private var seeded = false
+    /// Whether any driver has taken a step, so the first move opens the shot where
+    /// it starts and every later one is come to from where the camera is.
+    private var hasStepped = false
 
-    /// Keep the elevation a hair off the poles so the look-at frame never degenerates
-    /// (eye straight above the target leaves the up vector parallel to the view).
-    private let maxElevation = Double.pi / 2 - 0.01
+    /// The poles: the hands orbit up to straight above and straight below, where
+    /// `Camera3D.orbiting` still has a frame, and not over them.
+    private let maxElevation = Double.pi / 2
 
-    /// Which half drove the pose last, so the controller re-syncs its goal to the
-    /// current pose whenever it resumes after a cinematic move (or on the first
-    /// frame), letting "frame by hand, run a move, grab it again" pick up smoothly.
+    /// Which half has the pose: the hands (`goal` says where they are taking it), or
+    /// a move (`asked(of:)` does). `none` until either takes a step, and after a
+    /// view, when `goal` is where the next driver goes on from.
     private enum Mode { case none, control, move }
     private var lastMode: Mode = .none
 
     /// Which public camera API is driving the rig this frame, set by the `Sketch`
-    /// before its per-frame update so a finished view snap knows how to hand the
-    /// pose back to the right motion with no jump.
+    /// before its per-frame update, so a view knows which motion it lands in.
     enum Driver { case control, move, showcase }
     var driver: Driver = .control
 
     // MARK: Interactive control state
 
     // The input-driven goal the smoothed pose eases toward (the damping target).
-    private var goalAzimuth = 0.0
-    private var goalElevation = 0.0
-    private var goalRadius = 0.0
-    private var goalTarget = Vector3.zero
+    private var goal = Pose(target: .zero, radius: 10, azimuth: 0, elevation: 0.3)
     private var lastMouseX = 0.0
     private var lastMouseY = 0.0
     private var wasInteracting = false
@@ -104,8 +114,8 @@ final class CameraRig {
     // Tunables (good defaults; reimplemented from the canonical orbit-control model).
     private let orbitSensitivity = 1.0          // a full canvas-height drag is one turn
     private let dollyBase = 0.97                 // radius multiply per scroll unit
-    private let minRadius = 0.05
-    private let maxRadius = 1e6
+    private let minRadius = 0.05                 // how near and far a dolly goes, opened out
+    private let maxRadius = 1e6                  // for a shot framed beyond either (`dollied`)
     private let smoothRate = 14.0                // pose-to-goal easing rate (1/s)
     private let momentumDecay = 5.0              // how fast a released spin dies (1/s)
     private let velSmoothingTau = 0.04          // release-velocity EMA time constant (s)
@@ -118,25 +128,96 @@ final class CameraRig {
     /// move poses from it first and advances it after, the order `time` keeps,
     /// so frame N of an export shows the move at N/fps at any frame rate.
     private var moveClock: Double = 0
-    private var baseAzimuth = 0.0
-    private var baseElevation = 0.0
-    private var baseRadius = 0.0
-    private var baseTarget = Vector3.zero
-    /// Set when a snap lands after a finite move (or an orbit's rise) has played
-    /// out: the snapped pose is the move's resting state from then on, so its
-    /// eased part no longer applies and a later snap does not replay it.
-    private var easedPartHeld = false
+    /// The pose the move departs from and plays around.
+    private var base = Pose(target: .zero, radius: 10, azimuth: 0, elevation: 0.3)
+    /// Added to what the clock has turned, so a period (or a drift's speed) that
+    /// changes carries on from the angle it has reached.
+    private var phaseShift = 0.0
+    /// Where on the move's clock its eased part began: 0, until a finished move
+    /// is given somewhere else to go or a view interrupts it.
+    private var easedStart = 0.0
+    /// What the eased part departs from once it has begun again, in place of the
+    /// move's own opening.
+    private var easedFrom: (radius: Double, elevation: Double)?
+    /// Set when a view lands on a move that is done with a part of the pose: that
+    /// part rests where the view put it, and the move no longer says otherwise.
+    private var radiusHeld = false
+    private var elevationHeld = false
+    /// What the move asked for on the last frame it posed, which is the pose on
+    /// screen once the gap below has closed.
+    private var lastAsked = Pose(target: .zero, radius: 10, azimuth: 0, elevation: 0.3)
+    /// What is left of the gap a change left between the pose on screen and the one
+    /// the move now asks for: a framing with another number in it, the move's own
+    /// numbers, a view landing, a change of driver. The move itself takes the change
+    /// at once, and the gap closes at `homeGlideRate`, so nothing cuts the shot, and
+    /// what is left when it has closed is the pose an export shows.
+    private var gap = PoseGap()
+    /// How long ago the move's numbers last changed, which tells a value being
+    /// dragged or driven from one set once.
+    private var sinceTuned = Double.infinity
+
+    /// A difference between two poses.
+    private struct PoseGap {
+        var target = Vector3.zero
+        var radius = DistanceGap()
+        /// The same for the eye of a flat view.
+        var eye = DistanceGap()
+        var azimuth = 0.0
+        var elevation = 0.0
+        var isClosed = true
+    }
+
+    /// A difference between two distances from the target. A closing one keeps the eye
+    /// on its own side of the target, and within reach of what is asked, while the
+    /// distance asked for goes on changing under it.
+    private struct DistanceGap {
+        /// Above 0, how much further out the camera is than asked. Below 0, how much
+        /// nearer, as the logarithm of the ratio.
+        var open = 0.0
+        /// Where the camera stood when the gap opened.
+        var stood = 0.0
+
+        init() {}
+
+        init(from asked: Double, to shown: Double) {
+            guard shown > 0, asked > 0 else { return }
+            open = shown >= asked ? shown - asked : log(shown / asked)
+            stood = shown
+        }
+
+        /// The distance to show while `asked` is asked for. A push walking in under a
+        /// ratio still closing would be shown nearer than where the camera stood and
+        /// nearer than where it is going, so it stops at the nearer of the two.
+        func applied(to asked: Double) -> Double {
+            open > 0 ? asked + open : Swift.max(asked * exp(open), Swift.min(stood, asked))
+        }
+
+        func isClosed(scale: Double) -> Bool { open >= -1e-9 && open <= 1e-9 * scale }
+    }
+
+    /// A whole pose: the one on screen, the one a move asks for, or the one the
+    /// hands are going to.
+    private struct Pose {
+        var target: Vector3
+        var radius: Double
+        var azimuth: Double
+        var elevation: Double
+        /// How many times further out than `radius` the eye of a flat view stands: 1
+        /// until the hands zoom one, which changes its height and leaves the eye where
+        /// it was. A move that follows walks the eye by its own factor from there, and
+        /// home has it at 1. The hands' goal can have it under 1, zoomed wider than the
+        /// eye stands; on screen the eye goes out with the shot, to see what is there.
+        var stretch = 1.0
+
+        /// How far from the target the eye of a flat view stands.
+        var eye: Double {
+            get { radius * stretch }
+            set { stretch = radius > 0 ? newValue / radius : 1 }
+        }
+    }
 
     // MARK: Following a changed framing
 
-    /// Where each part of a running move's base is gliding after the framing
-    /// changed, `nil` for a part that has arrived or never moved. Only the parts
-    /// whose argument changed glide, so a move that departed from a hand-framed
-    /// pose keeps the angle the hands left when only the distance is retuned.
-    private var baseGoalTarget: Vector3?
-    private var baseGoalRadius: Double?
-    private var baseGoalAzimuth: Double?
-    private var baseGoalElevation: Double?
     /// The lens a changed `fieldOfView` glides to. The viewer never changes the
     /// lens, so it follows the framing under every driver.
     private var goalFieldOfView: Double?
@@ -167,10 +248,10 @@ final class CameraRig {
     private var interactivePhase: InteractivePhase = .driving
     private var idleClock = 0.0
     private var returnClock = 0.0
-    private var returnFromAzimuth = 0.0
-    private var returnFromElevation = 0.0
-    private var returnFromRadius = 0.0
-    private var returnFromTarget = Vector3.zero
+    private var returnFrom = Pose(target: .zero, radius: 10, azimuth: 0, elevation: 0.3)
+    /// How long the return was to take at its last step. One given another length on
+    /// the way keeps the share of it that is done.
+    private var returnSpan = 0.0
     /// The blend's continuously unwrapped azimuth destination. The move keeps
     /// orbiting underneath the return, so the destination must be tracked by its
     /// per-frame increments: re-wrapping the shortest arc each frame against the
@@ -184,6 +265,12 @@ final class CameraRig {
     private(set) var home = CameraFraming(target: .zero, radius: 10, azimuth: 0,
                                           elevation: 0.3, fieldOfView: .pi / 3)
 
+    /// The home as the last step took it. A step takes what has changed since, once
+    /// it knows which driver the frame belongs to: taken as the call comes in, an
+    /// edit made on the frame another move begins went to the one that was ending.
+    private var steppedHome = CameraFraming(target: .zero, radius: 10, azimuth: 0,
+                                            elevation: 0.3, fieldOfView: .pi / 3)
+
     /// Take this frame's framing from the camera call. The first call opens the
     /// shot on it. After that it is the rig's home, and an argument that changed
     /// moves the home there: a running move's base glides after it, a controller
@@ -193,62 +280,82 @@ final class CameraRig {
     /// constants every frame sees no difference. `orthographic` sets the
     /// projection's starting state (an authored ortho camera opens flat); the
     /// axis widget's toggle owns it from then on.
-    func frame(_ framing: CameraFraming, orthographic: Bool = false) {
-        guard seeded else {
-            seeded = true
-            target = framing.target
-            radius = framing.radius
-            azimuth = framing.azimuth
-            elevation = framing.elevation
-            fieldOfView = framing.fieldOfView
+    func frame(_ framing: CameraFraming, orthographic: Bool = false, lens: CameraIntrinsics? = nil,
+               stereo: (lateral: Double, convergence: Double) = (0, 1)) {
+        self.lens = lens
+        if orthographic != framedOrthographic {
+            framedOrthographic = orthographic
             isOrthographic = orthographic
-            home = framing
-            return
         }
-        guard framing != home else { return }
-        let old = home
         home = framing
-        if framing.fieldOfView != old.fieldOfView { goalFieldOfView = framing.fieldOfView }
-        if framing.target != old.target {
-            baseGoalTarget = framing.target
-            if restsAtHome { goalTarget = framing.target }
-        }
-        if framing.radius != old.radius {
-            baseGoalRadius = framing.radius
-            if restsAtHome { goalRadius = framing.radius }
-        }
-        if framing.azimuth != old.azimuth {
-            baseGoalAzimuth = framing.azimuth
-            if restsAtHome { goalAzimuth = framing.azimuth }
-        }
-        if framing.elevation != old.elevation {
-            baseGoalElevation = framing.elevation
-            if restsAtHome { goalElevation = clampedElevation(framing.elevation) }
-        }
+        home.fieldOfView = Self.drawnAngle(framing.fieldOfView)
+        self.stereo = stereo
+        guard !seeded else { return }
+        seeded = true
+        steppedHome = home
+        goal = Pose(target: framing.target, radius: framing.radius,
+                    azimuth: framing.azimuth, elevation: framing.elevation)
+        pose = goal
+        fieldOfView = home.fieldOfView
+    }
+
+    /// The angle a camera draws when it is given this one: the same, or the one read in
+    /// its place when that is no angle a lens has. The framing keeps the drawn one, so
+    /// 60 and a third of pi are one lens and nothing glides from the one to the other.
+    private static func drawnAngle(_ fieldOfView: Double) -> Double {
+        guard !(fieldOfView > 0 && fieldOfView < .pi),
+              case .perspective(let drawn) = Camera3D.perspective(eye: Vector3(0, 0, 1), fieldOfView: fieldOfView).drawable.projection
+        else { return fieldOfView }
+        return drawn
+    }
+
+    /// What the framing was at the last step, where that differs from what it is now.
+    /// Taking it counts as taking the change.
+    private func takeFramingChange() -> CameraFraming? {
+        guard steppedHome != home else { return nil }
+        defer { steppedHome = home }
+        if home.fieldOfView != steppedHome.fieldOfView { goalFieldOfView = home.fieldOfView }
+        return steppedHome
+    }
+
+    /// `pose` with each part of the framing that is not what it was in `old` put
+    /// where the framing has it now. Only those: a move that departed from a
+    /// hand-framed pose keeps the angle the hands left when the distance is edited.
+    private func following(_ pose: Pose, from old: CameraFraming?) -> Pose {
+        guard let old else { return pose }
+        var pose = pose
+        if home.target != old.target { pose.target = home.target }
+        if home.radius != old.radius { pose.radius = home.radius }
+        // The same angle by the short way around from where the camera is, so one
+        // that passes from a half turn to minus a half turn goes on as it was going.
+        if home.azimuth != old.azimuth { pose.azimuth = nearest(home.azimuth, to: azimuth) }
+        if home.elevation != old.elevation { pose.elevation = home.elevation }
+        return pose
     }
 
     /// The labeled form of `frame(_:orthographic:)`, the shape the camera calls
     /// pass their arguments in.
     func frame(target: Vector3, radius: Double, azimuth: Double = 0,
-               elevation: Double, fieldOfView: Double, orthographic: Bool = false) {
+               elevation: Double, fieldOfView: Double, orthographic: Bool = false,
+               lens: CameraIntrinsics? = nil, stereo: (lateral: Double, convergence: Double) = (0, 1)) {
         frame(CameraFraming(target: target, radius: radius, azimuth: azimuth,
                             elevation: elevation, fieldOfView: fieldOfView),
-              orthographic: orthographic)
+              orthographic: orthographic, lens: lens, stereo: stereo)
     }
 
-    /// Move one part of the pose toward the goal a changed framing set, landing
-    /// exactly and clearing the goal once it is within a hair, so a settled
-    /// glide leaves the very value an export framed with.
+    /// Take the projection the window's menu asks for. `nil` is a menu nobody has
+    /// touched, and the shot keeps the projection it was framed with.
+    func takeProjection(orthographic choice: Bool?) {
+        if let choice { isOrthographic = choice }
+    }
+
+    /// Move the lens toward the goal a changed framing set, landing exactly and
+    /// clearing the goal once it is within a hair, so a settled glide leaves the
+    /// very value an export framed with.
     private func follow(_ value: inout Double, _ goal: inout Double?, _ f: Double) {
         guard let g = goal else { return }
         value += (g - value) * f
         if abs(g - value) <= 1e-9 * Swift.max(1, abs(g)) { value = g; goal = nil }
-    }
-
-    private func follow(_ value: inout Vector3, _ goal: inout Vector3?, _ f: Double) {
-        guard let g = goal else { return }
-        value = value.lerp(to: g, f)
-        if (g - value).length <= 1e-9 * Swift.max(1, g.length) { value = g; goal = nil }
     }
 
     /// The share of the way to a changed framing one frame of `dt` covers.
@@ -258,15 +365,28 @@ final class CameraRig {
 
     /// Drive the pose from this frame's `input` with damped orbit / dolly / pan.
     func updateControl(input: CameraInput, dt: Double, viewportHeight: Double) {
-        // Resume cleanly after a move (or on the first control frame): the goal
-        // starts at wherever the pose currently is, and a fresh drag won't jump.
+        // Taking over (from a move, after a view, or on the first frame), the hands
+        // go on to where the camera was going, and a fresh drag won't jump.
         if lastMode != .control {
-            syncControlGoal()
+            handsDollied = false
+            goal = destination
+            goal.azimuth = nearest(goal.azimuth, to: azimuth)
+            velAzimuth = 0
+            velElevation = 0
             lastMouseX = input.mouseX
             lastMouseY = input.mouseY
             wasInteracting = false
+            // A showcase on its way home is in the hands from here.
+            if interactivePhase == .returning {
+                interactivePhase = .manual
+                idleClock = 0
+            }
         }
         lastMode = .control
+        hasStepped = true
+        // A changed framing carries the shot along until the viewer has moved it.
+        let change = takeFramingChange()
+        if restsAtHome { goal = following(goal, from: change) }
 
         let panModifier = input.modifiers.contains(.shift) || input.modifiers.contains(.option)
         let isOrbit = input.leftPressed && !panModifier
@@ -293,8 +413,8 @@ final class CameraRig {
 
         if isOrbit {
             let rot = Double.tau / height * orbitSensitivity
-            goalAzimuth -= dx * rot
-            goalElevation += dy * rot
+            goal.azimuth -= dx * rot
+            goal.elevation += dy * rot
             // Track a smoothed, capped velocity for the release flick. The EMA blend
             // derives from a time constant so the same physical flick carries the same
             // momentum at any frame rate (a fixed per-frame factor lags more at 30fps
@@ -308,45 +428,103 @@ final class CameraRig {
             velAzimuth = 0   // a deliberate pan cancels any carried orbit spin
             velElevation = 0
         } else {
-            // Idle: coast on the released orbit's momentum, decaying to rest.
-            goalAzimuth += velAzimuth * dt
-            goalElevation += velElevation * dt
+            // Idle: coast on the released orbit's momentum, decaying to rest. The
+            // ground covered is the decaying speed summed over the whole frame, so
+            // a flick carries the same way at any frame rate.
             let decay = exp(-momentumDecay * dt)
+            goal.azimuth += velAzimuth * (1 - decay) / momentumDecay
+            goal.elevation += velElevation * (1 - decay) / momentumDecay
             velAzimuth *= decay
             velElevation *= decay
         }
 
         if isPan {
-            // Move the target across the focal plane so it tracks the cursor: world
-            // units per canvas unit is 2 * radius * tan(fov/2) / height.
-            let scale = 2 * goalRadius * tan(fieldOfView / 2) / height
-            let basis = orbitBasis(azimuth: goalAzimuth, elevation: clampedElevation(goalElevation))
-            goalTarget = goalTarget - basis.right * (dx * scale) + basis.up * (dy * scale)
+            // Move the target across the focal plane so it tracks the cursor.
+            let scale = panScale(viewportHeight: height)
+            let basis = orbitBasis(azimuth: goal.azimuth, elevation: clampedElevation(goal.elevation))
+            goal.target = goal.target - basis.right * (dx * scale.x) + basis.up * (dy * scale.y)
         }
 
+        let undollied = goal
         if input.scrollDeltaY != 0 || input.pinchScale != 1 {
-            goalRadius *= pow(dollyBase, input.scrollDeltaY) / input.pinchScale
-            goalRadius = Swift.min(Swift.max(goalRadius, minRadius), maxRadius)
+            handsDollied = true
+            goal.radius = dollied(goal.radius, by: pow(dollyBase, input.scrollDeltaY) / input.pinchScale)
         }
+        // A dolly still on its way stops at the near plane the camera has now.
+        if handsDollied { goal.radius = Swift.max(goal.radius, Swift.min(radius, nearestDolly)) }
+        // A flat view the hands dolly is zoomed by its height, the eye staying put. In
+        // perspective the dolly moves the eye, and a flat view after it starts from there.
+        if goal.radius != undollied.radius { goal.eye = isOrthographic ? undollied.eye : goal.radius }
 
-        goalElevation = clampedElevation(goalElevation)
+        goal.elevation = clampedElevation(goal.elevation)
 
         // Ease the actual pose toward the goal, frame-rate-independently.
         let f = 1 - exp(-smoothRate * dt)
-        azimuth += (goalAzimuth - azimuth) * f
-        elevation += (goalElevation - elevation) * f
-        radius += (goalRadius - radius) * f
-        target = target.lerp(to: goalTarget, f)
+        pose = between(pose, goal, f)
+        stretch = Swift.max(stretch, 1)
     }
 
-    private func syncControlGoal() {
-        goalAzimuth = azimuth
-        goalElevation = elevation
-        goalRadius = radius
-        goalTarget = target
-        velAzimuth = 0
-        velElevation = 0
+    /// World units per canvas unit at the target, each way: the frame's own size
+    /// there over the canvas's, read from the lens the shot is drawn through (a
+    /// measured one fitted into the canvas, an angle given in degrees and read so).
+    private func panScale(viewportHeight height: Double) -> Vector2 {
+        if let lens, !isOrthographic, viewport.x > 0, viewport.y > 0 {
+            var camera = Camera3D.orbiting(radius: 1)
+            camera.projection = .intrinsic(lens)
+            let terms = camera.drawable.lensTerms(aspect: viewport.x / viewport.y)
+            return Vector2(2 * goal.radius / (terms.scaleX * viewport.x), 2 * goal.radius / (terms.scaleY * viewport.y))
+        }
+        let scale = 2 * goal.radius * tan(fieldOfView / 2) / (viewport.y > 0 ? viewport.y : height)
+        return Vector2(scale, scale)
     }
+
+    /// `asked`, stopped where a dolly has to stop. The stops hold the camera from
+    /// going on past them and never push it back: a shot framed beyond one stays
+    /// there, and a wheel turned in never moves the camera out. They are measured
+    /// from the camera rather than from where an earlier scroll was sending it, so a
+    /// near plane moved meanwhile is the one it stops at. A small model is approached
+    /// to a two-hundredth of its framing, and a camera that has a near plane stops
+    /// before the target passes behind it.
+    private func dollied(_ radius: Double, by factor: Double) -> Double {
+        let asked = radius * factor, shown = self.radius
+        if factor < 1 {
+            return Swift.max(asked, Swift.min(shown, nearestDolly))
+        }
+        return Swift.min(asked, Swift.max(shown, maxRadius, home.radius * 100))
+    }
+
+    /// The nearest a dolly takes the camera: a two-hundredth of the framing, and ahead
+    /// of the near plane where there is a vanishing point.
+    private var nearestDolly: Double {
+        let stop = Swift.min(minRadius, home.radius / 200)
+        return isOrthographic ? stop : Swift.max(stop, nearPlane * 1.01)
+    }
+
+    /// Whether the hands have dollied since they took the camera.
+    private var handsDollied = false
+
+    /// The `Pose.stretch` on screen, never under 1.
+    private var stretch = 1.0
+
+    /// The near distance the shot is drawn with, and the canvas it is drawn on.
+    private var nearPlane = 0.0
+    private var viewport = Vector2.zero
+
+    /// Say what the shot is about to be drawn with, ahead of the step, so the first
+    /// scroll and the first pan already know it.
+    func take(near: Double, far: Double, viewport: Vector2) {
+        takeNear(near, far: far)
+        self.viewport = viewport
+    }
+
+    private func takeNear(_ near: Double, far: Double) {
+        nearPlane = Camera3D.perspective(eye: Vector3(0, 0, 1), near: near, far: far).drawable.near
+    }
+
+    /// Where the camera is going: the pose the running move asks for, or the one the
+    /// hands are taking it to. Whatever drives next goes on toward this from the pose
+    /// on screen, so nothing that was on its way is lost when the driver changes.
+    private var destination: Pose { lastMode == .move ? lastAsked : goal }
 
     private func clampSpin(_ v: Double) -> Double {
         Swift.min(Swift.max(v, -maxSpin), maxSpin)
@@ -356,37 +534,150 @@ final class CameraRig {
 
     /// Pose the active cinematic `move` at its clock, then advance the clock by
     /// `dt` seconds. A move handed in fresh starts its clock at zero, so its first
-    /// frame shows it at its start; a different move, or any move taking over from
-    /// the controller, departs from the current pose (so moves chain smoothly, and
-    /// framing by hand between two runs of the same move is kept).
+    /// frame shows it at its start. Another kind of move, or any move taking over
+    /// from the controller, departs from the current pose (so moves chain smoothly,
+    /// and framing by hand between two runs of the same move is kept). The same
+    /// kind with other numbers is the same move being tuned (`retune(to:)`).
     func updateMove(_ move: CameraMove, dt: Double) {
-        let takesOverFromTheHands = lastMode == .control
-        lastMode = .move
-        if move != activeMove || takesOverFromTheHands { startMove(move) }
-        let f = followShare(dt)
-        follow(&baseTarget, &baseGoalTarget, f)
-        follow(&baseRadius, &baseGoalRadius, f)
-        follow(&baseAzimuth, &baseGoalAzimuth, f)
-        follow(&baseElevation, &baseGoalElevation, f)
-        follow(&fieldOfView, &goalFieldOfView, f)
-        apply(move, clock: moveClock)
-        moveClock += dt
+        // A showcase let go of on its way home: the move under it has been running
+        // all along, and the camera goes on to it from where it is.
+        let shown = interactivePhase == .returning ? pose : nil
+        interactivePhase = .driving
+        advanceMove(move, dt: dt, from: shown)
     }
 
-    private func startMove(_ move: CameraMove) {
+    /// Pose `move` for this frame. The step is taken in one order whatever changed:
+    /// where the camera is and where it is going, then the framing and the move this
+    /// frame was handed, then the gap between the two poses, and the gap closes.
+    /// `shown` is the pose on screen where that is not the move's own.
+    private func advanceMove(_ move: CameraMove, dt: Double, from shown: Pose? = nil) {
+        let change = takeFramingChange()
+        if lastMode == .move, let active = activeMove, active.isSameKind(as: move) {
+            if change != nil || move != active || shown != nil {
+                let before = shown ?? (snapActive ? pose : withGap(asked(of: active)))
+                base = following(base, from: change)
+                // Under a view's glide the move waits at the pose the view gave it, and
+                // eases on from there rather than from wherever the glide has reached.
+                if move != active { retune(to: move, from: snapActive ? lastAsked : before) }
+                openGap(from: asked(of: move), to: before)
+            }
+        } else {
+            let before = pose
+            start(move, from: following(destination, from: change))
+            // The first shot of all opens where the move does.
+            if hasStepped { openGap(from: asked(of: move), to: before) }
+        }
+        lastMode = .move
+        hasStepped = true
+        follow(&fieldOfView, &goalFieldOfView, followShare(dt))
+        closeGap(dt)
+        lastAsked = asked(of: move)
+        pose = withGap(lastAsked)
+        // A move waits for a view to land, and goes on from there.
+        if !snapActive { moveClock += dt }
+        sinceTuned += dt
+    }
+
+    /// Begin a move that departs from `base`.
+    private func start(_ move: CameraMove, from base: Pose) {
         activeMove = move
+        self.base = base
+        self.base.stretch = Swift.max(base.stretch, 1)
+        restartClock()
+        gap = PoseGap()
+        lastAsked = asked(of: move)
+    }
+
+    private func restartClock() {
         moveClock = 0
-        baseAzimuth = azimuth
-        baseElevation = elevation
-        baseRadius = radius
-        baseTarget = target
-        easedPartHeld = false
-        // The move departs from the pose as it stands, which already answers any
-        // framing change still on its way.
-        baseGoalTarget = nil
-        baseGoalRadius = nil
-        baseGoalAzimuth = nil
-        baseGoalElevation = nil
+        phaseShift = 0
+        easedStart = 0
+        easedFrom = nil
+        radiusHeld = false
+        elevationHeld = false
+        sinceTuned = .infinity
+    }
+
+    /// Go on with the running move through other numbers, the way a parameter
+    /// dragged in the inspector hands them in: the clock, the angle it has reached,
+    /// and the pose it departed from all stay, and what the new numbers move closes
+    /// smoothly. Left alone, it rests where it would have been with these numbers
+    /// from the start, which is what an export shows.
+    ///
+    /// A finished move handed one new destination eases there over its own
+    /// duration, so one tilt after another is two tilts. Handed a new one every
+    /// moment, it follows. `before` is where this frame would have been.
+    ///
+    /// A part a view or a reset took from the move (`radiusHeld`, `elevationHeld`)
+    /// is the move's again when the move's own numbers send it somewhere else. A
+    /// framing that changes is not that: a shot resting at home after a reset goes
+    /// where home goes, and does not fall back to the end of a push long finished.
+    private func retune(to move: CameraMove, from before: Pose) {
+        guard let old = activeMove else { return }
+        phaseShift += moveClock * (old.speed - move.speed)
+        if let duration = old.easedDuration, let next = move.easedDuration, moveClock - easedStart >= duration {
+            let from = end(of: old), to = end(of: move)
+            easedStart = moveClock - next            // finished, and stays finished
+            if from != to {
+                if sinceTuned > 0.25 {
+                    easedStart = moveClock
+                    easedFrom = (before.radius, before.elevation)
+                }
+                if from.x != to.x { radiusHeld = false }
+                if from.y != to.y { elevationHeld = false }
+            }
+        }
+        activeMove = move
+        sinceTuned = 0
+    }
+
+    /// The pose the rig shows.
+    private var pose: Pose {
+        get { Pose(target: target, radius: radius, azimuth: azimuth, elevation: elevation, stretch: stretch) }
+        set {
+            target = newValue.target
+            radius = newValue.radius
+            azimuth = newValue.azimuth
+            elevation = newValue.elevation
+            stretch = newValue.stretch
+        }
+    }
+
+    /// Leave the distance between the pose on screen and the one asked for to close.
+    private func openGap(from asked: Pose, to shown: Pose) {
+        gap = PoseGap(target: shown.target - asked.target,
+                      radius: DistanceGap(from: asked.radius, to: shown.radius),
+                      eye: DistanceGap(from: asked.eye, to: shown.eye),
+                      azimuth: shortestArc(shown.azimuth - asked.azimuth),
+                      elevation: shown.elevation - asked.elevation, isClosed: false)
+        settleGap()
+    }
+
+    private func withGap(_ asked: Pose) -> Pose {
+        guard !gap.isClosed else { return asked }
+        var pose = Pose(target: asked.target + gap.target, radius: gap.radius.applied(to: asked.radius),
+                        azimuth: asked.azimuth + gap.azimuth, elevation: asked.elevation + gap.elevation)
+        pose.eye = Swift.max(gap.eye.applied(to: asked.eye), pose.radius)
+        return pose
+    }
+
+    private func closeGap(_ dt: Double) {
+        guard !gap.isClosed else { return }
+        let left = exp(-homeGlideRate * dt)
+        gap.target = gap.target * left
+        gap.radius.open *= left
+        gap.eye.open *= left
+        gap.azimuth *= left
+        gap.elevation *= left
+        settleGap()
+    }
+
+    private func settleGap() {
+        let scale = Swift.max(1, abs(base.radius))
+        // Only a flat view shows an eye apart from the radius, so only there is it waited for.
+        if gap.target.length <= 1e-9 * scale, gap.radius.isClosed(scale: scale),
+           !isOrthographic || gap.eye.isClosed(scale: scale),
+           abs(gap.azimuth) <= 1e-9, abs(gap.elevation) <= 1e-9 { gap = PoseGap() }
     }
 
     /// A finite move's eased value at `clock`: `from` until it starts, `to` once
@@ -399,53 +690,78 @@ final class CameraRig {
         return Double.lerp(from, to, curve(clock / duration))
     }
 
-    private func apply(_ move: CameraMove, clock: Double) {
-        // Start from the base pose; a finite eased part overrides it by the clock,
-        // and so does any cyclic part below. Read from the base every frame, so a
-        // base that glides after a changed framing carries the whole move with it.
-        azimuth = baseAzimuth
-        elevation = baseElevation
-        radius = baseRadius
-        target = baseTarget
-
-        if !easedPartHeld {
-            switch move.kind {
-            case let .pushIn(factor, duration, curve), let .pullOut(factor, duration, curve):
-                radius = eased(baseRadius, baseRadius * factor, duration, curve, clock)
-            case let .tilt(to, duration, curve):
-                elevation = eased(baseElevation, to, duration, curve, clock)
-            case let .orbitAndRise(_, rise, duration):
-                elevation = eased(baseElevation, baseElevation + rise, duration, .easeInOut, clock)
-            case let .reveal(duration, curve):
-                radius = eased(baseRadius * 0.45, baseRadius, duration, curve, clock)
-                let low = Swift.max(0.05, baseElevation * 0.35)
-                elevation = eased(low, baseElevation, duration, curve, clock)
-            case .turntable, .sway, .handheld:
-                break
-            }
-        }
-
+    /// Where a finite move's eased part ends, read from the base.
+    private func end(of move: CameraMove) -> SIMD2<Double> {
         switch move.kind {
-        case let .turntable(period):
-            azimuth = baseAzimuth + clock * angularSpeed(period)
-        case let .sway(amplitude, period):
-            azimuth = baseAzimuth + amplitude * sin(clock * angularSpeed(period))
-        case let .orbitAndRise(period, _, _):
-            azimuth = baseAzimuth + clock * angularSpeed(period)
-        case let .handheld(amount, speed):
-            let t = clock * speed
-            // Three stretches of the one line, far enough apart never to meet
-            // within the field's period of 256.
-            azimuth = baseAzimuth + breath.signedValue(t) * amount
-            elevation = baseElevation + breath.signedValue(t + 64) * amount
-            radius = baseRadius * (1 + breath.signedValue(t + 128) * amount)
-        case .pushIn, .pullOut, .tilt, .reveal:
-            break   // radius / elevation already taken from the eased part
+        case let .pushIn(factor, _, _), let .pullOut(factor, _, _):
+            return SIMD2(base.radius * factor, base.elevation)
+        case let .tilt(to, _, _):
+            return SIMD2(base.radius, to)
+        case let .orbitAndRise(_, rise, _):
+            return SIMD2(base.radius, base.elevation + rise)
+        case .reveal, .turntable, .sway, .handheld:
+            return SIMD2(base.radius, base.elevation)
         }
     }
 
-    private func angularSpeed(_ period: Double) -> Double {
-        period != 0 ? Double.tau / period : 0
+    /// The pose `move` asks for at its clock. Read from the base every frame, so a
+    /// base that glides after a changed framing carries the whole move with it.
+    private func asked(of move: CameraMove) -> Pose {
+        var asked = base
+
+        let end = end(of: move), clock = moveClock - easedStart
+        switch move.kind {
+        case let .pushIn(_, duration, curve), let .pullOut(_, duration, curve):
+            if !radiusHeld {
+                asked.radius = shortOfTheTarget(eased(easedFrom?.radius ?? base.radius, end.x, duration, curve, clock), end: end.x)
+            }
+        case let .tilt(_, duration, curve):
+            if !elevationHeld {
+                asked.elevation = eased(easedFrom?.elevation ?? base.elevation, end.y, duration, curve, clock)
+            }
+        case let .orbitAndRise(_, _, duration):
+            if !elevationHeld {
+                asked.elevation = eased(easedFrom?.elevation ?? base.elevation, end.y, duration, .easeInOut, clock)
+            }
+        case let .reveal(duration, curve):
+            if !radiusHeld {
+                asked.radius = shortOfTheTarget(eased(easedFrom?.radius ?? base.radius * 0.45, end.x, duration, curve, clock), end: end.x)
+            }
+            if !elevationHeld {
+                let low = Swift.max(0.05, base.elevation * 0.35)
+                asked.elevation = eased(easedFrom?.elevation ?? low, end.y, duration, curve, clock)
+            }
+        case .turntable, .sway, .handheld:
+            break
+        }
+
+        // What the clock has turned so far, with what a tuned speed left to add.
+        let phase = phaseShift + moveClock * move.speed
+        switch move.kind {
+        case .turntable, .orbitAndRise:
+            asked.azimuth = base.azimuth + phase
+        case let .sway(amplitude, _):
+            asked.azimuth = base.azimuth + amplitude * sin(phase)
+        case let .handheld(amount, _):
+            // Three stretches of the one line, far enough apart never to meet
+            // within the field's period of 256.
+            asked.azimuth = base.azimuth + breath.signedValue(phase) * amount
+            asked.elevation = base.elevation + breath.signedValue(phase + 64) * amount
+            asked.radius = base.radius * (1 + breath.signedValue(phase + 128) * amount)
+        case .pushIn, .pullOut, .tilt, .reveal:
+            break   // radius / elevation already taken from the eased part
+        }
+        return asked
+    }
+
+    /// A push goes toward the target and not onto it or out the other side. One whose
+    /// curve overshoots that far stops a billionth of the way out (further, around a
+    /// target so far from the origin that a billionth is lost in its coordinates), or
+    /// where the move ends when that is nearer still. That leaves a direction to look in. Any
+    /// distance the curve reaches on this side of the target is the move's own.
+    private func shortOfTheTarget(_ radius: Double, end: Double) -> Double {
+        let least = Swift.max(base.radius * 1e-9, base.target.length.ulp * 100)
+        return Swift.max(radius, end > 0 ? Swift.min(least, end) : least)
     }
 
     // MARK: Interactive move (auto-orbit the viewer can take over)
@@ -462,17 +778,22 @@ final class CameraRig {
         // very frame, so the input that started it (a scroll tick included) lands.
         let interacting = isInteracting(input)
         if interacting && interactivePhase != .manual {
+            if interactivePhase == .returning {          // the hands take the pose on screen
+                goal = pose
+                lastMode = .none
+                restsAtHome = false
+            }
             interactivePhase = .manual
             idleClock = 0
         }
 
         switch interactivePhase {
         case .driving:
-            updateMove(move, dt: dt)
+            advanceMove(move, dt: dt)
 
         case .manual:
             updateControl(input: input, dt: dt, viewportHeight: viewportHeight)
-            if interacting {
+            if interacting || snapActive {
                 idleClock = 0
             } else {
                 idleClock += dt
@@ -497,22 +818,14 @@ final class CameraRig {
     /// blend's destination is the sketch's own shot, still orbiting), then hold the
     /// displayed pose at the viewer's pose; the return blends in from there.
     private func beginReturn(to move: CameraMove) {
-        returnFromAzimuth = azimuth
-        returnFromElevation = elevation
-        returnFromRadius = radius
-        returnFromTarget = target
+        returnFrom = pose
+        returnSpan = 0
 
-        target = home.target
-        radius = home.radius
-        elevation = home.elevation
-        azimuth = home.azimuth
-        startMove(move)                  // base = the home framing, clock 0
-        lastMode = .move                 // so the return's moves keep that base
-
-        azimuth = returnFromAzimuth       // restore the displayed pose to the viewer's
-        elevation = returnFromElevation
-        radius = returnFromRadius
-        target = returnFromTarget
+        // The move runs from the home framing, clock 0, under the viewer's pose.
+        start(move, from: Pose(target: home.target, radius: home.radius,
+                               azimuth: home.azimuth, elevation: home.elevation))
+        lastMode = .move
+        restsAtHome = true
 
         returnClock = 0
         returnToAzimuth = nil
@@ -523,41 +836,56 @@ final class CameraRig {
     /// completes the move owns the pose again. The move keeps advancing underneath,
     /// so the destination is a live orbit, not a frozen frame.
     private func advanceReturn(_ move: CameraMove, dt: Double, returnDuration: Double) {
+        // Another kind of move chosen on the way: it starts at home too, and the
+        // way there starts again from here.
+        if let active = activeMove, !active.isSameKind(as: move) { beginReturn(to: move) }
+        if returnSpan > 0, returnDuration != returnSpan { returnClock *= returnDuration / returnSpan }
+        returnSpan = returnDuration
         returnClock += dt
         let t = returnDuration > 0 ? Swift.min(returnClock / returnDuration, 1) : 1
         let e = easeInOut(t)
 
-        updateMove(move, dt: dt)          // the home framing's pose, still orbiting
-        let moveAzimuth = azimuth, moveElevation = elevation
-        let moveRadius = radius, moveTarget = target
+        advanceMove(move, dt: dt)         // the home framing's pose, still orbiting
+        let move = pose
 
         // Wrap the destination onto the viewer's winding once, then follow the
         // move's own increments (small per frame, so they never wrap); see
         // `returnToAzimuth`. At the end the blend lands on the move's azimuth
         // modulo a full turn, which is the same pose.
         if let unwrapped = returnToAzimuth {
-            returnToAzimuth = unwrapped + shortestArc(moveAzimuth - returnMoveAzimuth)
+            returnToAzimuth = unwrapped + shortestArc(move.azimuth - returnMoveAzimuth)
         } else {
-            returnToAzimuth = returnFromAzimuth + shortestArc(moveAzimuth - returnFromAzimuth)
+            returnToAzimuth = returnFrom.azimuth + shortestArc(move.azimuth - returnFrom.azimuth)
         }
-        returnMoveAzimuth = moveAzimuth
+        returnMoveAzimuth = move.azimuth
 
-        azimuth = returnFromAzimuth + (returnToAzimuth! - returnFromAzimuth) * e
-        elevation = returnFromElevation + (moveElevation - returnFromElevation) * e
-        radius = returnFromRadius + (moveRadius - returnFromRadius) * e
-        target = returnFromTarget.lerp(to: moveTarget, e)
+        var onTheWay = move
+        onTheWay.azimuth = returnToAzimuth!
+        pose = between(returnFrom, onTheWay, e)
 
         if returnClock >= returnDuration { interactivePhase = .driving }
+    }
+
+    /// The pose `share` of the way from one to another. All the way is the other one
+    /// itself: what is left of a subtraction from a far larger distance is not.
+    private func between(_ a: Pose, _ b: Pose, _ share: Double) -> Pose {
+        guard share < 1 else { return b }
+        var pose = Pose(target: a.target.lerp(to: b.target, share),
+                        radius: a.radius + (b.radius - a.radius) * share,
+                        azimuth: a.azimuth + (b.azimuth - a.azimuth) * share,
+                        elevation: a.elevation + (b.elevation - a.elevation) * share)
+        pose.eye = a.eye + (b.eye - a.eye) * share
+        return pose
     }
 
     /// Hermite smoothstep (flat slope at both ends), so the return ramps in and out
     /// smoothly (the orbit's angular velocity rises from rest to full).
     private func easeInOut(_ t: Double) -> Double { t * t * (3 - 2 * t) }
 
-    /// Interpolate an angle along the shortest arc, so a viewer who spun the camera
-    /// far around returns the short way instead of unwinding every turn.
-    private func lerpAngle(_ a: Double, _ b: Double, _ t: Double) -> Double {
-        a + shortestArc(b - a) * t
+    /// `angle`, or the same direction some whole turns away when that is nearer to
+    /// `other`.
+    private func nearest(_ angle: Double, to other: Double) -> Double {
+        abs(angle - other) <= .pi ? angle : other + shortestArc(angle - other)
     }
 
     /// The signed angular difference wrapped to (-π, π], the shortest way around.
@@ -576,14 +904,10 @@ final class CameraRig {
     private var snapActive = false
     private var snapClock = 0.0
     private var snapDuration = 0.0
-    private var snapFromAzimuth = 0.0
-    private var snapFromElevation = 0.0
-    private var snapFromRadius = 0.0
-    private var snapFromTarget = Vector3.zero
-    private var snapToAzimuth = 0.0
-    private var snapToElevation = 0.0
-    private var snapToRadius = 0.0
-    private var snapToTarget = Vector3.zero
+    private var snapFrom = Pose(target: .zero, radius: 10, azimuth: 0, elevation: 0.3)
+    private var snapTo = Pose(target: .zero, radius: 10, azimuth: 0, elevation: 0.3)
+    /// A view asked for before the first camera call framed the shot.
+    private var viewWhenFramed: (view: CameraView, animated: Bool, duration: Double)?
 
     /// The isometric three-quarter elevation: tilted so the three axes foreshorten
     /// equally (45° around, `asin(1/√3)` up).
@@ -594,47 +918,54 @@ final class CameraRig {
     /// radius and only swing the orbit angle. `animated: false` (or a non-positive
     /// `duration`) cuts instantly.
     func requestView(_ view: CameraView, animated: Bool, duration: Double) {
-        var toTarget = target
-        var toRadius = radius
-        var toAzimuth = azimuth
-        var toElevation = elevation
-
-        switch view {
-        case .reset:
-            toTarget = home.target
-            toRadius = home.radius
-            toAzimuth = home.azimuth
-            toElevation = home.elevation
-        case .front:  toAzimuth = 0;          toElevation = 0
-        case .back:   toAzimuth = .pi;        toElevation = 0
-        case .right:  toAzimuth = .pi / 2;    toElevation = 0
-        case .left:   toAzimuth = -.pi / 2;   toElevation = 0
-        case .top:    toAzimuth = 0;          toElevation = maxElevation
-        case .bottom: toAzimuth = 0;          toElevation = -maxElevation
-        case .isometric: toAzimuth = .pi / 4; toElevation = CameraRig.isoElevation
-        }
-        toElevation = clampedElevation(toElevation)
-        restsAtHome = view == .reset
-
-        if !animated || duration <= 0 {
-            target = toTarget; radius = toRadius
-            azimuth = toAzimuth; elevation = toElevation
-            snapActive = false
-            handBackAfterSnap()
+        // Asked before there is a shot to look at (in `setup()`, or ahead of the
+        // first camera call), it waits for the one that frames it.
+        guard seeded else {
+            viewWhenFramed = (view, animated, duration)
             return
         }
+        // The view takes the angle (a reset, the whole pose) of where the camera was
+        // going, and the center and distance still on their way arrive with it.
+        var to = destination
+        switch view {
+        case .reset:
+            to = Pose(target: home.target, radius: home.radius, azimuth: home.azimuth, elevation: home.elevation)
+        case .front:  to.azimuth = 0;          to.elevation = 0
+        case .back:   to.azimuth = .pi;        to.elevation = 0
+        case .right:  to.azimuth = .pi / 2;    to.elevation = 0
+        case .left:   to.azimuth = -.pi / 2;   to.elevation = 0
+        case .top:    to.azimuth = 0;          to.elevation = maxElevation
+        case .bottom: to.azimuth = 0;          to.elevation = -maxElevation
+        case .isometric: to.azimuth = .pi / 4; to.elevation = CameraRig.isoElevation
+        }
+        to.elevation = clampedElevation(to.elevation)
+        to.azimuth = azimuth + shortestArc(to.azimuth - azimuth)
+        restsAtHome = view == .reset
 
-        snapFromAzimuth = azimuth
-        snapFromElevation = elevation
-        snapFromRadius = radius
-        snapFromTarget = target
-        snapToAzimuth = toAzimuth
-        snapToElevation = toElevation
-        snapToRadius = toRadius
-        snapToTarget = toTarget
+        // Where the camera is going changes now, and the glide is only how it gets
+        // there: a driver that changes on the way, or a framing edited on the way,
+        // finds the view already in the pose it goes on from.
+        if lastMode == .move, driver == .move, let move = activeMove {
+            settle(move, into: to, home: view == .reset)
+        } else {
+            // A showcase holds the view, and goes home after it has been left alone.
+            if driver == .showcase {
+                interactivePhase = .manual
+                idleClock = 0
+            }
+            goal = to
+            lastMode = .none
+        }
+
+        // The hands keep where they left a flat view's eye, zoomed wider than it stands.
+        // The view lands on what is shown of that.
+        snapFrom = pose
+        snapTo = to
+        snapTo.stretch = Swift.max(to.stretch, 1)
         snapClock = 0
         snapDuration = duration
-        snapActive = true
+        snapActive = animated && duration > 0
+        if !snapActive { land(on: snapTo) }
     }
 
     /// While a snap is in progress, override this frame's pose with the eased blend
@@ -642,58 +973,85 @@ final class CameraRig {
     /// and before `makeCamera`. Returns whether the snap owned the pose this frame.
     @discardableResult
     func applyViewSnap(dt: Double) -> Bool {
+        // A view that waited for the first frame starts now, with the shot framed
+        // and its driver running, so it is handed back like any other.
+        if seeded, let waiting = viewWhenFramed {
+            viewWhenFramed = nil
+            requestView(waiting.view, animated: waiting.animated, duration: waiting.duration)
+        }
         guard snapActive else { return false }
         snapClock += dt
         let t = snapDuration > 0 ? Swift.min(snapClock / snapDuration, 1) : 1
         let e = easeInOut(t)
-        azimuth = lerpAngle(snapFromAzimuth, snapToAzimuth, e)
-        elevation = snapFromElevation + (snapToElevation - snapFromElevation) * e
-        radius = snapFromRadius + (snapToRadius - snapFromRadius) * e
-        target = snapFromTarget.lerp(to: snapToTarget, e)
-        if t >= 1 {
+        if t < 1 {
+            pose = between(snapFrom, snapTo, e)
+        } else {
             snapActive = false
-            handBackAfterSnap()
+            land(on: snapTo)
         }
         return true
     }
 
-    /// Hand the pose back to the active driver once a snap finishes, so the
-    /// underlying motion resumes from the snapped pose rather than jumping to where
-    /// it had drifted underneath.
-    private func handBackAfterSnap() {
-        switch driver {
-        case .control:
-            lastMode = .none              // updateControl resyncs its goal to the snapped pose
-        case .move:
-            if let move = activeMove, let duration = move.finiteDuration, moveClock >= duration {
-                // The finite move already played out; a restart would replay it from
-                // the snapped pose and compound a relative move (each snap pushing a
-                // `pushIn` further in). Hold the snapped pose as its resting state.
-                baseAzimuth = azimuth
-                baseElevation = elevation
-                baseRadius = radius
-                baseTarget = target
-                easedPartHeld = true
-            } else if let move = activeMove,
-                      case let .orbitAndRise(period, _, duration) = move.kind,
-                      moveClock >= duration {
-                // The rise (the move's finite intro) already played; re-base only the
-                // endless orbit so each snap doesn't stack another rise onto the
-                // elevation. Back-dating the base azimuth keeps the continuing spin
-                // passing through the snapped pose with no jump.
-                baseAzimuth = azimuth - moveClock * angularSpeed(period)
-                baseElevation = elevation
-                baseRadius = radius
-                baseTarget = target
-                easedPartHeld = true
-            } else {
-                activeMove = nil          // updateMove re-bases from the snapped pose
-            }
-        case .showcase:
-            interactivePhase = .manual    // hold the snapped view, then idle-return to the home framing
-            idleClock = 0
-            lastMode = .none
+    /// Stand on the view. The driver has it already, so what is left to close is only
+    /// what changed while the camera was on its way there.
+    private func land(on view: Pose) {
+        pose = view
+        if lastMode == .move, let move = activeMove {
+            openGap(from: asked(of: move), to: view)
+        } else {
+            // An angle edited on the way was taken near to where the camera was then.
+            goal.azimuth = nearest(goal.azimuth, to: view.azimuth)
         }
+    }
+
+    /// The move takes the angle of a view as its own and goes on from it. The
+    /// distance and the center a view does not touch stay the move's (a reset takes
+    /// the home's, as the last camera call framed it), so a push keeps going where it
+    /// was going and a framing changed meanwhile still arrives.
+    private func settle(_ move: CameraMove, into view: Pose, home goesHome: Bool) {
+        let finished = move.easedDuration.map { moveClock - easedStart >= $0 } ?? false
+
+        if goesHome {
+            base.target = view.target
+            base.radius = view.radius
+            base.stretch = view.stretch
+        }
+        base.azimuth = view.azimuth
+        base.elevation = view.elevation
+
+        switch move.kind {
+        case .turntable, .sway, .handheld:
+            restartClock()
+        case .orbitAndRise where finished:
+            // The rise (the move's finite intro) already played. The endless orbit
+            // goes on, its base put back by what the clock has turned so it passes
+            // through this pose, and the height is the view's.
+            base.azimuth -= phaseShift + moveClock * move.speed
+            elevationHeld = true
+        case .orbitAndRise:
+            restartClock()
+        case .pushIn, .pullOut, .tilt, .reveal:
+            if finished || isReveal(move), goesHome {
+                // Home is where the shot rests from now on; nothing replays.
+                radiusHeld = true
+                elevationHeld = true
+            } else if goesHome {
+                restartClock()
+            } else if finished {
+                elevationHeld = true
+            } else {
+                // Interrupted: the distance carries on to where it was going from
+                // here, and so does a tilt. A reveal leaves the height to the view.
+                easedStart = moveClock
+                easedFrom = (view.radius, view.elevation)
+                elevationHeld = isReveal(move)
+            }
+        }
+        lastAsked = asked(of: move)
+    }
+
+    private func isReveal(_ move: CameraMove) -> Bool {
+        if case .reveal = move.kind { true } else { false }
     }
 
     // MARK: Pose
@@ -702,36 +1060,36 @@ final class CameraRig {
         Swift.min(Swift.max(e, -maxElevation), maxElevation)
     }
 
-    /// The eye position for a pose, and the camera right / up basis at it, used to
-    /// pan the target across the focal plane.
+    /// The camera's right and up at a pose, used to pan the target across the focal
+    /// plane.
     private func orbitBasis(azimuth: Double, elevation: Double) -> (right: Vector3, up: Vector3) {
-        let up = Vector3.unitY
-        let ce = cos(elevation)
-        let offset = Vector3(radius * ce * sin(azimuth),
-                             radius * sin(elevation),
-                             radius * ce * cos(azimuth))
-        let forward = (-offset).normalized               // from eye toward target
-        let right = forward.cross(up).normalized
-        let camUp = right.cross(forward)
-        return (right, camUp)
+        let basis = Camera3D.orbiting(radius: 1, azimuth: azimuth, elevation: elevation).basis
+        return (basis.right, basis.up)
     }
 
     /// The current pose as a `Camera3D` orbiting the target, perspective by
     /// default, orthographic when `isOrthographic` is set. The orthographic framing
     /// is the perspective view's height at the target distance, so flipping
     /// projection doesn't jump the scale.
+    ///
+    /// A flat view the hands zoom is zoomed by its height alone: the eye stays as far
+    /// out as it was, since walking it in would change nothing about the picture but
+    /// what its near plane cuts off.
     func makeCamera(near: Double, far: Double) -> Camera3D {
+        takeNear(near, far: far)
         let e = clampedElevation(elevation)
         guard isOrthographic else {
-            return .orbiting(target: target, radius: radius, azimuth: azimuth,
-                             elevation: e, fieldOfView: fieldOfView,
-                             near: near, far: far)
+            var camera = Camera3D.orbiting(target: target, radius: radius, azimuth: azimuth,
+                                           elevation: e, fieldOfView: fieldOfView,
+                                           near: near, far: far)
+            if let lens { camera.projection = .intrinsic(lens) }
+            (camera.stereoLateral, camera.stereoConvergence) = stereo
+            return camera
         }
-        let ce = cos(e)
-        let eye = target + Vector3(radius * ce * sin(azimuth),
-                                   radius * sin(e),
-                                   radius * ce * cos(azimuth))
-        let height = 2 * radius * tan(fieldOfView / 2)
-        return .orthographic(eye: eye, target: target, height: height, near: near, far: far)
+        var camera = Camera3D.orbiting(target: target, radius: pose.eye,
+                                       azimuth: azimuth, elevation: e, near: near, far: far)
+        camera.projection = .orthographic(height: 2 * radius * tan(fieldOfView / 2))
+        (camera.stereoLateral, camera.stereoConvergence) = stereo
+        return camera
     }
 }

@@ -96,7 +96,8 @@ public struct RGBDFrame {
                 if let depthRange, !depthRange.contains(d) { continue }
                 if let conf, Int(conf[i]) < floor { continue }
 
-                let position = intrinsics.unproject(col: Double(col), row: Double(row), depth: d)
+                // Through the middle of the pixel, where its reading was taken.
+                let position = intrinsics.unproject(col: Double(col) + 0.5, row: Double(row) + 0.5, depth: d)
                 let px = min(colorW - 1, Int((Double(col) + 0.5) * sx))
                 let py = min(colorH - 1, Int((Double(row) + 0.5) * sy))
                 cloud.add(position, color: color[px, py], size: pointSize)
@@ -155,9 +156,9 @@ public struct RGBDFrame {
     /// the point.
     public func unproject(normalizedX x: Double, y: Double, radius: Int = 2) -> Vector3? {
         guard let d = depth(atNormalizedX: x, y: y, radius: radius) else { return nil }
-        let col = (x * Double(depthWidth)).rounded(.down)
-        let row = ((1 - y) * Double(depthHeight)).rounded(.down)
-        return intrinsics.unproject(col: col, row: row, depth: d)
+        // Through the point itself rather than the pixel it falls in, so a point
+        // that moves by less than a pixel moves its place in the world too.
+        return intrinsics.unproject(col: x * Double(depthWidth), row: (1 - y) * Double(depthHeight), depth: d)
     }
 
     /// Lift a `Vector2` Vision-normalized point (`0…1`, lower-left origin) into

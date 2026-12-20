@@ -46,7 +46,7 @@ Two other cameras place the eye without an orbit. `perspective(eye:target:)` put
 
 ### Keeping your bearings: views, the axis, and the ground grid
 
-Once the camera moves, you need a way back to a known view, and the tools for that come built in. `cameraView(.front)` snaps the camera to a canonical angle, like front, top, left, or isometric, and `resetCamera()` returns to the opening shot. The host apps put the same snaps in a **Camera** menu, ⌘0 through ⌘7. They work on any running sketch without a line of code. Two more calls help while you build. `cameraAxis()` shows a small clickable x-y-z compass, and `groundGrid()` lays a faint reference floor. Both are development aids, drawn only in the live window and never in an export.
+Once the camera moves, you need a way back to a known view, and the tools for that come built in. `cameraView(.front)` snaps the camera to a canonical angle, like front, top, left, or isometric, and `resetCamera()` returns to the opening shot. The host apps put the same snaps in a **Camera** menu, ⌘0 through ⌘7. They work on any running sketch that uses one of these camera calls, with no code of their own. Two more calls help while you build. `cameraAxis()` shows a small clickable x-y-z compass, and `groundGrid()` lays a faint reference floor. Both are development aids, drawn only in the live window and never in an export.
 
 ## Where things are in the world: Vector3 and world units
 
@@ -583,6 +583,17 @@ The rings keep their size. All three have the same 96-point radius, because a 2D
 A flat mark has one depth for all of it. A line that runs through the scene needs a depth at every point, so `drawLine` and `drawPolyline` also take `Vector3` points. Each point goes through the camera, and the line is laid on the canvas the way a 2D stroke is. Every point keeps its own depth. A pillar hides the part of a line behind it, and the line hides what lies behind it. The weight stays in canvas points, like the rings' radius, unless you ask for `strokeWeight(0.05, in: .world)`, which thins the line as it recedes. `drawAxes()` and `drawGrid()` are built from these lines, the exported cousins of the bearings tools from the start of the chapter.
 
 A dash, a taper, and a brush shape these lines as they shape a flat stroke. Each sits at the depth of its own point of the line. A dash names its unit as the weight does. `strokeDash([12, 8])` is in canvas points: every dash is the same length on the picture, and the dashes slide along the line when the camera moves. `strokeDash([0.2, 0.1], in: .world)` is in the scene's units, and each dash stays on its own stretch of the line. Reach for it under a moving camera. The [lines in 3D reference](../Docs/3D/Lines.md) has the rest. The [FieldLines](../Examples/3D/Geometry/FieldLines/) example draws a planet's magnetic field with these lines. [Orrery](../Examples/3D/Geometry/Orrery/) dashes its orbits, tapers a comet's tail, and lays a belt of rubble with a brush.
+
+The way back works too. A place on the canvas is not one point in the world, since everything along that line of sight lands there. So `cameraRay(through:)` returns the whole line, a `Ray3`, and you say where it stops. Meeting the floor is the usual answer, and it puts a mark under the mouse:
+
+```swift
+let floor = Plane3(origin: .zero, normal: .unitY)
+if let ray = cameraRay(through: mouse), let spot = floor.intersection(with: ray) {
+    withBillboard(at: spot) { drawCircle(0, 0, 14) }
+}
+```
+
+`project` and `cameraRay` ask the camera in effect. A camera held in a name answers the same two questions without drawing anything. `view.canvasPoint(of: anchor, in: size)` is where a world point falls on a picture of that size, and `view.ray(through: place, in: size)` is the line back. That is how a label finds its place on a picture another camera made. The [camera reference](../Docs/3D/3D.md#camera) has both.
 
 Like the camera itself, all of this is per-frame, so it goes in `draw()` after the camera. Without a camera it quietly does nothing. A depth map from a camera can take 2D marks the same way, which [Chapter 38](38-Depth.md#drawing-inside-the-picture-a-depth-frame-as-a-stage) uses. The [depth compositing reference](../Docs/3D/DepthCompositing.md) covers both kinds of scene side by side.
 

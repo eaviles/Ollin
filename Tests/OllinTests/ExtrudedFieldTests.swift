@@ -127,9 +127,13 @@ import Foundation
     @Test(.enabled(if: Snapshot.hasMetal))
     func aFlatRotationTurnsAboutTheDepth() throws {
         // A turn on the canvas, where y runs down, is the opposite turn in a y-up world.
+        // The two are the same turn worked out in a different order, so a value that
+        // falls between two levels can round either way: a handful of them, by one.
         let flat = SDF.rect(width: 1.6, height: 0.5).rotated(0.7).extruded(depth: 0.4)
         let space = SDF.rect(width: 1.6, height: 0.5).extruded(depth: 0.4).rotatedZ(-0.7)
-        #expect(try render(flat).bytes == render(space).bytes)
+        let one = try render(flat), other = try render(space)
+        let apart = maxDifference(one, other), where_ = zip(one.bytes, other.bytes).count { $0 != $1 }
+        #expect(apart <= 1 && where_ < 50, "up to \(apart) levels apart, in \(where_) of \(one.bytes.count) values")
         // And it is a turn, not a no-op: the unturned slab draws something else.
         let plain = SDF.rect(width: 1.6, height: 0.5).extruded(depth: 0.4)
         #expect(try render(flat).bytes != render(plain).bytes)

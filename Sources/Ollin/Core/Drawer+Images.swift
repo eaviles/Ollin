@@ -219,7 +219,7 @@ extension Drawer {
     /// and `frame.depth` (meters) is written into the depth buffer as true clip-space
     /// depth against the active camera's near/far — so 3D geometry placed at real
     /// world coordinates (`drawPointCloud`, `depth(at:)`) occludes and is occluded by
-    /// the feed in one metric space. Needs an active camera (`Camera3D.fromIntrinsics`
+    /// the feed in one metric space. Needs an active camera (`Camera3D.intrinsic(_:)`
     /// is the matching one); a no-op without one, or for SVG (no vector form). The
     /// backdrop is **letterboxed** into `rect` by the feed's aspect (no stretch),
     /// matching the metric camera's own letterbox so backdrop and placed geometry

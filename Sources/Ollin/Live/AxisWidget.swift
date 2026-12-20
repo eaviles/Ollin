@@ -132,7 +132,7 @@ struct AxisWidget: View {
                     if isDragging {
                         OllinActiveSketch.runner?.widgetOrbit(began: false, ended: true, translation: value.translation)
                         isDragging = false
-                    } else if let view = nearestAxis(to: value.location, in: axes) {
+                    } else if let view = Self.nearestAxis(to: value.location, in: axes) {
                         snap(view)
                     }
                 }
@@ -159,16 +159,18 @@ struct AxisWidget: View {
     /// The dot under the pointer (nearest center within its radius), or nil.
     private func hoveredAxis(in axes: [ProjectedAxis]) -> CameraView? {
         guard let p = pointer else { return nil }
-        return nearestAxis(to: p, in: axes)
+        return Self.nearestAxis(to: p, in: axes)
     }
 
-    /// The dot nearest `p` within its radius, or nil.
-    private func nearestAxis(to p: CGPoint, in axes: [ProjectedAxis]) -> CameraView? {
+    /// The dot nearest `p` within its radius, or nil. Looking straight down an axis
+    /// its two dots sit on one spot, and the one drawn on top is the one answered
+    /// for (`axes` runs far to near).
+    static func nearestAxis(to p: CGPoint, in axes: [ProjectedAxis]) -> CameraView? {
         var best: (view: CameraView, dist: CGFloat)?
         for a in axes {
             let dx = p.x - a.point.x, dy = p.y - a.point.y
             let d = (dx * dx + dy * dy).squareRoot()
-            if d <= a.radius + 5, best == nil || d < best!.dist { best = (a.view, d) }
+            if d <= a.radius + 5, best == nil || d <= best!.dist + 0.5 { best = (a.view, d) }
         }
         return best?.view
     }
@@ -217,7 +219,7 @@ struct AxisWidget: View {
         .sorted { $0.near < $1.near }
     }
 
-    private struct ProjectedAxis {
+    struct ProjectedAxis {
         let view: CameraView
         let color: SwiftUI.Color
         let isPositive: Bool

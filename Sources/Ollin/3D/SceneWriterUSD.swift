@@ -527,11 +527,13 @@ struct USDSceneWriter {
     // MARK: - Cameras
 
     /// A camera prim posed by its own transform: USD aims a camera down its
-    /// local -z, which is the convention the reader resolves back through.
+    /// local -z, which is the convention the reader resolves back through. The
+    /// frame is the one the picture is drawn with, straight down included.
     private func cameraPrim(_ camera: Camera3D, name: String, depth: Int) -> String {
         let pad = String(repeating: " ", count: depth)
-        let forward = camera.target - camera.eye
-        let world = Self.pose(at: camera.eye, forward: forward, up: camera.up)
+        let camera = camera.drawable
+        let axes = camera.basis
+        let world = Self.basis(x: axes.right, y: axes.up, z: axes.back, at: camera.eye)
         var out = "\(pad)def Camera \"\(name)\"\n\(pad){\n"
         out += "\(pad) matrix4d xformOp:transform = \(matrix(world))\n"
         out += "\(pad) uniform token[] xformOpOrder = [\"xformOp:transform\"]\n"
@@ -542,16 +544,20 @@ struct USDSceneWriter {
         switch camera.projection {
         case .perspective(let fieldOfView):
             // The inverse of the reader's fov.
-            let half = max(min(fieldOfView, .pi - 0.01), 0.01) / 2
-            let focal = vertical / (2 * tan(half))
+            let focal = vertical / (2 * tan(fieldOfView / 2))
             out += "\(pad) token projection = \"perspective\"\n"
             out += "\(pad) float focalLength = \(num(focal))\n"
             out += "\(pad) float horizontalAperture = \(num(vertical * 20.955 / 15.2908))\n"
             out += "\(pad) float verticalAperture = \(num(vertical))\n"
+            let lean = Self.stereoSlide(of: camera, focal: focal)
+            if lean != 0 { out += "\(pad) float horizontalApertureOffset = \(num(lean))\n" }
         case .intrinsic(let k):
             // A real lens measured in pixels: both apertures follow from the
             // focal lengths, and an off-center principal point becomes the
-            // aperture offsets USD keeps for exactly this.
+            // aperture offsets USD keeps for exactly this. An offset slides the
+            // window the lens looks through, so a principal point left of the
+            // middle is a window slid to the right, and one above the middle
+            // (rows count down) is a window slid down.
             let height = Double(max(k.height, 1)), width = Double(max(k.width, 1))
             let focal = k.fy * vertical / height
             let horizontal = k.fx > 0 ? focal * width / k.fx : vertical
@@ -559,16 +565,34 @@ struct USDSceneWriter {
             out += "\(pad) float focalLength = \(num(focal))\n"
             out += "\(pad) float horizontalAperture = \(num(horizontal))\n"
             out += "\(pad) float verticalAperture = \(num(vertical))\n"
-            out += "\(pad) float horizontalApertureOffset = \(num((k.cx - width / 2) * horizontal / width))\n"
-            out += "\(pad) float verticalApertureOffset = \(num((height / 2 - k.cy) * vertical / height))\n"
+            let slide = (width / 2 - k.cx) * horizontal / width + Self.stereoSlide(of: camera, focal: focal)
+            out += "\(pad) float horizontalApertureOffset = \(num(slide))\n"
+            out += "\(pad) float verticalApertureOffset = \(num((k.cy - height / 2) * vertical / height))\n"
+            // Said as well, for this reader: the two kinds of lens are fitted into a
+            // canvas of another shape each their own way, and a centered one looks the
+            // same in every number above.
+            out += "\(pad) custom bool ollin:measuredLens = true\n"
         case .orthographic(let height):
             // USD measures an orthographic aperture in tenths of a scene unit.
             out += "\(pad) token projection = \"orthographic\"\n"
             out += "\(pad) float horizontalAperture = \(num(height * 10))\n"
             out += "\(pad) float verticalAperture = \(num(height * 10))\n"
         }
+        if camera.stereoLateral != 0, camera.stereoConvergence > 0 {
+            // Named as well, for this reader: the slid window says the same to any
+            // other, and a flat eye's lean is nothing the format has a word for.
+            out += "\(pad) custom double ollin:stereoLateral = \(num(camera.stereoLateral))\n"
+            out += "\(pad) custom double ollin:stereoConvergence = \(num(camera.stereoConvergence))\n"
+        }
         out += "\(pad) float2 clippingRange = (\(num(camera.near)), \(num(camera.far)))\n"
         return out + "\(pad)}\n"
+    }
+
+    /// How far one eye of a stereo pair slides its window so both eyes agree at the
+    /// convergence distance, on the film back: 0 for a camera that is not one.
+    private static func stereoSlide(of camera: Camera3D, focal: Double) -> Double {
+        guard camera.stereoLateral != 0, camera.stereoConvergence > 0 else { return 0 }
+        return -focal * camera.stereoLateral / camera.stereoConvergence
     }
 
     // MARK: - Lights
@@ -631,13 +655,13 @@ struct USDSceneWriter {
     }
 
     /// A right-handed frame at `origin` looking along `forward`, with `up` as
-    /// the roll hint. The frame's -z is the view direction, matching how both
-    /// cameras and lights are read.
+    /// the roll hint. The frame's -z is the view direction, matching how lights
+    /// are read.
     private static func pose(at origin: Vector3, forward: Vector3, up: Vector3) -> simd_float4x4 {
         let f = forward.lengthSquared > 1e-12 ? forward.normalized : Vector3(0, 0, -1)
         let z = Vector3(-f.x, -f.y, -f.z)
         var hint = up.lengthSquared > 1e-12 ? up.normalized : .unitY
-        if abs(hint.dot(z)) > 0.999 { hint = abs(z.y) > 0.9 ? .unitZ : .unitY }
+        if hint.cross(z).length < 1e-6 { hint = abs(z.y) > 0.9 ? .unitZ : .unitY }
         let x = hint.cross(z).normalized
         return basis(x: x, y: z.cross(x), z: z, at: origin)
     }

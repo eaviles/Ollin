@@ -30,8 +30,10 @@ public struct Camera3D: Equatable, Sendable {
         /// point), so a depth feed's own lens drives the projection. This is what
         /// lets a drawn point cloud and a depth scene share one *metric* space — a
         /// point made by `CameraIntrinsics.unproject` reprojects to its own pixel.
-        /// The intrinsics carry the image size and aspect, so the viewport aspect is
-        /// ignored for this case. Build it with `Camera3D.intrinsic(_:)`.
+        /// The intrinsics carry the picture's size, and that picture is fitted into
+        /// the viewport with its proportion kept, so a canvas of another shape shows
+        /// more of the scene at its sides or its top and bottom rather than
+        /// stretching it. Build it with `Camera3D.intrinsic(_:)`.
         case intrinsic(CameraIntrinsics)
     }
 
@@ -39,12 +41,17 @@ public struct Camera3D: Equatable, Sendable {
     public var eye: Vector3
     /// The point the camera looks *at*.
     public var target: Vector3
-    /// Which way is up for the camera (usually `.unitY`).
+    /// Which way is up for the camera (usually `.unitY`). When the camera looks
+    /// straight along it there is nothing to take the picture's turn from, and the
+    /// far side (−z) is drawn at the top looking down, the near side (+z) looking
+    /// up, the way an orbit arrives there.
     public var up: Vector3
-    /// The near clip distance; geometry nearer than this is cut away. Must be > 0
-    /// for a perspective camera.
+    /// The near clip distance; geometry nearer than this is cut away. Above 0 for
+    /// a perspective camera; an orthographic one can stand in the middle of what it
+    /// draws, with a near plane behind it.
     public var near: Double
-    /// The far clip distance; geometry beyond this is cut away.
+    /// The far clip distance; geometry beyond this is cut away. `.infinity` cuts
+    /// nothing a perspective camera can see.
     public var far: Double
     /// Perspective or orthographic, with its parameter.
     public var projection: Projection
@@ -90,12 +97,14 @@ public struct Camera3D: Equatable, Sendable {
 
     /// The nearest distance a lens can focus at: a hair past the near plane, and
     /// never at or behind the eye (an orthographic camera's near plane can be).
-    var nearestFocus: Double { max(near, 0) + 1e-3 }
+    /// The hair is a thousandth of a unit, or a hundredth of the near distance for
+    /// a scene small enough that a thousandth is not one.
+    var nearestFocus: Double { near > 0 ? near + min(1e-3, near * 1e-2) : 1e-3 }
 
     /// How far this camera has already stepped sideways off the center line of a
     /// stereo pair, in world units, and the distance at which the two eyes agree.
     /// Zero for every ordinary camera, which is what leaves the projection of one
-    /// untouched. Set by `stereoEye(lateral:convergence:)`; see `Stereo.swift`.
+    /// untouched. Set by `stereoEye(_:interocular:convergence:)`; see `Stereo.swift`.
     var stereoLateral: Double = 0
     var stereoConvergence: Double = 1
 
@@ -151,35 +160,72 @@ public extension Camera3D {
     /// toward −z, π/2 puts it on +x) and `elevation` (tilt above the
     /// horizontal, positive looking down), both in radians. The easy way to
     /// spin a camera around a scene from a sketch.
+    ///
+    /// Both angles turn all the way around: an `elevation` that passes π/2 carries
+    /// the camera over the top and down the far side, the picture turning with it.
     static func orbiting(target: Vector3 = .zero, radius: Double,
                          azimuth: Double = 0, elevation: Double = 0,
                          fieldOfView: Double = .pi / 3,
                          near: Double = 0.1, far: Double = 1000) -> Camera3D {
-        let ce = cos(elevation)
-        let eye = target + Vector3(radius * ce * sin(azimuth),
-                                   radius * sin(elevation),
-                                   radius * ce * cos(azimuth))
-        return Camera3D(eye: eye, target: target, up: .unitY,
+        let eye = target + Camera3D.orbitOffset(radius: radius, azimuth: azimuth, elevation: elevation)
+        return Camera3D(eye: eye, target: target, up: orbitUp(azimuth: azimuth, elevation: elevation),
                         near: near, far: far,
                         projection: .perspective(fieldOfView: fieldOfView))
     }
 }
 
-// MARK: - Orbit decomposition (internal; the camera rig seeds from an authored camera)
+// MARK: - Orbits (internal; the camera rig seeds from an authored camera)
 
 extension Camera3D {
+    /// The calibration this camera looks through, when it has one.
+    var measuredLens: CameraIntrinsics? {
+        if case .intrinsic(let lens) = projection { lens } else { nil }
+    }
+
+    /// Where an orbit's eye stands from its target.
+    static func orbitOffset(radius: Double, azimuth: Double, elevation: Double) -> Vector3 {
+        let ce = cos(elevation)
+        return Vector3(radius * ce * sin(azimuth), radius * sin(elevation), radius * ce * cos(azimuth))
+    }
+
+    /// Which way is up on an orbit: the world's own up, which says the turn of the
+    /// picture everywhere but at the poles. From a hair before a pole and all the
+    /// way down the far side it is the way the camera itself is climbing, the same
+    /// turn as the world's up gives where both do, so the picture carries over the
+    /// pole instead of swapping ends there.
+    static func orbitUp(azimuth: Double, elevation: Double) -> Vector3 {
+        let ce = cos(elevation)
+        guard ce < 1e-3 else { return .unitY }
+        let se = sin(elevation)
+        return Vector3(-se * sin(azimuth), ce, -se * cos(azimuth))
+    }
+
     /// This camera's pose as the rig's orbit parameters: the target as the
     /// pivot, the eye's offset split into radius / azimuth / elevation, and a
     /// vertical field of view. An orthographic camera maps its frame height to
     /// the equivalent field of view at the target distance, so the rig's
     /// projection toggle holds the scale; an intrinsic one keeps its lens
-    /// angle. The rig orbits y-up, so any authored roll is dropped.
+    /// angle. The rig orbits y-up, so an authored roll is dropped, except straight
+    /// above or below the target, where a roll is the same thing as an azimuth.
     var orbitPose: (target: Vector3, radius: Double, azimuth: Double,
                     elevation: Double, fieldOfView: Double, orthographic: Bool) {
         let offset = eye - target
-        let radius = Swift.max(offset.length, 1e-3)
-        let elevation = asin(Swift.min(Swift.max(offset.y / radius, -1), 1))
-        let azimuth = (offset.x != 0 || offset.z != 0) ? atan2(offset.x, offset.z) : 0
+        let distance = offset.length
+        // A camera standing on its target has no angle to read and no distance to
+        // orbit at; it opens level, a thousandth of a unit out.
+        let radius = distance > 0 ? distance : 1e-3
+        let elevation = distance > 0 ? asin(Swift.min(Swift.max(offset.y / distance, -1), 1)) : 0
+        let azimuth: Double
+        let flat = (offset.x * offset.x + offset.z * offset.z).squareRoot()
+        if flat > distance * 1e-9 {
+            azimuth = atan2(offset.x, offset.z)
+        } else if distance > 0 {
+            // Straight above or below: the turn of the picture is the azimuth.
+            let up = basis.up
+            azimuth = offset.y > 0 ? atan2(-up.x, -up.z) : atan2(up.x, up.z)
+        } else {
+            azimuth = 0
+        }
         switch projection {
         case .perspective(let fov):
             return (target, radius, azimuth, elevation, fov, false)
@@ -205,7 +251,13 @@ public extension Camera3D {
     /// kernel or a shader of your own can project through the sketch's camera;
     /// `ComputeParams.append(camera:aspect:)` packs it with the projection.
     var viewMatrix: simd_float4x4 {
-        Camera3D.lookAt(eye: eye.simd3, center: target.simd3, up: up.simd3)
+        let (x, y, z) = basis
+        return simd_float4x4(columns: (
+            SIMD4<Float>(Float(x.x), Float(y.x), Float(z.x), 0),
+            SIMD4<Float>(Float(x.y), Float(y.y), Float(z.y), 0),
+            SIMD4<Float>(Float(x.z), Float(y.z), Float(z.z), 0),
+            SIMD4<Float>(Float(-x.dot(eye)), Float(-y.dot(eye)), Float(-z.dot(eye)), 1)
+        ))
     }
 
     /// The projection matrix (camera → clip space) for the given viewport
@@ -225,40 +277,16 @@ public extension Camera3D {
     /// proportional to depth. That is the same entry, and working the convergence
     /// condition through gives it the same value.
     func projectionMatrix(aspect: Double) -> simd_float4x4 {
-        var m = symmetricProjectionMatrix(aspect: aspect)
-        guard stereoLateral != 0, stereoConvergence > 0 else { return m }
-        m.columns.2.x -= Float(Double(m.columns.0.x) * stereoLateral / stereoConvergence)
-        return m
-    }
-
-    /// The projection this camera would have were it not one eye of a pair.
-    private func symmetricProjectionMatrix(aspect: Double) -> simd_float4x4 {
-        let a = Float(aspect <= 0 ? 1 : aspect)
-        switch projection {
-        case .perspective(let fov):
-            return Camera3D.perspective(fovY: Float(fov), aspect: a,
-                                        near: Float(near), far: Float(far))
-        case .orthographic(let height):
-            return Camera3D.orthographic(height: Float(height), aspect: a,
-                                         near: Float(near), far: Float(far))
-        case .intrinsic(let k):
-            // The off-axis frustum maps the full image to full NDC. Letterbox that
-            // into the viewport so the picture isn't stretched when the canvas aspect
-            // differs from the image's — pillarbox (shrink x) when the viewport is
-            // wider than the image, letterbox (shrink y) when it's taller. This is the
-            // same fit `drawDepthScene(_ frame:)` draws the backdrop into, so backdrop
-            // and projected geometry stay aligned. The z/w rows are untouched, so
-            // metric depth stays exact.
-            var m = Camera3D.perspective(intrinsics: k, near: Float(near), far: Float(far))
-            if k.width > 0, k.height > 0, a > 0 {
-                let imageAspect = Float(k.width) / Float(k.height)
-                var sx: Float = 1, sy: Float = 1
-                if a > imageAspect { sx = imageAspect / a } else { sy = a / imageAspect }
-                m.columns.0.x *= sx; m.columns.2.x *= sx
-                m.columns.1.y *= sy; m.columns.2.y *= sy
-            }
-            return m
-        }
+        let camera = drawable
+        let lens = camera.lensTerms(aspect: aspect)
+        let near = camera.near, far = camera.far, range = near - far
+        return simd_float4x4(columns: (
+            SIMD4<Float>(Float(lens.scaleX), 0, 0, 0),
+            SIMD4<Float>(0, Float(lens.scaleY), 0, 0),
+            SIMD4<Float>(Float(lens.slideX), Float(lens.slideY),
+                         Float((lens.isFlat ? 1 : far) / range), lens.isFlat ? 0 : -1),
+            SIMD4<Float>(0, 0, Float((lens.isFlat ? near : near * far) / range), lens.isFlat ? 1 : 0)
+        ))
     }
 
     /// `projection · view` for the given viewport aspect — multiply a world-space
@@ -274,25 +302,30 @@ public extension Camera3D {
         OllinCameraMatrices(view: viewMatrix, projection: projectionMatrix(aspect: aspect))
     }
 
-    /// The camera's own axes in world space, the frame `viewMatrix` rotates into:
-    /// `right` is the view's +x, `up` its +y (the `up` hint re-orthogonalized),
-    /// and `back` its +z, pointing from the target toward the eye (the camera
-    /// looks down −z). The same arithmetic as the view matrix, in doubles, so a
-    /// camera-relative light resolves through exactly the basis the picture is
-    /// drawn in. A degenerate camera (the eye on the target, or `up` along the
-    /// view) falls back to the world axes rather than a NaN.
+    /// The camera's own axes in world space, the frame `viewMatrix` turns into:
+    /// `right` is the view's +x, `up` its +y (the `up` hint squared off against the
+    /// way it looks), and `back` its +z, pointing from the target toward the eye
+    /// (the camera looks down −z). The picture, a light that stands with the
+    /// camera, a place projected, and a ray cast back all read this one frame.
+    ///
+    /// Every camera has one. A camera standing on its own target looks down −z, and
+    /// one looking straight along its `up` (or given none) takes the turn an orbit
+    /// arrives at a pole with.
     var basis: (right: Vector3, up: Vector3, back: Vector3) {
         let toEye = eye - target
-        guard toEye.length > 1e-12 else { return (.unitX, .unitY, .unitZ) }
-        let back = toEye.normalized
-        let side = up.cross(back)
-        guard side.length > 1e-9 else { return (.unitX, .unitY, .unitZ) }
+        let distance = toEye.length
+        let back = distance > 0 && distance.isFinite ? toEye / distance : .unitZ
+        var side = up.cross(back)
+        if !(side.length > up.length * 1e-9) {
+            side = (abs(back.y) > 0.9 ? Vector3(0, 0, back.y > 0 ? -1 : 1) : .unitY).cross(back)
+        }
         let right = side.normalized
         return (right, back.cross(right), back)
     }
 
     /// Right-handed look-at: world → camera space, camera looking down −z.
-    /// Column-major (Metal). Written from the standard formula.
+    /// Column-major (Metal). Written from the standard formula. For the views light
+    /// is cast from, whose `up` is picked to suit; a camera's own view is `viewMatrix`.
     internal static func lookAt(eye: SIMD3<Float>, center: SIMD3<Float>, up: SIMD3<Float>) -> simd_float4x4 {
         let z = simd_normalize(eye - center)        // +z points back toward the eye
         let x = simd_normalize(simd_cross(up, z))   // camera right

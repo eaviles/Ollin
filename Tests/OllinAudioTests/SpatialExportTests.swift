@@ -280,4 +280,20 @@ import Testing
             #expect(synth.position == nil)
         }
     }
+
+    /// The listener's head is up the way the picture is: square to the way the
+    /// camera looks, which the camera's own `up` only hints at, and there looking
+    /// straight down too.
+    @Test func theListenerHoldsItsHeadTheWayThePictureIsHeld() {
+        for camera in [Camera3D.orbiting(radius: 6, azimuth: 0.7, elevation: 0.9),
+                       .orbiting(radius: 6, azimuth: 0.7, elevation: .pi / 2),
+                       .perspective(eye: Vector3(0, 5, 0), target: .zero),
+                       .perspective(eye: Vector3(0, 0, 5), target: .zero, up: Vector3(1, 1, 3))] {
+            let pose = ListenerPose(camera)
+            #expect(abs(pose.forward.length - 1) < 1e-9 && abs(pose.up.length - 1) < 1e-9)
+            #expect(abs(pose.forward.dot(pose.up)) < 1e-9, "up leans \(pose.forward.dot(pose.up)) along the view")
+            let view = camera.viewMatrix
+            #expect(pose.up.distance(to: Vector3(Double(view.columns.0.y), Double(view.columns.1.y), Double(view.columns.2.y))) < 1e-5)
+        }
+    }
 }

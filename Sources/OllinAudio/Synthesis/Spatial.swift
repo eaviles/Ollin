@@ -6,7 +6,7 @@ public extension Synth {
     ///
     /// ```swift
     /// override func draw() {
-    ///     let eye = Camera3D.orbiting(distance: 6, angle: time * 0.3)
+    ///     let eye = Camera3D.orbiting(radius: 6, azimuth: time * 0.3)
     ///     camera(eye)
     ///     synth.place(at: Vector3(2, 0, 0), heardFrom: eye)
     /// }
@@ -154,9 +154,12 @@ struct ListenerPose: Equatable {
     var up: Vector3
 
     init(_ camera: Camera3D) {
+        // The frame the picture is drawn with. `up` there is square to the way the
+        // camera looks, which a camera's own `up` only hints at.
+        let axes = camera.basis
         eye = camera.eye
-        forward = normalizedDirection(camera.target - camera.eye)
-        up = normalizedDirection(camera.up)
+        forward = axes.back * -1
+        up = axes.up
     }
 }
 

@@ -55,8 +55,10 @@ public struct CameraIntrinsics: Equatable, Sendable {
     /// The result is in **ARKit's right-handed camera frame**: +x right, +y up,
     /// and the camera looks down −z (so a point in front of the lens has negative
     /// z, and metric depth maps to −z). `col`/`row` are pixel coordinates with the
-    /// origin at the top-left and `row` increasing downward, which is why y is
-    /// negated. This matches `Camera3D`'s right-handed, y-up world, so a cloud
+    /// origin at the top-left corner and `row` increasing downward, which is why y
+    /// is negated. They run on between the pixels, so the middle of the first pixel
+    /// is (0.5, 0.5), and a depth sample stands at its own index plus a half. This
+    /// matches `Camera3D`'s right-handed, y-up world, so a cloud
     /// built here drops straight into `drawPointCloud`.
     public func unproject(col: Double, row: Double, depth: Double) -> Vector3 {
         let x = (col - cx) / fx * depth

@@ -1,4 +1,5 @@
 @testable import Ollin
+import simd
 import Testing
 
 /// Pure CPU checks on `CameraRig`: the interactive controller's orbit / dolly /
@@ -137,7 +138,7 @@ struct CameraRigTests {
         let framed = rig.azimuth
         #expect(abs(framed) > 0.5)
         rig.updateMove(breathe, dt: dt)
-        #expect(abs(rig.azimuth - framed) < 1e-12)
+        #expect(abs(rig.azimuth - framed) < 1e-9)                 // what is left of the drag's coast
     }
 
     // MARK: Interactive move (auto-orbit the viewer can take over)
@@ -239,7 +240,8 @@ struct CameraRigTests {
         #expect(abs(rig.azimuth - .pi / 2) < 1e-9)
 
         rig.requestView(.top, animated: false, duration: 0)
-        #expect(rig.elevation > 1.5 && rig.elevation < .pi / 2)   // near the pole, never on it
+        #expect(rig.elevation == .pi / 2)                 // straight down, and the frame still holds
+        #expect(abs(simd_determinant(rig.makeCamera(near: 0.1, far: 100).viewMatrix) - 1) < 1e-5)
     }
 
     /// `.isometric` is the three-quarter angle (45° around, `asin(1/√3)` up).
@@ -378,9 +380,28 @@ struct CameraRigTests {
         }
         #expect(abs(h - 5) < 1e-9)
 
-        // The framing's flag lands once: a later framing can't flip it back.
-        rig.frame(target: .zero, radius: 3, elevation: 0, fieldOfView: .pi / 3)
-        #expect(rig.isOrthographic)
+    }
+
+    /// The menu's toggle has the last word while the sketch goes on framing the
+    /// shot the same way, a toggle nobody touched says nothing, and a sketch that
+    /// frames the shot the other way is followed.
+    @Test func theProjectionIsTheShotsUntilTheViewerPicksOne() {
+        let rig = CameraRig()
+        func shot(flat: Bool) {
+            rig.frame(target: .zero, radius: 10, elevation: 0.3, fieldOfView: .pi / 3, orthographic: flat)
+        }
+        rig.takeProjection(orthographic: nil)
+        shot(flat: true)
+        rig.takeProjection(orthographic: nil)
+        shot(flat: true)
+        #expect(rig.isOrthographic, "an untouched toggle turned a flat shot into a perspective one")
+        rig.takeProjection(orthographic: false)
+        shot(flat: true)
+        #expect(!rig.isOrthographic, "the sketch's framing undid the viewer's toggle")
+        rig.takeProjection(orthographic: true)
+        shot(flat: false)
+        #expect(!rig.isOrthographic, "the sketch framed the shot in perspective and was not followed")
+        #expect(rig.framedOrthographic == false)
     }
 
     // MARK: The framing follows the call's arguments
@@ -407,6 +428,99 @@ struct CameraRigTests {
                 #expect(everyFrame.elevation == once.elevation)
                 #expect(everyFrame.radius == once.radius)
                 #expect(everyFrame.fieldOfView == once.fieldOfView)
+            }
+        }
+    }
+
+    /// Each move's pose at four frames, as (frame, radius, azimuth, elevation), taken
+    /// from the rig before its state was reworked.
+    nonisolated private static let posesOfRecord: [(CameraMove, [(Int, Double, Double, Double)])] = [
+        (.turntable(period: 12), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 10.0, 1.0054326190990077, 0.4),
+            (120, 10.0, 1.7471975511965965, 0.4),
+            (240, 10.0, 2.7943951023931906, 0.4),
+        ]),
+        (.sway(amplitude: 0.4, period: 5), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 10.0, 0.9676522425435433, 0.4),
+            (120, 10.0, 0.9351141009169901, 0.4),
+            (240, 10.0, 0.31957739348193703, 0.4),
+        ]),
+        (.pushIn(by: 0.45, in: 2), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 9.454137731481481, 0.7, 0.4),
+            (120, 4.5, 0.7, 0.4),
+            (240, 4.5, 0.7, 0.4),
+        ]),
+        (.pushIn(by: 0.09125, in: 1, curve: .easeOutBack), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 0.003873585792822709, 0.7, 0.4),
+            (120, 0.9125, 0.7, 0.4),
+            (240, 0.9125, 0.7, 0.4),
+        ]),
+        (.pullOut(by: 1.8, in: 2), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 10.793981481481483, 0.7, 0.4),
+            (120, 18.0, 0.7, 0.4),
+            (240, 18.0, 0.7, 0.4),
+        ]),
+        (.tilt(to: 1.1, in: 2), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 10.0, 0.7, 0.4694733796296297),
+            (120, 10.0, 0.7, 1.1),
+            (240, 10.0, 0.7, 1.1),
+        ]),
+        (.orbitAndRise(), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 10.0, 1.0054326190990077, 0.401837920096022),
+            (120, 10.0, 1.7471975511965965, 0.47407407407407387),
+            (240, 10.0, 2.7943951023931906, 0.8259259259259248),
+        ]),
+        (.reveal(), [
+            (0, 4.5, 0.7, 0.13999999999999999),
+            (35, 7.124924982853225, 0.7, 0.2640873628257888),
+            (120, 9.796296296296294, 0.7, 0.39037037037037026),
+            (240, 10.0, 0.7, 0.4),
+        ]),
+        (.handheld(), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 10.056037808641982, 0.6943962191358024, 0.40560378086419724),
+            (120, 10.0, 0.7000000000000003, 0.4),
+            (240, 10.0, 0.7000000000000006, 0.3999999999999989),
+        ]),
+        (.autoOrbit(), [
+            (0, 10.0, 0.7, 0.4),
+            (35, 10.0, 0.8527163095495038, 0.4),
+            (120, 10.0, 1.2235987755982982, 0.4),
+            (240, 10.0, 1.7471975511965951, 0.4),
+        ]),
+    ]
+
+    /// With constant arguments and nobody at the mouse, every move is where it has
+    /// always been, played plainly and as a showcase, in perspective and flat.
+    @Test func everyMoveIsWhereItWas() {
+        let nobody = CameraInput(mouseX: 5, mouseY: 5, leftPressed: false, rightPressed: false, modifiers: [], scrollDeltaY: 0)
+        for (move, poses) in Self.posesOfRecord {
+            for showcase in [false, true] {
+                for flat in [false, true] {
+                    let rig = CameraRig()
+                    var due = poses
+                    for n in 0...240 {
+                        rig.frame(target: Vector3(1, 2, 3), radius: 10, azimuth: 0.7, elevation: 0.4, fieldOfView: 0.9, orthographic: flat)
+                        if showcase {
+                            rig.updateInteractiveMove(move, input: nobody, dt: dt, viewportHeight: 1000, idleTimeout: 10, returnDuration: 4)
+                        } else {
+                            rig.updateMove(move, dt: dt)
+                        }
+                        guard let pose = due.first, pose.0 == n else { continue }
+                        due.removeFirst()
+                        let eye = rig.makeCamera(near: 0.1, far: 100).eye
+                        let far = eye.distance(to: Vector3(1, 2, 3))
+                        #expect(abs(rig.radius - pose.1) < 1e-12 && abs(rig.azimuth - pose.2) < 1e-12 && abs(rig.elevation - pose.3) < 1e-12
+                                && abs(far - pose.1) < 1e-9, "\(move), showcase \(showcase), flat \(flat), frame \(n)")
+                    }
+                }
             }
         }
     }
@@ -462,7 +576,7 @@ struct CameraRigTests {
             rig.updateMove(still, dt: dt)
         }
         #expect(rig.radius == 12)
-        #expect(abs(rig.azimuth - handAngle) < 1e-12)
+        #expect(abs(rig.azimuth - handAngle) < 1e-9)              // what is left of the drag's coast
     }
 
     /// Under the controller, a changed framing moves the camera while it still

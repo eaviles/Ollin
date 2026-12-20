@@ -108,13 +108,19 @@ struct ManyLightsTests {
 
     // MARK: - The inline path is untouched
 
-    /// The committed `mesh-lighting` reference was recorded before any of this
-    /// existed, so an exact match is the proof that a frame of eight lights or fewer
-    /// renders the same bytes it always did. A mean of zero is every byte equal.
+    /// A frame of eight lights or fewer takes the inline path and renders the bytes of
+    /// its `mesh-lighting` reference. The reference dates from before the tiles existed
+    /// but for one thing: the camera's matrices are rounded to single precision once
+    /// now, at the end, which moved twenty values of it by one level. With the old
+    /// rounding put back, the picture recorded before matched byte for byte.
     @Test(.enabled(if: Snapshot.hasMetal))
     func anEightLightSceneIsByteForByteWhatItWas() throws {
         let diff = try Snapshot.meanDifference(of: MeshLightingScene(), against: "mesh-lighting")
         #expect(diff == 0, "the inline lighting path moved by \(diff)")
+        let now = try OllinApp.image(of: MeshLightingScene(), frame: 0)
+        let was = try #require(Snapshot.loadReference(named: "mesh-lighting"))
+        let apart = try #require(imageDifference(now, was))
+        #expect(apart.max == 0, "up to \(apart.max) levels")
     }
 
     /// A light with no reach packs a zero, and zero is the unbounded model: the

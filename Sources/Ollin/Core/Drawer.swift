@@ -735,7 +735,22 @@ final class Drawer {
     /// like the geometry — set with `camera`/`perspective`/`ortho`, reset each
     /// frame. When set, the renderer allocates a depth buffer and draws 3D geometry
     /// through it; a 2D-only frame leaves it `nil` and is untouched.
-    private(set) var camera3D: Camera3D?
+    private(set) var camera3D: Camera3D? {
+        didSet { projector = nil }
+    }
+
+    /// `camera3D` worked out for the viewport it was last asked about, so a sketch
+    /// that places ten thousand labels pays for the camera's arithmetic once.
+    private var projector: CameraProjector?
+
+    /// The camera in effect, ready to project and cast rays on a surface of `size`.
+    /// `nil` without a camera or a size.
+    func cameraProjector(for size: Vector2) -> CameraProjector? {
+        if let projector, projector.size == size { return projector }
+        guard let camera = camera3D else { return nil }
+        projector = CameraProjector(camera, size: size)
+        return projector
+    }
 
     /// The camera each layer set for itself this frame, by the layer's identity.
     /// A camera set inside a `withTarget` block belongs to that layer: its pass
@@ -743,10 +758,10 @@ final class Drawer {
     /// drawn through the canvas's. Per-frame, like `camera3D`.
     private(set) var layerCameras: [ObjectIdentifier: Camera3D] = [:]
 
-    /// The first camera a layer set this frame. A frame whose canvas set none
-    /// borrows it once the drawing is done (`endFrame`), for the passes that
-    /// belong to the frame rather than to a surface.
-    private var firstLayerCamera: Camera3D?
+    /// The first layer to set a camera this frame. A frame whose canvas set none
+    /// borrows the one that layer is drawn through once the drawing is done
+    /// (`endFrame`), for the passes that belong to the frame rather than to a surface.
+    private var firstLayerWithCamera: ObjectIdentifier?
 
     /// The open layer blocks as the camera sees them: each layer and the camera
     /// that was current when its block opened, restored when it closes. Kept
@@ -2482,7 +2497,10 @@ final class Drawer {
             svgRecorder = surface
         }
         targetStack.removeLast()
-        camera3D = layerCameraScopes.removeLast().outer
+        // A layer drawn into from inside its own block (or from a block inside
+        // that) has one camera, and the enclosing block reads the one it has now.
+        let outer = layerCameraScopes.removeLast().outer
+        camera3D = layerCameraScopes.last.flatMap { layerCameras[ObjectIdentifier($0.target)] } ?? outer
         currentKind = nil    // and force the next main draw into a fresh, untagged batch
         recomputeClipLevel() // back on the enclosing surface's clip level
     }
@@ -3605,11 +3623,16 @@ final class Drawer {
     ///
     /// Inside a layer's block (`withTarget`) the camera is that layer's: the layer
     /// is drawn through it, and the canvas and every other layer keep their own.
+    ///
+    /// What is kept is the camera with any number nothing could be drawn through
+    /// replaced (`Camera3D.drawable`), so every pass and every question about the
+    /// frame reads the one that draws.
     func camera(_ camera: Camera3D) {
+        let camera = camera.drawable
         camera3D = camera
         if let layer = layerCameraScopes.last?.target {
             layerCameras[ObjectIdentifier(layer)] = camera
-            if firstLayerCamera == nil { firstLayerCamera = camera }
+            if firstLayerWithCamera == nil { firstLayerWithCamera = ObjectIdentifier(layer) }
         }
     }
 
@@ -5980,19 +6003,12 @@ final class Drawer {
     /// where it's farther. Clamped to 0…1; saved by `withState`.
     func depth(_ t: Double) { currentDepth = Float(min(max(t, 0), 1)) }
 
-    /// Project a world point through the active camera to its canvas-space position
-    /// (top-left origin, points), or `nil` if there's no camera or the point is
-    /// behind it. `viewport` is the canvas size (the `Sketch` passes `width`/`height`).
-    func project(_ worldPoint: Vector3, viewport: SIMD2<Float>) -> Vector2? {
-        guard let camera = camera3D else { return nil }
-        let p = modelIsIdentity ? worldPoint : modelMatrix.transforming(worldPoint)
-        let aspect = viewport.y > 0 ? Double(viewport.x / viewport.y) : 1
-        let clip = camera.viewProjectionMatrix(aspect: aspect) * SIMD4<Float>(p.simd3, 1)
-        // clip.w = −z_camera: positive only for points in front of the camera.
-        guard clip.w > 0 else { return nil }
-        let ndx = clip.x / clip.w, ndy = clip.y / clip.w
-        return Vector2((Double(ndx) + 1) / 2 * Double(viewport.x),
-                       (1 - Double(ndy)) / 2 * Double(viewport.y))
+    /// Project a point of the current 3D coordinates through the active camera to
+    /// its canvas-space position (top-left origin, points), or `nil` if there's no
+    /// camera or the point is behind it. `viewport` is the canvas size (the `Sketch`
+    /// passes `width`/`height`).
+    func project(_ point: Vector3, viewport: Vector2) -> Vector2? {
+        cameraProjector(for: viewport)?.place(of: modelIsIdentity ? point : modelMatrix.transforming(point))
     }
 
     // MARK: Frame lifecycle
@@ -6008,7 +6024,7 @@ final class Drawer {
     /// while `draw()` ran the canvas had no camera, and its 3D calls drew nothing.
     func endFrame() {
         isFrameOpen = false
-        if layerCameraScopes.isEmpty, camera3D == nil, let borrowed = firstLayerCamera {
+        if layerCameraScopes.isEmpty, camera3D == nil, let borrowed = firstLayerWithCamera.flatMap({ layerCameras[$0] }) {
             camera3D = borrowed
         }
     }
@@ -6064,7 +6080,7 @@ final class Drawer {
         camera3D = nil
         layerCameras.removeAll(keepingCapacity: true)
         layerCameraScopes.removeAll(keepingCapacity: true)
-        firstLayerCamera = nil
+        firstLayerWithCamera = nil
         // The mover registry: ranges and occurrence counters are per-frame; the
         // history persists (it's the cross-frame memory) but drops entries not
         // refreshed last frame, so a mover that skipped a frame starts over.

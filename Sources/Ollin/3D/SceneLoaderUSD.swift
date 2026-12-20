@@ -246,7 +246,9 @@ extension Scene {
     /// A camera prim's authored projection as a node-local spec: field of view
     /// from focal length over vertical aperture (both spelled in the same
     /// tenth-of-unit scale, so only the ratio matters), an orthographic
-    /// aperture in tenths of a world unit, near/far from `clippingRange`.
+    /// aperture in tenths of a world unit, near/far from `clippingRange`. A lens
+    /// whose window is slid to one side comes in as a measured one, the only
+    /// projection with a middle that can be off center.
     /// Schema defaults apply; the pose resolves later from the node's world
     /// transform.
     private static func usdCameraSpec(_ prim: USDPrim) -> SceneCameraSpec {
@@ -257,6 +259,11 @@ extension Scene {
             near = clip[0]
             far = clip[1]
         }
+        // An eye of a stereo pair this library wrote: its window is slid on top of
+        // whatever the lens itself does, so that part is taken off again.
+        let lateral = prim.attribute("ollin:stereoLateral")?.authoredValue?.usdScalar ?? 0
+        let convergence = prim.attribute("ollin:stereoConvergence")?.authoredValue?.usdScalar ?? 0
+        let isEye = lateral != 0 && lateral.isFinite && convergence > 0 && convergence.isFinite
         let projection: Camera3D.Projection
         if prim.attribute("projection")?.authoredValue?.usdToken == "orthographic" {
             let aperture = prim.attribute("verticalAperture")?.authoredValue?.usdScalar ?? 15.2908
@@ -264,11 +271,39 @@ extension Scene {
         } else {
             let focal = prim.attribute("focalLength")?.authoredValue?.usdScalar ?? 50
             let aperture = prim.attribute("verticalAperture")?.authoredValue?.usdScalar ?? 15.2908
-            let fov = focal > 0 ? 2 * atan(aperture / (2 * focal)) : 0.7
-            projection = .perspective(fieldOfView: min(max(fov, 0.01), .pi - 0.01))
-            near = max(near, 1e-4)
+            let across = prim.attribute("horizontalAperture")?.authoredValue?.usdScalar ?? 20.955
+            var slideX = prim.attribute("horizontalApertureOffset")?.authoredValue?.usdScalar ?? 0
+            var isMeasured = false
+            if case .bool(true)? = prim.attribute("ollin:measuredLens")?.authoredValue { isMeasured = true }
+            // A plain lens has nothing under the lean, only the rounding of the numbers.
+            if isEye { slideX = isMeasured ? slideX + focal * lateral / convergence : 0 }
+            let slideY = prim.attribute("verticalApertureOffset")?.authoredValue?.usdScalar ?? 0
+            if isMeasured || slideX != 0 || slideY != 0, let lens = usdLens(focal: focal, across: across, down: aperture,
+                                                              slideX: slideX, slideY: slideY) {
+                projection = .intrinsic(lens)
+            } else {
+                let fov = focal > 0 && aperture > 0 ? 2 * atan(aperture / (2 * focal)) : 0.7
+                projection = .perspective(fieldOfView: fov)
+            }
+            if !(near > 0) { near = 1e-4 }
         }
-        return SceneCameraSpec(projection: projection, near: near, far: far)
+        return SceneCameraSpec(projection: projection, near: near, far: far,
+                               stereoLateral: isEye ? lateral : 0, stereoConvergence: isEye ? convergence : 0)
+    }
+
+    /// A film back and a focal length as a lens measured in pixels, on a picture
+    /// of the film back's own shape. `nil` for numbers no lens has.
+    private static func usdLens(focal: Double, across: Double, down: Double,
+                                slideX: Double, slideY: Double) -> CameraIntrinsics? {
+        guard focal > 0, across > 0, down > 0,
+              [focal, across, down, slideX, slideY].allSatisfy({ $0.isFinite }) else { return nil }
+        let height = 4096
+        guard let width = (across / down * Double(height)).int(rounded: .toNearestOrAwayFromZero),
+              (1...1_000_000).contains(width) else { return nil }
+        let w = Double(width), h = Double(height)
+        return CameraIntrinsics(fx: focal * w / across, fy: focal * h / down,
+                                cx: w / 2 - slideX * w / across, cy: h / 2 + slideY * h / down,
+                                width: width, height: height)
     }
 
     // MARK: - Meshes

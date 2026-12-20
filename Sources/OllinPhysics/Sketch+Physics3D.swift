@@ -6,6 +6,41 @@ internal import CJolt
 // and grab bodies through the camera with the cursor. All of it is built on the
 // public core surface (`withState`, the 3D transforms, `activeCamera`), so
 // exports, batches, and every renderer rule apply with no new machinery.
+private extension Camera3D {
+
+    /// How far ahead of the eye a point is, along the way the camera looks.
+    func viewDepth(of point: Vector3) -> Double { -(point - eye).dot(basis.back) }
+
+    /// Where a line of sight reaches `depth`. It is measured from the eye, and a
+    /// flat camera that draws behind itself starts its rays back there.
+    func place(on ray: Ray3, atDepth depth: Double) -> Vector3? {
+        let along = -ray.direction.dot(basis.back)
+        guard along > 1e-6 else { return nil }
+        return ray.origin + ray.direction * ((depth - viewDepth(of: ray.origin)) / along)
+    }
+
+    /// The stretch of a line of sight the camera draws: from its near plane, since
+    /// nothing nearer is in the picture, to its far one.
+    func drawn(of ray: Ray3) -> (from: Vector3, to: Vector3)? {
+        guard let from = place(on: ray, atDepth: near), let to = place(on: ray, atDepth: far) else { return nil }
+        return (from, to)
+    }
+}
+
+private extension World3D {
+    /// The first thing on a line of sight, and where. The solver answers in single
+    /// precision as a share of the whole line, which on one as long as a camera with no
+    /// far plane draws is a unit either way; asked again close to the answer, it is exact.
+    func firstHit(from: Vector3, to: Vector3) -> Hit3D? {
+        guard let hit = raycast(from: from, to: to) else { return nil }
+        let length = (to - from).length
+        guard length > 1000 else { return hit }
+        let around = (to - from) * (1e-6 + 1 / length)
+        let along = (hit.point - from).dot(around) > around.lengthSquared ? hit.point - around : from
+        return raycast(from: along, to: hit.point + around) ?? hit
+    }
+}
+
 extension Sketch {
 
     /// Run `draw` with the 3D transform stack moved to `body`'s pose, so the
@@ -166,26 +201,26 @@ extension Sketch {
     /// ```
     public func grabSoftBody(at canvasPoint: Vector2, in world: World3D) -> SoftGrip? {
         guard let camera = activeCamera,
-              let ray = cameraRay(through: canvasPoint) else {
+              let ray = cameraRay(through: canvasPoint), let sight = camera.drawn(of: ray) else {
             return nil
         }
-        let reach = ray.direction * (camera.far - camera.near)
-        let forward = (camera.target - camera.eye).normalized
-        if let hit = world.raycast(from: ray.origin, to: ray.origin + reach),
-           let soft = hit.body as? SoftBody3D,
+        let hit = world.firstHit(from: sight.from, to: sight.to)
+        if let hit, let soft = hit.body as? SoftBody3D,
            let vertex = soft.nearestVertex(to: hit.point) {
             return SoftGrip(body: soft, vertex: vertex, wasPinned: soft.isPinned(vertex),
-                            viewDepth: (hit.point - camera.eye).dot(forward))
+                            viewDepth: camera.viewDepth(of: hit.point))
         }
         // A rope has no surface for a ray to strike, so nothing above can find
         // one. What the cursor means on a rope is still perfectly clear, so the
         // fallback is to take the nearest particle to the line of sight, within
-        // the rope's own radius of it.
+        // the rope's own radius of it. One behind what the line did strike is hidden.
+        let struck = hit.map { ($0.point - ray.origin).dot(ray.direction) } ?? .infinity
         var best: (rope: Rope3D, vertex: Int, point: Vector3, distance: Double)?
         for rope in world.softBodies.compactMap({ $0 as? Rope3D }) {
             for (index, point) in rope.particlePositions.enumerated() {
                 let along = (point - ray.origin).dot(ray.direction)
-                guard along > 0 else { continue }
+                guard (camera.near...camera.far).contains(camera.viewDepth(of: point)),
+                      along <= struck + rope.radius else { continue }
                 let distance = (point - (ray.origin + ray.direction * along)).length
                 guard distance <= max(rope.radius, 1e-6) * 3 else { continue }
                 if best == nil || along < (best!.point - ray.origin).dot(ray.direction) {
@@ -196,7 +231,7 @@ extension Sketch {
         guard let best else { return nil }
         return SoftGrip(body: best.rope, vertex: best.vertex,
                         wasPinned: best.rope.isPinned(best.vertex),
-                        viewDepth: (best.point - camera.eye).dot(forward))
+                        viewDepth: camera.viewDepth(of: best.point))
     }
 
     /// Drag a soft-body grip toward a canvas point, keeping the particle at the
@@ -206,10 +241,8 @@ extension Sketch {
               let ray = cameraRay(through: canvasPoint) else {
             return
         }
-        let forward = (camera.target - camera.eye).normalized
-        let along = ray.direction.dot(forward)
-        guard along > 1e-6 else { return }
-        grip.body.move(grip.vertex, to: ray.origin + ray.direction * (grip.viewDepth / along))
+        guard let place = camera.place(on: ray, atDepth: grip.viewDepth) else { return }
+        grip.body.move(grip.vertex, to: place)
     }
 
     /// Let go of a soft-body grip. A particle that was free before it was picked
@@ -226,16 +259,15 @@ extension Sketch {
     public func body(under canvasPoint: Vector2, in world: World3D)
         -> (body: Body3D, point: Vector3)? {
         guard let camera = activeCamera,
-              let ray = cameraRay(through: canvasPoint) else {
+              let ray = cameraRay(through: canvasPoint), let sight = camera.drawn(of: ray) else {
             return nil
         }
-        let reach = ray.direction * (camera.far - camera.near)
         // The ray sees everything the world holds, the ones kept out of
         // `bodies` included (a ragdoll's limbs, a character's stand-in, the
         // ground slab). A cloth in front of a crate answers for the crate: it
         // is what the cursor is on, and `grabSoftBody(at:in:)` is what takes
         // hold of one.
-        guard let hit = world.raycast(from: ray.origin, to: ray.origin + reach),
+        guard let hit = world.firstHit(from: sight.from, to: sight.to),
               let body = hit.body as? Body3D else {
             return nil
         }
@@ -267,8 +299,7 @@ extension Sketch {
         let joint = world.grab(hit.body, at: hit.point)
         // Remember how deep into the view the grip sits, so dragging moves the
         // body in the screen-parallel plane through the grab point.
-        let forward = (camera.target - camera.eye).normalized
-        joint.grabViewDepth = (hit.point - camera.eye).dot(forward)
+        joint.grabViewDepth = camera.viewDepth(of: hit.point)
         return joint
     }
 
@@ -279,10 +310,8 @@ extension Sketch {
               let ray = cameraRay(through: canvasPoint) else {
             return
         }
-        let forward = (camera.target - camera.eye).normalized
-        let along = ray.direction.dot(forward)
-        guard along > 1e-6 else { return }
-        joint.target = ray.origin + ray.direction * (depth / along)
+        guard let place = camera.place(on: ray, atDepth: depth) else { return }
+        joint.target = place
     }
 
     /// Draw `collider` as the geometry it collides as, at the current

@@ -105,17 +105,18 @@ import Ollin
         #expect(cloud.count == depthW * depthH)
 
         // Points are added row-major, so index = row * depthW + col. With depth 1
-        // and the scaled intrinsics (fx=fy=8, cx=4, cy=3), the principal-point
-        // pixel (col 4, row 3) lands at the origin in x/y, one meter down −z.
+        // and the scaled intrinsics (fx=fy=8, cx=4, cy=3), the four pixels that
+        // meet at the principal point stand half a pixel off the axis around it,
+        // each one meter down −z.
         let center = cloud.points[3 * depthW + 4].position
-        #expect(abs(center.x) < 1e-6)
-        #expect(abs(center.y) < 1e-6)
+        #expect(abs(center.x - 0.5 / 8) < 1e-6)
+        #expect(abs(center.y + 0.5 / 8) < 1e-6)
         #expect(abs(center.z + 1) < 1e-6)
 
-        // The top-left pixel: x = (0−4)/8 = −0.5, y = −(0−3)/8 = 0.375.
+        // The middle of the top-left pixel: x = (0.5−4)/8, y = −(0.5−3)/8.
         let corner = cloud.points[0].position
-        #expect(abs(corner.x + 0.5) < 1e-6)
-        #expect(abs(corner.y - 0.375) < 1e-6)
+        #expect(abs(corner.x + 3.5 / 8) < 1e-6)
+        #expect(abs(corner.y - 2.5 / 8) < 1e-6)
         #expect(abs(corner.z + 1) < 1e-6)
     }
 

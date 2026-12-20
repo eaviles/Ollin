@@ -207,7 +207,7 @@ enum Snapshot {
             .appendingPathComponent("References", isDirectory: true)
     }
 
-    private static func loadReference(named name: String) -> CGImage? {
+    static func loadReference(named name: String) -> CGImage? {
         guard let url = Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "References")
                 ?? Bundle.module.url(forResource: name, withExtension: "png"),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),

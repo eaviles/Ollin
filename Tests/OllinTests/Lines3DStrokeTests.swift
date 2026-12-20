@@ -70,7 +70,7 @@ struct Lines3DStrokeTests {
     func aDashedLineIsTheTwoDimensionalDashOnItsProjection(cap: StrokeCap, closed: Bool) throws {
         for camera in [tilted, .orthographic(eye: Vector3(0, 0, 10), target: .zero, height: 4)] {
             let flat = drawer(camera)
-            let onCanvas = path.map { flat.project($0, viewport: canvas)! }
+            let onCanvas = path.map { flat.project($0, viewport: Vector2(Double(canvas.x), Double(canvas.y)))! }
             // Slide the pattern so the path both starts and ends inside a dash:
             // on the loop that dash crosses the seam and has to come back as one.
             let around = Contour(onCanvas, closed: true).length.truncatingRemainder(dividingBy: 27)
@@ -347,7 +347,7 @@ struct Lines3DStrokeTests {
         #expect(d.batches.count == 1 && d.batches[0].kind == .lines3D, "the stamps are one draw")
         #expect((d.lineCoreVertices + d.lineFringeVertices).allSatisfy { $0.position.w == 2 })
 
-        let flat = path.map { d.project($0, viewport: canvas)! }
+        let flat = path.map { d.project($0, viewport: Vector2(Double(canvas.x), Double(canvas.y)))! }
         let expected = Brush.stamps(along: flat, closed: false, brush: brush, width: { _ in 12 }, opacity: { _ in 1 })
         let found = stamps(d, tilted)
         #expect(expected.count > 20 && found.count == expected.count)

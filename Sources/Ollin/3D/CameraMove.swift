@@ -21,10 +21,15 @@ import Foundation
 /// where you left it. The finite moves (`pushIn`, `tilt`, `reveal`, …) ease over
 /// a duration and then hold; the cyclic ones (`turntable`, `sway`, `handheld`)
 /// run continuously.
+///
+/// The same move with other numbers is the same move, tuned: it carries on from
+/// where it is, so a `@Param` can drive a period or a factor while the move plays,
+/// and it rests where those numbers would have taken it all along. Another kind of
+/// move departs from the pose the last one left.
 public struct CameraMove: Sendable, Equatable {
     /// The motion and its parameters. Internal; build a move through the static
     /// factories below.
-    enum Kind: Sendable {
+    enum Kind: Sendable, Equatable {
         case turntable(period: Double)
         case sway(amplitude: Double, period: Double)
         case pushIn(factor: Double, duration: Double, curve: Easing)
@@ -37,17 +42,43 @@ public struct CameraMove: Sendable, Equatable {
 
     let kind: Kind
 
-    /// The duration after which a finite move has fully played out and holds, or
-    /// `nil` for the continuously running kinds. The rig uses this to keep a
-    /// completed move at rest when a view snap hands the pose back (replaying a
-    /// relative move like `pushIn` from the snapped pose would compound its factor).
-    var finiteDuration: Double? {
+    /// How long the part of the move that arrives somewhere takes, or `nil` for the
+    /// kinds that only run on. An `orbitAndRise` has both: a rise that arrives, and
+    /// a turn that goes on.
+    var easedDuration: Double? {
         switch kind {
         case let .pushIn(_, duration, _), let .pullOut(_, duration, _),
-             let .tilt(_, duration, _), let .reveal(duration, _):
+             let .tilt(_, duration, _), let .reveal(duration, _),
+             let .orbitAndRise(_, _, duration):
             return duration
-        case .turntable, .sway, .orbitAndRise, .handheld:
+        case .turntable, .sway, .handheld:
             return nil
+        }
+    }
+
+    /// How fast the part of the move that runs on goes: radians of its cycle a
+    /// second, or a drift's own speed. 0 for a move with no such part, and for a
+    /// period of 0, which stands still.
+    var speed: Double {
+        switch kind {
+        case let .turntable(period), let .sway(_, period), let .orbitAndRise(period, _, _):
+            return period != 0 ? Double.tau / period : 0
+        case let .handheld(_, speed):
+            return speed
+        case .pushIn, .pullOut, .tilt, .reveal:
+            return 0
+        }
+    }
+
+    /// Whether `other` is this kind of move, with whatever numbers. The rig goes on
+    /// with a move whose numbers changed and starts afresh on another kind.
+    func isSameKind(as other: CameraMove) -> Bool {
+        switch (kind, other.kind) {
+        case (.turntable, .turntable), (.sway, .sway), (.pushIn, .pushIn), (.pullOut, .pullOut),
+             (.tilt, .tilt), (.orbitAndRise, .orbitAndRise), (.reveal, .reveal), (.handheld, .handheld):
+            return true
+        default:
+            return false
         }
     }
 
@@ -112,31 +143,5 @@ public struct CameraMove: Sendable, Equatable {
     /// hood, so `cameraShowcase` lets the viewer take it over and eases back when idle.)
     public static func autoOrbit(period: Double = 24) -> CameraMove {
         CameraMove(kind: .turntable(period: period))
-    }
-
-    /// Two moves are the same motion when their numeric parameters match; the
-    /// easing curve is excluded (it is a closure, not comparable), which is enough
-    /// for the rig to tell when a *different* move has been handed in.
-    public static func == (a: CameraMove, b: CameraMove) -> Bool {
-        switch (a.kind, b.kind) {
-        case let (.turntable(p1), .turntable(p2)):
-            return p1 == p2
-        case let (.sway(a1, p1), .sway(a2, p2)):
-            return a1 == a2 && p1 == p2
-        case let (.pushIn(f1, d1, _), .pushIn(f2, d2, _)):
-            return f1 == f2 && d1 == d2
-        case let (.pullOut(f1, d1, _), .pullOut(f2, d2, _)):
-            return f1 == f2 && d1 == d2
-        case let (.tilt(t1, d1, _), .tilt(t2, d2, _)):
-            return t1 == t2 && d1 == d2
-        case let (.orbitAndRise(p1, r1, d1), .orbitAndRise(p2, r2, d2)):
-            return p1 == p2 && r1 == r2 && d1 == d2
-        case let (.reveal(d1, _), .reveal(d2, _)):
-            return d1 == d2
-        case let (.handheld(a1, s1), .handheld(a2, s2)):
-            return a1 == a2 && s1 == s2
-        default:
-            return false
-        }
     }
 }

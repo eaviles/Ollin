@@ -420,33 +420,22 @@ struct DepthReconstruction {
     }
 
     /// Build the reconstruction for `camera` at a layer of `pixelWidth` × `pixelHeight`.
-    /// Perspective/orthographic fold the layer aspect into the X half-extent; the
-    /// intrinsic frustum takes its aspect (and off-axis center) from the calibration.
+    /// Read from the lens the layer is drawn through, so a measured lens fitted into
+    /// a layer of another shape, or one eye of a stereo pair, rebuilds the positions
+    /// it drew.
     init(camera: Camera3D, pixelWidth: Int, pixelHeight: Int) {
         let aspect = Float(pixelWidth) / Float(max(1, pixelHeight))
+        let camera = camera.drawable
+        let lens = camera.lensTerms(aspect: Double(pixelWidth) / Double(max(1, pixelHeight)))
         near = Float(camera.near)
         far = Float(camera.far)
-        principalX = 0.5
-        principalY = 0.5
-        switch camera.projection {
-        case .perspective(let fov):
-            let th = tan(Float(fov) * 0.5)
-            tanHalfFovX = th * aspect
-            tanHalfFovY = th
-            isPerspective = true
-        case .orthographic(let height):
-            let h = Float(height) * 0.5
-            tanHalfFovX = h * aspect
-            tanHalfFovY = h
-            isPerspective = false
-        case .intrinsic(let k):
-            let iw = Float(k.width), ih = Float(k.height)
-            tanHalfFovX = iw / (2 * Float(k.fx))
-            tanHalfFovY = ih / (2 * Float(k.fy))
-            principalX = Float(k.cx) / iw
-            principalY = Float(k.cy) / ih
-            isPerspective = true
-        }
+        tanHalfFovX = Float(1 / lens.scaleX)
+        tanHalfFovY = Float(1 / lens.scaleY)
+        isPerspective = !lens.isFlat
+        // Where the lens looks straight ahead, 0 to 1 across and down. A flat
+        // camera's slide grows with the depth, which no one place can say.
+        principalX = lens.isFlat ? 0.5 : Float((1 - lens.slideX) / 2)
+        principalY = lens.isFlat ? 0.5 : Float((1 + lens.slideY) / 2)
         let view = camera.viewMatrix
         viewProjection = camera.projectionMatrix(aspect: Double(aspect)) * view
         inverseView = simd_inverse(view)

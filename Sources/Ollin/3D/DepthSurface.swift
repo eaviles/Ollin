@@ -55,7 +55,8 @@ public extension RGBDFrame {
     /// The flat surface the scene shows at a sample of the depth map, grown
     /// from that sample over every neighbor that lies on the same plane.
     ///
-    /// `column` and `row` count the depth map's own samples from its top left.
+    /// `column` and `row` count the depth map's own samples from its top left,
+    /// and a place between two whole numbers is inside the sample before it.
     /// `pose` is where the camera stood, as a camera-to-world matrix, and the
     /// surface comes back in that world; left out, it comes back in the
     /// camera's own space (x right, y up, looking along -z). `tolerance` is how
@@ -107,14 +108,14 @@ extension DepthSurface {
             return true
         }
         func point(_ index: Int) -> Vector3 {
-            intrinsics.unproject(col: Double(index % width), row: Double(index / width),
+            intrinsics.unproject(col: Double(index % width) + 0.5, row: Double(index / width) + 0.5,
                                  depth: Double(depth[index]))
         }
 
         // The sample named, or the nearest one around it with a reading.
-        let c0 = min(width - 1, max(0, Int(column.rounded())))
-        let r0 = min(height - 1, max(0, Int(row.rounded())))
-        guard abs(column - Double(c0)) <= 1, abs(row - Double(r0)) <= 1 else { return nil }
+        guard column >= -1, column <= Double(width), row >= -1, row <= Double(height) else { return nil }
+        let c0 = min(width - 1, max(0, Int(column.rounded(.down))))
+        let r0 = min(height - 1, max(0, Int(row.rounded(.down))))
         var seed: Int?
         search: for reach in 0...3 {
             var best = Int.max

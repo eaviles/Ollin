@@ -24,6 +24,21 @@ struct SceneSourceTests {
         #expect(ImportedSceneSource.num(.nan) == "0", "a number that is not one still has to print")
     }
 
+    /// A distance is never noise around zero, so a small one is kept: a scene of
+    /// something tiny written with its camera cut at 0 draws nothing at all.
+    @Test func aSmallDistanceIsKept() {
+        #expect(ImportedSceneSource.extent(0.00002) == "2e-05")
+        #expect(ImportedSceneSource.extent(0.0012345) == "0.001234" || ImportedSceneSource.extent(0.0012345) == "0.001235")
+        #expect(ImportedSceneSource.extent(0.25) == "0.25")
+        #expect(ImportedSceneSource.extent(1000) == "1000")
+        #expect(ImportedSceneSource.extent(0) == "0")
+        let lines = ImportedSceneSource.cameraCall(ImportedCamera(
+            eye: .zero, target: ImportedVector(0, 0, -1), up: ImportedVector(0, 1, 0), near: 0.00001, far: 0.02,
+            projection: .orthographic(height: 0.00005)))
+        #expect(lines.contains("    near: 1e-05, far: 0.02,"))
+        #expect(lines.contains("    projection: .orthographic(height: 5e-05)))"))
+    }
+
     // MARK: - Rotations
 
     @Test("A turn about a world axis reads as the call named after that axis")

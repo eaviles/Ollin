@@ -797,8 +797,8 @@ public final class PhoneDevice: FrameSource, VideoFeed {
         let lens = box.intrinsics
         let column = lens.cx + lens.fx * x / ahead
         let row = lens.cy - lens.fy * y / ahead
-        guard column >= -0.5, column <= Double(box.depthWidth) - 0.5,
-              row >= -0.5, row <= Double(box.depthHeight) - 0.5,
+        guard column >= 0, column <= Double(box.depthWidth),
+              row >= 0, row <= Double(box.depthHeight),
               box.depth.count >= box.depthWidth * box.depthHeight else { return nil }
 
         if let point {
@@ -807,8 +807,8 @@ public final class PhoneDevice: FrameSource, VideoFeed {
             let eye = pose.columns.3
             let offset = point - Vector3(Double(eye.x), Double(eye.y), Double(eye.z))
             let expected = -along(pose.columns.2, offset)
-            let index = min(box.depthHeight - 1, max(0, Int(row.rounded()))) * box.depthWidth
-                + min(box.depthWidth - 1, max(0, Int(column.rounded())))
+            let index = min(box.depthHeight - 1, max(0, Int(row.rounded(.down)))) * box.depthWidth
+                + min(box.depthWidth - 1, max(0, Int(column.rounded(.down))))
             let measured = Double(box.depth[index])
             guard measured > 0, measured.isFinite,
                   abs(measured - expected) <= max(0.05, 0.03 * expected) else { return nil }

@@ -93,12 +93,9 @@ public extension Camera3D {
     func stereoEye(_ eye: StereoEye, interocular: Double, convergence: Double) -> Camera3D {
         let lateral = eye.sign * interocular / 2
         guard lateral != 0, convergence > 0 else { return self }
-        // The right axis exactly as `lookAt` builds it, so the step is along the
+        // The right axis the picture is drawn with, so the step is along the
         // frame's own horizontal rather than an approximation of it.
-        let back = (self.eye - target).normalized
-        let axis = up.cross(back)
-        guard axis.length > 1e-9 else { return self }   // up parallel to the view: no horizon to step along
-        let right = axis.normalized
+        let right = basis.right
 
         var camera = self
         camera.eye = self.eye + right * lateral
@@ -115,11 +112,12 @@ public extension Camera3D {
     /// subtend from `convergence` away, which is the honest reading of the
     /// question a player asks when it wants to know how wide the shot is.
     func horizontalFieldOfView(aspect: Double, convergence: Double) -> Double {
-        let p00 = Double(projectionMatrix(aspect: aspect).columns.0.x)
-        guard p00 > 0, convergence > 0 else { return .pi / 3 }
-        let orthographic = if case .orthographic = projection { true } else { false }
-        let halfWidth = (orthographic ? 1 : convergence) / p00
-        return 2 * atan(halfWidth / convergence)
+        let lens = drawable.lensTerms(aspect: aspect)
+        guard lens.scaleX > 0, convergence > 0 else { return .pi / 3 }
+        if lens.isFlat { return 2 * atan(1 / lens.scaleX / convergence) }
+        // From the left edge to the right one, which an off-center lens does not
+        // split evenly.
+        return atan((1 - lens.slideX) / lens.scaleX) + atan((1 + lens.slideX) / lens.scaleX)
     }
 
     /// The pair `geometry` comes to for this camera at a viewport `aspect`.

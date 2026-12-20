@@ -154,10 +154,10 @@ public enum SceneImport {
                 projection = .perspective(fieldOfView: fieldOfView)
             case .orthographic(let height):
                 projection = .orthographic(height: height)
-            case .intrinsic:
-                notes.append("The file's camera is a measured lens, which does not carry over. "
-                    + "The one below frames the scene instead.")
-                return framing(scene)
+            case .intrinsic(let lens):
+                notes.append("The file's camera looks through a lens that is off center, which does not carry "
+                    + "over. The one below stands in the same place, with the lens centered.")
+                projection = .perspective(fieldOfView: 2 * atan(Double(lens.height) / 2 / lens.fy))
             }
             return ImportedCamera(eye: vector(authored.eye), target: vector(authored.target),
                                   up: vector(authored.up), near: authored.near, far: authored.far,

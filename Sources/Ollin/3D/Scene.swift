@@ -326,8 +326,11 @@ public struct Scene: Sendable {
         let b = bounds
         let sceneCenter: Vector3? = nodes.isEmpty ? nil : (b.min + b.max) * 0.5
         return refs.map {
-            Scene.resolveCamera(projection: $0.spec.projection, near: $0.spec.near,
-                                far: $0.spec.far, world: $0.world, sceneCenter: sceneCenter)
+            var camera = Scene.resolveCamera(projection: $0.spec.projection, near: $0.spec.near,
+                                             far: $0.spec.far, world: $0.world, sceneCenter: sceneCenter)
+            camera.stereoLateral = $0.spec.stereoLateral
+            camera.stereoConvergence = $0.spec.stereoConvergence
+            return camera
         }
     }
 
@@ -562,6 +565,9 @@ struct SceneCameraSpec: Equatable, Sendable {
     var projection: Camera3D.Projection
     var near: Double
     var far: Double
+    /// One eye of a stereo pair, as `Camera3D` keeps it; 0 for a camera that is not.
+    var stereoLateral = 0.0
+    var stereoConvergence = 0.0
 }
 
 // MARK: - Loading
@@ -763,7 +769,7 @@ extension Scene {
         var focus = 1.0
         if let c = sceneCenter {
             let d = (c - eye).dot(forward)
-            if d > near { focus = d }
+            if d > max(near, 0) { focus = d }
         }
         return Camera3D(eye: eye, target: eye + forward * focus, up: up,
                         near: near, far: far, projection: projection)

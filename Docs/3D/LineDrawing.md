@@ -10,7 +10,7 @@ The renderer draws a picture. A picture is pixels, and a pen is not. `lineDrawin
 camera(Camera3D(eye: Vector3(5, 4, 6), target: .zero))
 stroke(.black)
 noFill()
-for line in lineDrawing(of: [.box(size: 2)]) {
+for line in lineDrawing(of: [.box(size: 2)]).paths {
     drawPolyline(line.points, closed: line.isClosed)
 }
 ```
@@ -55,7 +55,7 @@ let scene: [Mesh] = [
     .box(width: 6, height: 0.5, depth: 6).transformed(by: MeshInstance(position: Vector3(0, -0.25, 0))),
     .sphere(radius: 1).transformed(by: MeshInstance(position: Vector3(1, 1, 0))),
 ]
-for line in lineDrawing(of: scene) { drawPolyline(line.points, closed: line.isClosed) }
+for line in lineDrawing(of: scene).paths { drawPolyline(line.points, closed: line.isClosed) }
 ```
 
 `Mesh.transformed(by:)` takes a [`MeshInstance`](./Instancing.md), the same placement value the instanced draws take, and returns the mesh moved. Two calls to `lineDrawing` are two drawings that know nothing of each other, and the near one will not hide the far one.
@@ -102,7 +102,7 @@ Each kept edge is then walked. At every step the point is tested against the fac
 <a id="notes"></a>
 ### Notes
 
-- **Geometry behind the camera** is cut at the camera's near plane rather than dragged around behind it. A face that straddles that plane does not hide anything, which shows only when something is half behind the camera.
+- **What is drawn is what the camera draws.** Every edge is cut at the camera's `near` and `far`, with a perspective or an orthographic camera, and a surface outside them hides nothing. With a perspective camera, a face that reaches behind the eye itself does not hide anything, which shows only when something is half behind the camera.
 - **A stretch shorter than a canvas point is dropped.** That is the width of the tolerance the depth test needs, and what it removes is the speck a hidden edge shows of itself where it runs into the silhouette it ends on.
 - **The silhouette of a tessellated surface is the tessellation's**, so a ball's outline is a many-sided polygon just inside the true circle. More segments make it rounder.
 - **Faces with no area at all are ignored.** A lat-long sphere's poles are rows of them, and their direction is whatever the arithmetic makes of a cross product of nothing.

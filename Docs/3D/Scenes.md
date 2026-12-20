@@ -126,7 +126,7 @@ drawScene(tank)   // skins and morphs pose here, automatically
 <a id="cameras"></a>
 ### The authored camera
 
-`scene.camera` is the file's first camera as a ready `Camera3D`, and `scene.cameras` has them all in traversal order. The camera's world position becomes `eye`, and its view direction becomes the `target`. The target is aimed at the scene's center along the view axis, so orbit controls pivot around a sensible point. The authored field of view, near, and far carry over, and an orthographic camera carries its frame height. A file with no cameras gives `nil`, so the usual spelling includes a fallback:
+`scene.camera` is the file's first camera as a ready `Camera3D`, and `scene.cameras` has them all in traversal order. The camera's world position becomes `eye`, and its view direction becomes the `target`. The target is aimed at the scene's center along the view axis, so orbit controls pivot around a sensible point. The authored field of view, near, and far carry over, and an orthographic camera carries its frame height. Both are read top to bottom, so a canvas wider than the file's own frame shows more at the sides. A USD lens whose middle is off to one side stays off to that side. A file with no cameras gives `nil`, so the usual spelling includes a fallback:
 
 ```swift
 camera(stage.camera ?? .orbiting(radius: 6))

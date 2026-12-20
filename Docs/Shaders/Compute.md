@@ -400,7 +400,7 @@ kernel void scatter(device const Segment *segments [[buffer(0)]],
 }
 ```
 
-`ollin_project` returns the canvas position in `xy`, the view-space depth in `z`, and the clip-space `w`. The depth is positive in front of the camera, and it is the distance a focal plane is measured against. A `w` of zero or less means the point is behind the camera. You may want to move a point in camera space first, the way a lens pushes a sample sideways and in depth. To do that, take the point through `p.camera.view` yourself, move it, then finish with `ollin_project_eye(p.camera, eye, u.resolution)`. The matrices are the public `Camera3D.viewMatrix` and `projectionMatrix(aspect:)`, so `ComputeParams.append(camera:aspect:)` packs any camera, not only the active one. See [Depth of field from light](../Drawing/DepthOfField.md), which builds a lens on this.
+`ollin_project` returns the canvas position in `xy`, the view-space depth in `z`, and the clip-space `w`. The depth is positive in front of the camera, and it is the distance a focal plane is measured against. With a perspective camera, a `w` of zero or less means the point is behind it. An orthographic camera's `w` is always 1, so test `z` there. You may want to move a point in camera space first, the way a lens pushes a sample sideways and in depth. To do that, take the point through `p.camera.view` yourself, move it, then finish with `ollin_project_eye(p.camera, eye, u.resolution)`. The matrices are the public `Camera3D.viewMatrix` and `projectionMatrix(aspect:)`, so `ComputeParams.append(camera:aspect:)` packs any camera, not only the active one. See [Depth of field from light](../Drawing/DepthOfField.md), which builds a lens on this.
 
 <a id="spatialhash"></a>
 ### SpatialHash, the GPU neighbor search

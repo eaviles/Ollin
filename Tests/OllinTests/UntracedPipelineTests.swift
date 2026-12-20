@@ -167,14 +167,18 @@ struct UntracedPipelineTests {
     }
 
     /// The untraced build is the same fragment less the paths the frame never
-    /// takes, so it changes no picture.
+    /// takes, so it changes no picture. The same to within the last level, as above:
+    /// whether a sum that falls between two levels rounds the same way in both
+    /// compiles is up to the camera, and a camera moved by a ten-thousandth of a unit
+    /// changes the answer for a handful of values.
     @Test(.enabled(if: Snapshot.hasMetal && Snapshot.hasRaytracing))
     func bothBuildsDrawTheSamePicture() throws {
         let untraced = try render(pointCaster: false, untraced: true)
         let traced = try render(pointCaster: false, untraced: false)
         #expect(traced.lit.allSatisfy { !$0.untraced }, "the switch did not reach the pipelines")
         let difference = try #require(imageDifference(untraced.image, traced.image))
-        #expect(difference.max == 0, "the two builds differ by up to \(difference.max) levels (mean \(difference.mean))")
+        #expect(difference.max <= 1 && difference.mean < 0.001,
+                "the two builds differ by up to \(difference.max) levels (mean \(difference.mean))")
         // And the picture is a picture: the field and the block are both in it.
         let gray = try #require(flat(like: untraced.image))
         let blank = try #require(imageDifference(untraced.image, gray))

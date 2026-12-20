@@ -81,6 +81,8 @@ The `target` / `radius` / `azimuth` / `elevation` / `fieldOfView` arguments are 
 | Pinch | Dolly by the pinch: fingers spread to twice the distance, half the radius |
 | Right-drag, or shift / option-drag | Pan (move the target across the view) |
 
+An orbit goes up to straight above the target and down to straight below it, and stops there. A dolly stops just before the target would pass behind the camera's `near` plane. How far in and out it reaches follows the size of the shot, so a model a few millimeters across can be approached as closely as a large one.
+
 <a id="input"></a>
 ### The input surface it reads
 
@@ -108,6 +110,19 @@ override func draw() {
 
 The `target` / `radius` / `elevation` / `fieldOfView` arguments frame the shot the move turns around. A later call that changes one glides the shot there while the move keeps playing, and a constant changes nothing. Angles are in radians, which matches the rest of the camera API.
 
+The move's own numbers can change while it plays too, so a `@Param` can drive a period or a factor:
+
+```swift
+@Param(4...30) var period = 12.0
+
+override func draw() {
+    cameraMove(.turntable(period: period), radius: 6)
+    drawTorusKnot(p: 2, q: 3, radius: 1.4, tube: 0.4)
+}
+```
+
+The same kind of move with other numbers is the same move, tuned. The camera carries on from the angle it has reached, and it ends where those numbers would have taken it from the start. A finite move that has already finished eases to its new end over its own duration. A different kind of move starts fresh from the pose the last one left.
+
 A move's clock starts at zero on the first frame it runs. Frame N of an export shows the move at N / fps seconds, the same moment `time` reads. So two exports at different frame rates agree wherever their frames fall on the same time.
 
 <a id="catalog"></a>
@@ -130,6 +145,8 @@ A move's clock starts at zero on the first frame it runs. Frame N of an export s
 cameraMove(.orbitAndRise(period: 12, rise: 0.5, in: 6), radius: 7)
 ```
 
+A push goes toward the target and never through it. A factor of 0, or a curve that overshoots, stops just short.
+
 <a id="from-authored"></a>
 ### Opening on an authored camera
 
@@ -141,7 +158,7 @@ cameraShowcase(from: stage.camera ?? .orbiting(radius: 6))    // ...or auto-orbi
 cameraMove(.handheld(amount: 0.05), from: stage.camera!)      // ...or breathing on it
 ```
 
-The rig decomposes the camera into its orbit pose. The camera's `target` becomes the pivot, the eye's offset becomes the radius and the angles, and its field of view carries over. An orthographic camera opens the rig flat, and the axis widget's Ortho toggle switches it back to perspective. The orthographic frame height maps to the matching field of view at the target distance, so the shot shows the authored extent. `near`/`far` default to the camera's own clip range. Like the framing arguments, the authored pose is the home, and the idle return and `.reset` glide back to it. A later call with the camera posed elsewhere moves the shot there. Two things do not carry over. The rig orbits y-up, so an authored camera roll is dropped. A camera that looks straight up or down clamps to just off the pole.
+The rig decomposes the camera into its orbit pose. The camera's `target` becomes the pivot, the eye's offset becomes the radius and the angles, and its field of view carries over. A camera built from a real lens (`Camera3D.intrinsic(_:)`) keeps that lens, with its middle wherever it was. An orthographic camera opens the rig flat, and the axis widget's Ortho toggle switches it to perspective and back. The orthographic frame height maps to the matching field of view at the target distance, so the shot shows the authored extent. `near`/`far` default to the camera's own clip range. Like the framing arguments, the authored pose is the home, and the idle return and `.reset` glide back to it. A later call with the camera posed elsewhere moves the shot there. One thing does not carry over: the rig orbits y-up, so an authored camera roll is dropped. A camera that looks straight down or straight up keeps its turn, which becomes the angle the orbit opens at.
 
 <a id="compose"></a>
 ### Composing: frame, then drift
@@ -174,10 +191,10 @@ cameraView(.top, animated: false)   // cut instantly instead of gliding
 The views:
 
 - `.reset` returns to the sketch's framing (its center, distance, and angle). That is the shot the latest `cameraShowcase` / `cameraControl` / `cameraMove` call passed. `resetCamera()` is a shorthand for it.
-- `.front` / `.back` / `.left` / `.right` / `.top` / `.bottom` look straight down each axis. Each one flattens the scene to two axes. They keep the current center and distance, and they only swing the orbit angle.
+- `.front` / `.back` / `.left` / `.right` / `.top` / `.bottom` look exactly down each axis. They keep the current center and distance, and they only swing the orbit angle. With an orthographic camera the scene is flattened to two axes, as on a plan. A perspective camera still shows the sides of things away from the middle.
 - `.isometric` is the three-quarter view: 45° around, and tilted so that the three axes foreshorten equally. It is the one angle that shows all three axes at once. Pair it with the axis widget's Ortho toggle for a textbook isometric look.
 
-By default the camera glides over `duration` seconds, reusing the rig's eased return. Pass `animated: false` to cut instead. A snap works together with the rig, so after the glide the rig resumes its motion from the snapped pose. That covers `cameraShowcase`, `cameraControl`, and `cameraMove`. A sketch that drives the camera by hand with `camera(...)` overrides the pose every frame, so a snap has no effect there. A 2D sketch ignores a snap.
+By default the camera glides over `duration` seconds, reusing the rig's eased return. Pass `animated: false` to cut instead. A snap works together with the rig, so after the glide the rig resumes its motion from the snapped pose. That covers `cameraShowcase`, `cameraControl`, and `cameraMove`. A snap changes the angle and leaves the distance to the move, so a push or a reveal that `cameraMove` plays still arrives where it was going. `cameraShowcase` treats a snap like a hand on the camera: it holds the view, and once the view has been left alone for `idleReturn` seconds it goes home and plays its move from the start. A snap is one event: call it once, not on every frame, or it starts over each time. A sketch that drives the camera by hand with `camera(...)` overrides the pose every frame, so a snap has no effect there. A 2D sketch ignores a snap.
 
 **From the menu.** The host apps have a **Camera** menu with the same snaps and keyboard shortcuts. So you can orbit by hand and snap back without the sketch wiring anything. Reset View is ⌘0, Front ⌘1, Back ⌘2, Right ⌘3, Left ⌘4, Top ⌘5, Bottom ⌘6, and Isometric ⌘7. The menu drives whatever 3D sketch is running, whether in a standalone example run, in the examples gallery, or in OllinLive.
 
@@ -191,7 +208,7 @@ cameraAxis()    // the interactive orientation widget, bottom-center
 groundGrid()    // a faint reference floor at y = 0
 ```
 
-`cameraAxis()` shows a small XYZ indicator that turns with the camera, so you can read which way the scene faces as it orbits. The widget is interactive. Click an axis to snap the view down it, which gives the same snaps as `cameraView`. Its buttons reset the view, frame the isometric angle, and toggle between perspective and orthographic projection. That last button is the Ortho toggle, and its orthographic look pairs with `.isometric`.
+`cameraAxis()` shows a small XYZ indicator that turns with the camera, so you can read which way the scene faces as it orbits. The widget is interactive. Click an axis to snap the view down it, which gives the same snaps as `cameraView`. Its buttons reset the view, frame the isometric angle, and toggle between perspective and orthographic projection. That last button is the Ortho toggle, and its orthographic look pairs with `.isometric`. A shot the sketch frames with an orthographic camera opens with the toggle already on.
 
 `groundGrid()` draws a faint grid on the y = 0 plane the scene sits on, so you can read scale and placement. The grid subdivides with the camera and fades toward the horizon, and the X and Z world axes are marked in red and blue. Finer lines fade in as you dolly closer, and coarser lines fade in as you pull back.
 
@@ -204,4 +221,4 @@ Both are read live each frame. So you can set them once in `setup()` for a fixed
 - **The 3D examples use `cameraShowcase` by default.** Almost every sketch under `Examples/3D/` orbits through it. So each one is a self-running shot, and you can also grab it and explore. It is the recommended default for a new orbiting sketch.
 - **Reading where the camera ended up.** When an interactive rig owns the pose, `activeCamera` returns the `Camera3D` that was set this frame. That gives you its `eye`, `target`, and the rest. In a 2D frame it returns `nil`. Use it when a sketch places geometry relative to the camera. `basis` hands back the three axes that pose points along, as `(right, up, back)` unit vectors, which is what puts a sprite or a label in the camera's own frame. `horizontalFieldOfView(aspect:convergence:)` answers how wide the shot is in radians, which is what a [spatial export](../Output/Spatial.md) or a player asks for; an orthographic camera has no lens angle, so it reports the angle its frame would subtend from `convergence` away.
 - **Object-centric by design.** The pose is always an orbit around a centered `target`. So there is no way to walk the camera through a scene. A move or a drag changes the angle, the height, and the distance you view the object from. To recenter on a different object, pan interactively, or set a new `target` on the first framing call.
-- **The shared timeline.** The finite moves are built on `Timeline`, the small sequencing type documented under [Animation](../Helpers/Animation.md#timeline). `Timeline` is public, so a sketch can sequence any value the same way.
+- **Timing your own values.** The finite moves ease on a clock of their own, with the easing you pass as `curve:`. To run any other value through stages of its own beside them, use a `Timeline`, documented under [Animation](../Helpers/Animation.md#timeline).

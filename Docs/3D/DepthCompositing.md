@@ -46,7 +46,7 @@ The depth is computed against the current frame's camera, so it resets each fram
 <a id="project"></a>
 ### Projecting a world point to the canvas
 
-`project(worldPoint)` maps a world point through the active camera to its position on the canvas, in points, with the origin at the top left. It returns `nil` when there is no camera or when the point is behind the camera:
+`project(worldPoint)` maps a world point through the active camera to its position on the canvas, in points, with the origin at the top left. It returns `nil` when there is no camera or when the point is behind the camera. Inside a `withState` that moves or turns the scene, the point is read in those moved coordinates, as a mesh drawn there would be. A place is where the point falls, not a promise that it can be seen:
 
 ```swift
 if let p = project(Vector3(1, 0.5, 0)) {

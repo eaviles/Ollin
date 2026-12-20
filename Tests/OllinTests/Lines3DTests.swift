@@ -134,7 +134,7 @@ struct Lines3DTests {
             flat.strokeWidth = 7
             flat.strokeJoinStyle = join
             flat.strokeCapStyle = cap
-            flat.drawPolyline(points.map { flat.project($0, viewport: canvas)! }, closed: false)
+            flat.drawPolyline(points.map { flat.project($0, viewport: Vector2(Double(canvas.x), Double(canvas.y)))! }, closed: false)
             // Split the 2D triangles the way the 3D path does, then compare each
             // class in order, vertex for vertex.
             var core: [OllinVertex] = [], fringe: [OllinVertex] = []

@@ -170,7 +170,7 @@ enum ImportedSceneSource {
         if let s = node.scale {
             // Always the three-argument form: the one-argument `scale` is the 2D
             // one, and it would silently leave z alone.
-            moves.append("scale(\(num(s.x)), \(num(s.y)), \(num(s.z)))")
+            moves.append("scale(\(extent(s.x)), \(extent(s.y)), \(extent(s.z)))")
         }
         return moves
     }
@@ -204,12 +204,12 @@ enum ImportedSceneSource {
         lines.append("    eye: \(vector(camera.eye)),")
         lines.append("    target: \(vector(camera.target)),")
         lines.append("    up: \(vector(camera.up)),")
-        lines.append("    near: \(num(camera.near)), far: \(num(camera.far)),")
+        lines.append("    near: \(extent(camera.near)), far: \(extent(camera.far)),")
         switch camera.projection {
         case .perspective(let fov):
             lines.append("    projection: .perspective(fieldOfView: \(num(fov)))))")
         case .orthographic(let height):
-            lines.append("    projection: .orthographic(height: \(num(height)))))")
+            lines.append("    projection: .orthographic(height: \(extent(height)))))")
         }
         return lines
     }
@@ -242,18 +242,18 @@ enum ImportedSceneSource {
             name = "rectangle"
             arguments = ["at: \(vector(light.position))",
                          "direction: \(vector(light.direction))",
-                         "width: \(num(light.width))", "height: \(num(light.height))",
+                         "width: \(extent(light.width))", "height: \(extent(light.height))",
                          "up: \(vector(light.up))", "isTwoSided: \(light.isTwoSided)", intensity]
         case .disk:
             name = "disk"
             arguments = ["at: \(vector(light.position))",
                          "direction: \(vector(light.direction))",
-                         "radius: \(num(light.radius))",
+                         "radius: \(extent(light.radius))",
                          "isTwoSided: \(light.isTwoSided)", intensity]
         case .tube:
             name = "tube"
             arguments = ["from: \(vector(light.endA))", "to: \(vector(light.endB))",
-                         "radius: \(num(light.radius))", intensity]
+                         "radius: \(extent(light.radius))", intensity]
         }
 
         let head = "light(.\(name)(\(color),"
@@ -285,6 +285,14 @@ enum ImportedSceneSource {
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
         return text
+    }
+
+    /// A size or a distance, which is never noise around zero: a small one keeps
+    /// four figures instead of four places, so a scene in meters of something
+    /// a millimeter across does not come out with a camera cut at 0.
+    static func extent(_ value: Double) -> String {
+        guard value.isFinite, value != 0, abs(value) < 0.1 else { return num(value) }
+        return String(format: "%.4g", value)
     }
 
     static func hex(_ value: Int) -> String {

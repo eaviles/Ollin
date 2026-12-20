@@ -3349,9 +3349,11 @@ struct Camera3D: Equatable, Sendable
     case intrinsic(CameraIntrinsics)
     case orthographic(height: Double)
     case perspective(fieldOfView: Double)
+  func canvasPoint(of: Vector3, in: Vector2) -> Vector2?
   func horizontalFieldOfView(aspect: Double, convergence: Double) -> Double
   func matrices(aspect: Double) -> COllinShaders.OllinCameraMatrices
   func projectionMatrix(aspect: Double) -> simd.simd_float4x4
+  func ray(through: Vector2, in: Vector2) -> Ray3?
   func stereoEye(_: StereoEye, interocular: Double, convergence: Double) -> Camera3D
   func stereoPair(_: StereoGeometry = default, aspect: Double) -> (left: Camera3D, right: Camera3D)
   func viewProjectionMatrix(aspect: Double) -> simd.simd_float4x4
@@ -3382,7 +3384,6 @@ struct CameraIntrinsics: Equatable, Sendable
   var height: Int { get set }
   var width: Int { get set }
 struct CameraMove: Equatable, Sendable
-  static func ==(_: CameraMove, _: CameraMove) -> Bool
   static func autoOrbit(period: Double = default) -> CameraMove
   static func handheld(amount: Double = default, speed: Double = default) -> CameraMove
   static func orbitAndRise(period: Double = default, rise: Double = default, in: Double = default) -> CameraMove

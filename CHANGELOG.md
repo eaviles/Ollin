@@ -6,6 +6,7 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **Ask any camera where a point falls.** `camera.canvasPoint(of:in:)` is the place of a world point on a canvas of a size you name, and `camera.ray(through:in:)` the ray back through it, for a camera that is not the one in effect. [The camera](Docs/3D/3D.md#camera)
 - **A picture on every solid.** `textured(_:)` now works on the box, cylinder, cone, torus, capsule, pyramid, lathe, tube, helix, extrusion, 3D type, and the rest, where only the sphere and the plane took one. The icosphere is the one without. [Which way round a picture sits](Docs/3D/3D.md#which-way-round-a-picture-sits)
 - **A path says which way up it starts.** `Curve3D(points, up:)` and `Curve3D(curveThrough:up:)` name the direction a swept shape's top leans at the start, where a nearly vertical path could start a quarter turn from its neighbor. [A path through space](Docs/3D/Sweeps.md#a-path-through-space)
 - **A curve that never loops between close points.** `spline: .centripetal` paces the curve by the distance between points, in `drawCurve`, `Contour`, `Shape`, and `Curve3D`. The default is unchanged. [drawCurve](Docs/Drawing/Drawing.md#curve)
@@ -56,6 +57,10 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **Top and Bottom look exactly down.** `cameraView(.top)`, `.bottom`, and an orbit by hand stopped half a degree short. A top view through an orthographic camera is now a true plan. [Scene inspection views](Docs/3D/Camera.md#views)
+- **An orbit past the top keeps turning.** `.orbiting(elevation:)` beyond π/2 flipped the picture as it crossed the pole. It now goes over and down the far side, upside down there. Keep `elevation` under π/2 for the old way up. [The camera](Docs/3D/3D.md#camera)
+- **A depth cloud sits on its own picture.** Points lifted from a depth frame stood half a depth pixel up and to the left, about 7 mm at two meters. `pointCloud()` and the surfaces fitted from depth now use the middle of the pixel, and `unproject(normalized:)` the exact place it is given. [Intrinsics and coordinates](Docs/3D/Record3D.md#intrinsics-and-coordinates)
+- **A move with new numbers is the same move.** Dragging a `@Param` that sets a turntable's period froze it, and one that set a push compounded. The camera now carries on and ends where those numbers lead. [Cinematic moves](Docs/3D/Camera.md#moves)
 - **A tube and a helix close their ends.** `drawTube`, `drawHelix`, `Mesh.tube(along:)`, and `Mesh.helix` put a flat disk on each end of an open path, so the result can be cut or printed. `capped: false` leaves the ends open, as they were. [Solid primitives](Docs/3D/3D.md#primitives)
 - **`halation` takes its arguments in `bloom`'s order.** `.halation(threshold:radius:tint:amount:)` is `.halation(threshold:amount:radius:tint:)`. A call that names `amount` needs it moved ahead of `radius` and `tint`. The tint's alpha is now the halo's strength, as a layer style's color's is. [Blur & glow](Docs/Drawing/Effects.md#blur--glow)
 - **What lies past the canvas is dark to a glow and empty to a shadow.** A bright ground that fills the canvas glows about half as much along its sides. `gaussianBlur` still reads its border as running on. [Blur & glow](Docs/Drawing/Effects.md#blur--glow)
@@ -104,6 +109,15 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A camera looking straight down draws.** `perspective(eye: Vector3(0, 10, 0))` with the default `up` gave a canvas of one color, and so did an orbit at exactly π/2. It now draws with −z at the top. [The camera](Docs/3D/3D.md#camera)
+- **A lens that cannot draw says so.** A `near` of 0, a `far` below `near`, or a `fieldOfView` of `60` gave a broken or empty frame in silence. The nearest number that works is used, degrees are read as degrees, and the console says so once. [The camera](Docs/3D/3D.md#camera)
+- **A flat shot stays flat.** `cameraControl(from:)` and its two companions opened on an orthographic camera and turned to perspective on the next frame. The Ortho toggle now opens on the shot's own projection. [Opening on an authored camera](Docs/3D/Camera.md#from-authored)
+- **The camera no longer jumps between a move, a view, and the hands.** A view during a reveal left it zoomed in, a move called while a showcase returned cut, and a view asked for before the first frame was dropped. [Cinematic moves](Docs/3D/Camera.md#moves)
+- **Zooming a flat view cuts nothing off.** Scrolling in with an orthographic camera sliced the front of the subject away. A scroll on a very small or very large shot no longer goes the wrong way. [Interactive control](Docs/3D/Camera.md#control)
+- **Picking agrees with the picture.** `cameraRay` through one eye of a stereo pair missed the point drawn there. `body(under:)` and `grabSoftBody(at:)` took things nearer than `near`, and a rope behind something solid. [A camera for a layer](Docs/3D/3D.md#layer-camera)
+- **A camera comes back from USD as it went out.** One looking straight down came back turned half round, and an off-center lens came back centered and opened shifted the wrong way in other programs. [Spatial export](Docs/Output/Spatial.md)
+- **A layer's camera reads the layer's shape.** `cameraParams()`, `drawDepthScene`, and the phone's picture used the canvas's inside `withTarget`. [A camera for a layer](Docs/3D/3D.md#layer-camera)
+- **Line work stops where the camera does.** `lineDrawing(of:)` drew what stood behind an orthographic camera and past `far`, and let a surface nearer than `near` hide things. [Line drawing](Docs/3D/LineDrawing.md#notes)
 - **Small type keeps its shape.** `textToShapes` at a size under about 8, or a face with hairlines at caption size, gave letters whose sides crossed, so an extruded one did not close. The outline is now traced as finely as the letter needs. [Text as geometry](Docs/Drawing/Text.md#texttoshapes)
 - **A mesh with a wrong corner no longer breaks the ones after it.** A triangle naming a vertex the mesh does not have shifted every corner drawn behind it, or stopped the sketch in subdividing, cutting, and physics. It is left out whole. [Solid primitives](Docs/3D/3D.md#primitives)
 - **A loft's stations can be animated.** `loft(at:)` stopped the sketch when two stations met, crossed, or left the path. They now keep their order, and two that meet make a step. [Lofting](Docs/3D/Sweeps.md#a-surface-through-several-shapes-lofting)
@@ -1678,7 +1692,7 @@ This release adds a sketch as a web page, a sketch on the phone, and the website
 
 **3D**
 
-- **A lens as a field of view.** `.focalLength(35)` is the vertical angle a 35 mm lens sees on a full-frame camera, so `fieldOfView:` takes the lens's own number beside `.degrees(_:)`. Pass `sensorHeight:` for a smaller format. [3D](Docs/3D/3D.md#the-camera)
+- **A lens as a field of view.** `.focalLength(35)` is the vertical angle a 35 mm lens sees on a full-frame camera, so `fieldOfView:` takes the lens's own number beside `.degrees(_:)`. Pass `sensorHeight:` for a smaller format. [3D](Docs/3D/3D.md#camera)
 - **Fractal fields.** Three fractals join the raymarched field as leaves: `SDF3D.mandelbulb(power:iterations:radius:)`, `.mengerSponge(iterations:size:)`, and `.mandelbox(scale:iterations:size:)`. They melt, carve, mirror, and repeat like any other leaf. `3D/Raymarching/RaymarchedFractals` turns each one's own dial. [Combinators](Docs/Drawing/Combinators.md#fractal-leaves)
 - **Sharp features from a field: dual contouring.** `isosurface(at:in:resolution:method: .dualContouring)` meshes a field with one vertex per cube, placed where the field's own normals meet. A block keeps its corners and a bored hole its rim, where marching cubes rounds every edge off. [Isosurfaces](Docs/Generators/Isosurface.md#sharp)
 - **Tensegrities.** `Tensegrity` describes a structure of struts held apart by cables, with three balanced forms ready-made: `prism(struts:)`, the six-strut `icosahedron(strutLength:)`, and a `tower(levels:)`. `World3D.addTensegrity(_:at:)` gives one weight, so it falls, lands on its own cables, and stands. [Tensegrity](Docs/Generators/Tensegrity.md)

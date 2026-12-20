@@ -258,9 +258,10 @@ final class SyntheticRoom: Sketch {
         var map = [Float](repeating: 0, count: lens.width * lens.height)
         for row in 0..<lens.height {
             for column in 0..<lens.width {
-                // The line of sight through this sample, one meter forward.
-                let d = right * ((Double(column) - lens.cx) / lens.fx)
-                    + up * (-(Double(row) - lens.cy) / lens.fy) - back
+                // The line of sight through the middle of this sample, one meter
+                // forward.
+                let d = right * ((Double(column) + 0.5 - lens.cx) / lens.fx)
+                    + up * (-(Double(row) + 0.5 - lens.cy) / lens.fy) - back
                 var nearest = Double.infinity
                 if d.y < -1e-9 { nearest = min(nearest, -eye.y / d.y) }                 // the floor
                 if d.z < -1e-9 { nearest = min(nearest, (wallZ - eye.z) / d.z) }        // the wall's face

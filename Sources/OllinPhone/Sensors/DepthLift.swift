@@ -53,8 +53,9 @@ func worldPosition(ofUpright p: SIMD2<Float>, turns: UInt8, lift: LiftContext,
     guard let depth = medianDepth(atCol: col, row: row, lift: lift,
                                   radius: windowRadius) else { return nil }
 
-    let x = (Float(col) - lift.cx) / lift.fx * depth
-    let y = -(Float(row) - lift.cy) / lift.fy * depth
+    // Through the point itself, not the corner of the pixel it falls in.
+    let x = (b.x * Float(lift.width) - lift.cx) / lift.fx * depth
+    let y = -(b.y * Float(lift.height) - lift.cy) / lift.fy * depth
     let world = lift.transform * SIMD4<Float>(x, y, -depth, 1)
     return SIMD3<Float>(world.x, world.y, world.z)
 }

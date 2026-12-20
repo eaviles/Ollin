@@ -166,7 +166,7 @@ struct CameraIntrinsics {
 }
 ```
 
-`unproject` back-projects a depth pixel into the camera's space using **ARKit's right-handed frame**. In that frame +x points right, +y points up, and the camera looks down −z. A point in front of the lens has negative z, so metric depth maps to −z. That matches the right-handed, y-up world of [`Camera3D`](../3D/3D.md). So you can pass a cloud built here straight to `drawPointCloud`, and it orbits correctly. The cloud sits in the camera's space rather than the world, so orbit the cloud's own centroid, as the example does. To move it into world space, apply the frame's own pose (see [World fusion](../3D/Phone.md#world-fusion)).
+`unproject` back-projects a depth pixel into the camera's space using **ARKit's right-handed frame**. In that frame +x points right, +y points up, and the camera looks down −z. A point in front of the lens has negative z, so metric depth maps to −z. `col` and `row` count from the picture's top-left corner and run on between the pixels, so the middle of the first pixel is (0.5, 0.5). That matches the right-handed, y-up world of [`Camera3D`](../3D/3D.md). So you can pass a cloud built here straight to `drawPointCloud`, and it orbits correctly. The cloud sits in the camera's space rather than the world, so orbit the cloud's own centroid, as the example does. To move it into world space, apply the frame's own pose (see [World fusion](../3D/Phone.md#world-fusion)).
 
 <a name="notes"></a>
 

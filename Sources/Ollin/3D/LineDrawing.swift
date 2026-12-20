@@ -49,10 +49,11 @@ public struct LineDrawing: Sendable {
     /// a narrower gap and costs more. Whichever spacing is set, the ends of a
     /// visible stretch are found to a fraction of a point.
     ///
-    /// Two things it does not do. Geometry crossing the plane the camera stands
-    /// on is cut off there rather than drawn, since it has no place on the page.
-    /// And a triangle straddling that plane does not occlude, which is a hole in
-    /// the drawing only when something is half behind the camera.
+    /// What is drawn is what the camera draws: an edge is cut at the camera's
+    /// `near` and `far`, and a surface outside them hides nothing. One thing it
+    /// does not do: with a perspective camera, a triangle that reaches behind the
+    /// eye itself does not occlude, which is a hole in the drawing only when
+    /// something is half behind the camera.
     public init(of meshes: [Mesh], camera: Camera3D, size: Vector2,
                 creaseAngle: Double = .pi / 6, spacing: Double = 2) {
         let both = LineDrawing.trace(meshes: meshes, camera: camera, size: size,
@@ -63,19 +64,6 @@ public struct LineDrawing: Sendable {
 }
 
 // MARK: - The work
-extension LineDrawing {
-
-    /// Where a world point lands on a canvas of `size` through `camera`, or nil
-    /// if it is behind it. The same mapping the drawing itself uses.
-    static func canvasPoint(of point: Vector3, camera: Camera3D, size: Vector2) -> Vector2? {
-        guard size.x > 0, size.y > 0 else { return nil }
-        let clip = camera.viewProjectionMatrix(aspect: size.x / size.y) * SIMD4<Float>(point.simd3, 1)
-        guard clip.w > 1e-6 else { return nil }
-        return Vector2((Double(clip.x / clip.w) + 1) / 2 * size.x,
-                       (1 - Double(clip.y / clip.w)) / 2 * size.y)
-    }
-}
-
 extension LineDrawing {
 
     /// One triangle after projection: the screen corners, the view depths, and
@@ -114,24 +102,29 @@ extension LineDrawing {
         // Every vertex through the camera: where it lands on the canvas, and how
         // far down the camera's axis it sits, which is the depth things are
         // sorted by (and the one a perspective divide is taken against).
-        let aspect = size.x / size.y
-        let view = camera.viewMatrix
-        let clipMatrix = camera.projectionMatrix(aspect: aspect) * view
-        let perspective: Bool
-        if case .orthographic = camera.projection { perspective = false } else { perspective = true }
+        let camera = camera.drawable
+        guard let projector = CameraProjector(camera, size: size) else { return ([], []) }
+        // Corners are single precision, so a face or an edge lying on a plane of the
+        // range stands a hair to one side of it or the other. It counts as inside. The
+        // hair stays a thousandth of the range at most, and of the way to a near plane
+        // close to the eye. An edge that runs through a plane is cut at the plane.
+        let planes = camera.near...camera.far
+        func hair(_ plane: Double) -> Double {
+            let most = 1e-3 * (camera.far - camera.near)
+            return min(1e-6 * max(1, abs(plane)), projector.isFlat ? most : min(most, 1e-3 * camera.near))
+        }
+        let range = (camera.near - hair(camera.near))...(camera.far + hair(camera.far))
         var screen = [Vector2](repeating: .zero, count: positions.count)
         var depth = [Double](repeating: 0, count: positions.count)
         var ahead = [Bool](repeating: false, count: positions.count)
         for (index, point) in positions.enumerated() {
-            let p = SIMD4<Float>(point.simd3, 1)
-            let camera = view * p
-            depth[index] = Double(-camera.z)
-            let clip = clipMatrix * p
-            let w = perspective ? Double(clip.w) : 1
-            guard w > 1e-6 else { continue }
+            guard let spot = projector.spot(of: point) else {
+                depth[index] = projector.depth(of: point)
+                continue
+            }
             ahead[index] = true
-            screen[index] = Vector2((Double(clip.x) / w + 1) / 2 * size.x,
-                                    (1 - Double(clip.y) / w) / 2 * size.y)
+            depth[index] = spot.depth
+            screen[index] = spot.place
         }
 
         // Each face's geometric normal, its turn on screen, and its own box, so
@@ -169,11 +162,10 @@ extension LineDrawing {
         for edge in candidates {
             let a = positions[edge.0], b = positions[edge.1]
             guard let piece = clipToCamera(a: a, b: b, depthA: depth[edge.0], depthB: depth[edge.1],
-                                           perspective: perspective, near: camera.near) else { continue }
+                                           range: range, planes: planes) else { continue }
             visible(from: piece.0, to: piece.1, spacing: spacing,
-                    faces: faces, positions: positions, screen: screen, depth: depth,
-                    grid: grid, view: view, clip: clipMatrix, size: size,
-                    perspective: perspective, into: &segments, covered: &covered)
+                    faces: faces, screen: screen, depth: depth, grid: grid,
+                    projector: projector, range: range, into: &segments, covered: &covered)
         }
         return (chain(segments), chain(covered))
     }
@@ -254,21 +246,20 @@ extension LineDrawing {
         return drawn
     }
 
-    /// The part of an edge that is in front of the camera, cut at the plane the
-    /// camera stands on rather than dragged around behind it.
+    /// The part of an edge between the camera's near and far planes. Cut at the
+    /// near plane rather than at the eye: a point at the eye projects nowhere at
+    /// all, while one on the near plane lands on the page where the frustum says it
+    /// should.
     private static func clipToCamera(a: Vector3, b: Vector3, depthA: Double, depthB: Double,
-                                     perspective: Bool, near: Double) -> (Vector3, Vector3)? {
-        guard perspective else { return (a, b) }
-        // Cut at the camera's own near plane rather than at its eye: a point at
-        // the eye projects nowhere at all, while one on the near plane lands on
-        // the page where the frustum says it should.
-        let front = max(near, 1e-4)
-        let aheadA = depthA > front, aheadB = depthB > front
-        if aheadA && aheadB { return (a, b) }
-        if !aheadA && !aheadB { return nil }
-        let t = (front - depthA) / (depthB - depthA)
-        let cut = a + (b - a) * t
-        return aheadA ? (a, cut) : (cut, b)
+                                     range: ClosedRange<Double>,
+                                     planes: ClosedRange<Double>) -> (Vector3, Vector3)? {
+        if range.contains(depthA), range.contains(depthB) { return (a, b) }
+        let run = depthB - depthA
+        guard run != 0, run.isFinite else { return nil }
+        let toNear = (planes.lowerBound - depthA) / run, toFar = (planes.upperBound - depthA) / run
+        let from = max(0, min(toNear, toFar)), to = min(1, max(toNear, toFar))
+        guard from < to else { return nil }
+        return (from > 0 ? a + (b - a) * from : a, to < 1 ? a + (b - a) * to : b)
     }
 
     /// A face's own screen box, bucketed, so a point is tested against the few
@@ -320,10 +311,11 @@ extension LineDrawing {
     /// Whether anything covers this point nearer than `distance`.
     private static func hidden(at point: Vector2, distance: Double, faces: [Face],
                               screen: [Vector2], depth: [Double], grid: Grid,
-                              perspective: Bool) -> Bool {
+                              isFlat: Bool, range: ClosedRange<Double>) -> Bool {
         // A point on an edge sits on its own faces, so a face has to be nearer
-        // by a share of the distance before it counts as covering it.
-        let bias = max(distance * 1e-3, 1e-6)
+        // by a share of the distance before it counts as covering it, and by no more
+        // than a hundredth of what the camera draws when that is a thin slice.
+        let bias = min(max(distance * 1e-3, 1e-6), (range.upperBound - range.lowerBound) * 1e-2)
         for index in grid.faces(at: point) {
             let face = faces[index]
             guard point.x >= face.minX, point.x <= face.maxX,
@@ -339,14 +331,15 @@ extension LineDrawing {
             // Under perspective what interpolates evenly across the screen is
             // one over the depth, not the depth.
             var covering: Double
-            if perspective {
+            if !isFlat {
                 let reciprocal = u / max(da, 1e-9) + v / max(db, 1e-9) + w / max(dc, 1e-9)
                 guard reciprocal > 1e-12 else { continue }
                 covering = 1 / reciprocal
             } else {
                 covering = u * da + v * db + w * dc
             }
-            if covering < distance - bias { return true }
+            // The part of a surface the camera cuts away covers nothing.
+            if covering < distance - bias, covering >= range.lowerBound { return true }
         }
         return false
     }
@@ -356,26 +349,19 @@ extension LineDrawing {
     /// down by halving, so the end of a stretch lands where it belongs however
     /// coarse the walk was.
     private static func visible(from a: Vector3, to b: Vector3, spacing: Double,
-                                faces: [Face], positions: [Vector3], screen: [Vector2],
-                                depth: [Double], grid: Grid, view: simd_float4x4,
-                                clip: simd_float4x4, size: Vector2, perspective: Bool,
+                                faces: [Face], screen: [Vector2], depth: [Double], grid: Grid,
+                                projector: CameraProjector, range: ClosedRange<Double>,
                                 into segments: inout [(Vector2, Vector2)],
                                 covered: inout [(Vector2, Vector2)]) {
         /// Where a point along the edge lands, and how far away it is.
         func place(_ t: Double) -> (Vector2, Double)? {
-            let p = a + (b - a) * t
-            let point = SIMD4<Float>(p.simd3, 1)
-            let distance = Double(-(view * point).z)
-            let projected = clip * point
-            let w = perspective ? Double(projected.w) : 1
-            guard w > 1e-6 else { return nil }
-            return (Vector2((Double(projected.x) / w + 1) / 2 * size.x,
-                            (1 - Double(projected.y) / w) / 2 * size.y), distance)
+            projector.spot(of: a + (b - a) * t).map { ($0.place, $0.depth) }
         }
         func seen(_ t: Double) -> Bool {
             guard let (point, distance) = place(t) else { return false }
             return !hidden(at: point, distance: distance, faces: faces,
-                           screen: screen, depth: depth, grid: grid, perspective: perspective)
+                           screen: screen, depth: depth, grid: grid,
+                           isFlat: projector.isFlat, range: range)
         }
         guard let start = place(0), let end = place(1) else { return }
         // A stretch shorter than a point is not line work. It is the width of

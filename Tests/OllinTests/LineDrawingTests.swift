@@ -89,7 +89,7 @@ struct LineDrawingTests {
                     default: middle = Vector3(a, b, 0)
                     }
                     let hidden = (middle - far).length < 1.01   // it touches the far corner
-                    let at = LineDrawing.canvasPoint(of: middle, camera: camera, size: size)!
+                    let at = camera.canvasPoint(of: middle, in: size)!
                     let distance = nearest(paths, to: at)
                     if hidden {
                         #expect(distance > 20, "the hidden edge at \(middle) is not drawn")
@@ -197,8 +197,7 @@ struct LineDrawingTests {
         #expect(!paths.isEmpty, "the part in front is drawn")
         let all = points(paths)
         #expect(all.allSatisfy { $0.x.isFinite && $0.y.isFinite }, "and nothing is nonsense")
-        let farCorner = LineDrawing.canvasPoint(of: Vector3(0.2, 0.2, -10),
-                                                camera: camera, size: size)!
+        let farCorner = camera.canvasPoint(of: Vector3(0.2, 0.2, -10), in: size)!
         #expect(nearest(paths, to: farCorner) < 3, "the far end is where it belongs")
     }
 
@@ -209,7 +208,7 @@ struct LineDrawingTests {
         let camera = Camera3D(eye: Vector3(4, 4, 4), target: .zero,
                               projection: .orthographic(height: 6))
         let full = LineDrawing(of: [.box(size: 2)], camera: camera, size: size)
-        let far = LineDrawing.canvasPoint(of: Vector3(-1, -1, -1), camera: camera, size: size)!
+        let far = camera.canvasPoint(of: Vector3(-1, -1, -1), in: size)!
         #expect(!full.hidden.isEmpty, "the covered stretches are there")
         #expect(nearest(full.hidden, to: far) < 3, "and they meet at the far corner")
         // Nine edges seen, three covered, all of one length under this camera.

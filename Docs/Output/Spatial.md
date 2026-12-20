@@ -86,7 +86,7 @@ let scene = try? loadScene("model.usdz")
 drawScene(scene!)
 ```
 
-This round trip is what the writer is tested against. Geometry, node transforms, materials, textures, cameras, and every light kind go out and come back unchanged. The test matters because a writer that drifts from its reader is wrong in a way nothing else would notice.
+This round trip is what the writer is tested against. Geometry, node transforms, materials, textures, cameras, and every light kind go out and come back unchanged. That includes a camera that looks straight down, and a lens whose middle is off to one side. USD holds one focal length, so a lens with pixels that are not square comes back with square ones. A measured lens and one eye of a stereo pair come back as what they were. Another program sees its window shifted to one side, except for an orthographic eye, whose shift the format has no word for. The test matters because a writer that drifts from its reader is wrong in a way nothing else would notice.
 
 ### Checking a model
 
