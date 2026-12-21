@@ -245,7 +245,7 @@ extension OllinApp {
         if recorder.isEmpty {
             print("Ollin: frame \(frame) drew no 3D geometry, so the model is empty. Spatial export writes meshes (drawMesh, drawScene, and the solid primitives).")
         }
-        return recorder.scene(camera: sketch.drawer.camera3D,
+        return recorder.scene(camera: sketch.drawer.sketchCamera,
                               lights: sketch.drawer.activeLights,
                               name: String(describing: type(of: sketch)))
     }

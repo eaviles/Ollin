@@ -78,6 +78,8 @@ public final class Batch {
     /// a vector export (`OllinApp.isVectorExporting`); `drawBatch` splices these
     /// into the active recorder under the draw-time CTM. Empty on the raster path.
     let svgCommands: [SVGCommand]
+    /// The point its 3D places are measured from (`Drawer.anchor(near:)`).
+    let anchor: Vector3
 
     /// Whether the recording captured nothing drawable.
     public var isEmpty: Bool { innerBatches.isEmpty && svgCommands.isEmpty }
@@ -91,7 +93,8 @@ public final class Batch {
          points: [OllinPoint] = [], sdfGroups: [SDFGroupInstance] = [],
          sdfNodes: [SDFNode] = [], gradientRows: [[UInt8]] = [],
          innerBatches: [GeometryBatch] = [], webSources: [WebSource] = [],
-         svgCommands: [SVGCommand] = []) {
+         svgCommands: [SVGCommand] = [], anchor: Vector3 = .zero) {
+        self.anchor = anchor
         self.vertices = vertices
         self.sdfInstances = sdfInstances
         self.imageVertices = imageVertices

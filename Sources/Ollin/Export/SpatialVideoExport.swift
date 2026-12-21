@@ -388,7 +388,7 @@ extension OllinApp {
                 }
 
                 let accumulates = sketch.drawer.accumulates
-                let center = sketch.drawer.camera3D
+                let center = sketch.drawer.sketchCamera
                 let pair = center?.stereoPair(geometry, aspect: aspect)
                 let resolved = center.map { geometry.resolved(for: $0, aspect: aspect) }
                 // A layer that looks through a camera of its own is a second view
@@ -452,7 +452,7 @@ extension OllinApp {
                         // separation to the right.
                         var centers: [ObjectIdentifier: Camera3D] = [:]
                         for view in layerViews { centers[view.layer] = view.camera }
-                        sketch.drawer.aimStereoEye(center, previous: sketch.drawer.previousCamera3D,
+                        sketch.drawer.aimStereoEye(center, previous: sketch.drawer.previousSketchCamera,
                                                    layers: centers)
                         frame = StereoFrame(left: left, right: right,
                                             interocular: resolved.interocular,

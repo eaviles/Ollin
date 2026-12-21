@@ -834,6 +834,15 @@ typedef struct {
                                   // like the anisotropy's so the fragment never evaluates the angle.
                                   // (Both sides round the struct up to its 16-byte alignment, so
                                   // a trailing float would need no hand-written padding either.)
+    // Where the frame's places are measured from (`OllinLighting.worldOrigin`), counted
+    // for each pattern laid in the world, in doubles on the CPU for each draw
+    // (`Drawer.inWorld`). All zero at the world's center and for a finish without one.
+    simd_float4 sparkleCells;     // the flakes: xyz = the whole cells, started over every 2^20
+                                  // of them; w = the cell's size in world units
+    simd_float4 sparklePart;      // xyz = the part of a flake cell
+    simd_float4 flowDrift;        // the soap film: xyz = the drift in its own cells, started over
+                                  // every 1,280 of them; w = the cell's size in world units
+    simd_float4 triplanarPhase;   // xyz = where a projected picture's repeat stands
 } OllinMaterial;
 
 // A projected decal (see `Sketch.decal(_:at:...)`): a picture stamped onto whatever
@@ -891,6 +900,13 @@ typedef struct {
     float lineWidthPixels;   // grid + axis line width, in screen pixels
     float fadeStart;         // world distance from the camera where the fade begins
     float fadeEnd;           // world distance where the grid has fully faded out
+    simd_float4 worldOrigin; // xyz = the point the frame's places are measured from, so the
+                             // axes stay on the world's own zeros (see `OllinLighting`)
+    simd_uint4 originCells;  // that point along x and z in whole base cells below 10^18, in
+                             // two digits of 10^9 each: x, y = the lower digit (every level
+                             // up to 10^9 cells repeats in it), z, w = the upper one
+    simd_float4 originPart;  // x, y = the part of a base cell left over, z, w = how many
+                             // 10^18 cells stand above the two digits (`Drawer.gridCells`)
 } OllinGridParams;
 
 // Lighting for the 3D mesh model (the Blinn-Phong material on `ollin_mesh_fragment`).
@@ -1178,9 +1194,10 @@ typedef struct {
                                   // 2 = aerial perspective (the wavelength-split twin; still > 0,
                                   // so every existing fog gate holds and the carriers pick the
                                   // model with one compare against 1.5).
-    simd_float4 fogParams;        // x = extinction density at height 0 (inverse world units; 0 = no
-                                  // dimming, beams only), y = height falloff (density is
-                                  // x·e^(−y·height); 0 = uniform), z = the volumetric in-scatter
+    simd_float4 fogParams;        // x = extinction density at the world's height 0 (inverse world
+                                  // units; 0 = no dimming, beams only), y = height falloff (density
+                                  // is x·e^(−y·height − fogParams2.w), the height measured from
+                                  // `worldOrigin`; 0 = uniform), z = the volumetric in-scatter
                                   // gain (0 = no shaft march), w = the Henyey-Greenstein
                                   // anisotropy g, −1…1 (forward-leaning positive).
     simd_float4 fogParams2;       // x = the shaft march's step budget (a RenderQuality tier the
@@ -1189,7 +1206,15 @@ typedef struct {
                                   // plane (0 = to the far plane), z = 1 while a skybox
                                   // backdrop was drawn (renderer-set; the aerial air veil steps
                                   // aside behind it, beams still add; read only by the air
-                                  // fragment), w reserved.
+                                  // fragment), w = the origin's height in the exponent, the
+                                  // falloff times `worldOrigin.y` (worked out in doubles; 0 near
+                                  // the center), so a high origin never underflows the density.
+    simd_float4 worldOrigin;      // xyz = the point the frame's places are measured from
+                                  // (`Drawer.worldOrigin`), zero for a scene near the world's
+                                  // center. Only what is laid in the world itself reads it: a
+                                  // pattern that has to stay where it is when the point moves
+                                  // (flakes, film, a projected texture), and the height the
+                                  // stand-in fog of a beam is taken at. w unused.
     simd_float4 shadowLinearize;  // a punctual 2D-map caster's depth→world-distance constants,
                                   // read by the scattering transmittance term (the thickness the
                                   // light crossed inside the body): x = the shadow projection's

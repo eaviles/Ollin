@@ -531,7 +531,7 @@ static inline OllinPTMapped ollin_pt_apply_maps(thread OllinPTHit &h,
                                                 const device uint *geoOffsets,
                                                 const device OllinPTTexEntry *geoTextures,
                                                 float3 rayDir, bool backface,
-                                                float coneWidth) {
+                                                float coneWidth, float3 worldOrigin) {
     OllinPTMapped out;
     out.emissive = h.mat.emissive.rgb;
     out.selfEmissive = float3(0.0);
@@ -548,8 +548,8 @@ static inline OllinPTMapped ollin_pt_apply_maps(thread OllinPTHit &h,
         // The raster's cut applies here too: a triplanar mesh projects its base
         // color and normal map only, so the uv-mapped reads below never run.
         float3 raw = backface ? -h.s.N : h.s.N;
-        TriplanarSurface tri = ollin_triplanar_surface(h.s.P, raw, h.mat.triplanar,
-                                                       h.mat.normalScale,
+        TriplanarSurface tri = ollin_triplanar_surface(h.s.P, h.mat.triplanarPhase.xyz, raw,
+                                                       h.mat.triplanar, h.mat.normalScale,
                                                        maps.base, maps.normalMap);
         h.s.albedo *= tri.color.rgb;
         if (h.mat.normalScale > 0.0) h.s.N = backface ? -tri.normal : tri.normal;
@@ -833,14 +833,16 @@ static inline float3 ollin_pt_look_layers(OllinPTHit h, float3 wo,
         float fres = pow(1.0 - NoV, 3.0);
         float irrad = dot(incoming, float3(0.299, 0.587, 0.114));
         if (m.iridescenceFlow > 0.0) {
-            float cell = max(light.sceneScale, 1e-4) * 0.35 * m.iridescenceFlowSize;
-            float3 q = h.s.P / cell;
+            float cell = m.flowDrift.w;
+            float3 q = h.s.P / cell + m.flowDrift.xyz;
             float t = m.iridescencePhase;
             float3 d1 = float3(0.12 * t, -0.30 * t, 0.0);
             float3 d2 = float3(-0.22 * t, -0.50 * t, 0.09 * t);
-            float wa = ollin_fbm(q * 1.2 + d1) * 2.0 - 1.0;
-            float wb = ollin_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
-            float wm = ollin_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
+            // The swirl repeats every 1,280 cells, which its drift is started over by:
+            // 1.2 and 2.3 times that are whole periods of the noise.
+            float wa = ollin_tiled_fbm(q * 1.2 + d1, 128.0) * 2.0 - 1.0;
+            float wb = ollin_tiled_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3), 128.0) * 2.0 - 1.0;
+            float wm = ollin_tiled_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2, 128.0) * 2.0 - 1.0;
             float head = 0.5 - 0.5 * clamp(n.y, -1.0, 1.0);
             float d = m.iridescenceScale
                     * max(0.18 + 1.1 * head * head
@@ -858,9 +860,9 @@ static inline float3 ollin_pt_look_layers(OllinPTHit h, float3 wo,
         }
     }
     if (m.sparkleColor.a > 0.0) {
-        float cell = max(light.sceneScale, 1e-4) * 0.0022 * m.sparkleSize;
-        float3 q = h.s.P / cell;
-        float3 rnd = hash33(floor(q));
+        float cell = m.sparkleCells.w;
+        float3 q = h.s.P / cell + m.sparklePart.xyz;
+        float3 rnd = hash33(ollin_wrapped_cell(floor(q) + m.sparkleCells.xyz, 1048576.0));
         float soft = max(0.05, 0.26 / m.sparkleSize);
         float mask = smoothstep(0.5, 0.5 - soft, length(fract(q) - 0.5));
         float3 flakeN = normalize(n + (rnd * 2.0 - 1.0) * 0.7);
@@ -1478,7 +1480,7 @@ kernel void ollin_pt_trace(uint2 lane [[thread_position_in_grid]],
             // the mip the ray cone's footprint has grown to.
             OllinPTMapped mapped = ollin_pt_apply_maps(h, q, verts, geoOffsets,
                                                        geoTextures, rd, backface,
-                                                       pt.cone.x + pt.cone.y * pathDist);
+                                                       pt.cone.x + pt.cone.y * pathDist, light.worldOrigin.xyz);
 
             // Multiple-scattering energy compensation for the specular lobe, priced
             // once per hit from the same LUT the raster shading reads: the view side
@@ -1857,13 +1859,15 @@ kernel void ollin_pt_trace(uint2 lane [[thread_position_in_grid]],
             // color by their own depth; fog the sample's radiance the same way.
             if (light.fogColor.w > 1.5) {
                 float tau = ollin_fog_optical_depth(eye, eyeDir, primaryDist,
-                                                    light.fogParams.x, light.fogParams.y);
+                                                    light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w);
                 float3 T3, Lin;
                 ollin_aerial_split(tau, eyeDir, light, T3, Lin);
                 radiance = radiance * T3 + Lin * (1.0 - T3);
             } else if (light.fogColor.w > 0.0) {
                 float T = exp(-ollin_fog_optical_depth(eye, eyeDir, primaryDist,
-                                                       light.fogParams.x, light.fogParams.y));
+                                                       light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w));
                 radiance = radiance * T + light.fogColor.rgb * (1.0 - T);
             }
             acc += float4(radiance, 1.0);

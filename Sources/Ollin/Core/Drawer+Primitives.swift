@@ -1164,20 +1164,20 @@ extension Drawer {
     /// and folded under `op` when the block closes; one block serves both dimensions, and
     /// a sketch is in one or the other (the captured-but-empty dimension just draws nothing).
     func beginCombine(op: SDF.Combine, k: Double, extra: Double = 0) {
-        if combineStack.isEmpty { combineGroupTransform = transform; combineGroupModel = modelMatrix }
+        if combineStack.isEmpty { combineGroupTransform = transform; combineGroupModel = worldModel }
         combineStack.append(CombineFrame(.combine(op, Float(k), Float(extra))))
     }
     /// Open a scoped domain block (`mirrored { … }` / `repeated(…) { … }`): the contents
     /// are unioned, then the matching domain op is applied to the whole field (the 2D op to
     /// captured 2D shapes, the 3D op to captured 3D primitives; one block serves both).
     func beginCombineDomain(_ op2D: SDF.Transform, _ op3D: SDF3D.Transform) {
-        if combineStack.isEmpty { combineGroupTransform = transform; combineGroupModel = modelMatrix }
+        if combineStack.isEmpty { combineGroupTransform = transform; combineGroupModel = worldModel }
         combineStack.append(CombineFrame(.domain(op2D, op3D)))
     }
     /// Open a sculpt block: children fold in draw order, each under the mode/melt state
     /// (`add()`/`carve()`, `blend(_:)`) active when it was drawn. Opens adding, hard.
     func beginSculpt() {
-        if combineStack.isEmpty { combineGroupTransform = transform; combineGroupModel = modelMatrix }
+        if combineStack.isEmpty { combineGroupTransform = transform; combineGroupModel = worldModel }
         combineStack.append(CombineFrame(.sculpt))
     }
     /// The innermost enclosing sculpt frame (the one the mode verbs address), so a verb
@@ -1230,10 +1230,10 @@ extension Drawer {
         }
         vectorLeafOutlines.removeAll()
         if let field3D {
-            let savedM = modelMatrix
-            if let groupM { modelMatrix = groupM }
+            let savedM = worldModel, savedIdentity = worldIsIdentity
+            if let groupM { setWorldModel(groupM, isIdentity: groupM == matrix_identity_double4x4) }
             drawSDF3D(field3D)
-            modelMatrix = savedM
+            setWorldModel(savedM, isIdentity: savedIdentity)
         }
     }
     private func buildCombineField(_ frame: CombineFrame) -> SDF? {
@@ -1411,8 +1411,9 @@ extension Drawer {
         var leaf = baseLeaf
         if case .some(.color(let c)) = fillPaint { leaf = leaf.colored(c) }
         // rel = groupModel⁻¹ · drawModel — where this leaf sits relative to the group origin.
-        let groupM = combineGroupModel ?? modelMatrix
-        let rel = simd_inverse(groupM) * modelMatrix
+        // In doubles, so a group far from the center keeps its parts where they are.
+        let groupM = combineGroupModel ?? worldModel
+        let rel = simd_float4x4(simd_inverse(groupM) * worldModel)
         let t = SIMD3<Float>(rel.columns.3.x, rel.columns.3.y, rel.columns.3.z)
         let col0 = SIMD3<Float>(rel.columns.0.x, rel.columns.0.y, rel.columns.0.z)
         let s = simd_length(col0)

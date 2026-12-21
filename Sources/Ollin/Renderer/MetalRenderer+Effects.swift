@@ -83,6 +83,10 @@ extension MetalRenderer {
             lastStatefulEncode = stamp
             statefulEncodeSerial &+= 1
         }
+        // A frame with no camera has no origin of its own, and what was kept waits
+        // for the next one measured where it was: taken to the world's center and
+        // back, a far place would lose its digits on the way.
+        if drawer.camera3D != nil { measureKeptState(from: drawer.worldOrigin) }
         // A history the sketch let go of takes its ring with it. Here, since a
         // whole-frame filter can hold one on a frame that fills no layer.
         if layerHistorySlots.contains(where: { $0.value.owner == nil }) {
@@ -4893,6 +4897,7 @@ extension MetalRenderer {
                           let buffer = gpuBuffer.realizedBuffer(for: device) else { continue }
                     encoder.setRenderPipelineState(state)
                     encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+                    bindPlaces(from: drawer.originOnGPU, to: encoder)
                     profile.countDraw(batch.kind, batch.particleCount)
                     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6,
                                            instanceCount: batch.particleCount)
@@ -4903,6 +4908,7 @@ extension MetalRenderer {
                 guard count > 0, let pointBuffer else { continue }
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(pointBuffer, offset: batch.pointStart * pointStride, index: 0)
+                bindPlaces(from: .zero, to: encoder)
                 profile.countDraw(batch.kind, count)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: count)
             case .lines3D:
@@ -4918,12 +4924,14 @@ extension MetalRenderer {
                         guard batch.particleCount > 0,
                               let ib = gpuBuffer.realizedBuffer(for: device) else { continue }
                         encoder.setVertexBuffer(ib, offset: 0, index: 4)
+                        bindPlaces(from: drawer.originOnGPU, to: encoder)
                         copies = batch.particleCount
                     } else {
                         guard batch.meshInstanceCount > 0, let meshInstanceBuffer else { continue }
                         encoder.setVertexBuffer(meshInstanceBuffer,
                                                 offset: batch.meshInstanceStart * meshInstanceStride,
                                                 index: 4)
+                        bindPlaces(from: .zero, to: encoder)
                         copies = batch.meshInstanceCount
                     }
                     encoder.setVertexBuffer(edges, offset: 0, index: 0)
@@ -5181,12 +5189,14 @@ extension MetalRenderer {
                     guard batch.particleCount > 0,
                           let ib = gpuBuffer.realizedBuffer(for: device) else { continue }
                     encoder.setVertexBuffer(ib, offset: 0, index: 4)
+                    bindPlaces(from: drawer.originOnGPU, to: encoder)
                     copies = batch.particleCount
                 } else {
                     guard batch.meshInstanceCount > 0, let meshInstanceBuffer else { continue }
                     encoder.setVertexBuffer(meshInstanceBuffer,
                                             offset: batch.meshInstanceStart * meshInstanceStride,
                                             index: 4)
+                    bindPlaces(from: .zero, to: encoder)
                     copies = batch.meshInstanceCount
                 }
                 bindLitMeshFragment(batch.finish, set: batch.lightSet)
@@ -5540,6 +5550,7 @@ extension MetalRenderer {
                 guard count > 0, let buffer = resources.point, drawer.camera3D != nil else { continue }
                 encoder.setRenderPipelineState(state)
                 encoder.setVertexBuffer(buffer, offset: run.pointStart * pointStride, index: 0)
+                bindPlaces(from: SIMD4<Float>((drawer.worldOrigin - handle.anchor).simd3, 0), to: encoder)
                 profile.countDraw(run.kind, count)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: count)
             default:
@@ -5550,6 +5561,15 @@ extension MetalRenderer {
         // Restore the loop's uniforms binding for the batches after the replay.
         var restore = loopUniforms
         encoder.setVertexBytes(&restore, length: MemoryLayout<Uniforms>.stride, index: 1)
+    }
+
+    /// Say where the places a vertex stage is about to read are measured from: zero
+    /// for what the drawer baked, the frame's origin for what is in the sketch's own
+    /// world (a kernel's buffer, a recorded batch). Every draw of a point cloud or of
+    /// instanced copies binds it.
+    func bindPlaces(from origin: SIMD4<Float>, to encoder: MTLRenderCommandEncoder) {
+        var origin = origin
+        encoder.setVertexBytes(&origin, length: MemoryLayout<SIMD4<Float>>.stride, index: 6)
     }
 
     /// Which of a frame's dispatches an `encodeCompute` call encodes.

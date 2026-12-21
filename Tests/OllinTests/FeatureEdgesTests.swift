@@ -524,7 +524,7 @@ private final class ScatteredBoxesProbe: Sketch {
                     // The copy's own matrix as the model, so both routes place
                     // the box by the same floats.
                     drawer.translate(Vector3.zero)
-                    drawer.modelMatrix = copy.matrix
+                    drawer.setWorldModel(Drawer.doubled(copy.matrix))
                     drawMesh(.box(size: 1))
                 }
             }

@@ -406,7 +406,9 @@ extension Drawer {
     /// Record the feature edges of `mesh` over the copies the solid draw just
     /// placed, as a `.lines3D` batch right after it. Nothing is recorded when
     /// the state is off, the stroke is off, or the mesh has no edge to draw.
-    func recordFeatureEdges(of mesh: Mesh, copies: EdgeCopies, bounds: Box3?) {
+    /// A mesh kept measured from `anchor` (`anchor(of:)`) has its edges kept the
+    /// same way, and its copies carry the anchor in their placements.
+    func recordFeatureEdges(of mesh: Mesh, copies: EdgeCopies, bounds: Box3?, anchor: Vector3 = .zero) {
         guard let angle = featureEdgeAngle, let stroke = strokePaint, strokeWidth > 0 else { return }
         let color: Color
         switch stroke {
@@ -422,7 +424,9 @@ extension Drawer {
             || !strokeProfileShape.isUniform {
             noteOnce("strokeDash, strokeBrush, strokeMedium, and strokeProfile shape 2D strokes; a mesh's feature edges draw whole, plain, at one weight.")
         }
-        let set = featureEdgeCache.edges(of: mesh, creaseAngle: angle)
+        var kept = mesh
+        if anchor != .zero { kept.positions = mesh.positions.map { $0 - anchor } }
+        let set = featureEdgeCache.edges(of: kept, creaseAngle: angle)
         guard !set.edges.isEmpty else { return }
         var style = OllinEdgeStyle()
         style.color = color.simd4

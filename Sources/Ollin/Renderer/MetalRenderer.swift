@@ -2072,10 +2072,56 @@ final class MetalRenderer {
         /// far backdrop is a direction, so its reprojection needs the eye the
         /// previous frame looked out from beside the matrix.
         var previousEye = SIMD3<Float>(0, 0, 0)
+        /// The two values above as a frame wrote them, with the origin it measured
+        /// from, and as the last move left them (`measureKeptState(from:)`).
+        var asWritten: (viewProjection: simd_float4x4, eye: SIMD3<Float>, origin: Vector3)?
+        var asMoved: (viewProjection: simd_float4x4, eye: SIMD3<Float>)?
         init(a: MTLTexture, b: MTLTexture, w: Int, h: Int) {
             self.a = a; self.b = b; self.w = w; self.h = h
         }
     }
+    /// The point every place kept from an earlier frame is measured from: the
+    /// histories' view·projections and eyes, and the bounce-light probes.
+    private var keptOrigin = Vector3.zero
+
+    /// Measure what earlier frames left from this frame's origin
+    /// (`Drawer.worldOrigin`), before anything reads it. The pictures themselves
+    /// stay as they are: only the numbers that say where they were taken move.
+    /// Each move starts from the numbers as a frame wrote them, never from the
+    /// last move's, so a history no pass used while frames were measured far from
+    /// it comes back with every digit it had.
+    func measureKeptState(from origin: Vector3) {
+        guard origin != keptOrigin else { return }
+        // A pass that wrote a value since the last move measured it from the
+        // origin then in force.
+        let before = keptOrigin
+        keptOrigin = origin
+        let slots = Array(ssrHistorySlots.values) + [taaHistory, rtReflectHistory, causticsHistory].compactMap { $0 }
+        for slot in slots {
+            if slot.asWritten == nil || slot.asMoved?.viewProjection != slot.previousViewProjection
+                || slot.asMoved?.eye != slot.previousEye {
+                slot.asWritten = (slot.previousViewProjection, slot.previousEye, before)
+            }
+            guard let written = slot.asWritten else { continue }
+            let moved = origin - written.origin
+            slot.previousViewProjection = written.viewProjection.taking(placesFrom: moved)
+            slot.previousEye = written.eye - moved.simd3
+            slot.asMoved = (slot.previousViewProjection, slot.previousEye)
+        }
+        if let probes = giState {
+            let cascades = probes.cascades.map(\.origin)
+            if probes.asWritten == nil || probes.asMoved?.origin != probes.origin || probes.asMoved?.cascades != cascades {
+                probes.asWritten = (probes.origin, cascades, before)
+            }
+            if let written = probes.asWritten, written.cascades.count == probes.cascades.count {
+                let moved = (origin - written.measuredFrom).simd3
+                probes.origin = written.origin - moved
+                for i in probes.cascades.indices { probes.cascades[i].origin = written.cascades[i] - moved }
+                probes.asMoved = (probes.origin, probes.cascades.map(\.origin))
+            }
+        }
+    }
+
     /// An SSR op's history identity: the call site that built the `Combine` plus its
     /// occurrence index among same-site ops this frame (one call in a loop records
     /// several). NOT a frame-wide ordinal: a sketch that records an *earlier* SSR
@@ -2293,6 +2339,10 @@ final class MetalRenderer {
         /// sample probe positions with (the freshly relocated front is one step ahead
         /// of the atlas content).
         var lastTraceOffsets: MTLTexture?
+        /// The grid's place and its cascades' as a frame wrote them, with the origin
+        /// it measured from, and as the last move left them (`measureKeptState(from:)`).
+        var asWritten: (origin: SIMD3<Float>, cascades: [SIMD3<Float>], measuredFrom: Vector3)?
+        var asMoved: (origin: SIMD3<Float>, cascades: [SIMD3<Float>])?
         init(irrA: MTLTexture, irrB: MTLTexture, depA: MTLTexture, depB: MTLTexture,
              offA: MTLTexture, offB: MTLTexture, slotCapacity: Int = 1) {
             self.irrA = irrA; self.irrB = irrB; self.depA = depA; self.depB = depB

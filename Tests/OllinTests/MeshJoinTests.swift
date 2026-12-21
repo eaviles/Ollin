@@ -105,12 +105,14 @@ struct MeshJoinTests {
         let placement = MeshInstance(position: Vector3(1, 2, 3), rotation: .euler(x: 0.3, y: 0.2, z: 0.1),
                                      scale: Vector3(2, 1, 0.5))
         let placed = box.placed(placement)
-        let m = placement.matrix
+        let m = placement.worldMatrix
         #expect(placed.positions.count == box.positions.count)
         for (p, q) in zip(box.positions, placed.positions) {
-            let w = m * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
-            #expect(q == Vector3(Double(w.x), Double(w.y), Double(w.z)))
+            #expect(q == m.transforming(p))
         }
+        // Far from the center the corners keep their digits, at a place a float cannot hold.
+        let far = box.placed(MeshInstance(position: Vector3(16_777_216.25, 0, 0)))
+        #expect(far.bounds.min.x == 16_777_215.25 && far.bounds.max.x == 16_777_217.25, "\(far.bounds)")
         #expect(placed.indices == box.indices)
         #expect(placed.uvs == box.uvs)
         #expect(placed.normals.count == box.normals.count)
@@ -170,10 +172,9 @@ struct MeshJoinTests {
 
 /// GPU equivalence: a joined mesh, drawn once at the origin, renders the same
 /// picture as its parts drawn one by one under the transform stack. The bake
-/// runs the same float arithmetic the per-frame mesh path runs on a placed
-/// mesh, so positions agree to the bit; a normal re-normalized in double on
-/// its way through the identity path can differ from the float one by an
-/// ulp, which is why the comparison allows a level and not zero.
+/// runs in doubles and the stack in floats, so a position or a normal can
+/// differ by an ulp, which is why the comparison allows a level and not zero;
+/// and both must differ from the floor alone.
 @Suite(.serialized)
 @MainActor
 struct MeshJoinRenderTests {
@@ -185,6 +186,9 @@ struct MeshJoinRenderTests {
         let diff = try #require(imageDifference(joined, apart))
         #expect(diff.max <= 1, "joined vs apart max difference \(diff.max) (mean \(diff.mean))")
         #expect(diff.mean < 0.01, "joined vs apart mean difference \(diff.mean)")
+        let floor = try OllinApp.image(of: JoinedABSketch(joined: nil))
+        let parts = try #require(imageDifference(joined, floor))
+        #expect(parts.mean > 1, "the parts draw next to nothing (mean \(parts.mean))")
     }
 }
 
@@ -192,9 +196,10 @@ struct MeshJoinRenderTests {
 /// joined mesh or as three placements of the transform stack.
 private final class JoinedABSketch: Sketch {
     override var canvasSize: CanvasSize { .square(256) }
-    private let joined: Bool
+    /// Whether the parts are drawn as one mesh, or `nil` for none of them.
+    private let joined: Bool?
 
-    init(joined: Bool) {
+    init(joined: Bool?) {
         self.joined = joined
         super.init()
     }
@@ -229,7 +234,9 @@ private final class JoinedABSketch: Sketch {
         specularSharpness(32)
         fill(Color(hex: 0xB8C4E8))
 
-        if joined {
+        if joined == nil {
+            // The floor alone.
+        } else if joined == true {
             drawMesh(Mesh.joined(Self.parts.map { $0.0.placed($0.1) }))
         } else {
             for (mesh, at) in Self.parts {

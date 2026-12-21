@@ -403,8 +403,10 @@ struct PointOut {
 vertex PointOut ollin_point_vertex(uint vid [[vertex_id]],
                                    uint iid [[instance_id]],
                                    const device OllinPoint *points [[buffer(0)]],
-                                   constant Uniforms3D &u [[buffer(2)]]) {
+                                   constant Uniforms3D &u [[buffer(2)]],
+                                   constant float4 &placesFrom [[buffer(6)]]) {
     OllinPoint pt = points[iid];
+    pt.position.xyz -= placesFrom.xyz;
 
     // Two triangles forming a quad in [-1, 1], grown a little past the disc radius
     // so the anti-aliasing halo has room inside the covered area (cf. the particle
@@ -572,6 +574,16 @@ fragment LineDepthOut ollin_line_depth_fragment(LineOut in [[stage_in]],
 
 // MARK: - Feature edges (hidden-line solids)
 //
+// Where a copy stands, measured from the frame's origin. The copies a sketch lists
+// arrive measured from it, and `placesFrom` is zero. The ones a kernel places are in
+// the sketch's own world, and it is the origin, taken off the copy's place before
+// the matrix turns a vertex, while both are whole numbers of the same size.
+static inline float4x4 ollin_copy_model(OllinMeshInstance copy, float4 placesFrom) {
+    float4x4 model = copy.model;
+    model[3].xyz -= placesFrom.xyz;
+    return model;
+}
+
 // A mesh's feature edges drawn over its faces as lines (`featureEdges`): each
 // edge is a round-capped segment on the canvas, placed here per copy through
 // the copy's matrix, so ten thousand boxes are one instanced draw beside their
@@ -605,9 +617,10 @@ vertex EdgeOut ollin_edge_vertex(uint vid [[vertex_id]],
                                  const device OllinMeshEdge *edges [[buffer(0)]],
                                  constant Uniforms3D &u [[buffer(2)]],
                                  const device OllinMeshInstance *copies [[buffer(4)]],
-                                 constant OllinEdgeStyle &style [[buffer(5)]]) {
+                                 constant OllinEdgeStyle &style [[buffer(5)]],
+                                 constant float4 &placesFrom [[buffer(6)]]) {
     OllinMeshEdge e = edges[vid / 6];
-    float4x4 model = copies[iid].model;
+    float4x4 model = ollin_copy_model(copies[iid], placesFrom);
     EdgeOut out;
     out.color = style.color;
     out.depthRows = float4(u.projection[2][2], u.projection[3][2],
@@ -1442,23 +1455,75 @@ static inline float3 ollin_light_shaping_tint(constant OllinLight &L,
 // construction: the march's start jitter is a pure function of pixel position, so
 // exports and snapshots reproduce with no temporal history.
 
+// Patterns laid in the world.
+//
+// A frame's places are measured from `light.worldOrigin`, a point near the camera,
+// so they keep their digits wherever the scene stands. A pattern that belongs to
+// the world has to take the point back, or it would jump when the point moves, and
+// adding it to the place would spend the digits again. The CPU counts the point in
+// the pattern's own cells for each draw, in doubles (`OllinMaterial.sparkleCells`
+// and the fields after it), and a cell is named by its number started over every
+// so many: with the start halfway round, a cell within half of that of the center
+// keeps the number it has always had.
+static inline float3 ollin_wrapped_cell(float3 c, float period) {
+    float3 s = c + 0.5 * period;
+    return s - period * floor(s / period) - 0.5 * period;
+}
+
+// 3D value noise that repeats every `period` lattice cells, and is `valueNoise`
+// itself from half a period below the center to a cell short of half a period
+// above it, where a cell and the next one both keep their numbers.
+static inline float ollin_tiled_noise(float3 p, float period) {
+    float3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float c000 = hash13(ollin_wrapped_cell(i + float3(0.0, 0.0, 0.0), period));
+    float c100 = hash13(ollin_wrapped_cell(i + float3(1.0, 0.0, 0.0), period));
+    float c010 = hash13(ollin_wrapped_cell(i + float3(0.0, 1.0, 0.0), period));
+    float c110 = hash13(ollin_wrapped_cell(i + float3(1.0, 1.0, 0.0), period));
+    float c001 = hash13(ollin_wrapped_cell(i + float3(0.0, 0.0, 1.0), period));
+    float c101 = hash13(ollin_wrapped_cell(i + float3(1.0, 0.0, 1.0), period));
+    float c011 = hash13(ollin_wrapped_cell(i + float3(0.0, 1.0, 1.0), period));
+    float c111 = hash13(ollin_wrapped_cell(i + float3(1.0, 1.0, 1.0), period));
+    float x00 = mix(c000, c100, f.x), x10 = mix(c010, c110, f.x);
+    float x01 = mix(c001, c101, f.x), x11 = mix(c011, c111, f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+}
+
+// The four-layer sum over it, every layer repeating over the same stretch: `ollin_fbm`
+// itself over the same stretch as the first layer.
+static inline float ollin_tiled_fbm(float3 p, float period) {
+    float v = 0.0, amp = 0.5;
+    for (int i = 0; i < 4; i++) {
+        v += amp * ollin_tiled_noise(p, period);
+        p *= 2.0; period *= 2.0; amp *= 0.5;
+    }
+    return v / 0.9375;
+}
+
 // Optical depth of the height-shaped medium along [0, t] of the ray o + s·r: density
 // falls off with altitude as d·e^(−h·y), whose line integral has a closed form; the
-// h = 0 (uniform) and horizontal-ray cases take its limits so the value is continuous
-// there (a ray grazing the horizon must not pop).
+// h = 0 (uniform) case and a ray whose height barely changes in the fog's own terms
+// (k·t small, k = h·r.y) take its limits so the value is continuous there (a ray
+// grazing the horizon must not pop). `lift` is the frame origin's height times the
+// falloff (`fogParams2.w`), the part of the world height `o.y` leaves out.
 static inline float ollin_fog_optical_depth(float3 o, float3 r, float t,
-                                            float density, float falloff) {
+                                            float density, float falloff, float lift) {
     if (density <= 0.0 || t <= 0.0) return 0.0;
     if (falloff <= 1e-5) return density * t;
-    float base = density * exp(-falloff * o.y);
+    float a = -falloff * o.y - lift;
+    float base = density * exp(a);
     float k = falloff * r.y;
-    if (fabs(k) < 1e-4) return base * t;
+    float kt = k * t;
+    if (fabs(kt) < 1e-4) return base * t;
     // From high above the fog or a long way down into it, the density at the eye and
-    // the thickening along the way are past a float on their own (0 times infinity),
-    // so their exponents are added before they are raised.
-    float a = -falloff * o.y;
-    if (fabs(a) > 60.0 || -k * t > 60.0) return density * (exp(a) - exp(a - k * t)) / k;
-    return base * (1.0 - exp(-k * t)) / k;
+    // the thickening along the way are past a float on their own (0 times infinity,
+    // or infinity less infinity), so the depth is added up as a logarithm and raised
+    // once, held under a float's top: past e^80 the fog is opaque anyway.
+    if (fabs(a) > 60.0 || -kt > 60.0) {
+        float path = kt > 0.0 ? log((1.0 - exp(-kt)) / k) : -kt + log((1.0 - exp(kt)) / -k);
+        return exp(min(log(density) + a + path, 80.0));
+    }
+    return base * (1.0 - exp(-kt)) / k;
 }
 
 // Henyey-Greenstein phase, normalized so the isotropic case (g = 0) is 1: the gain
@@ -1627,8 +1692,11 @@ static inline float3 ollin_fog_inscatter(float3 o, float3 r, float tEnd, float2 
     int steps = clamp(int(light.fogParams2.x), 4, 160);
     float g = light.fogParams.w;
     float extinction = light.fogParams.x;
-    float scatterBase = extinction > 0.0 ? extinction : 0.05;
     float falloff = light.fogParams.y;
+    // Both are densities at the world's own height 0; the origin's height joins the
+    // exponent where each is read (`lift`).
+    float lift = light.fogParams2.w;
+    float scatterBase = extinction > 0.0 ? extinction : 0.05;
     float3 sum = float3(0.0);
     for (int li = 0; li < light.lightCount; li++) {
         OllinLight L0 = light.lights[li];
@@ -1677,9 +1745,12 @@ static inline float3 ollin_fog_inscatter(float3 o, float3 r, float tEnd, float2 
                 w = 2.0 * tEnd * u / float(steps);
             }
             float3 p = o + r * t;
-            float T = exp(-ollin_fog_optical_depth(o, r, t, extinction, falloff));
+            float T = exp(-ollin_fog_optical_depth(o, r, t, extinction, falloff, lift));
             if (T <= 1e-4) continue;   // fogged out; nothing left to add here
-            float sigma = scatterBase * (falloff > 1e-5 ? exp(-falloff * p.y) : 1.0);
+            // How much denser the air is here than at height 0, held under a float's top
+            // (far under the base it is past one, and infinity times a dark leg is no number).
+            float thicker = falloff > 1e-5 ? exp(min(-falloff * p.y - lift, 80.0)) : 1.0;
+            float sigma = scatterBase * thicker;
             OllinLight L = L0;
             float3 toLight;
             float atten = 1.0;
@@ -1690,7 +1761,7 @@ static inline float3 ollin_fog_inscatter(float3 o, float3 r, float tEnd, float2 
                 // dim the deeper they reach into the mist (the crepuscular look).
                 // Uniform fog has no finite sky path; the leg is skipped there.
                 if (falloff > 1e-5 && toLight.y > 0.02) {
-                    atten = exp(-scatterBase * exp(-falloff * p.y) / (falloff * toLight.y));
+                    atten = exp(-sigma / (falloff * toLight.y));
                 }
             } else {
                 float3 toL = L.position.xyz - p;
@@ -1703,7 +1774,7 @@ static inline float3 ollin_fog_inscatter(float3 o, float3 r, float tEnd, float2 
                 // in-scatter integral stays bounded (without this leg a ray running
                 // inside a cone accumulates without limit, washing the frame out).
                 atten = cone * exp(-ollin_fog_optical_depth(p, toLight, distPL,
-                                                            scatterBase, falloff));
+                                                            scatterBase, falloff, lift));
                 if (atten <= 1e-4) continue;
                 ollin_apply_light_shaping(L, light, toLight, p, iesProfiles, cookies);
             }
@@ -1733,7 +1804,8 @@ static inline float3 ollin_apply_fog(float3 rgb, float3 worldPos, float2 pixel,
     float t = length(v);
     if (t <= 1e-5) return rgb;
     float3 r = v / t;
-    float T = exp(-ollin_fog_optical_depth(o, r, t, light.fogParams.x, light.fogParams.y));
+    float T = exp(-ollin_fog_optical_depth(o, r, t, light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w));
     float3 inscatter = ollin_fog_inscatter(o, r, t, pixel, light, shadowMap, shadowSamp,
                                            iesProfiles, cookies);
     return rgb * T + light.fogColor.rgb * (1.0 - T) + inscatter;
@@ -1786,7 +1858,8 @@ static inline float3 ollin_apply_aerial(float3 rgb, float3 worldPos, float2 pixe
     float t = length(v);
     if (t <= 1e-5) return rgb;
     float3 r = v / t;
-    float tau = ollin_fog_optical_depth(o, r, t, light.fogParams.x, light.fogParams.y);
+    float tau = ollin_fog_optical_depth(o, r, t, light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w);
     float3 T3, Lin;
     ollin_aerial_split(tau, r, light, T3, Lin);
     float3 inscatter = ollin_fog_inscatter(o, r, t, pixel, light, shadowMap, shadowSamp,
@@ -2861,14 +2934,16 @@ static inline float3 ollin_rt_hit_radiance(OllinRTSurface s1, float3 rayOrigin, 
     if (light.fogColor.w > 1.5) {
         float tHit = length(s1.P - rayOrigin);
         float tau = ollin_fog_optical_depth(rayOrigin, rayDir, tHit,
-                                            light.fogParams.x, light.fogParams.y);
+                                            light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w);
         float3 T3, Lin;
         ollin_aerial_split(tau, rayDir, light, T3, Lin);
         col = col * T3 + Lin * (1.0 - T3);
     } else if (light.fogColor.w > 0.0) {
         float tHit = length(s1.P - rayOrigin);
         float T = exp(-ollin_fog_optical_depth(rayOrigin, rayDir, tHit,
-                                               light.fogParams.x, light.fogParams.y));
+                                               light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w));
         col = col * T + light.fogColor.rgb * (1.0 - T);
     }
     return col;
@@ -4682,14 +4757,16 @@ static inline float4 meshLitColor(float3 base, float alpha, float3 normal,
             // rolloff washes thick film toward pale, which is what a real film
             // under white light does. `iridescenceScale` sets how many orders the
             // field spans; `iridescenceFlow` the swirl's share of the thickness.
-            float cell = max(light.sceneScale, 1e-4) * 0.35 * mat.iridescenceFlowSize;
-            float3 q = worldPos / cell;
+            float cell = mat.flowDrift.w;
+            float3 q = worldPos / cell + mat.flowDrift.xyz;
             float t = mat.iridescencePhase;
             float3 d1 = float3(0.12 * t, -0.30 * t, 0.0);
             float3 d2 = float3(-0.22 * t, -0.50 * t, 0.09 * t);
-            float wa = ollin_fbm(q * 1.2 + d1) * 2.0 - 1.0;
-            float wb = ollin_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
-            float wm = ollin_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
+            // The swirl repeats every 1,280 cells, which its drift is started over by:
+            // 1.2 and 2.3 times that are whole periods of the noise.
+            float wa = ollin_tiled_fbm(q * 1.2 + d1, 128.0) * 2.0 - 1.0;
+            float wb = ollin_tiled_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3), 128.0) * 2.0 - 1.0;
+            float wm = ollin_tiled_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2, 128.0) * 2.0 - 1.0;
             float head = 0.5 - 0.5 * clamp(n.y, -1.0, 1.0);      // 0 top ... 1 bottom
             float d = mat.iridescenceScale
                     * max(0.18 + 1.1 * head * head
@@ -4718,9 +4795,9 @@ static inline float4 meshLitColor(float3 base, float alpha, float3 normal,
     // scaled by the light reaching the surface with a faint floor so it still reads
     // in shadow. Inert when strength is 0.
     if (mat.sparkleColor.a > 0.0) {
-        float cell = max(light.sceneScale, 1e-4) * 0.0022 * mat.sparkleSize;
-        float3 q = worldPos / cell;
-        float3 rnd = hash33(floor(q));
+        float cell = mat.sparkleCells.w;
+        float3 q = worldPos / cell + mat.sparklePart.xyz;
+        float3 rnd = hash33(ollin_wrapped_cell(floor(q) + mat.sparkleCells.xyz, 1048576.0));
         // Round each flake: fade by the distance from its cell's center, so a chip
         // reads as a paillette instead of a cube-cut square (cells the surface
         // slices far from center lose their flake, which varies the sizes). The
@@ -5287,14 +5364,16 @@ static inline float4 meshLitColorMapped(float3 base, float alpha, float3 normal,
             // rolloff washes thick film toward pale, which is what a real film
             // under white light does. `iridescenceScale` sets how many orders the
             // field spans; `iridescenceFlow` the swirl's share of the thickness.
-            float cell = max(light.sceneScale, 1e-4) * 0.35 * mat.iridescenceFlowSize;
-            float3 q = worldPos / cell;
+            float cell = mat.flowDrift.w;
+            float3 q = worldPos / cell + mat.flowDrift.xyz;
             float t = mat.iridescencePhase;
             float3 d1 = float3(0.12 * t, -0.30 * t, 0.0);
             float3 d2 = float3(-0.22 * t, -0.50 * t, 0.09 * t);
-            float wa = ollin_fbm(q * 1.2 + d1) * 2.0 - 1.0;
-            float wb = ollin_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3)) * 2.0 - 1.0;
-            float wm = ollin_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2) * 2.0 - 1.0;
+            // The swirl repeats every 1,280 cells, which its drift is started over by:
+            // 1.2 and 2.3 times that are whole periods of the noise.
+            float wa = ollin_tiled_fbm(q * 1.2 + d1, 128.0) * 2.0 - 1.0;
+            float wb = ollin_tiled_fbm(q * 1.2 + d1 + float3(4.7, 9.1, 2.3), 128.0) * 2.0 - 1.0;
+            float wm = ollin_tiled_fbm(q * 2.3 + d2 + float3(wa, wb, 0.5 * (wa - wb)) * 3.2, 128.0) * 2.0 - 1.0;
             float head = 0.5 - 0.5 * clamp(n.y, -1.0, 1.0);      // 0 top ... 1 bottom
             float d = mat.iridescenceScale
                     * max(0.18 + 1.1 * head * head
@@ -5323,9 +5402,9 @@ static inline float4 meshLitColorMapped(float3 base, float alpha, float3 normal,
     // scaled by the light reaching the surface with a faint floor so it still reads
     // in shadow. Inert when strength is 0.
     if (mat.sparkleColor.a > 0.0) {
-        float cell = max(light.sceneScale, 1e-4) * 0.0022 * mat.sparkleSize;
-        float3 q = worldPos / cell;
-        float3 rnd = hash33(floor(q));
+        float cell = mat.sparkleCells.w;
+        float3 q = worldPos / cell + mat.sparklePart.xyz;
+        float3 rnd = hash33(ollin_wrapped_cell(floor(q) + mat.sparkleCells.xyz, 1048576.0));
         // Round each flake: fade by the distance from its cell's center, so a chip
         // reads as a paillette instead of a cube-cut square (cells the surface
         // slices far from center lose their flake, which varies the sizes). The
@@ -5435,11 +5514,13 @@ vertex MeshOut ollin_mesh_instanced_vertex(uint vid [[vertex_id]],
                                            uint iid [[instance_id]],
                                            const device OllinMeshVertex *verts [[buffer(0)]],
                                            const device OllinMeshInstance *instances [[buffer(4)]],
-                                           constant Uniforms3D &u [[buffer(2)]]) {
+                                           constant Uniforms3D &u [[buffer(2)]],
+                                           constant float4 &placesFrom [[buffer(6)]]) {
     OllinMeshVertex v = verts[vid];
     OllinMeshInstance inst = instances[iid];
-    float4 wp = inst.model * float4(v.position.xyz, 1.0);
-    float3x3 lin = float3x3(inst.model[0].xyz, inst.model[1].xyz, inst.model[2].xyz);
+    float4x4 model = ollin_copy_model(inst, placesFrom);
+    float4 wp = model * float4(v.position.xyz, 1.0);
+    float3x3 lin = float3x3(model[0].xyz, model[1].xyz, model[2].xyz);
     MeshOut out;
     out.worldPos = wp.xyz;
     out.position = u.projection * (u.view * float4(wp.xyz, 1.0));
@@ -5481,9 +5562,10 @@ vertex MeshShadowOut ollin_mesh_instanced_shadow_vertex(uint vid [[vertex_id]],
                                                         uint iid [[instance_id]],
                                                         const device OllinMeshVertex *verts [[buffer(0)]],
                                                         const device OllinMeshInstance *instances [[buffer(4)]],
-                                                        constant float4x4 &lightVP [[buffer(2)]]) {
+                                                        constant float4x4 &lightVP [[buffer(2)]],
+                                                        constant float4 &placesFrom [[buffer(6)]]) {
     MeshShadowOut out;
-    float4 wp = instances[iid].model * float4(verts[vid].position.xyz, 1.0);
+    float4 wp = ollin_copy_model(instances[iid], placesFrom) * float4(verts[vid].position.xyz, 1.0);
     out.position = lightVP * wp;
     return out;
 }
@@ -5533,11 +5615,12 @@ vertex MeshCubeShadowOut ollin_mesh_instanced_point_shadow_vertex(uint vid [[ver
                                                                   const device OllinMeshVertex *verts [[buffer(0)]],
                                                                   const device OllinMeshInstance *instances [[buffer(4)]],
                                                                   constant float4x4 *faceVP [[buffer(2)]],
-                                                                  constant uint &cubeBase [[buffer(3)]]) {
+                                                                  constant uint &cubeBase [[buffer(3)]],
+                                                                  constant float4 &placesFrom [[buffer(6)]]) {
     uint face = iid % 6;
     uint inst = iid / 6;
     MeshCubeShadowOut out;
-    float4 wp = instances[inst].model * float4(verts[vid].position.xyz, 1.0);
+    float4 wp = ollin_copy_model(instances[inst], placesFrom) * float4(verts[vid].position.xyz, 1.0);
     out.worldPos = wp.xyz;
     out.layer = cubeBase + face;
     out.position = faceVP[face] * float4(wp.xyz, 1.0);
@@ -7150,6 +7233,28 @@ static inline float ollin_grid_lines(float2 uv, float2 lineAA, float widthPx) {
 // so the finite plane reads as infinite. Anti-aliased per pixel, so lines stay crisp at any
 // grazing angle. Unlit, alpha-blended, depth-tested but not depth-writing (the scene occludes
 // it; its transparent gaps occlude nothing). Live host chrome: preview only, never exported.
+// Where a level's lines stand from the frame's origin, in its own cells: the origin
+// is handed over as whole base cells and a part of one, so a level of 10^level of
+// them takes the whole ones' remainder exactly, however far out the origin is.
+static inline float2 ollin_grid_phase(constant OllinGridParams &g, float level) {
+    float2 part = g.originPart.xy;
+    if (level < 0.0) return fract(part * round(pow(10.0, -level)));
+    if (level <= 9.0) {
+        uint d = uint(round(pow(10.0, level)));
+        return (float2(g.originCells.xy % d) + part) / float(d);
+    }
+    // Past 10^9 cells a level's lines repeat in the upper digit, and the lower one
+    // is under a ten-millionth of a line apart.
+    float2 lower = (float2(g.originCells.xy) + part) * 1e-9;
+    if (level <= 18.0) {
+        uint d = uint(round(pow(10.0, level - 9.0)));
+        return (float2(g.originCells.zw % d) + lower) / float(d);
+    }
+    // Past 10^18 the count of 10^18 cells (`originPart.zw`) joins in.
+    float s = pow(10.0, level - 18.0);
+    return fract(g.originPart.zw / s + (float2(g.originCells.zw) + lower) / (s * 1e9));
+}
+
 fragment float4 ollin_grid_fragment(MeshOut in [[stage_in]],
                                     constant OllinGridParams &g [[buffer(0)]]) {
     float2 P = in.worldPos.xz;
@@ -7191,15 +7296,16 @@ fragment float4 ollin_grid_fragment(MeshOut in [[stage_in]],
     float widthA = minorW * (1.0 - f);
     float widthB = mix(majorW, minorW, f);
     float widthC = majorW * f;
-    float covA = ollin_grid_lines(P / cellA, uvLength / cellA, widthA);
-    float covB = ollin_grid_lines(P / cellB, uvLength / cellB, widthB);
-    float covC = ollin_grid_lines(P / cellC, uvLength / cellC, widthC);
+    float2 from = g.worldOrigin.xz;
+    float covA = ollin_grid_lines(P / cellA + ollin_grid_phase(g, level), uvLength / cellA, widthA);
+    float covB = ollin_grid_lines(P / cellB + ollin_grid_phase(g, level + 1.0), uvLength / cellB, widthB);
+    float covC = ollin_grid_lines(P / cellC + ollin_grid_phase(g, level + 2.0), uvLength / cellC, widthC);
     float grid = saturate(covA + max(covB, covC));           // one composited grid, one fade
 
     // Crisp colored world axes (X along x at z=0, Z along z at x=0). A single line each (no
     // fract), so the per-axis base derivative is the right pixel measure and there's no aliasing.
-    float xAxisCov = 1.0 - smoothstep(0.5 * g.lineWidthPixels, 0.5 * g.lineWidthPixels + 1.0, abs(P.y) / uvLength.y);
-    float zAxisCov = 1.0 - smoothstep(0.5 * g.lineWidthPixels, 0.5 * g.lineWidthPixels + 1.0, abs(P.x) / uvLength.x);
+    float xAxisCov = 1.0 - smoothstep(0.5 * g.lineWidthPixels, 0.5 * g.lineWidthPixels + 1.0, abs(P.y + from.y) / uvLength.y);
+    float zAxisCov = 1.0 - smoothstep(0.5 * g.lineWidthPixels, 0.5 * g.lineWidthPixels + 1.0, abs(P.x + from.x) / uvLength.x);
 
     // Radial distance fade so the finite plane reads as infinite (no hard edge). One uniform
     // fade over the whole composited grid, so major and minor lines fall off together.
@@ -7846,7 +7952,8 @@ struct TriplanarSurface {
     float3 normal;   // the world-space shading normal (bent when a map is bound)
 };
 
-static inline TriplanarSurface ollin_triplanar_surface(float3 worldPos, float3 rawNormal,
+static inline TriplanarSurface ollin_triplanar_surface(float3 worldPos, float3 phase,
+                                                       float3 rawNormal,
                                                        float tiles, float normalScale,
                                                        texture2d<float> baseTex,
                                                        texture2d<float> normalTex) {
@@ -7859,7 +7966,9 @@ static inline TriplanarSurface ollin_triplanar_surface(float3 worldPos, float3 r
     float3 g = normalize(rawNormal);
     float3 w = ollin_triplanar_weights(g);
     float3 s = sign(g);
-    float3 p = worldPos * tiles;
+    // The picture repeats every whole tile, so the origin brings only its part of
+    // one (`OllinMaterial.triplanarPhase`).
+    float3 p = worldPos * tiles + phase;
     // One frame per axis: u along the frame's `right`, v *down* the image (the
     // top-left texture origin), image-up the direction v decreases. Each frame
     // is right-handed (right x up = facing), which is what lets the normal map
@@ -8016,7 +8125,8 @@ fragment float4 ollin_mesh_maps_fragment(MeshTexturedNMOut in [[stage_in]],
     float4 tex;
     float3 N;
     if (mat.triplanar > 0.0) {
-        TriplanarSurface triSurf = ollin_triplanar_surface(in.worldPos, in.normal, mat.triplanar,
+        TriplanarSurface triSurf = ollin_triplanar_surface(in.worldPos, mat.triplanarPhase.xyz,
+                                                           in.normal, mat.triplanar,
                                                            mat.normalScale, baseColorTex,
                                                            normalMapTex);
         tex = triSurf.color;

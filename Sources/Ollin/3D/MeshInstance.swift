@@ -45,21 +45,21 @@ public struct MeshInstance: Sendable {
                   scale: Vector3(scale, scale, scale), color: color)
     }
 
-    /// The local -> world matrix this placement composes to: T · R · S, the
-    /// turn built through the same axis-angle helper `rotate(_:)` uses, so the
-    /// matrix matches the equivalent `translate`/`rotate`/`scale` call
-    /// sequence exactly.
-    var matrix: simd_float4x4 {
-        var m = Drawer.translation3(position.simd3)
+    /// The local -> world matrix this placement composes to, rounded once from
+    /// `worldMatrix` the way the transform stack is, so it matches the
+    /// equivalent `translate`/`rotate`/`scale` call sequence to the bit.
+    var matrix: simd_float4x4 { simd_float4x4(worldMatrix) }
+
+    /// T · R · S in doubles, the turn built through the same axis-angle helper
+    /// `rotate(_:)` uses.
+    var worldMatrix: simd_double4x4 {
+        var m = Drawer.translation3(position)
         if rotation != .identity {
             let axis = rotation.axis.normalized
             if axis.lengthSquared > 0 {
-                m = m * Drawer.rotation3(Float(rotation.angle), axis: axis.simd3)
+                m = m * Drawer.rotation3(rotation.angle, axis: axis)
             }
         }
-        if scale != Vector3(1, 1, 1) {
-            m = m * Drawer.scaling3(Float(scale.x), Float(scale.y), Float(scale.z))
-        }
-        return m
+        return m * simd_double4x4(diagonal: SIMD4<Double>(scale.x, scale.y, scale.z, 1))
     }
 }

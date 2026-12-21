@@ -478,7 +478,7 @@ public extension Mesh {
     /// meshes can be put where they belong and handed to something that takes
     /// them all at once, [`LineDrawing`](../3D/LineDrawing.md) among them.
     func transformed(by placement: MeshInstance) -> Mesh {
-        transformed(by: placement.matrix)
+        baked(through: placement.worldMatrix)
     }
 
     /// This mesh with a matrix applied to every point of it. Normals go through

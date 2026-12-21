@@ -226,14 +226,12 @@ extension Drawer {
         }
         let paint = perPoint == nil ? vertexPaint(linePaint, anchor: Vector2(Double(viewport.x) / 2,
                                                                              Double(viewport.y) / 2)) : nil
-        let model = modelMatrix
-        let identity = modelIsIdentity
+        let place = placement
         var line: [LinePoint] = []
         line.reserveCapacity(points.count)
         var travelled = 0.0
         for (k, p) in points.enumerated() {
-            let w = identity ? p : model.transforming(p)
-            let world = SIMD3<Double>(w.x, w.y, w.z)
+            let world = place.precisely(p)
             let clip = viewProjection * SIMD4<Double>(world, 1)
             if k > 0 { travelled = travelled + simd_length(world - line[k - 1].world) }
             line.append(LinePoint(world: world, clip: clip, color: perPoint?[k].simd4 ?? .zero,
@@ -250,7 +248,7 @@ extension Drawer {
         let worldWidth = strokeUnitsMode == .world
         let frame = LineFrame(
             viewport: viewport, total: total, worldWidth: worldWidth,
-            widthScale: identity ? 1 : Double(Drawer.averageScale(model)),
+            widthScale: worldIsIdentity ? 1 : Double(Drawer.averageScale(modelMatrix)),
             // Canvas points per world unit at view distance 1, read off the
             // projection's vertical scale (the horizontal one agrees once the
             // aspect is divided out).

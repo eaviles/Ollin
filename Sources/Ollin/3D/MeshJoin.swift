@@ -31,11 +31,12 @@ public extension Mesh {
     /// triangle the other way round as well, so the mirror image faces out and
     /// can be cut, joined, and printed.
     ///
-    /// The arithmetic is the one `drawMesh` runs on a mesh under the
-    /// transform stack, so a placed mesh drawn at the origin renders where
-    /// the original would under the same `translate`/`rotate`/`scale` calls.
+    /// The placement is the one the transform stack composes, worked out in
+    /// doubles, so a placed mesh drawn at the origin renders where the original
+    /// would under the same `translate`/`rotate`/`scale` calls, and a mesh
+    /// placed far from the center keeps its detail.
     func placed(_ placement: MeshInstance) -> Mesh {
-        var out = baked(through: placement.matrix)
+        var out = baked(through: placement.worldMatrix)
         if let tint = placement.color {
             if colors.count == positions.count {
                 out.colors = colors.map { c in
@@ -52,6 +53,14 @@ public extension Mesh {
     /// A copy with the matrix `m` baked into its vertices: positions, normals,
     /// tangents, and which way round each triangle runs. Every call that moves a
     /// whole mesh goes through here.
+    /// The same with the points placed in doubles, so a mesh moved far from the
+    /// center keeps its digits.
+    internal func baked(through m: simd_double4x4) -> Mesh {
+        var out = baked(through: simd_float4x4(m))
+        out.positions = positions.map { m.transforming($0) }
+        return out
+    }
+
     internal func baked(through m: simd_float4x4) -> Mesh {
         let nm = m.normalMatrix
         let lin = simd_float3x3(SIMD3<Float>(m.columns.0.x, m.columns.0.y, m.columns.0.z),

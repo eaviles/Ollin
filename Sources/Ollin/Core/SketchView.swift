@@ -1551,12 +1551,14 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
                 zAxisColor: SIMD4<Float>(0.30, 0.50, 0.85, 0.85),   // blue Z axis
                 cellSize: 1.0,                                       // base division = 1 world unit; shader picks the LOD
                 lineWidthPixels: 1.0,
-                fadeStart: Float(fadeStart), fadeEnd: Float(fadeEnd))
+                fadeStart: Float(fadeStart), fadeEnd: Float(fadeEnd), worldOrigin: .zero,
+                originCells: .zero, originPart: .zero)
             // The grid composites straight over the frame; reset blend in case the sketch
             // left a non-normal mode at the end of its draw.
             sketch.withState {
                 sketch.blendMode(.normal)
-                sketch.drawer.drawGroundGrid(params, center: cam.target, halfExtent: fadeEnd * 1.15)
+                sketch.drawer.drawGroundGrid(params, eye: cam.target + cam.basis.back * eyeDist,
+                                             center: cam.target, halfExtent: fadeEnd * 1.15)
             }
         }
 

@@ -836,7 +836,7 @@ open class Sketch {
     /// Empty when no camera is set.
     public func cameraParams() -> ComputeParams {
         var params = ComputeParams()
-        if let camera = drawer.camera3D {
+        if let camera = drawer.sketchCamera {
             let surface = surfaceSize
             params.append(camera: camera, aspect: surface.y > 0 ? surface.x / surface.y : 1)
         }
@@ -953,7 +953,7 @@ open class Sketch {
     /// each spray: a second call with the same one draws nothing. Composite the
     /// result with `drawImage(spray.developed(exposure: 1).image, 0, 0)`.
     public func drawLineSpray(_ spray: LineSpray) {
-        guard let camera = drawer.camera3D else {
+        guard let camera = drawer.sketchCamera else {
             drawer.noteOnce("drawLineSpray scatters its points through the 3D camera, and this frame has none yet; set one with camera(_:) before drawing the spray.")
             return
         }
@@ -1226,7 +1226,7 @@ open class Sketch {
     /// an interactive rig (`cameraShowcase`) owns the pose. `nil` in a 2D frame.
     /// Inside a layer's block (`withTarget`) it is the camera the layer is drawn
     /// with: the layer's own when the block has set one, else the canvas's.
-    public var activeCamera: Camera3D? { drawer.camera3D }
+    public var activeCamera: Camera3D? { drawer.sketchCamera }
 
     /// A perspective 3D camera looking from `eye` at `target` (sugar over `camera`);
     /// `fieldOfView` is the vertical angle in radians.
@@ -2870,12 +2870,14 @@ open class Sketch {
     public func lineDrawing(of meshes: [Mesh], creaseAngle: Double = .pi / 6,
                             spacing: Double = 2) -> LineDrawing {
         let surface = drawer.surfaceSize(canvas: Vector2(width, height))
-        guard let camera = activeCamera, surface.x > 0, surface.y > 0 else {
+        // The camera and the meshes as the renderer places them: the drawing is on
+        // the canvas, so the point both are measured from drops out.
+        guard let camera = drawer.camera3D, surface.x > 0, surface.y > 0 else {
             return LineDrawing(of: [], camera: Camera3D(eye: .zero, target: Vector3(0, 0, -1)),
                                size: Vector2(1, 1))
         }
-        let placed = drawer.modelMatrix == matrix_identity_float4x4
-            ? meshes : meshes.map { $0.transformed(by: drawer.modelMatrix) }
+        let measured = drawer.worldModel.measured(from: drawer.worldOrigin)
+        let placed = measured == matrix_identity_double4x4 ? meshes : meshes.map { $0.baked(through: measured) }
         return LineDrawing(of: placed, camera: camera, size: surface,
                            creaseAngle: creaseAngle, spacing: spacing)
     }

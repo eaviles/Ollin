@@ -429,22 +429,8 @@ extension GeometryBatch {
 
 /// `box` through `m` (the box around its eight moved corners), unioned onto
 /// `bounds` where there is one.
-func unionWorldBounds(_ bounds: Box3?, _ box: Box3, through m: simd_float4x4?) -> Box3 {
-    var lo = Vector3(.infinity, .infinity, .infinity), hi = -lo
-    for i in 0 ..< 8 {
-        let c = Vector3(i & 1 == 0 ? box.min.x : box.max.x,
-                        i & 2 == 0 ? box.min.y : box.max.y,
-                        i & 4 == 0 ? box.min.z : box.max.z)
-        let p: Vector3
-        if let m {
-            let w = m * SIMD4<Float>(Float(c.x), Float(c.y), Float(c.z), 1)
-            p = Vector3(Double(w.x), Double(w.y), Double(w.z))
-        } else {
-            p = c
-        }
-        lo = Vector3(Swift.min(lo.x, p.x), Swift.min(lo.y, p.y), Swift.min(lo.z, p.z))
-        hi = Vector3(Swift.max(hi.x, p.x), Swift.max(hi.y, p.y), Swift.max(hi.z, p.z))
-    }
+func unionWorldBounds(_ bounds: Box3?, _ box: Box3) -> Box3 {
+    let lo = box.min, hi = box.max
     guard let bounds else { return Box3(min: lo, max: hi) }
     return Box3(min: Vector3(Swift.min(bounds.min.x, lo.x), Swift.min(bounds.min.y, lo.y),
                              Swift.min(bounds.min.z, lo.z)),
@@ -666,7 +652,7 @@ final class Drawer {
     /// drawn under a changed CTM lands in the group's field space.
     var combineStack: [CombineFrame] = []
     var combineGroupTransform: matrix_float3x3?
-    var combineGroupModel: matrix_float4x4?
+    var combineGroupModel: simd_double4x4?
     var warnedNonCombinable = false
     var warnedMeshInCombine = false
     var warnedSculptVerbOutside = false
@@ -735,11 +721,38 @@ final class Drawer {
     /// like the geometry — set with `camera`/`perspective`/`ortho`, reset each
     /// frame. When set, the renderer allocates a depth buffer and draws 3D geometry
     /// through it; a 2D-only frame leaves it `nil` and is untouched.
-    private(set) var camera3D: Camera3D? {
-        didSet { projector = nil }
+    ///
+    /// Measured from `worldOrigin`, like every place the renderer reads. The camera
+    /// in the sketch's own world is `sketchCamera`, and this one follows it.
+    private(set) var camera3D: Camera3D?
+
+    /// The camera in effect as the sketch set it (repaired, `Camera3D.drawable`),
+    /// in the sketch's own world: what answers the sketch's questions.
+    private(set) var sketchCamera: Camera3D? {
+        didSet {
+            projector = nil
+            camera3D = sketchCamera?.measured(from: worldOrigin)
+        }
     }
 
-    /// `camera3D` worked out for the viewport it was last asked about, so a sketch
+    /// The point this frame's 3D is measured from on its way to the GPU, worked
+    /// out from the first camera the frame sets (`worldOrigin(for:)`) and kept to
+    /// the frame's end. The world's center until then, and for a scene near it.
+    private(set) var worldOrigin = Vector3.zero
+    private var hasWorldOrigin = false
+
+    /// Settle the frame's origin when its first camera arrives. Nothing 3D is
+    /// drawn before that, so there is only the transform to work out again. A
+    /// spatial export writes the sketch's own world and never moves it.
+    private func settleWorldOrigin(for camera: Camera3D) {
+        guard !hasWorldOrigin else { return }
+        hasWorldOrigin = true
+        guard spatialRecorder == nil else { return }
+        worldOrigin = Drawer.worldOrigin(for: camera)
+        if worldOrigin != .zero { setWorldModel(worldModel, isIdentity: worldIsIdentity) }
+    }
+
+    /// `sketchCamera` worked out for the viewport it was last asked about, so a sketch
     /// that places ten thousand labels pays for the camera's arithmetic once.
     private var projector: CameraProjector?
 
@@ -747,7 +760,7 @@ final class Drawer {
     /// `nil` without a camera or a size.
     func cameraProjector(for size: Vector2) -> CameraProjector? {
         if let projector, projector.size == size { return projector }
-        guard let camera = camera3D else { return nil }
+        guard let camera = sketchCamera else { return nil }
         projector = CameraProjector(camera, size: size)
         return projector
     }
@@ -755,7 +768,8 @@ final class Drawer {
     /// The camera each layer set for itself this frame, by the layer's identity.
     /// A camera set inside a `withTarget` block belongs to that layer: its pass
     /// draws through it, and the canvas keeps its own. A layer that set none is
-    /// drawn through the canvas's. Per-frame, like `camera3D`.
+    /// drawn through the canvas's. Per-frame, and in the sketch's own world, like
+    /// `sketchCamera`.
     private(set) var layerCameras: [ObjectIdentifier: Camera3D] = [:]
 
     /// The first layer to set a camera this frame. A frame whose canvas set none
@@ -769,10 +783,10 @@ final class Drawer {
     /// set while recording inside a layer's block is still the layer's.
     private var layerCameraScopes: [(target: RenderTarget, outer: Camera3D?)] = []
 
-    /// The canvas's camera, whatever layer block is open.
-    var canvasCamera3D: Camera3D? {
+    /// The canvas's camera as the sketch set it, whatever layer block is open.
+    var canvasSketchCamera: Camera3D? {
         if let outermost = layerCameraScopes.first { return outermost.outer }
-        return camera3D
+        return sketchCamera
     }
 
     /// The size, in points, of the surface drawing lands on right now: the
@@ -786,7 +800,9 @@ final class Drawer {
     /// frame, else the canvas's. Read between frames (by the renderer), when no
     /// layer block is open and `camera3D` is the canvas's.
     func camera(for target: RenderTarget?) -> Camera3D? {
-        if let target, let own = layerCameras[ObjectIdentifier(target)] { return own }
+        if let target, let own = layerCameras[ObjectIdentifier(target)] {
+            return own.measured(from: worldOrigin)
+        }
         return camera3D
     }
 
@@ -799,13 +815,13 @@ final class Drawer {
     func withPassCamera<T>(for target: RenderTarget?, _ body: () throws -> T) rethrows -> T {
         guard let target, !layerCameras.isEmpty,
               let own = layerCameras[ObjectIdentifier(target)] else { return try body() }
-        let canvas = camera3D
-        camera3D = own
+        let canvas = sketchCamera
         // The one answer that stays the frame's: the shadow maps were rendered
         // once, around the frame's camera, before any pass was drawn.
-        shadowFitCamera = own == canvas ? nil : canvas
+        shadowFitCamera = own == canvas ? nil : camera3D
+        sketchCamera = own
         defer {
-            camera3D = canvas
+            sketchCamera = canvas
             shadowFitCamera = nil
         }
         return try body()
@@ -835,7 +851,12 @@ final class Drawer {
     /// `draw()` on every path, so exported frame k sees frame k-1's camera exactly
     /// like the live window does. `nil` before the first frame that draws a camera;
     /// with no previous camera nothing has moved yet, so there is nothing to blur.
-    private(set) var previousCamera3D: Camera3D?
+    /// Kept in the sketch's own world, since each frame has an origin of its own.
+    private(set) var previousSketchCamera: Camera3D?
+
+    /// Last frame's camera measured from this frame's origin, which is how the
+    /// renderer compares the two.
+    var previousCamera3D: Camera3D? { previousSketchCamera?.measured(from: worldOrigin) }
 
     /// One declared mover's mesh range this frame (`withMotion`): the vertices
     /// `[start, start + count)` of `meshVertices`, plus the transform that takes
@@ -918,7 +939,10 @@ final class Drawer {
     /// under the same keys as `moverHistory` and pruned the same way. A frame
     /// whose copy count differs from the one before keeps no motion: the copies
     /// cannot be matched, so the list starts over.
-    private var instancedMoverHistory: [MoverKey: (models: [simd_float4x4], frame: UInt64)] = [:]
+    /// The placements are measured from the origin of the frame that drew them, and
+    /// place the mesh's points as kept from that frame's anchor (`anchor(of:)`).
+    private var instancedMoverHistory: [MoverKey: (models: [simd_float4x4], origin: Vector3, anchor: Vector3,
+                                                   frame: UInt64)] = [:]
 
     /// Whether this frame declared any mover the velocity pass draws.
     var hasMovers: Bool { !moverRanges.isEmpty || !instancedMoverRanges.isEmpty }
@@ -927,7 +951,8 @@ final class Drawer {
     /// across frames (it *is* the cross-frame memory); entries not refreshed for
     /// a frame are pruned in `beginFrame`, so a mover that skips a frame starts
     /// over rather than computing a two-frame delta as if it were one.
-    private var moverHistory: [MoverKey: (matrix: simd_float4x4, frame: UInt64)] = [:]
+    /// The matrices are the sketch's own, in doubles.
+    private var moverHistory: [MoverKey: (matrix: simd_double4x4, frame: UInt64)] = [:]
 
     /// The recording frame index the mover history keys against, advanced once
     /// per `beginFrame` (so a frame-grab re-render, which re-encodes without
@@ -1069,7 +1094,27 @@ final class Drawer {
     /// decal composites over an earlier one), capped at `OLLIN_MAX_DECALS`.
     /// Per-frame state like `lights`; the encode routes every solid/textured
     /// mesh batch through the surface-mapped pipeline while any are placed.
-    private(set) var placedDecals: [OllinDecal] = []
+    private(set) var placedDecals: [PlacedDecal] = []
+
+    /// One placement: the decal's box, and where it stands in the sketch's own
+    /// world. A placement can come before the frame's camera, so it is measured
+    /// from the frame's origin when the list is packed.
+    struct PlacedDecal {
+        var position: Vector3
+        /// The box's three axes, each divided by the box's size along it.
+        var axes: (Vector3, Vector3, Vector3)
+        var box: OllinDecal
+
+        func gpu(from origin: Vector3) -> OllinDecal {
+            let place = position - origin
+            func row(_ a: Vector3) -> SIMD4<Float> { SIMD4<Float>(a.simd3, Float(-a.dot(place))) }
+            var decal = box
+            decal.row0 = row(axes.0)
+            decal.row1 = row(axes.1)
+            decal.row2 = row(axes.2)
+            return decal
+        }
+    }
 
     /// The distinct decal images the frame's placements reference, in layer
     /// order (a placement's `params.x` indexes this list); the renderer bakes
@@ -1457,9 +1502,14 @@ final class Drawer {
 
     /// The same for one set's own lamps.
     func resolvedLights(_ set: [Light]) -> [Light] {
-        set.contains { $0.frame == .camera }
-            ? set.map { $0.resolved(in: camera3D) }
-            : set
+        let isFar = worldOrigin != .zero
+        guard isFar || set.contains(where: { $0.frame == .camera }) else { return set }
+        return set.map { light in
+            // A light given in camera space is placed by the camera, which is
+            // measured from the origin already.
+            if light.frame == .camera { return light.resolved(in: camera3D) }
+            return isFar ? light.measured(from: worldOrigin) : light
+        }
     }
 
     /// Whether a depth scene (`drawDepthScene`) was recorded this frame. Like an
@@ -1840,6 +1890,9 @@ final class Drawer {
     /// 3D fields, particles, layers, clipping, `background`) consult it and skip
     /// with a one-time note instead of corrupting the recording's run structure.
     private(set) var isRecordingBatch = false
+    /// The point the recording under way measures its places from, set by the
+    /// first place it keeps (`anchor(near:)`).
+    private(set) var recordingAnchor: Vector3?
 
     /// One-time notes for content skipped inside `makeBatch { }`, keyed by message
     /// so each prints once per drawer.
@@ -1944,6 +1997,7 @@ final class Drawer {
         currentBatchFillMedium = nil
         currentBatchCoat = nil
         isRecordingBatch = true
+        recordingAnchor = nil
         pushState()
         transform = matrix_identity_float3x3
         transformIsIdentity = true
@@ -1951,12 +2005,14 @@ final class Drawer {
         body()
         popState()
         isRecordingBatch = false
+        let anchor = recordingAnchor ?? .zero
+        recordingAnchor = nil
 
         let recorded = Batch(vertices: vertices, sdfInstances: sdfInstances,
                              imageVertices: imageVertices, glyphVertices: glyphVertices,
                              points: points, sdfGroups: sdfGroups, sdfNodes: sdfNodes,
                              gradientRows: gradientRows, innerBatches: batches,
-                             webSources: webSources)
+                             webSources: webSources, anchor: anchor)
         vertices = savedVertices
         sdfInstances = savedSDF
         imageVertices = savedImage
@@ -2388,16 +2444,47 @@ final class Drawer {
         }
     }
 
+    /// A place along one axis in whole cells of `base`, the way the grid's shader
+    /// reads it: the count below 10^18 as two digits of 10^9 in 32-bit integers
+    /// (never a float), how many 10^18 there are above them, and the part of a
+    /// cell left over; zero for a place that is not a number. The count is exact
+    /// while the cells number under 2^53 (at any place a double holds when the base
+    /// is a power of two), and the coarsest levels, which read the count of 10^18
+    /// as a float, keep their phase to a hundredth of a cell out to 10^24 cells.
+    static func gridCells(of v: Double, base: Double) -> (low: UInt32, high: UInt32, top: Float, part: Float) {
+        let c = v / base
+        guard c.isFinite else { return (0, 0, 0, 0) }
+        let whole = c.rounded(.down)
+        // The remainder below 10^18 and its lower digit, each exact and signed as
+        // the place is; joined as a 64-bit integer, a place below the center is
+        // taken from 0 there, where 10^18 less a few is no double.
+        let r = fmod(whole, 1e18), low = fmod(r, 1e9)
+        var below = Int64((r - low) / 1e9) * 1_000_000_000 + Int64(low)
+        var top = ((whole - r) / 1e18).rounded()
+        if below < 0 { below += 1_000_000_000_000_000_000; top -= 1 }
+        return (UInt32(below % 1_000_000_000), UInt32(below / 1_000_000_000), Float(top), Float(c - whole))
+    }
+
     /// Draw the live ground-grid overlay: one large y=0 quad (centered at `center`'s XZ,
     /// half-width `halfExtent`) routed to the grid pipeline, which computes the
     /// anti-aliased reference grid per pixel from the world XZ. Host chrome the runner
     /// injects after the sketch's `draw()` (live preview only, never an export), so it
     /// opens its own grid batch and reads nothing from the current fill/material.
-    func drawGroundGrid(_ params: OllinGridParams, center: Vector3, halfExtent: Double) {
+    func drawGroundGrid(_ params: OllinGridParams, eye: Vector3, center: Vector3, halfExtent: Double) {
+        // The camera's place and the lines' are measured like every other, the eye
+        // taken in doubles (`params.cameraPos` is not read).
+        var params = params
+        params.worldOrigin = originOnGPU
+        params.cameraPos = SIMD4<Float>((eye - worldOrigin).simd3, 0)
+        let base = Double(max(params.cellSize, 1e-4))
+        let x = Drawer.gridCells(of: worldOrigin.x, base: base), z = Drawer.gridCells(of: worldOrigin.z, base: base)
+        params.originCells = SIMD4<UInt32>(x.low, z.low, x.high, z.high)
+        params.originPart = SIMD4<Float>(x.part, z.part, x.top, z.top)
         beginMeshBatch(material: nil, finish: OllinMaterial(), grid: true, gridParams: params)
-        let cx = Float(center.x), cz = Float(center.z), h = Float(halfExtent)
-        let corners = [SIMD3<Float>(cx - h, 0, cz - h), SIMD3<Float>(cx + h, 0, cz - h),
-                       SIMD3<Float>(cx + h, 0, cz + h), SIMD3<Float>(cx - h, 0, cz + h)]
+        let cx = Float(center.x - worldOrigin.x), cz = Float(center.z - worldOrigin.z)
+        let h = Float(halfExtent), y = Float(-worldOrigin.y)
+        let corners = [SIMD3<Float>(cx - h, y, cz - h), SIMD3<Float>(cx + h, y, cz - h),
+                       SIMD3<Float>(cx + h, y, cz + h), SIMD3<Float>(cx - h, y, cz + h)]
         meshVertices.reserveCapacity(meshVertices.count + 6)
         for k in [0, 1, 2, 0, 2, 3] {
             var v = OllinMeshVertex()
@@ -2477,9 +2564,9 @@ final class Drawer {
         // when the layer has set one this frame, else the canvas's, and whatever
         // the block sets is the layer's. The camera in force outside comes back
         // when the block closes.
-        let canvasCamera = canvasCamera3D
-        layerCameraScopes.append((target, camera3D))
-        camera3D = layerCameras[ObjectIdentifier(target)] ?? canvasCamera
+        let canvasCamera = canvasSketchCamera
+        layerCameraScopes.append((target, sketchCamera))
+        sketchCamera = layerCameras[ObjectIdentifier(target)] ?? canvasCamera
         currentKind = nil    // force the first draw inside the target into a fresh batch
         recomputeClipLevel() // clipping is per surface: the layer starts unclipped
         // A vector export holds the block's drawing aside as the layer's own:
@@ -2500,7 +2587,7 @@ final class Drawer {
         // A layer drawn into from inside its own block (or from a block inside
         // that) has one camera, and the enclosing block reads the one it has now.
         let outer = layerCameraScopes.removeLast().outer
-        camera3D = layerCameraScopes.last.flatMap { layerCameras[ObjectIdentifier($0.target)] } ?? outer
+        sketchCamera = layerCameraScopes.last.flatMap { layerCameras[ObjectIdentifier($0.target)] } ?? outer
         currentKind = nil    // and force the next main draw into a fresh, untagged batch
         recomputeClipLevel() // back on the enclosing surface's clip level
     }
@@ -3075,12 +3162,29 @@ final class Drawer {
     /// frame. It composes *inside* the camera: a point reaches clip space as
     /// `projection · view · model · p`. Kept separate from the 2D affine so the 2D
     /// path stays byte-identical — a 2D-only sketch never touches it.
-    var modelMatrix = matrix_identity_float4x4
+    ///
+    /// This is the one the renderer reads: `worldModel` measured from `worldOrigin`,
+    /// in the single precision the GPU takes.
+    private(set) var modelMatrix = matrix_identity_float4x4
 
     /// Tracks whether `modelMatrix` is still the identity, so `drawPointCloud` can
-    /// skip the per-point matrix multiply when no 3D transform is active (every
-    /// existing 3D sketch, so their geometry stays byte-identical).
+    /// skip the per-point matrix multiply when no 3D transform is active and the
+    /// frame is measured from the world's center.
     private(set) var modelIsIdentity = true
+
+    /// The 3D model matrix in the sketch's own world, in doubles. The 3D transform
+    /// calls compose onto this one, so a place far from the center keeps its digits
+    /// until it is measured from `worldOrigin`.
+    private(set) var worldModel = matrix_identity_double4x4
+    private(set) var worldIsIdentity = true
+
+    /// Put `matrix` in force as the 3D transform.
+    func setWorldModel(_ matrix: simd_double4x4, isIdentity: Bool = false) {
+        worldModel = matrix
+        worldIsIdentity = isIdentity
+        modelIsIdentity = isIdentity && worldOrigin == .zero
+        modelMatrix = simd_float4x4(worldOrigin == .zero ? matrix : matrix.measured(from: worldOrigin))
+    }
 
     /// Saved (transform + style) snapshots for `pushState()`/`popState()` / `withState`.
     private var stateStack: [SavedState] = []
@@ -3088,8 +3192,13 @@ final class Drawer {
     private struct SavedState {
         var transform: matrix_float3x3
         var transformIsIdentity: Bool
-        var modelMatrix: matrix_float4x4
+        var worldModel: simd_double4x4
+        var worldIsIdentity: Bool
+        /// The single-precision model as it was measured, and from where, so a pop in
+        /// the same frame restores it without measuring again.
+        var modelMatrix: simd_float4x4
         var modelIsIdentity: Bool
+        var measuredFrom: Vector3
         var fillPaint: Paint?
         var strokePaint: Paint?
         var strokeSet: Bool
@@ -3629,7 +3738,8 @@ final class Drawer {
     /// frame reads the one that draws.
     func camera(_ camera: Camera3D) {
         let camera = camera.drawable
-        camera3D = camera
+        settleWorldOrigin(for: camera)
+        sketchCamera = camera
         if let layer = layerCameraScopes.last?.target {
             layerCameras[ObjectIdentifier(layer)] = camera
             if firstLayerWithCamera == nil { firstLayerWithCamera = ObjectIdentifier(layer) }
@@ -3657,10 +3767,13 @@ final class Drawer {
     /// `layers` re-aims the layers that look through cameras of their own
     /// (`layerViews`), each to its own eye: a layer is a second view of the
     /// world, and a view has two eyes like the canvas's.
+    ///
+    /// Every camera here is in the sketch's own world. The frame keeps the origin
+    /// its drawing was measured from, whichever eye looks at it.
     func aimStereoEye(_ camera: Camera3D?, previous: Camera3D?,
                       layers: [ObjectIdentifier: Camera3D] = [:]) {
-        camera3D = camera
-        previousCamera3D = previous
+        sketchCamera = camera
+        previousSketchCamera = previous
         for (layer, eye) in layers where layerCameras[layer] != nil { layerCameras[layer] = eye }
     }
 
@@ -3751,10 +3864,6 @@ final class Drawer {
             up = up * c - right * s
             right = spun
         }
-        func row(_ a: Vector3, _ size: Double) -> SIMD4<Float> {
-            SIMD4<Float>(Float(a.x / size), Float(a.y / size), Float(a.z / size),
-                         Float(-(a.x * position.x + a.y * position.y + a.z * position.z) / size))
-        }
         let layer: Int
         if let found = usedDecals.firstIndex(of: decal) {
             layer = found
@@ -3763,12 +3872,10 @@ final class Drawer {
             layer = usedDecals.count - 1
         }
         var gpu = OllinDecal()
-        gpu.row0 = row(right, width)
-        gpu.row1 = row(up, h)
-        gpu.row2 = row(axis, dp)
         gpu.axis = SIMD4<Float>(Float(axis.x), Float(axis.y), Float(axis.z), 0)
         gpu.params = SIMD4<Float>(Float(layer), 0, 0, Float(min(opacity, 1)))
-        placedDecals.append(gpu)
+        placedDecals.append(PlacedDecal(position: position,
+                                        axes: (right / width, up / h, axis / dp), box: gpu))
     }
 
     /// The frame's decal list packed for fragment buffer 2 (`OllinDecals`):
@@ -3779,7 +3886,7 @@ final class Drawer {
         u.count = Int32(n)
         withUnsafeMutableBytes(of: &u.decals) { raw in
             let buf = raw.bindMemory(to: OllinDecal.self)
-            for i in 0..<n { buf[i] = placedDecals[i] }
+            for i in 0..<n { buf[i] = placedDecals[i].gpu(from: worldOrigin) }
         }
         return u
     }
@@ -3865,7 +3972,9 @@ final class Drawer {
     /// `camera` took, the picture filling the camera's whole view (see
     /// `PicturePaint.toPicture`).
     static func pictureMatrix(of camera: Camera3D, aspect: Double) -> simd_double4x4 {
-        let vp = camera.viewProjectionMatrix(aspect: aspect)
+        // Worked out from the camera's own place, so a camera far from the center
+        // paints as finely as one beside it.
+        let vp = camera.measured(from: camera.eye).viewProjectionMatrix(aspect: aspect)
         func row(_ i: Int) -> SIMD4<Double> {
             SIMD4<Double>(Double(vp.columns.0[i]), Double(vp.columns.1[i]),
                           Double(vp.columns.2[i]), Double(vp.columns.3[i]))
@@ -3874,6 +3983,7 @@ final class Drawer {
         // Both are taken before the divide, so the distance stays a factor.
         let x = row(0), y = row(1), w = row(3)
         return simd_double4x4(rows: [(x + w) * 0.5, (w - y) * 0.5, SIMD4<Double>(repeating: 0), w])
+            * Drawer.translation3(-camera.eye)
     }
 
     /// A single-precision matrix in doubles, entry for entry.
@@ -3896,7 +4006,7 @@ final class Drawer {
             image: image,
             toPicture: Drawer.pictureMatrix(of: camera,
                                             aspect: Double(image.width) / Double(image.height)),
-            restModel: Drawer.doubled(modelMatrix))
+            restModel: worldModel)
         currentOccluding = false
         pushState()
         body()
@@ -3911,7 +4021,7 @@ final class Drawer {
         guard image.width > 0, image.height > 0 else { return body() }
         let saved = (currentPicturePaint, currentOccluding)
         currentPicturePaint = PicturePaint(image: image, toPicture: nil,
-                                           restModel: Drawer.doubled(modelMatrix))
+                                           restModel: worldModel)
         currentOccluding = false
         pushState()
         body()
@@ -3950,12 +4060,12 @@ final class Drawer {
         // of itself: that is what a mask or a label is, and where the paint is
         // clear a closed shape shows its inside.
         ensureFlatMeshBatch(picture: paint?.image, closed: !ownCoordinates && mesh.isClosed ?? true)
-        let m = modelMatrix
-        let nm = modelIsIdentity ? matrix_identity_float3x3 : m.normalMatrix
+        let place = placement
+        let nm = worldIsIdentity ? matrix_identity_float3x3 : modelMatrix.normalMatrix
         if !batches.isEmpty {
             let last = batches.count - 1
-            batches[last].worldBounds = unionWorldBounds(batches[last].worldBounds, mesh.bounds,
-                                                         through: modelIsIdentity ? nil : m)
+            batches[last].worldBounds = unionWorldBounds(batches[last].worldBounds,
+                                                         place.bounds(of: mesh.bounds))
         }
         // The fill tints a painted mesh. It rides in the tangent's four half
         // floats, since the color's slot holds the place in the picture.
@@ -3972,8 +4082,7 @@ final class Drawer {
             var v = OllinMeshVertex()
             // Roughness 1 and metalness 0 in the spare slots, the lit path's
             // reading of a plain surface, for a pass that reads them.
-            let wp = m * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
-            v.position = SIMD4<Float>(wp.x, wp.y, wp.z, 1)
+            v.position = place(p)
             let wn = nm.normal(SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
             v.normal = SIMD4<Float>(wn.x, wn.y, wn.z, 0)
             if let paint {
@@ -4040,8 +4149,8 @@ final class Drawer {
 
         currentTarget?.needsDepth = true
         ensureFlatMeshBatch(picture: image, closed: false)
-        let m = modelMatrix
-        var facing = m * SIMD4<Float>(Float(normal.x), Float(normal.y), Float(normal.z), 0)
+        let place = placement
+        var facing = modelMatrix * SIMD4<Float>(Float(normal.x), Float(normal.y), Float(normal.z), 0)
         let length = simd_length(SIMD3<Float>(facing.x, facing.y, facing.z))
         if length > 0 { facing /= length }
         let tintColor = (self.tintColor ?? .white).simd4
@@ -4051,8 +4160,8 @@ final class Drawer {
         for index in [0, 1, 2, 0, 2, 3] {
             let p = corners[index]
             var v = OllinMeshVertex()
-            let wp = m * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
-            v.position = SIMD4<Float>(wp.x, wp.y, wp.z, 1)
+            let wp = place(p)
+            v.position = wp
             v.normal = SIMD4<Float>(-facing.x, -facing.y, -facing.z, 0)
             let q = weights[index]
             v.color = SIMD4<Float>(Float(uvs[index].x * q), Float(uvs[index].y * q), 0, Float(q))
@@ -4068,7 +4177,7 @@ final class Drawer {
             }
             let last = batches.count - 1
             batches[last].worldBounds = unionWorldBounds(batches[last].worldBounds,
-                                                         Box3(min: lo, max: hi), through: nil)
+                                                         Box3(min: lo, max: hi))
         }
     }
 
@@ -4443,6 +4552,14 @@ final class Drawer {
     /// lights and ambient.
     func makeLighting() -> OllinLighting { makeLighting(set: 0) }
 
+    /// The frame origin's height as a fog's shader takes it: inside the exponent,
+    /// `falloff` times the height, so the density at height 0 the sketch named is
+    /// never multiplied down to nothing by a high origin (`fogParams2.w`).
+    private func fogLift(falloff: Double) -> Float {
+        guard worldOrigin.y != 0, falloff > 1e-5 else { return 0 }
+        return Float(falloff * worldOrigin.y)
+    }
+
     /// How far the light in the air is marched behind everything drawn, for a
     /// perspective with no far plane: as far as a camera whose far plane stood where
     /// its depth counts to (`Camera3D.measuredFar`). 0 = to the far plane, which is
@@ -4462,6 +4579,7 @@ final class Drawer {
         let state = lightState(forSet: set)
         var u = OllinLighting()
         u.shadowLight = -1   // no shadows unless a caster is found below
+        u.worldOrigin = originOnGPU
         if let eye = camera3D?.eye {
             u.cameraPosition = SIMD4<Float>(Float(eye.x), Float(eye.y), Float(eye.z), tracedPixelCone)
         }
@@ -4486,7 +4604,7 @@ final class Drawer {
             u.fogColor = SIMD4<Float>(0, 0, 0, 2)
             u.fogParams = SIMD4<Float>(Float(density), Float(fogHeightFalloff),
                                        Float(volumetricAmount), Float(volumetricAnisotropy))
-            u.fogParams2 = SIMD4<Float>(0, airReach, 0, 0)
+            u.fogParams2 = SIMD4<Float>(0, airReach, 0, fogLift(falloff: fogHeightFalloff))
             u.aerialSun = SIMD4<Float>(Float(sun.x), Float(sun.y), Float(sun.z),
                                        Float(Drawer.aerialMieAnisotropy))
             let tint = aerialAirLight(toward: sun)
@@ -4510,7 +4628,7 @@ final class Drawer {
             // x (the march's step budget) stays 0 here: the renderer owns the
             // quality-to-budget mapping and fills it at encode time. y ends the air
             // backdrop's march where a camera has no far plane to end it.
-            u.fogParams2 = SIMD4<Float>(0, airReach, 0, 0)
+            u.fogParams2 = SIMD4<Float>(0, airReach, 0, fogLift(falloff: falloff))
         }
         let ambient: Color
         switch state.mode {
@@ -4539,7 +4657,7 @@ final class Drawer {
         // renderer sets `rtReflections` itself (it owns the hardware check); this is inert
         // until then, so it's harmless to always pack.
         if let camera = camera3D {
-            let radius = max(Float(simd_distance(camera.eye.simd3, camera.target.simd3)), 1)
+            let radius = Drawer.framingScale(of: camera)
             u.rtReflectionBias = radius * 0.0015
             // The same framing proxy sizes the sparkle finish's flake cells, so the
             // default flake size reads alike at any scene scale.
@@ -4980,16 +5098,14 @@ final class Drawer {
         // same way into triangle vertices), so the splat shader stays untouched. When
         // no 3D transform is active this is the original world-space copy, byte for
         // byte. Splat sizes are world units, so a scaling transform grows them too.
-        let m = modelMatrix
-        let sizeScale = modelIsIdentity ? 1 : Drawer.averageScale(m)
+        if isRecordingBatch, recordingAnchor == nil, let first = cloud.points.first {
+            recordingAnchor = Drawer.anchor(near: worldIsIdentity ? first.position : worldModel.transforming(first.position))
+        }
+        let place = placement
+        let sizeScale = worldIsIdentity ? 1 : Drawer.averageScale(modelMatrix)
         for p in cloud.points {
             var op = OllinPoint()
-            if modelIsIdentity {
-                op.position = SIMD4<Float>(Float(p.position.x), Float(p.position.y), Float(p.position.z), 1)
-            } else {
-                let w = m * SIMD4<Float>(Float(p.position.x), Float(p.position.y), Float(p.position.z), 1)
-                op.position = SIMD4<Float>(w.x, w.y, w.z, 1)
-            }
+            op.position = place(p.position)
             op.color = p.color.simd4
             op.size = Float(p.size) * sizeScale
             points.append(op)
@@ -5039,7 +5155,7 @@ final class Drawer {
     /// triangle. A transform that mirrors runs every triangle the other way
     /// round, which puts its faces back on the side its normals are on.
     private func bakedCorners(of mesh: Mesh) -> [UInt32] {
-        !modelIsIdentity && modelMatrix.isMirrored ? mesh.wholeIndices.turnedOver : mesh.wholeIndices
+        !worldIsIdentity && modelMatrix.isMirrored ? mesh.wholeIndices.turnedOver : mesh.wholeIndices
     }
 
     /// The `drawMesh` tail hook: record the just-appended vertex range as a mover
@@ -5063,18 +5179,17 @@ final class Drawer {
                            occurrence: moverStack[top].occurrence,
                            draw: moverStack[top].draws)
         moverStack[top].draws += 1
-        let m = modelMatrix
+        let m = worldModel
         let previous = moverHistory[key]
         moverHistory[key] = (matrix: m, frame: moverFrame)
         let hasHistory = moverFrame > 0 && previous?.frame == moverFrame - 1
         if let previousPositions = pendingPreviousPositions {
-            let previousModel = hasHistory ? previous!.matrix : m
+            let place = Placement(world: hasHistory ? previous!.matrix : m, isIdentity: false,
+                                  origin: worldOrigin)
             let previousStart = moverPreviousPositions.count
             moverPreviousPositions.reserveCapacity(previousStart + count)
             for idx in corners {
-                let p = previousPositions[Int(idx)]
-                let w = previousModel * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
-                moverPreviousPositions.append(SIMD4<Float>(w.x, w.y, w.z, 1))
+                moverPreviousPositions.append(place(previousPositions[Int(idx)]))
             }
             moverRanges.append(MoverRange(start: start, count: count,
                                           previousOfCurrent: matrix_identity_float4x4,
@@ -5085,8 +5200,10 @@ final class Drawer {
         // World now -> world last frame. A degenerate (non-invertible) transform
         // yields non-finite velocities, which the resolve's sentinel test reads
         // as unwritten, so it degrades to the fallback rather than mis-drawing.
-        let delta = previous.matrix * simd_inverse(m)
-        moverRanges.append(MoverRange(start: start, count: count, previousOfCurrent: delta))
+        let delta = previous.matrix.measured(from: worldOrigin)
+            * simd_inverse(m.measured(from: worldOrigin))
+        moverRanges.append(MoverRange(start: start, count: count,
+                                      previousOfCurrent: simd_float4x4(delta)))
     }
 
     /// Record a solid 3D mesh, drawn through the active camera with depth testing.
@@ -5336,13 +5453,14 @@ final class Drawer {
             ensureSolidMeshBatch(currentMaterial, closed: closed)
         }
         let m = modelMatrix
-        let nm = modelIsIdentity ? matrix_identity_float3x3 : m.normalMatrix
+        let place = placement
+        let nm = worldIsIdentity ? matrix_identity_float3x3 : m.normalMatrix
         // Where this mesh stands in the world, onto the batch's box (see
         // `GeometryBatch.worldBounds`).
         if !batches.isEmpty {
             let last = batches.count - 1
-            batches[last].worldBounds = unionWorldBounds(batches[last].worldBounds, mesh.bounds,
-                                                         through: modelIsIdentity ? nil : m)
+            batches[last].worldBounds = unionWorldBounds(batches[last].worldBounds,
+                                                         place.bounds(of: mesh.bounds))
         }
         // The vertex color: for a wireframe, the edge (stroke) color; otherwise the
         // current fill tinted by the material's base color (white = the fill unchanged,
@@ -5378,20 +5496,19 @@ final class Drawer {
         let vertexColored = !wireframe && mesh.colors.count == mesh.positions.count
         let moverStart = meshVertices.count
         let corners = bakedCorners(of: mesh)
-        let mirrored = !modelIsIdentity && m.isMirrored
+        let mirrored = !worldIsIdentity && m.isMirrored
         meshVertices.reserveCapacity(meshVertices.count + corners.count)
         for idx in corners {
             let i = Int(idx)
             let p = mesh.positions[i]
             let n = i < mesh.normals.count ? mesh.normals[i] : Vector3.unitZ
             var v = OllinMeshVertex()
-            if modelIsIdentity {
-                v.position = SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), posW)
+            v.position = place(p)
+            v.position.w = posW
+            if worldIsIdentity {
                 let nn = n.normalized
                 v.normal = SIMD4<Float>(Float(nn.x), Float(nn.y), Float(nn.z), metalW)
             } else {
-                let wp = m * SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), 1)
-                v.position = SIMD4<Float>(wp.x, wp.y, wp.z, posW)
                 let wn = nm.normal(SIMD3<Float>(Float(n.x), Float(n.y), Float(n.z)))
                 v.normal = SIMD4<Float>(wn.x, wn.y, wn.z, metalW)
             }
@@ -5412,7 +5529,7 @@ final class Drawer {
                 let t = mesh.tangents[i]
                 var d = SIMD3<Float>(Float(t.direction.x), Float(t.direction.y),
                                      Float(t.direction.z))
-                if !modelIsIdentity {
+                if !worldIsIdentity {
                     let lin = simd_float3x3(SIMD3<Float>(m.columns.0.x, m.columns.0.y, m.columns.0.z),
                                             SIMD3<Float>(m.columns.1.x, m.columns.1.y, m.columns.1.z),
                                             SIMD3<Float>(m.columns.2.x, m.columns.2.y, m.columns.2.z))
@@ -5429,12 +5546,14 @@ final class Drawer {
         }
         recordMoverRange(from: moverStart, wireframe: wireframe, corners: corners)
         if featureEdgeAngle != nil, !wireframe {
-            var placement = OllinMeshInstance()
-            placement.model = modelIsIdentity ? matrix_identity_float4x4 : m
-            placement.color = SIMD4<Float>(1, 1, 1, 1)
-            meshInstances.append(placement)
+            let anchor = Drawer.anchor(of: mesh)
+            var copy = OllinMeshInstance()
+            copy.model = anchor != .zero ? model(anchoredAt: anchor)
+                : modelIsIdentity ? matrix_identity_float4x4 : m
+            copy.color = SIMD4<Float>(1, 1, 1, 1)
+            meshInstances.append(copy)
             recordFeatureEdges(of: mesh, copies: .list(start: meshInstances.count - 1, count: 1),
-                               bounds: unionWorldBounds(nil, mesh.bounds, through: modelIsIdentity ? nil : m))
+                               bounds: place.bounds(of: mesh.bounds), anchor: anchor)
         }
     }
 
@@ -5456,7 +5575,7 @@ final class Drawer {
             // placed it, exactly like a loop of drawMesh calls would record.
             mesh.material?.forEachPicture(noteDrawn)
             for inst in instances {
-                let m = modelIsIdentity ? inst.matrix : modelMatrix * inst.matrix
+                let m = placed(inst)
                 spatialRecorder.record(mesh: mesh, transform: m,
                                        surface: meshSurfaceColor, finish: currentMaterial,
                                        wireframe: false, matcap: false)
@@ -5464,19 +5583,20 @@ final class Drawer {
             return
         }
         currentTarget?.needsDepth = true
-        let vertexRange = appendInstancedBaseMesh(mesh)
+        let anchor = Drawer.anchor(of: mesh)
+        let vertexRange = appendInstancedBaseMesh(mesh, anchor: anchor)
         let iStart = meshInstances.count
         meshInstances.reserveCapacity(iStart + instances.count)
         // Where the copies stand in the world (see `GeometryBatch.worldBounds`): the
         // base mesh's bounding sphere through each placement, which costs one
         // matrix product a copy where the eight corners would cost eight.
         let base = mesh.bounds
-        let center = base.center
+        let center = base.center - anchor
         let radius = base.size.lengthSquared.squareRoot() * 0.5
         var lo = Vector3(.infinity, .infinity, .infinity), hi = -lo
         for inst in instances {
             var gi = OllinMeshInstance()
-            gi.model = modelIsIdentity ? inst.matrix : modelMatrix * inst.matrix
+            gi.model = placed(inst, anchoredAt: anchor)
             gi.color = inst.color?.simd4 ?? SIMD4<Float>(1, 1, 1, 1)
             meshInstances.append(gi)
             let mm = gi.model
@@ -5494,9 +5614,9 @@ final class Drawer {
             batches[last].worldBounds = Box3(min: lo, max: hi)
         }
         recordInstancedMover(vertexRange: vertexRange, instanceStart: iStart,
-                             instanceCount: instances.count)
+                             instanceCount: instances.count, anchor: anchor)
         recordFeatureEdges(of: mesh, copies: .list(start: iStart, count: instances.count),
-                           bounds: Box3(min: lo, max: hi))
+                           bounds: Box3(min: lo, max: hi), anchor: anchor)
     }
 
     /// The instanced draw's tail hook, the copies' side of `recordMoverRange`:
@@ -5508,7 +5628,7 @@ final class Drawer {
     /// motion this frame (the resolve's fallback handles it) and starts the
     /// history over. Main canvas only, like every mover.
     private func recordInstancedMover(vertexRange: (start: Int, count: Int),
-                                      instanceStart: Int, instanceCount: Int) {
+                                      instanceStart: Int, instanceCount: Int, anchor: Vector3) {
         guard !moverStack.isEmpty, currentTarget == nil, instanceCount > 0 else { return }
         let top = moverStack.count - 1
         let key = MoverKey(source: moverStack[top].source,
@@ -5517,11 +5637,25 @@ final class Drawer {
         moverStack[top].draws += 1
         let models = meshInstances[instanceStart ..< instanceStart + instanceCount].map(\.model)
         let previous = instancedMoverHistory[key]
-        instancedMoverHistory[key] = (models: models, frame: moverFrame)
+        instancedMoverHistory[key] = (models: models, origin: worldOrigin, anchor: anchor, frame: moverFrame)
         guard moverFrame > 0, let previous, previous.frame == moverFrame - 1,
               previous.models.count == instanceCount else { return }
         let previousStart = moverPreviousInstances.count
-        moverPreviousInstances.append(contentsOf: previous.models)
+        if previous.origin == worldOrigin, previous.anchor == anchor {
+            moverPreviousInstances.append(contentsOf: previous.models)
+        } else {
+            // Last frame's placements, moved to this frame's origin and taking the
+            // points as kept from this frame's anchor: a mesh whose anchor changed
+            // (its first point crossed a step) has not moved for that.
+            let moved = SIMD4<Float>((previous.origin - worldOrigin).simd3, 0)
+            let shift = SIMD4<Float>((anchor - previous.anchor).simd3, 0)
+            moverPreviousInstances.append(contentsOf: previous.models.map { model in
+                var model = model
+                if shift != .zero { model.columns.3 += model * shift }
+                model.columns.3 += moved
+                return model
+            })
+        }
         instancedMoverRanges.append(InstancedMoverRange(vertexStart: vertexRange.start,
                                                         vertexCount: vertexRange.count,
                                                         instanceStart: instanceStart,
@@ -5547,7 +5681,8 @@ final class Drawer {
         if !moverStack.isEmpty {
             noteOnce("withMotion streaks instanced copies placed from a [MeshInstance] list; copies placed by a compute buffer keep the camera's motion only.")
         }
-        let vertexRange = appendInstancedBaseMesh(mesh)
+        // Placements a kernel writes cannot carry an anchor, so the mesh goes as it is.
+        let vertexRange = appendInstancedBaseMesh(mesh, anchor: .zero)
         appendInstancedMeshBatch(mesh, vertexRange: vertexRange,
                                  instanceStart: 0, instanceCount: 0,
                                  gpuInstances: instanceBuffer, gpuCount: count)
@@ -5589,8 +5724,9 @@ final class Drawer {
     }
 
     /// Expand the base mesh once into `instancedMeshVertices`, LOCAL space (no
-    /// model bake; each instance's matrix is applied on the GPU). Returns the run.
-    private func appendInstancedBaseMesh(_ mesh: Mesh) -> (start: Int, count: Int) {
+    /// model bake; each instance's matrix is applied on the GPU), measured from
+    /// `anchor` (`anchor(of:)`). Returns the run.
+    private func appendInstancedBaseMesh(_ mesh: Mesh, anchor: Vector3) -> (start: Int, count: Int) {
         // The vertex color is the current fill tinted by the material's base
         // color, times any per-vertex mesh colors (the solid-mesh rules); the
         // PBR metalness/roughness go in the spare w slots like the solid path.
@@ -5599,7 +5735,7 @@ final class Drawer {
         let metalW: Float = pbr ? Float(currentMaterial.metallic) : 0
         let posW: Float = pbr ? Float(currentMaterial.roughness) : 1
         let start = instancedMeshVertices.count
-        Drawer.expandBaseMesh(mesh, surface: color, posW: posW, metalW: metalW,
+        Drawer.expandBaseMesh(mesh, surface: color, posW: posW, metalW: metalW, anchor: anchor,
                               into: &instancedMeshVertices)
         return (start, instancedMeshVertices.count - start)
     }
@@ -5610,7 +5746,7 @@ final class Drawer {
     /// (the solid-mesh rules); `posW`/`metalW` fill the spare w slots. Shared by
     /// the per-frame instanced recorder and the retained `MeshField` build.
     static func expandBaseMesh(_ mesh: Mesh, surface: SIMD4<Float>,
-                               posW: Float, metalW: Float,
+                               posW: Float, metalW: Float, anchor: Vector3 = .zero,
                                into vertices: inout [OllinMeshVertex]) {
         let vertexColored = mesh.colors.count == mesh.positions.count
         let corners = mesh.wholeIndices
@@ -5620,7 +5756,8 @@ final class Drawer {
             let p = mesh.positions[i]
             let n = i < mesh.normals.count ? mesh.normals[i] : Vector3.unitZ
             var v = OllinMeshVertex()
-            v.position = SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), posW)
+            let q = anchor == .zero ? p : p - anchor
+            v.position = SIMD4<Float>(Float(q.x), Float(q.y), Float(q.z), posW)
             let nn = n.normalized
             v.normal = SIMD4<Float>(Float(nn.x), Float(nn.y), Float(nn.z), metalW)
             v.color = vertexColored ? surface * mesh.colors[i].simd4 : surface
@@ -5690,7 +5827,7 @@ final class Drawer {
             for placement in field.placements {
                 placement.mesh.material?.forEachPicture(noteDrawn)
                 for copy in placement.copies {
-                    let m = modelIsIdentity ? copy.matrix : modelMatrix * copy.matrix
+                    let m = placed(copy)
                     spatialRecorder.record(mesh: placement.mesh, transform: m,
                                            surface: .white, finish: currentMaterial,
                                            wireframe: false, matcap: false)
@@ -5864,29 +6001,26 @@ final class Drawer {
         // A skinned mesh's placement comes entirely from its joints (its own
         // node chain is ignored, the format's rule), so it draws under the model
         // matrix of this call, not the walk's composed one.
-        let root = modelMatrix
-        let rootIsIdentity = modelIsIdentity
+        let root = worldModel
+        let rootIsIdentity = worldIsIdentity
         // The nodes wait on a list with the model matrix their parent
         // composed, parents before children and siblings in order, so the
         // depth of the tree never reaches the call stack; each node's matrix
         // is set from its parent's rather than pushed and popped around its
         // children, and the call's own is put back at the end.
-        var pending: [(node: SceneNode, parent: simd_float4x4)] = scene.nodes.reversed().map { ($0, root) }
+        var pending: [(node: SceneNode, parent: simd_double4x4)] = scene.nodes.reversed().map { ($0, root) }
         while let (node, parent) = pending.popLast() {
-            let model = parent * node.localTransform
-            modelMatrix = model
-            modelIsIdentity = false
+            let model = parent * Drawer.doubled(node.localTransform)
+            setWorldModel(model)
             if let mesh = node.mesh {
                 let shaped = node.morphedMesh() ?? mesh
                 if let si = node.skinIndex, let worlds {
                     if scene.skins.indices.contains(si),
                        let posed = node.posedMesh(shaped, skin: scene.skins[si],
                                                   worlds: worlds) {
-                        modelMatrix = root
-                        modelIsIdentity = rootIsIdentity
+                        setWorldModel(root, isIdentity: rootIsIdentity)
                         drawNodeMesh(posed.mesh, node: node, mirrored: posed.mirrored)
-                        modelMatrix = model
-                        modelIsIdentity = false
+                        setWorldModel(model)
                     } else {
                         noteOnce("a skinned node's skin or vertex weights don't line up; drawing \"\(node.name)\" undeformed.")
                         drawNodeMesh(shaped, node: node)
@@ -5897,8 +6031,7 @@ final class Drawer {
             }
             pending.append(contentsOf: node.children.reversed().map { ($0, model) })
         }
-        modelMatrix = root
-        modelIsIdentity = rootIsIdentity
+        setWorldModel(root, isIdentity: rootIsIdentity)
     }
 
     /// Draw a node's shaped (morphed and posed) mesh: one `drawMesh` per
@@ -5993,10 +6126,10 @@ final class Drawer {
         guard let camera = camera3D else { currentDepth = nil; return }
         // The point is in the current model space (like the geometry it accompanies),
         // so push it through the model matrix first — identity today, so unchanged.
-        let p = modelIsIdentity ? worldPoint : modelMatrix.transforming(worldPoint)
+        let p = placement(worldPoint)
         // Clip-space z is independent of the viewport aspect (the projection's z and
         // w rows don't touch x/y), so any aspect gives the right NDC depth.
-        let clip = camera.drawnViewProjection(aspect: 1) * SIMD4<Float>(p.simd3, 1)
+        let clip = camera.drawnViewProjection(aspect: 1) * p
         currentDepth = clip.w != 0 ? clip.z / clip.w : nil
     }
 
@@ -6017,7 +6150,7 @@ final class Drawer {
     /// camera or the point is behind it. `viewport` is the canvas size (the `Sketch`
     /// passes `width`/`height`).
     func project(_ point: Vector3, viewport: Vector2) -> Vector2? {
-        cameraProjector(for: viewport)?.place(of: modelIsIdentity ? point : modelMatrix.transforming(point))
+        cameraProjector(for: viewport)?.place(of: worldIsIdentity ? point : worldModel.transforming(point))
     }
 
     // MARK: Frame lifecycle
@@ -6033,8 +6166,22 @@ final class Drawer {
     /// while `draw()` ran the canvas had no camera, and its 3D calls drew nothing.
     func endFrame() {
         isFrameOpen = false
-        if layerCameraScopes.isEmpty, camera3D == nil, let borrowed = firstLayerWithCamera.flatMap({ layerCameras[$0] }) {
-            camera3D = borrowed
+        if layerCameraScopes.isEmpty, sketchCamera == nil, let borrowed = firstLayerWithCamera.flatMap({ layerCameras[$0] }) {
+            sketchCamera = borrowed
+        }
+        layWorldPatterns()
+    }
+
+    /// Count every finish's world patterns from the frame's origin (`inWorld`),
+    /// once the frame is drawn, when the camera each picture is drawn through is
+    /// settled: a layer's own, or else the canvas's last. A pattern goes by that
+    /// camera, whichever camera was in force when its mesh was drawn.
+    private func layWorldPatterns() {
+        for i in batches.indices {
+            let f = batches[i].finish
+            guard f.sparkleColor.w > 0 || f.iridescenceFlow > 0 || f.triplanar > 0 else { continue }
+            let camera = batches[i].target.flatMap { layerCameras[ObjectIdentifier($0)] } ?? sketchCamera
+            batches[i].finish = inWorld(f, seenThrough: camera)
         }
     }
 
@@ -6085,8 +6232,10 @@ final class Drawer {
         // slot resets; a frame that set none leaves the previous one in place so
         // one camera-less frame doesn't erase the cross-frame memory.
         // A block left open by an early exit still holds the canvas's camera.
-        previousCamera3D = canvasCamera3D ?? previousCamera3D
-        camera3D = nil
+        previousSketchCamera = canvasSketchCamera ?? previousSketchCamera
+        sketchCamera = nil
+        worldOrigin = .zero
+        hasWorldOrigin = false
         layerCameras.removeAll(keepingCapacity: true)
         layerCameraScopes.removeAll(keepingCapacity: true)
         firstLayerWithCamera = nil
@@ -6196,8 +6345,7 @@ final class Drawer {
         usesClipStencil = false
         transform = matrix_identity_float3x3
         transformIsIdentity = true
-        modelMatrix = matrix_identity_float4x4
-        modelIsIdentity = true
+        setWorldModel(matrix_identity_double4x4, isIdentity: true)
         stateStack.removeAll(keepingCapacity: true)
     }
 
@@ -6234,8 +6382,7 @@ final class Drawer {
 
     /// Move subsequent 3D geometry by `offset` in world units.
     func translate(_ offset: Vector3) {
-        modelMatrix = modelMatrix * Drawer.translation3(offset.simd3)
-        modelIsIdentity = false
+        setWorldModel(worldModel.translated(by: offset))
     }
 
     /// Move subsequent 3D geometry by `(x, y, z)` in world units.
@@ -6245,20 +6392,17 @@ final class Drawer {
 
     /// Rotate subsequent 3D geometry by `radians` about the world x-axis.
     func rotateX(_ radians: Double) {
-        modelMatrix = modelMatrix * Drawer.rotationX(Float(radians))
-        modelIsIdentity = false
+        setWorldModel(worldModel.turned(radians, about: 0))
     }
 
     /// Rotate subsequent 3D geometry by `radians` about the world y-axis.
     func rotateY(_ radians: Double) {
-        modelMatrix = modelMatrix * Drawer.rotationY(Float(radians))
-        modelIsIdentity = false
+        setWorldModel(worldModel.turned(radians, about: 1))
     }
 
     /// Rotate subsequent 3D geometry by `radians` about the world z-axis.
     func rotateZ(_ radians: Double) {
-        modelMatrix = modelMatrix * Drawer.rotationZ(Float(radians))
-        modelIsIdentity = false
+        setWorldModel(worldModel.turned(radians, about: 2))
     }
 
     /// Rotate subsequent 3D geometry by `radians` about an arbitrary `axis`
@@ -6266,16 +6410,14 @@ final class Drawer {
     func rotate(_ radians: Double, axis: Vector3) {
         let a = axis.normalized
         guard a.lengthSquared > 0 else { return }
-        modelMatrix = modelMatrix * Drawer.rotation3(Float(radians), axis: a.simd3)
-        modelIsIdentity = false
+        setWorldModel(worldModel * Drawer.rotation3(radians, axis: a))
     }
 
     /// Compose an arbitrary 4x4 `matrix` onto subsequent 3D geometry, for a
     /// transform that arrives whole (a streamed anchor, a joint pose, a scene
     /// node) rather than as separate translate/rotate/scale steps.
     func transform(_ matrix: simd_float4x4) {
-        modelMatrix = modelMatrix * matrix
-        modelIsIdentity = false
+        setWorldModel(worldModel * Drawer.doubled(matrix))
     }
 
     /// Draw a capsule spanning `from` to `to` end to end, its round tips on the
@@ -6285,9 +6427,9 @@ final class Drawer {
         let d = to - from
         let length = d.length
         guard length > 1e-9, radius > 0 else { return }
-        let savedMatrix = modelMatrix
-        let savedIdentity = modelIsIdentity
-        defer { modelMatrix = savedMatrix; modelIsIdentity = savedIdentity }
+        let saved = worldModel
+        let savedIdentity = worldIsIdentity
+        defer { setWorldModel(saved, isIdentity: savedIdentity) }
         translate((from + to) * 0.5)
         // Turn the capsule's y axis onto the segment's direction.
         let dir = d / length
@@ -6306,8 +6448,7 @@ final class Drawer {
 
     /// Scale subsequent 3D geometry by `(x, y, z)` per axis.
     func scale(_ x: Double, _ y: Double, _ z: Double) {
-        modelMatrix = modelMatrix * Drawer.scaling3(Float(x), Float(y), Float(z))
-        modelIsIdentity = false
+        setWorldModel(worldModel.scaled(x, y, z))
     }
 
     /// Scale subsequent 3D geometry by per-axis `factors`. Uniform scale is
@@ -6398,7 +6539,9 @@ final class Drawer {
     /// Save the current transform and style (fill/stroke/weight).
     func pushState() {
         stateStack.append(SavedState(transform: transform, transformIsIdentity: transformIsIdentity,
+                                     worldModel: worldModel, worldIsIdentity: worldIsIdentity,
                                      modelMatrix: modelMatrix, modelIsIdentity: modelIsIdentity,
+                                     measuredFrom: worldOrigin,
                                      fillPaint: fillPaint, strokePaint: strokePaint,
                                      strokeSet: strokeSet,
                                      strokeWidth: strokeWidth, pointDiameter: pointDiameter,
@@ -6438,8 +6581,14 @@ final class Drawer {
         guard let s = stateStack.popLast() else { return }
         transform = s.transform
         transformIsIdentity = s.transformIsIdentity
-        modelMatrix = s.modelMatrix
-        modelIsIdentity = s.modelIsIdentity
+        if s.measuredFrom == worldOrigin {
+            worldModel = s.worldModel
+            worldIsIdentity = s.worldIsIdentity
+            modelMatrix = s.modelMatrix
+            modelIsIdentity = s.modelIsIdentity
+        } else {
+            setWorldModel(s.worldModel, isIdentity: s.worldIsIdentity)
+        }
         fillPaint = s.fillPaint
         strokePaint = s.strokePaint
         strokeSet = s.strokeSet

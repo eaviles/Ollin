@@ -1956,12 +1956,14 @@ extension MetalRenderer {
                 if let gpu = batch.particleBuffer {
                     guard batch.particleCount > 0, let buffer = gpu.realizedBuffer(for: device) else { continue }
                     enc.setVertexBuffer(buffer, offset: 0, index: 4)
+                    bindPlaces(from: drawer.originOnGPU, to: enc)
                     copies = batch.particleCount
                 } else {
                     guard copies > 0, !moving.contains(batch.meshInstanceStart) else { continue }
                     enc.setVertexBuffer(instanced.buffer,
                                         offset: instanced.instances + batch.meshInstanceStart * instanceStride,
                                         index: 4)
+                    bindPlaces(from: .zero, to: enc)
                 }
                 enc.setVertexBuffer(instanced.buffer, offset: batch.instancedVertexStart * meshStride, index: 0)
                 enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: batch.instancedVertexCount,
@@ -4453,7 +4455,7 @@ extension MetalRenderer {
                                       placements: group.placements,
                                       placementOffset: 0,
                                       count: group.count,
-                                      model: matrix_identity_float4x4,
+                                      model: simd_float4x4(Drawer.translation3(-drawer.worldOrigin)),
                                       matIndex: group.mat))
             gpuInstanceCount += group.count
         }
@@ -4968,11 +4970,13 @@ extension MetalRenderer {
                 guard batch.particleCount > 0,
                       let ib = gpuBuffer.realizedBuffer(for: device) else { continue }
                 encoder.setVertexBuffer(ib, offset: 0, index: 4)
+                bindPlaces(from: drawer.originOnGPU, to: encoder)
                 copies = batch.particleCount
             } else {
                 guard batch.meshInstanceCount > 0, let meshInstanceBuffer else { continue }
                 encoder.setVertexBuffer(meshInstanceBuffer,
                                         offset: batch.meshInstanceStart * instStride, index: 4)
+                bindPlaces(from: .zero, to: encoder)
                 copies = batch.meshInstanceCount
             }
             encoder.setVertexBuffer(instancedMeshBuffer,

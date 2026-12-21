@@ -847,14 +847,16 @@ fragment float4 ollin_fog_air_fragment(OllinSkyboxOut in [[stage_in]],
                                                 shadowMap, shadowSamp, iesProfiles, cookies);
         if (light.fogParams2.z > 0.5) return float4(inscatterA, 0.0);
         float tau = ollin_fog_optical_depth(ro, rd, tEnd,
-                                            light.fogParams.x, light.fogParams.y);
+                                            light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w);
         float3 T3, Lin;
         ollin_aerial_split(tau, rd, light, T3, Lin);
         float cover = 1.0 - dot(T3, float3(1.0 / 3.0));
         return float4(Lin * (1.0 - T3) + inscatterA, cover);
     }
     float T = exp(-ollin_fog_optical_depth(ro, rd, tEnd,
-                                           light.fogParams.x, light.fogParams.y));
+                                           light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w));
     float3 inscatter = ollin_fog_inscatter(ro, rd, tBeams, in.position.xy, light,
                                            shadowMap, shadowSamp, iesProfiles, cookies);
     return float4(light.fogColor.rgb * (1.0 - T) + inscatter, 1.0 - T);

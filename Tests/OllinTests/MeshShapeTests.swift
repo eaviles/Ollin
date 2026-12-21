@@ -155,12 +155,15 @@ struct MeshShapeTests {
     @Test func everyWayToMoveAMeshTurnsAMirroredOneOver() {
         let part = Mesh.extrude(Profile.star(points: 5, outerRadius: 1, innerRadius: 0.5), depth: 0.5)
         let placement = MeshInstance(position: Vector3(0.3, 0, 0), rotation: .aboutZ(0.4), scale: Vector3(-1, 2, 1))
+        let placed = part.placed(placement)
         for copy in [part.transformed(by: placement), part.transformed(by: placement.matrix)] {
             #expect(disagreeing(copy) == 0)
             #expect(volume(copy) > 0)
-            let placed = part.placed(placement)
-            #expect(copy.positions == placed.positions && copy.normals == placed.normals && copy.indices == placed.indices)
+            // A single-precision matrix moves the points in floats, a placement in doubles.
+            #expect(zip(copy.positions, placed.positions).allSatisfy { close($0, $1, 1e-6) })
+            #expect(copy.normals == placed.normals && copy.indices == placed.indices)
         }
+        #expect(part.transformed(by: placement).positions == placed.positions)
         // A turned copy's tangents turn with it.
         let ball = Mesh.sphere(segments: 12, rings: 8).generatingTangents()
         let turned = ball.transformed(by: MeshInstance(rotation: .aboutY(.pi / 2)))

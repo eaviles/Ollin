@@ -465,7 +465,8 @@ fragment float4 ollin_volume_fragment(OllinVolumeOut in [[stage_in]],
             float3 v = world - origin;
             float reach = length(v);
             float tau = ollin_fog_optical_depth(origin, v / max(reach, 1e-5), reach,
-                                                light.fogParams.x, light.fogParams.y);
+                                                light.fogParams.x, light.fogParams.y,
+                                            light.fogParams2.w);
             if (light.fogColor.w > 1.5) {
                 float3 T3, Lin;
                 ollin_aerial_split(tau, rd, light, T3, Lin);
