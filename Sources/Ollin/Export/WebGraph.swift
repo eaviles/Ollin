@@ -535,6 +535,9 @@ struct WebUserShader: Hashable {
 /// once, and an atlas page is read at the end, when every glyph the frames
 /// used is on it.
 final class WebGraphRecorder {
+    /// The drawer's count of the times its canvas started being kept, as of the
+    /// frame recorded last.
+    private var lastPileSerial: Int?
     private(set) var tables: [[SIMD4<Float>]] = []
     private(set) var shaders: [WebUserShader] = []
     private var keys: [ObjectIdentifier: Int] = [:]
@@ -1283,7 +1286,11 @@ final class WebGraphRecorder {
         // The ordinary frame clears to the background; an accumulating one only
         // when the sketch asked for a wipe. The first frame always clears, since
         // a fresh surface starts at the background color.
-        let clears = frame == 0 || !drawer.accumulates || drawer.backgroundSetThisFrame
+        // A canvas kept again after a stretch of clearing starts a new pile
+        // (`Drawer.pileSerial`), as it does on the Mac.
+        let keptAgain = lastPileSerial.map { $0 != drawer.pileSerial } ?? false
+        lastPileSerial = drawer.pileSerial
+        let clears = frame == 0 || !drawer.accumulates || drawer.backgroundSetThisFrame || keptAgain
         let bg = drawer.backgroundColor
         // The page's canvas is opaque, so the background's alpha reaches nothing
         // there and its color is taken whole.

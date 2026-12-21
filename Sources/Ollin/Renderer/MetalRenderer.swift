@@ -1925,12 +1925,19 @@ final class MetalRenderer {
             let texture: MTLTexture?
         }
         let items: [Item?]
+        /// Who asked for each item, in the same order (a read is asked by its
+        /// layer and by its call), and the frame of the drawer they asked in:
+        /// what the drawer files an answer by.
+        let askers: [[LayerReadbackAsker]]
+        let frame: Int
         weak var drawer: Drawer?
         /// Set by whichever delivery runs first: the headless drive's, right
         /// after its wait, or the run loop's, once the GPU is done.
         var delivered = false
-        init(items: [Item?], drawer: Drawer) {
+        init(items: [Item?], askers: [[LayerReadbackAsker]], drawer: Drawer) {
             self.items = items
+            self.askers = askers
+            self.frame = drawer.frameSerial
             self.drawer = drawer
         }
     }
@@ -2576,6 +2583,11 @@ final class MetalRenderer {
     /// memory, a reload, a run started again. Lowered once the pass that does
     /// it is encoded, so a frame that fails before then leaves it up.
     private var accumNeedsClear = true
+    /// The drawer's count of the times its canvas started being kept, as it
+    /// stood when the pile was last drawn (`Drawer.pileSerial`).
+    private var accumPileSerial: Int?
+    /// The run last drawn: the drawer and its count of runs (`Drawer.runSerial`).
+    private var lastRun: (drawer: UInt64, run: Int)?
 
     /// Sampler for the image pipeline: linear filtering, clamp to edge. Built once.
     /// Also samples the gradient strip (the same filtering is exactly what a LUT
@@ -2739,6 +2751,7 @@ final class MetalRenderer {
     func render(_ drawer: Drawer, viewport: SIMD2<Float>, in view: MTKView,
                 also: [ExtraDisplay] = [], grab: FrameGrabRequest? = nil) {
         replaceSpentQueue()
+        noteRun(of: drawer)
         // A canvas that is kept (`noClear`) is this same frame with one
         // difference: its canvas pass starts from the pile the frames before
         // left, in place of a cleared target. Everything ahead of that pass (the
@@ -3290,6 +3303,56 @@ final class MetalRenderer {
     /// than inheriting the previous sketch's pile (the fresh-restart reload model).
     func resetAccumulation() { accumNeedsClear = true }
 
+    /// Meet the run `drawer` is drawing. Everything this renderer carries from
+    /// frame to frame belongs to one run of one sketch: the kept canvas, the
+    /// storage of every layer that keeps its picture, the histories. So the
+    /// first frame of a run it has not drawn starts each of them over, whether
+    /// the run is another sketch's (a timeline's next picture, a reload) or the
+    /// same sketch started again, with the layers it still holds.
+    ///
+    /// Asked at the top of every frame path, before the canvas pass is chosen,
+    /// and again where the frame's stateful passes begin, which covers a path
+    /// that forgot: the second ask of a frame finds the run already met.
+    func noteRun(of drawer: Drawer) {
+        let run = (drawer: drawer.serial, run: drawer.runSerial)
+        defer { lastRun = run }
+        guard let lastRun, lastRun != run else { return }
+        startRunClean()
+    }
+
+    /// Let go of what was kept for the run before (see `noteRun`). Storage a
+    /// layer owns is dropped, so its next frame makes it new and cleared, and
+    /// an accumulator's owner is told its sum is new; a history ring keeps its
+    /// memory (it can be most of a gigabyte) and forgets its frames.
+    private func startRunClean() {
+        accumNeedsClear = true
+        feedbackSlots.removeAll()
+        accumulatorSlots.removeAll()
+        fluidSlots.removeAll()
+        watercolorSlots.removeAll()
+        selfWarpSlots.removeAll()
+        delayedInputSlots.removeAll()
+        ssrHistorySlots.removeAll()
+        for slot in layerHistorySlots.values {
+            slot.count = 0
+            slot.next = 0
+            slot.lastAppend = nil
+        }
+        taaHistory = nil
+        rtReflectHistory = nil
+        causticsHistory = nil
+        pathTraceHistory = nil
+        // The probes of the bounced light and the two reconstructions that
+        // work from the frames before: each is made again from this run's.
+        giState = nil
+        fxSlot = nil
+        exportInterpolationSlot = nil
+        dropHeldFrame()
+        // A read still in flight was asked by the run before; the drawer turns
+        // it away by the frame it was asked in, and its storage comes back as
+        // it lands.
+    }
+
     /// Build the canvas pass of a frame whose canvas is kept, (re)allocating the
     /// persistent target on a size change and choosing load vs clear. The frame
     /// clears (to the background color) only when the target was just (re)allocated
@@ -3298,6 +3361,12 @@ final class MetalRenderer {
     /// back so they persist to the next frame. The frame's own path attaches the
     /// depth and the stencil it needs, as it does for a cleared canvas.
     private func accumulationPass(_ drawer: Drawer, width: Int, height: Int) -> MTLRenderPassDescriptor? {
+        // A canvas kept again after a stretch of being cleared starts a new
+        // pile: what it held before the clearing was wiped on screen long ago.
+        if accumPileSerial != drawer.pileSerial {
+            accumPileSerial = drawer.pileSerial
+            accumNeedsClear = true
+        }
         let format = drawer.accumulationPrecision.pixelFormat
         if accumSize != (width, height) || accumTarget == nil || accumResolve == nil
             || accumFormat != format {
@@ -3439,6 +3508,7 @@ final class MetalRenderer {
     private func renderedFrameOnce(of drawer: Drawer, viewport: SIMD2<Float>,
                                    width outWidth: Int, height outHeight: Int) -> (buffer: MTLBuffer, bytesPerRow: Int)? {
         guard outWidth > 0, outHeight > 0 else { return nil }
+        noteRun(of: drawer)
         // The export supersample (`--render-scale`): the geometry is drawn `scale`
         // times across the canvas and averaged back down before the picture-side
         // chain (motion blur, the flare, the frame filters, the tone map), which

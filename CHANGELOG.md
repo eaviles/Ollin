@@ -109,6 +109,9 @@ Notable changes to Ollin, newest first. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A run started over starts its layers over.** A restart on a new seed, a replay started again, and each picture of a widget's timeline kept the feedback layers, accumulators, fields, and kept canvas of the run before when the sketch still held them. Each now starts empty, pass counts included. [Feedback](Docs/Drawing/Effects.md#feedback)
+- **`snapshot()` answers its own layer.** A read that came and went could hand a layer another layer's pixels, and an export could answer from two frames back. A kept layer is answered as itself, and one made each frame by the same call of the frame before. `--skip` and `--subframes` render the frames a read answers from. [snapshot()](Docs/Drawing/Effects.md#snapshot)
+- **A canvas kept again starts a new pile.** `clearEachFrame()` and then `noClear()` brought back what the canvas held before the clearing. [noClear()](Docs/Drawing/Accumulation.md#noclear)
 - **A kept canvas draws its layers.** With `noClear()`, a layer, a feedback layer, a filtered or combined layer, a generated pattern, an accumulator, and a field all came back empty, in the window and in every export. They are drawn now, and what they lay joins the pile. [A frame of a kept canvas](Docs/Drawing/Accumulation.md#kept-frame)
 - **Solids sort by depth on every surface.** A far solid drawn after a near one covered it in a feedback layer, an accumulator, a field, and on a `noClear()` canvas. Each now sorts by depth, and a kept canvas casts shadows and lights a scene of many lights. [A frame of a kept canvas](Docs/Drawing/Accumulation.md#kept-frame)
 - **Made frames refuse a kept canvas.** `--made-frames` over a `noClear()` sketch drew fewer frames and could not build the ones between. The export now stops with the reason before it writes a file. [Slow motion](Docs/Output/Export.md#slow-motion)

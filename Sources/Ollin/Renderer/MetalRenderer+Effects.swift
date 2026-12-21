@@ -59,6 +59,7 @@ extension MetalRenderer {
     /// deferred reflection pass both do, and both may run on frames that use no
     /// effect layers, so this cannot live inside `encodeEffectTargets`'s early-out.
     func beginStatefulEncode(_ drawer: Drawer) {
+        noteRun(of: drawer)
         // Reset the user-shader error state for this frame; any failing shader
         // sets it, and the host reads it afterward to drive the error overlay.
         currentUserShaderError = nil
@@ -116,7 +117,10 @@ extension MetalRenderer {
         // and its rules are `LayerSchedule`'s).
         let schedule = drawer.layerSchedule()
         if let note = schedule.unmadeNote { drawer.noteOnce(note) }
-        guard !schedule.isEmpty || !drawer.frameFilters.isEmpty else { return }
+        guard !schedule.isEmpty || !drawer.frameFilters.isEmpty else {
+            finishLayers(drawer, into: cb)
+            return
+        }
         if let note = schedule.earlyNote { drawer.noteOnce(note) }
         // A generator reads no input: a single fullscreen fragment pass into a
         // sampleable filter texture.
@@ -500,7 +504,10 @@ extension MetalRenderer {
                                              width: output.pixelWidth, height: output.pixelHeight,
                                              scale: output.scale, into: cb, pooled: pooled)
             case let .combine(base, aux, op):
-                guard let b = base.texture, let a = aux.texture else { return }
+                // A second layer that holds nothing yet (a feedback layer no
+                // block has drawn into, in a run just begun) is an empty one.
+                guard let b = base.texture else { return }
+                let a = aux.texture ?? blankInput()
                 // Ambient occlusion reads the base's mesh-normal G-buffer when it was
                 // captured (a 3D base feeding AO); nil otherwise → the shader's
                 // depth-reconstruction fallback.
@@ -541,6 +548,17 @@ extension MetalRenderer {
                 runOp(layer)
             }
         }
+        finishLayers(drawer, into: cb)
+    }
+
+    /// What closes a frame's layers, whether it filled any or none: the reads
+    /// the sketch asked for are copied out, each layer that keeps its picture
+    /// and was drawn this frame is advanced, and the storage of a layer the
+    /// sketch no longer holds is let go. A frame with no layer to fill comes
+    /// here too, so a read asked on it is answered (with nothing, for a plain
+    /// layer the frame left alone) and a layer that is gone does not keep its
+    /// textures until some later frame happens to fill one.
+    private func finishLayers(_ drawer: Drawer, into cb: MTLCommandBuffer) {
         keepDelayedInputs(into: cb)
         // What the sketch asked to read back, copied out now that every layer
         // and op has resolved, and delivered once the GPU is done with the frame.
@@ -2234,15 +2252,21 @@ extension MetalRenderer {
                                    buffer: buffer, texture: nil))
             }
         }
-        let batch = LayerReadbackBatch(items: items, drawer: drawer)
+        let batch = LayerReadbackBatch(items: items, askers: drawer.layerReadbacks.map(\.askers), drawer: drawer)
         pendingLayerReadbacks.append(batch)
         // Command buffers complete in the order they were committed and the run
         // loop runs its blocks in order, so deliveries land in frame order; the
         // run loop rather than the main queue so a frame lands during a drag or
         // a test's wait, and a wake-up so it lands as soon as the GPU is done.
-        cb.addCompletedHandler { [weak self] _ in
+        // The block holds the batch weakly: an export delivers each frame's
+        // reads itself and never turns the run loop, so a block that held its
+        // batch would keep every frame's buffers until the export was over.
+        // `pendingLayerReadbacks` holds a batch until it is delivered.
+        cb.addCompletedHandler { [weak self, weak batch] _ in
             RunLoop.main.perform(inModes: [.common]) {
-                MainActor.assumeIsolated { self?.finishLayerReadbacks(batch) }
+                MainActor.assumeIsolated {
+                    if let batch { self?.finishLayerReadbacks(batch) }
+                }
             }
             CFRunLoopWakeUp(CFRunLoopGetMain())
         }
@@ -2270,15 +2294,22 @@ extension MetalRenderer {
     }
 
     /// The delivery half of a readback, on the main thread once the GPU has
-    /// finished the frame: build each answer from its bytes, hand the set to
-    /// the drawer as the results its next frame's requests read, and put the
-    /// storage back for a later frame. Runs once per batch, whichever road
+    /// finished the frame: build each answer from its bytes, hand each to the
+    /// drawer for the one that asked (`Drawer.deliverLayerReadback`), and put
+    /// the storage back for a later frame. Runs once per batch, whichever road
     /// reaches it first.
     private func finishLayerReadbacks(_ batch: LayerReadbackBatch) {
         guard !batch.delivered else { return }
         batch.delivered = true
         pendingLayerReadbacks.removeAll { $0 === batch }
         var results: [LayerReadbackResult?] = []
+        defer {
+            for (askers, result) in zip(batch.askers, results) {
+                for asker in askers {
+                    batch.drawer?.deliverLayerReadback(result, to: asker, askedIn: batch.frame)
+                }
+            }
+        }
         for item in batch.items {
             guard let item else {
                 results.append(nil)
@@ -2303,7 +2334,6 @@ extension MetalRenderer {
                 readbackTextures.append(texture)
             }
         }
-        batch.drawer?.layerReadbackResults = results
     }
 
     /// Deliver every batch still pending, in order: the headless drives call

@@ -470,6 +470,10 @@ extension OllinApp {
                     if sketch.drawer.usesFeedback {
                         throw WebExportRefusal(call: "--skip on a sketch with a feedback layer or a simulation", frame: 0)
                     }
+                    // Nor a layer read back, which the page cannot do on any frame.
+                    if let read = sketch.drawer.layerReadbacks.first {
+                        throw WebExportRefusal(call: read.kind.callName, frame: 0)
+                    }
                     return                            // the pool is the iteration, so leaving it is `continue`
                 }
                 each(k)

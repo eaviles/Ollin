@@ -205,7 +205,7 @@ func mosaicCells(of image: Image,
     let averageAt: (Int, Int) -> SIMD4<Double>
     if let layer = image.layerTarget {
         guard let drawer = layer.drawer,
-              let averages = drawer.requestLayerReadback(of: layer, .cells(columns: columns, rows: rows))?.cells,
+              let averages = drawer.requestLayerReadback(of: layer, .cells(columns: columns, rows: rows), site: .mosaic)?.cells,
               averages.count == columns * rows
         else { return [] }     // the first frame, or a layer the frame did not fill
         averageAt = { column, row in SIMD4<Double>(averages[row * columns + column]) }

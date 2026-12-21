@@ -633,6 +633,7 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
     private func restartForTransport() {
         sketch.frameCount = 0
         renderer.resetAccumulation()
+        renderer.dropHeldFrame()       // a made frame still waiting to be shown is the run before's
         didSetup = false
         clockCarry = nil
         sketch.loop()
@@ -747,7 +748,7 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
             sketch.performDraw()
             let viewport = SIMD2<Float>(Float(sketch.width), Float(sketch.height))
             let w = Int(sketch.width.rounded()), h = Int(sketch.height.rounded())
-            if sketch.drawer.accumulates || sketch.drawer.usesFeedback {
+            if sketch.drawer.buildsOnTheFrameBefore {
                 _ = renderer.image(of: sketch.drawer, viewport: viewport, width: w, height: h)
             } else {
                 renderer.stepCompute(sketch.drawer)
@@ -970,6 +971,7 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
         defer { if wasRecording { attachTakeRecorder() } }
         sketch.frameCount = 0
         renderer.resetAccumulation()   // a fresh variation starts on a clean canvas
+        renderer.dropHeldFrame()       // and shows no made frame of the run before
         didSetup = false               // re-run setup() and restart the clock next frame
         clockCarry = nil
         // A new run loops until its own `setup()` or `draw()` says otherwise:
@@ -1203,6 +1205,9 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
         (view as? OllinMTKView)?.seedPointer()
         #endif
         applyLaunchParamsBeforeSetup()
+        // This is a run's first `setup()`. One run again in place for an asset
+        // that changed on disk keeps the clock and the picture, and is no run.
+        sketch.drawer.beginRun()
         performSetup()
         restored?.applyAfterSetup(to: sketch)
         applyLaunchParams()
@@ -3569,11 +3574,11 @@ public enum OllinApp {
         try sketch.runSetup()
         let viewport = SIMD2<Float>(Float(size.width), Float(size.height))
         let width = size.width, height = size.height
-        // In accumulation mode (`noClear`) each frame piles onto the persistent
-        // surface, so render every frame into it — the captured frame N is the
-        // built-up canvas, not a fresh draw of frame N alone.
-        var accumulated: CGImage?
-        var fedBack: CGImage?
+        // A picture that builds on the frame before (a kept canvas piling up, a
+        // layer that keeps its picture, a read that answers from the frame
+        // before) is rendered on every frame on the way: the captured frame N is
+        // what the run has built by then, not a fresh draw of frame N alone.
+        var built: CGImage?
         let target = max(0, frame)
         // The captured frame is drawn `exportSettle` times with the clock held
         // (the same `time`, no `deltaTime`, the frame count moving on so the
@@ -3600,18 +3605,15 @@ public enum OllinApp {
                     // from then on, so the frames after it have nothing to draw.
                     if pass == 0 { captured = k == target || sketch.exportHoldsFrame }
                     var rendered = true
-                    if sketch.drawer.accumulates {
-                        accumulated = renderer.image(of: sketch.drawer, viewport: viewport,
-                                                     width: width, height: height)
-                    } else if sketch.drawer.usesFeedback || sketch.drawer.readsLayersBack || pass > 0 {
+                    if sketch.drawer.buildsOnTheFrameBefore || pass > 0 {
                         // Feedback state lives in render-pass-filled ping-pong textures, so
                         // (like accumulation) every intermediate frame must render (which also
                         // steps compute) for the layer to evolve; only the last frame is kept.
                         // A settle draw always renders, since rendering is what steps the
                         // layer it is there to settle. A layer read back answers from the
                         // frame before, so that frame has to have rendered too.
-                        fedBack = renderer.image(of: sketch.drawer, viewport: viewport,
-                                                 width: width, height: height)
+                        built = renderer.image(of: sketch.drawer, viewport: viewport,
+                                               width: width, height: height)
                     } else {
                         rendered = false
                         // A stateful compute sim must run on the GPU every frame to evolve;
@@ -3632,8 +3634,7 @@ public enum OllinApp {
         // The trace's own account of the frame, for the recipe the caller writes
         // next; nil for a frame that was not traced.
         defer { lastPathTraceReport = renderer.lastPathTraceReport }
-        if sketch.drawer.accumulates { return accumulated }
-        if sketch.drawer.usesFeedback || sketch.drawer.readsLayersBack || settle > 1 { return fedBack }
+        if sketch.drawer.buildsOnTheFrameBefore || settle > 1 { return built }
         let image = renderer.image(of: sketch.drawer, viewport: viewport, width: width, height: height)
         reportHeadlessFrame(sketch, renderer: renderer, deltaTime: 1 / fps, fps: fps, drawSeconds: drawSeconds)
         return image
@@ -4052,11 +4053,12 @@ public enum OllinApp {
                     // A picture that carries from frame to frame on the GPU has to be
                     // rendered through the warmup too, or the first written frame starts
                     // from nothing while the sketch's own state is `--skip` seconds on:
-                    // the `noClear` pile, and any layer that persists (a feedback, an
+                    // the `noClear` pile, any layer that persists (a feedback, an
                     // accumulator or a line spray's running mean, a simulation field,
-                    // reflection history), which is what `usesFeedback` asks. A picture
+                    // reflection history), and a read that answers from the frame
+                    // before, which is what `buildsOnTheFrameBefore` asks. A picture
                     // that is its clock alone skips the render.
-                    if sketch.drawer.accumulates || sketch.drawer.usesFeedback || k >= skipFrames {
+                    if sketch.drawer.buildsOnTheFrameBefore || k >= skipFrames {
                         rendered = renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
                         // Every rendered frame reports its timing to the extensions, a
                         // warmup frame and a settle draw included, as a live frame does.

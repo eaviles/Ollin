@@ -1,5 +1,6 @@
 import Foundation
 import Metal
+import os
 import simd
 
 /// How many bits a layer keeps per channel. Every layer composites in linear
@@ -196,6 +197,18 @@ public final class RenderTarget {
     /// draws sample. Set during the render pass; `nil` before the frame renders.
     var texture: MTLTexture?
 
+    /// The frame this layer was made in (`Drawer.frameSerial`). A layer read in
+    /// the frame that made it may be a per-frame handle, gone by the next
+    /// frame, and its read is answered by the call that asked; a layer read in
+    /// a later frame is one the sketch keeps, and is answered as itself
+    /// (`LayerReadbackAsker`).
+    let madeInFrame: Int
+
+    /// This layer's own number, which no other layer ever has: what a read
+    /// knows a kept layer by, where an address can pass to a layer made later.
+    let serial: UInt64 = RenderTarget.serials.withLock { $0 += 1; return $0 }
+    private static let serials = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+
     /// Set during recording when 3D geometry (a mesh or point cloud) is drawn into
     /// this target. 3D needs a depth attachment to z-test correctly, so this both
     /// makes the target's pass carry depth *and* makes `depth` available. A pure-2D
@@ -286,6 +299,7 @@ public final class RenderTarget {
         self.drawer = drawer
         self.origin = origin
         self.precision = precision
+        madeInFrame = drawer?.frameSerial ?? -1
     }
 
     /// This layer as a drawable `Image`, for `drawImage`. The image resolves the

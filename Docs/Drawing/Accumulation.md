@@ -83,7 +83,7 @@ Omit it entirely and the canvas accumulates without bound. Call it every frame a
 <a id="cleareachframe"></a>
 ### clearEachFrame()
 
-Return to the default and clear the canvas at the start of every frame. This undoes `noClear()`.
+Return to the default and clear the canvas at the start of every frame. This undoes `noClear()`, and a later `noClear()` starts a new pile.
 
 ```swift
 clearEachFrame()

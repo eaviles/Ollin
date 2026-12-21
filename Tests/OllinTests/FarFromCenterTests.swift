@@ -961,17 +961,18 @@ struct FarFromCenterTests {
     @Test(.enabled(if: Snapshot.hasMetal))
     func whatAFrameLeavesBehindMovesWithTheOrigin() throws {
         let renderer = try makeRenderer()
-        func frame(_ eye: Vector3) -> (drawer: Drawer, origin: Vector3) {
-            let world = World(); world.away = eye - Vector3(2.2, 3, 5); world.performDraw()
-            return (world.drawer, world.drawer.worldOrigin)
+        // Two frames of one sketch, whose cameras stand either side of a step of
+        // the origin's grid. One sketch, since what the renderer keeps is one
+        // run's: a frame of another sketch would start it over.
+        let world = World()
+        func frame(_ eye: Vector3) -> Vector3 {
+            world.away = eye - Vector3(2.2, 3, 5); world.performDraw()
+            return world.drawer.worldOrigin
         }
-        // Two frames whose cameras stand either side of a step of the origin's grid.
-        let one = frame(Vector3(2040, 3, 5)), two = frame(Vector3(2060, 3, 5))
-        let (first, second) = (one.origin, two.origin)
-        #expect(first != second)
+        let first = frame(Vector3(2040, 3, 5))
         let camera = Camera3D.perspective(eye: Vector3(2040, 3, 5), target: Vector3(2040, 0, 0))
         let place = Vector3(2040.5, 0.25, -1)
-        renderer.beginStatefulEncode(one.drawer)
+        renderer.beginStatefulEncode(world.drawer)
         let texture = try #require(renderer.makeFloatResolve(width: 4, height: 4))
         func slot() -> MetalRenderer.SSRHistorySlot {
             let slot = MetalRenderer.SSRHistorySlot(a: texture, b: texture, w: 4, h: 4)
@@ -992,7 +993,9 @@ struct FarFromCenterTests {
             return SIMD2(clip.x, clip.y) / clip.w
         }
         let before = landed(kept[0], first)
-        renderer.beginStatefulEncode(two.drawer)
+        let second = frame(Vector3(2060, 3, 5))
+        #expect(first != second)
+        renderer.beginStatefulEncode(world.drawer)
         for slot in kept {
             #expect(simd_distance(landed(slot, second), before) < 1e-3, "\(before) became \(landed(slot, second))")
             #expect(simd_distance(slot.previousEye, (camera.eye - second).simd3) < 1e-2)

@@ -18,35 +18,196 @@ struct LayerReadbackTests {
 
     // MARK: Matching (no GPU)
 
-    /// The n-th request of a frame reads the n-th result of the frame before,
-    /// and only one of the same kind at the same size.
-    @Test func aRequestReadsItsOwnPositionKindAndSize() throws {
+    private static let here = LayerReadbackSite(file: "a test", line: 1, column: 1)
+
+    private func answer(_ color: Color, side: Int = 64) -> LayerReadbackResult {
+        LayerReadbackResult(kind: .pixels, pixelWidth: side, pixelHeight: side,
+                            image: Image(width: side, height: side, color: color), cells: nil)
+    }
+
+    /// Hand every read the frame asked its answer, as `picture` gives it for the layer.
+    private func land(_ drawer: Drawer, _ picture: (RenderTarget) -> LayerReadbackResult?) {
+        for request in drawer.layerReadbacks {
+            let result = picture(request.target)
+            for asker in request.askers {
+                drawer.deliverLayerReadback(result, to: asker, askedIn: drawer.frameSerial)
+            }
+        }
+    }
+
+    /// A layer the sketch keeps reads the answer kept for itself, for the same
+    /// kind of read and the same call of the frame, at the same size, and only
+    /// one from inside its unbroken run of asks.
+    @Test func aKeptLayerReadsItsOwnAnswer() throws {
         let sketch = Sketch()
         sketch.setCanvasSize(width: 64, height: 64)
-        let picture = Image(width: 64, height: 64, color: .white)
-        sketch.drawer.layerReadbackResults = [
-            LayerReadbackResult(kind: .pixels, pixelWidth: 64, pixelHeight: 64, image: picture, cells: nil),
-            nil,
-            LayerReadbackResult(kind: .cells(columns: 4, rows: 4), pixelWidth: 64, pixelHeight: 64,
-                                image: nil, cells: Array(repeating: SIMD4<Float>(repeating: 0.5), count: 16)),
-        ]
-        let layer = sketch.makeRenderTarget()
-        #expect(layer.snapshot() === picture, "the first request reads the first result")
-        #expect(layer.snapshot() == nil, "the second reads the second, which the frame before did not fill")
-        #expect(sketch.drawer.requestLayerReadback(of: layer, .cells(columns: 4, rows: 4))?.cells?.count == 16)
-        #expect(sketch.drawer.requestLayerReadback(of: layer, .pixels) == nil, "the fourth has no result yet")
-        #expect(sketch.drawer.layerReadbacks.count == 4, "every ask is recorded for the renderer")
+        let drawer = sketch.drawer
+        let pixels = answer(.white)
+        let cells = LayerReadbackResult(kind: .cells(columns: 4, rows: 4), pixelWidth: 64, pixelHeight: 64,
+                                        image: nil, cells: Array(repeating: SIMD4<Float>(repeating: 0.5), count: 16))
+        let layer = sketch.makeRenderTarget(), other = sketch.makeRenderTarget()
+        let site = Self.here
+        // The first frame asks and has nothing to read. Every read here is
+        // asked from one place, so only the layer tells them apart.
+        drawer.beginFrame()
+        #expect(drawer.requestLayerReadback(of: layer, .pixels, site: site) == nil)
+        #expect(drawer.requestLayerReadback(of: layer, .pixels, site: site) == nil)
+        #expect(drawer.requestLayerReadback(of: layer, .cells(columns: 4, rows: 4), site: site) == nil)
+        #expect(drawer.requestLayerReadback(of: other, .pixels, site: site) == nil)
+        var turn = 0
+        land(drawer) { target in
+            defer { turn += 1 }
+            return [pixels, nil, cells, nil][turn]       // the layer's second read, and the other layer's, came back empty
+        }
+        // The second reads what the first asked for, in another order.
+        drawer.beginFrame()
+        #expect(drawer.requestLayerReadback(of: other, .pixels, site: site) == nil,
+                "another layer's read is not answered by this one's, wherever it comes")
+        #expect(drawer.requestLayerReadback(of: layer, .cells(columns: 4, rows: 4), site: site)?.cells?.count == 16)
+        #expect(drawer.requestLayerReadback(of: layer, .pixels, site: site)?.image === pixels.image,
+                "the layer's first read of its pixels reads its first read's answer")
+        #expect(drawer.requestLayerReadback(of: layer, .pixels, site: site) == nil,
+                "its second reads its second, which the frame before did not fill")
+        #expect(drawer.layerReadbacks.count == 4, "every ask is recorded for the renderer")
 
-        // A result of another kind or size at the position is not an answer.
-        sketch.drawer.beginFrame()
+        // An answer at another size is not an answer.
         let half = sketch.makeRenderTarget(scale: 0.5)
+        drawer.beginFrame()
+        _ = half.snapshot()
+        land(drawer) { _ in pixels }
+        drawer.beginFrame()
         #expect(half.snapshot() == nil, "a 32-pixel layer must not read a 64-pixel picture")
-        sketch.drawer.beginFrame()
-        #expect(sketch.drawer.requestLayerReadback(of: layer, .cells(columns: 4, rows: 4)) == nil,
-                "a cell request must not read a pixel result")
-        sketch.drawer.beginFrame()
-        #expect(sketch.drawer.layerReadbacks.isEmpty, "the requests are per frame")
-        #expect(sketch.drawer.layerReadbackResults.count == 3, "the results stay until the next delivery")
+
+        // A frame that does not ask ends the run of asks: the answer kept for
+        // the layer is from two frames back by the time it asks again.
+        drawer.beginFrame()
+        #expect(drawer.layerReadbacks.isEmpty, "the requests are per frame")
+        drawer.beginFrame()
+        #expect(drawer.requestLayerReadback(of: layer, .pixels, site: site) == nil,
+                "an answer two frames old is not handed back")
+
+        // The two guards on an answer's age, each alone. A read that lands from
+        // before the run of asks is not kept:
+        let own = drawer.layerReadbacks[0].askers[0]
+        drawer.deliverLayerReadback(pixels, to: own, askedIn: drawer.frameSerial - 2)
+        #expect(drawer.layerReadbackRecords[own]?.answer == nil, "a read asked before the run of asks began was kept")
+        // and one kept from before it is not handed back:
+        drawer.layerReadbackRecords[own]?.answer = (pixels, drawer.frameSerial - 2)
+        drawer.beginFrame()
+        #expect(drawer.requestLayerReadback(of: layer, .pixels, site: site) == nil,
+                "an answer kept from before the run of asks was handed back")
+
+        // An answer that lands after a run started over is the run before's.
+        let before = (asker: drawer.layerReadbacks[0].askers[0], frame: drawer.frameSerial)
+        drawer.beginRun()
+        drawer.beginFrame()
+        _ = drawer.requestLayerReadback(of: layer, .pixels, site: site)
+        drawer.deliverLayerReadback(pixels, to: before.asker, askedIn: before.frame)
+        drawer.beginFrame()
+        #expect(drawer.requestLayerReadback(of: layer, .pixels, site: site) == nil,
+                "a read asked by the run before does not answer this one")
+    }
+
+    /// A call's answer passes from one layer made anew to the next, and never
+    /// to or from a layer the sketch keeps: a kept layer's first read at a call
+    /// is not answered by what a per-frame layer asked there, and a per-frame
+    /// layer does not take over what a kept layer asked.
+    @Test func aCallsAnswerStaysAmongLayersMadeAnew() throws {
+        let sketch = Sketch()
+        sketch.setCanvasSize(width: 64, height: 64)
+        let drawer = sketch.drawer
+        let kept = sketch.makeRenderTarget()
+        let site = Self.here
+        // A layer made this frame asks at the call, and is answered.
+        drawer.beginFrame()
+        _ = drawer.requestLayerReadback(of: sketch.makeRenderTarget(), .pixels, site: site)
+        land(drawer) { _ in self.answer(.green) }
+        // The frame after, a kept layer asks there for the first time.
+        drawer.beginFrame()
+        #expect(drawer.requestLayerReadback(of: kept, .pixels, site: site) == nil,
+                "a kept layer's first read was answered by a per-frame layer's")
+        land(drawer) { _ in self.answer(.red) }
+        // And the frame after that, a layer made anew asks there again.
+        drawer.beginFrame()
+        #expect(drawer.requestLayerReadback(of: sketch.makeRenderTarget(), .pixels, site: site) == nil,
+                "a layer made anew was answered by a kept layer's read")
+    }
+
+    /// A layer made anew every frame is answered by the same call of the frame
+    /// before, whatever else the frame makes, keeps, or reads. K is made on
+    /// first use and kept; A and B are made every frame; D is made every frame
+    /// and read on odd frames only.
+    @Test(arguments: [false, true])
+    func aLayerMadeEachFrameIsAnsweredByItsCall(late: Bool) throws {
+        let sketch = Sketch()
+        sketch.setCanvasSize(width: 64, height: 64)
+        let drawer = sketch.drawer
+        let red = answer(.red), green = answer(.green), blue = answer(.blue), gray = answer(.gray)
+        var kept: RenderTarget?
+        var saved: [Image] = []          // a picture of each frame's A, held by the sketch
+        var roles: [UInt64: LayerReadbackResult] = [:]
+        struct Reads { var k: Image?, a: Image?, b: Image? }
+        func frame(_ index: Int) -> Reads {
+            drawer.beginFrame()
+            let d = sketch.makeRenderTarget()
+            if index % 2 == 1 { _ = d.snapshot() }
+            if kept == nil { kept = sketch.makeRenderTarget() }
+            let a = sketch.makeRenderTarget(), b = sketch.makeRenderTarget()
+            roles[d.serial] = gray; roles[kept!.serial] = red; roles[a.serial] = green; roles[b.serial] = blue
+            saved.append(a.image)
+            // B is read before K on even frames, after it on odd ones.
+            var reads = Reads()
+            if index % 2 == 0 { reads.b = b.snapshot() }
+            reads.k = kept!.snapshot()
+            reads.a = a.snapshot()
+            if index % 2 == 1 { reads.b = b.snapshot() }
+            return reads
+        }
+        var pending: [(asker: LayerReadbackAsker, result: LayerReadbackResult?, frame: Int)] = []
+        var got: [Reads] = []
+        for index in 1 ... 6 {
+            got.append(frame(index))
+            // Late: a frame's reads land after the next frame has asked.
+            let landing = pending
+            pending = drawer.layerReadbacks.flatMap { request in
+                request.askers.map { ($0, roles[request.target.serial], drawer.frameSerial) }
+            }
+            for read in late ? landing : pending {
+                drawer.deliverLayerReadback(read.result, to: read.asker, askedIn: read.frame)
+            }
+            if !late { pending = [] }
+        }
+        for (index, reads) in got.enumerated() {
+            let frame = index + 1
+            for (name, picture, own) in [("K", reads.k, red), ("A", reads.a, green), ("B", reads.b, blue)] {
+                #expect(picture == nil || picture === own.image,
+                        "frame \(frame): \(name) was handed another layer's picture")
+            }
+        }
+        // And each is answered, once its call has been asked on two frames running.
+        let settled = got[late ? 4 : 2]
+        #expect(settled.k === red.image && settled.a === green.image, "K and A are answered: \(settled)")
+        // B's call alternates between two places, so each place is asked every
+        // other frame, which is no unbroken run: it is never answered, and never wrongly.
+        #expect(got.allSatisfy { $0.b == nil })
+    }
+
+    /// A layer's depth is read at its own call, like the layer.
+    @Test func aLayersDepthIsAnsweredAtItsOwnCall() throws {
+        let sketch = Sketch()
+        sketch.setCanvasSize(width: 64, height: 64)
+        let drawer = sketch.drawer
+        let color = answer(.red), depth = answer(.gray)
+        var reads: [(color: Image?, depth: Image?)] = []
+        for _ in 0 ..< 3 {
+            drawer.beginFrame()
+            let scene = sketch.makeRenderTarget()
+            let carrier = scene.depth
+            reads.append((scene.snapshot(), carrier.snapshot()))
+            land(drawer) { $0 === carrier ? depth : color }
+        }
+        #expect(reads[0].color == nil && reads[0].depth == nil)
+        #expect(reads[2].color === color.image && reads[2].depth === depth.image)
     }
 
     // MARK: The sketches
@@ -307,14 +468,20 @@ struct LayerReadbackTests {
         let runner = SketchRunner(sketch: sketch, view: view, device: device)
         runner.draw(in: view)
         #expect(sketch.seen == [nil], "nothing has come back on the first frame")
-        spin { !sketch.drawer.layerReadbackResults.isEmpty }
+        spin { sketch.drawer.layerReadbackRecords.values.contains { $0.answer != nil } }
         runner.draw(in: view)
-        spin { sketch.drawer.layerReadbackResults.first??.image.flatMap(SnapshotMarker.frameShown) == 2 }
+        spin {
+            sketch.drawer.layerReadbackRecords.values.contains {
+                $0.answer?.result.image.flatMap(SnapshotMarker.frameShown) == 2
+            }
+        }
         runner.draw(in: view)
         #expect(sketch.seen == [nil, 1, 2], "each draw is handed the frame before (\(sketch.seen))")
         #expect(passes.passes.last == floor + 1, "a snapshot adds one present pass (\(passes.passes))")
         // The delivery is the frame it was asked for, at the layer's size.
-        let last = try #require(sketch.drawer.layerReadbackResults.first.flatMap { $0 })
+        // A read is kept under its layer and under its call; the call's holds an answer.
+        let last = try #require(sketch.drawer.layerReadbackRecords.values.compactMap(\.answer)
+            .max { $0.frame < $1.frame }?.result)
         #expect(last.pixelWidth == 256 && last.pixelHeight == 256)
     }
 

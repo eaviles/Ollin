@@ -135,6 +135,7 @@ public final class Accumulator {
         self.meanLayer.isCarrier = true
         self.sumLayer.isCarrier = true
         self.writeLayer.origin = .accumulate(.init(self))
+        drawer?.noteKeepsAPicture(self, through: [writeLayer, meanLayer, sumLayer])
     }
 
     /// The running mean, as a drawable `Image`: the sum so far over the passes
@@ -240,6 +241,21 @@ public final class Accumulator {
         passesNotYetAdded = 0
     }
 
+    /// A run starts over: the mean, the sum, and the count are the run
+    /// before's. Nothing shows them and no pass is counted until a block adds
+    /// one, which the renderer lays into a sum made new.
+    func startOverWithTheRun() {
+        writeLayer.texture = nil
+        meanLayer.texture = nil
+        sumLayer.texture = nil
+        needsClear = true
+        passes = 0
+        passesAtRecord = 0
+        passesThisFrame = 0
+        passesNotYetAdded = 0
+        recordedFrame = -1
+    }
+
     /// The renderer made the sum anew (the first frame, or a renderer that is
     /// not the one the passes so far were added by): it holds nothing, so only
     /// the passes still to be added count, and they are the mean's first.
@@ -249,3 +265,5 @@ public final class Accumulator {
         passesAtRecord = passes
     }
 }
+
+extension Accumulator: StartsOverWithARun {}

@@ -142,8 +142,20 @@ extension OllinApp {
                 if let refusal = subframeRefusal(sketch.drawer, count: exportSubframes) {
                     throw ExportError(.unsupported, path: path, problem: refusal)
                 }
-                // A frame not captured still steps any simulation on the GPU.
-                renderer.stepCompute(sketch.drawer)
+                // A frame not captured still steps any simulation on the GPU, and
+                // is rendered when the frames after it build on its picture (a
+                // read that answers from the frame before is all that is left to
+                // ask here: the refusal above has turned the rest away).
+                if sketch.drawer.buildsOnTheFrameBefore {
+                    guard renderer.image(of: sketch.drawer, viewport: viewport,
+                                         width: width, height: height) != nil else {
+                        throw renderer.unrendered("frame \(k), on the way to frame \(target)", path: path, frame: 0)
+                    }
+                    reportHeadlessFrame(sketch, renderer: renderer, deltaTime: 1 / fps, fps: fps,
+                                        drawSeconds: drawSeconds)
+                } else {
+                    renderer.stepCompute(sketch.drawer)
+                }
             }
             lastTime = Double(k) / fps
             if sketch.exportHoldsFrame { return held(drawSeconds: drawSeconds) }

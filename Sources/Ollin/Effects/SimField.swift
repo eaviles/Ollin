@@ -176,6 +176,7 @@ public class SimField {
         // Stamp the write layer now that `self` exists, so the renderer can recover
         // this field (and its persistent textures + which sim to step) from the target.
         self.writeLayer.origin = .simField(.init(self))
+        drawer?.noteKeepsAPicture(self, through: [writeLayer])
     }
 
     /// The evolved field this frame, as a drawable `Image`: the raw state, resolved
@@ -246,5 +247,14 @@ public class SimField {
     @MainActor
     public func snapshot() -> FieldSnapshot? {
         reader?(self)
+    }
+}
+
+extension SimField: StartsOverWithARun {
+    /// The state the renderer holds is the run before's: nothing shows it, and
+    /// `snapshot()` reads nothing, until the field has been stepped again.
+    func startOverWithTheRun() {
+        writeLayer.texture = nil
+        reader = nil
     }
 }

@@ -90,6 +90,7 @@ public final class Feedback {
         // Stamp the write layer now that `self` exists, so the renderer can recover
         // this `Feedback` (and its persistent textures) from the recorded target.
         self.writeLayer.origin = .feedback(.init(self))
+        drawer?.noteKeepsAPicture(self, through: [writeLayer, previousLayer])
     }
 
     /// Last frame's content, as a drawable/transformable `Image`. The image you read,
@@ -142,4 +143,20 @@ public final class Feedback {
     /// The layer a combine reads when this feedback layer is one of its two
     /// inputs: this frame's written content, the picture `image` shows.
     var combineLayer: RenderTarget { writeLayer }
+}
+
+/// Something a sketch holds that keeps a picture on the GPU from one frame to
+/// the next. A run started over begins from nothing whichever of these the
+/// sketch still holds, so each is told when one starts (`Drawer.beginRun`),
+/// ahead of `setup()`: it lets go of whatever would show, count, or read the
+/// run before. The renderer drops the storage itself when it meets the run.
+protocol StartsOverWithARun: AnyObject {
+    func startOverWithTheRun()
+}
+
+extension Feedback: StartsOverWithARun {
+    func startOverWithTheRun() {
+        writeLayer.texture = nil
+        previousLayer.texture = nil
+    }
 }

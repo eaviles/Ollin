@@ -423,6 +423,7 @@ extension Sketch {
     /// error is the drive's own, named to whoever asked for the frame.
     func runSetup() throws {
         applyCommandLineValues()
+        drawer.beginRun()
         try setup()
         applyCommandLineParams()
     }

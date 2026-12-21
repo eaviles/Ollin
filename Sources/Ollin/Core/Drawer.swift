@@ -1658,6 +1658,32 @@ final class Drawer {
     /// whether its block and a `reset()` fell in the same `draw()`.
     private(set) var frameSerial = 0
     private(set) var isFrameOpen = false
+    /// How many runs this drawer has drawn: one more each time `setup()` is run
+    /// for a run (`beginRun`). What the renderer carries from frame to frame
+    /// for this drawer (the kept canvas, every layer that keeps its picture,
+    /// the answer to a read) belongs to one run, and the renderer starts each
+    /// over when it meets a number it has not drawn (`MetalRenderer.noteRun`).
+    private(set) var runSerial = 0
+    /// How many times the canvas has started being kept: one more each time
+    /// `noClear()` is called on a canvas that was being cleared. The renderer
+    /// starts a new pile when it meets a number it has not drawn, so a canvas
+    /// kept again after a stretch of clearing never shows the old pile.
+    private(set) var pileSerial = 0
+    /// What this drawer made that keeps a picture from frame to frame (a
+    /// feedback layer, an accumulator, a simulation field), and the layers
+    /// each shows it through, all held weakly: who `beginRun` tells to start
+    /// over. The layers are listed for themselves, since a picture the sketch
+    /// saved (`feedback.image`) holds its layer after the owner is gone.
+    private var keepsAPicture: [KeptPicture] = []
+    private struct KeptPicture {
+        weak var owner: (any StartsOverWithARun)?
+        var layers: [KeptLayer]
+        var isGone: Bool { owner == nil && layers.allSatisfy { $0.layer == nil } }
+    }
+    private struct KeptLayer { weak var layer: RenderTarget? }
+    /// How long `keepsAPicture` may grow before the entries whose layers are
+    /// all gone are dropped from it.
+    private var keepsAPictureLimit = 64
     /// This frame's number among every drawer's, so a picture can say which frame
     /// drew it without saying whose (`Image.noteDrawn(in:)`). Zero before the
     /// first frame.
@@ -1684,11 +1710,10 @@ final class Drawer {
     /// inside the frame's command buffer and delivers the bytes once the GPU
     /// has finished the frame (`LayerReadback.swift`).
     var layerReadbacks: [LayerReadbackRequest] = []
-    /// What the last delivered frame's requests came back as, in the same
-    /// order (`nil` where a layer was not filled). Kept across frames: a
-    /// request reads the entry at its own position. Replaced whole on each
-    /// delivery, on the main thread.
-    var layerReadbackResults: [LayerReadbackResult?] = []
+    /// What is kept for each asker that has asked on every frame since some
+    /// frame: when that run of asks began, and the latest answer the GPU has
+    /// handed back. Written on the main thread (`LayerReadback.swift`).
+    var layerReadbackRecords: [LayerReadbackAsker: LayerReadbackRecord] = [:]
     /// The amplitude each sea state needs to stand the height it was asked for,
     /// kept because working it out sums the spectrum over the whole grid (65k
     /// terms at the default resolution) and a sea state rarely changes. Bounded
@@ -3451,6 +3476,44 @@ final class Drawer {
         webSources = keptSources
     }
 
+    /// A run starts: `setup()` is about to be run for it. What a read was last
+    /// answered belongs to the run before, and the renderer starts everything it
+    /// keeps for this drawer over when it sees the new number (`runSerial`).
+    func beginRun() {
+        runSerial &+= 1
+        layerReadbackRecords.removeAll()
+        // The layers the sketch still holds start over here, ahead of
+        // `setup()` and the first `draw()`: a pass count, a field read on the
+        // CPU, a picture drawn before its block is opened would otherwise be
+        // the run before's until the renderer met the new run.
+        keepsAPicture.removeAll { $0.isGone }
+        for kept in keepsAPicture {
+            kept.owner?.startOverWithTheRun()
+            for held in kept.layers { held.layer?.texture = nil }
+        }
+        // What the frame before left for motion is another run's too: the
+        // camera it ended on (which the next frame would take for the one
+        // before it), and where its movers stood.
+        sketchCamera = nil
+        previousSketchCamera = nil
+        moverHistory.removeAll()
+        instancedMoverHistory.removeAll()
+    }
+
+    /// How many entries `keepsAPicture` holds, the gone ones included.
+    var keptPicturesListed: Int { keepsAPicture.count }
+
+    /// Something that keeps a picture from frame to frame was made, with the
+    /// layers it shows it through: each is told when a run starts over
+    /// (`beginRun`).
+    func noteKeepsAPicture(_ owner: any StartsOverWithARun, through layers: [RenderTarget]) {
+        if keepsAPicture.count >= keepsAPictureLimit {
+            keepsAPicture.removeAll { $0.isGone }
+            keepsAPictureLimit = max(64, keepsAPicture.count * 2)
+        }
+        keepsAPicture.append(KeptPicture(owner: owner, layers: layers.map { KeptLayer(layer: $0) }))
+    }
+
     /// Stop clearing the canvas each frame: drawing accumulates on a persistent
     /// surface across frames (progressive refinement, long-exposure stills,
     /// paint-on-canvas). Pairs with `blendMode(.add)` for light-accumulation
@@ -3458,6 +3521,7 @@ final class Drawer {
     /// `clearEachFrame()` to return to the default. `precision` picks the
     /// surface's bits per channel (`accumulationPrecision`).
     func noClear(precision: LayerPrecision = .float32) {
+        if !accumulates { pileSerial &+= 1 }
         accumulates = true
         // The kept surface is multisampled and resolved in its own format, so
         // single precision needs a GPU that does both (as a feedback layer's does).
@@ -6334,8 +6398,10 @@ final class Drawer {
         layerOwners.removeAll(keepingCapacity: true)
         filterOps.removeAll(keepingCapacity: true)
         frameFilters.removeAll(keepingCapacity: true)
-        // The requests are per-frame; the results they read stay until the
-        // next delivery replaces them.
+        // The requests are per-frame. A read answers from the frame before, so
+        // one the frame just ended did not make ends its run of asks, and what
+        // is kept for it is let go: an answer two frames old is no answer.
+        closeLayerReadbacks()
         layerReadbacks.removeAll(keepingCapacity: true)
         // Clip regions are per-frame (close any block left open by an early exit);
         // the canvas needs a stencil only on frames that actually clip.
