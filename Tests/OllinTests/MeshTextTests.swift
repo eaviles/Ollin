@@ -285,15 +285,16 @@ struct MeshTextTests {
     /// Counted as this thread's own CPU time, never the wall clock. A budget read
     /// off the wall reports what else the machine was doing as though it were the
     /// cost of the work: under a sharded run this failed at eleven milliseconds
-    /// for a build that takes a fraction of one, because the thread was
-    /// descheduled partway through. CPU time does not move while the scheduler is
-    /// looking elsewhere, so the number means the same thing on an idle desk and
-    /// in the middle of a full parallel run.
+    /// because the thread was descheduled partway through. CPU time does not move
+    /// while the scheduler is looking elsewhere. It does differ from machine to
+    /// machine, so the bound has room for a slow one: measured in a debug build,
+    /// 2.4 ms a word on an M2 and 5.3 ms on a hosted runner. Past 15 ms the build
+    /// has grown roughly sixfold on the desk, which is what this is here to catch.
     @Test func buildingAWordIsAffordable() {
         _ = Mesh.text("Ollin", font: font, size: 2, depth: 0.4)   // warm the glyph cache
         let start = threadCPUSeconds()
         for _ in 0..<10 { _ = Mesh.text("Ollin", font: font, size: 2, depth: 0.4) }
         let each = (threadCPUSeconds() - start) / 10
-        #expect(each < 0.005, "a five-letter word costs \(each * 1000) ms of CPU to build")
+        #expect(each < 0.015, "a five-letter word costs \(each * 1000) ms of CPU to build")
     }
 }
