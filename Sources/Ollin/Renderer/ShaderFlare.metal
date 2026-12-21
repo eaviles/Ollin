@@ -170,7 +170,7 @@ static inline float ollin_flare_narrowed(float2 normal, float2 toward, float ope
 // it, because a source just off the edge is the classic flare and the depth
 // buffer knows nothing about what is out there.
 //
-// params[0] = (tap radius in uv.y, aspect, light count, depth bias)
+// params[0] = (tap radius in uv.y, aspect, light count, unused)
 // params[1 + i] = (source uv.x, source uv.y, source depth, 1 if this light flares)
 fragment float4 ollin_flare_visibility(PresentOut in [[stage_in]],
                                        depth2d<float> depthTex [[texture(0)]],
@@ -183,7 +183,6 @@ fragment float4 ollin_flare_visibility(PresentOut in [[stage_in]],
 
     float radius = params[0].x;
     float aspect = max(params[0].y, 1e-4);
-    float bias = params[0].w;
     // A ring plus the center, at two radii: enough to read a partial cover
     // smoothly without the cost of a dense disc.
     const int kRing = 8;
@@ -197,7 +196,10 @@ fragment float4 ollin_flare_visibility(PresentOut in [[stage_in]],
             total += 1.0;
             if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { seen += 1.0; continue; }
             float scene = depthTex.sample(dsamp, uv);
-            if (scene > light.z - bias) { seen += 1.0; }
+            // Not an amount closer: at a distance a whole wall's depth is less than
+            // any amount that could be named here. A lamp's own depth already stands a
+            // share of its distance in front of it.
+            if (scene <= light.z) { seen += 1.0; }
         }
     }
     return float4(total > 0.0 ? seen / total : 0.0);

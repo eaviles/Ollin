@@ -596,7 +596,7 @@ static inline float ollin_dof_opening_share(float blades, float rotation, float2
 // params[0] = (near, far, F px, R world), params[1] = (s, range, maxBlur px, tile k),
 // params[2] = (texel.xy, budget, blades).
 
-// Distance along the view axis. The backdrop (depth 1: the clear color, the
+// Distance along the view axis. The backdrop (OLLIN_DEPTH_FAR: the clear color, the
 // environment, and 2D drawing with nothing 3D behind it) reads as the far plane,
 // where a lens puts the sky. It has to: the gather keeps light in balance only
 // when every pixel around a blurred highlight carries a real blur size, and a
@@ -606,7 +606,7 @@ static inline float ollin_lens_distance(depth2d<float> depthTex, sampler samp, f
                                         float near, float far) {
     constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
     float z = depthTex.sample(nearest, uv);   // never a blend of two surfaces' depths
-    return (near * far) / max(1e-6, far - z * (far - near));
+    return ollin_depth_distance(z, near, far);
 }
 
 static inline float ollin_lens_coc(float d, float F, float R, float s, float range, float maxBlur) {
@@ -1546,11 +1546,11 @@ fragment float4 ollin_lens_sprites_fragment(LensSpriteOut in [[stage_in]],
 // depth normalize: turn a 3D render target's resolved clip-space depth into the gray
 // depth layer the depth-of-field combine reads (0 near … 1 far). params[0] =
 // (near, far, perspective?). A perspective (and the intrinsic pinhole) projection
-// stores depth non-linearly (almost all of [0,1] sits near the far plane), so most
+// stores depth non-linearly (almost all of a scene sits at one end of [0,1]), so most
 // of a scene would land outside any usable focus band; inverting the depth curve to a
 // linear distance makes `focus`/`range` step evenly through the scene. Orthographic
-// depth is already linear, and a no-camera depth scene already wrote normalized depth,
-// so both pass through. The result is sRGB-encoded into the linear layer so the DoF's
+// depth is already linear, and a no-camera depth scene wrote normalized depth, so both
+// only turn around (the depth buffer runs 1 near to 0 far). The result is sRGB-encoded into the linear layer so the DoF's
 // perceptual decode (linearToSrgb of luminance) reads back exactly the depth, which
 // is why the gather itself needs no change.
 fragment float4 ollin_fx_depth_normalize(PresentOut in [[stage_in]],
@@ -1559,13 +1559,14 @@ fragment float4 ollin_fx_depth_normalize(PresentOut in [[stage_in]],
                                          constant float4 *params [[buffer(0)]]) {
     float near = params[0].x, far = params[0].y;
     bool perspective = params[0].z > 0.5;
-    float d = depthTex.sample(samp, in.uv);                 // clip-space depth, near→0 far→1
+    float d = depthTex.sample(samp, in.uv);                 // the depth buffer, near→1 far→0
     float t;
     if (perspective && far > near) {
-        float L = (near * far) / max(1e-6, far - d * (far - near));   // depth along the view axis
-        t = saturate((L - near) / (far - near));                     // 0 near … 1 far
+        float L = ollin_depth_distance(d, near, far);                // depth along the view axis
+        // 0 near … 1 far, the far plane's own distance unless the camera has none.
+        t = saturate((L - near) / (params[0].w - near));
     } else {
-        t = saturate(d);
+        t = saturate(1.0 - d);
     }
     return float4(srgbToLinear(float3(t)), 1.0);
 }
@@ -2237,8 +2238,8 @@ fragment float4 ollin_fx_ssr_composite(PresentOut in [[stage_in]],
 // nearest covered sample's depth, then mean the normals of samples within half the covered
 // depth span of it (scale-free: a single slanted face has a tiny span so all its samples
 // count; two surfaces split at the midpoint, so the far one drops out). The output matches
-// the scene depth the SSAO reconstructs position from (`.min`-resolved, i.e. the front
-// surface), so normal and position stay consistent at the edge. Coverage is stored in alpha
+// the scene depth the SSAO reconstructs position from (resolved to the nearest sample,
+// the front surface), so normal and position stay consistent at the edge. Coverage is stored in alpha
 // (front-sample count / N); a pixel no mesh covered stays at the cleared zero, and the AO
 // falls back to depth reconstruction there.
 fragment float4 ollin_mesh_normal_resolve(float4 pos [[position]],
@@ -2255,12 +2256,14 @@ fragment float4 ollin_mesh_normal_resolve(float4 pos [[position]],
         }
     }
     if (!any) return float4(0.0);                                  // no mesh here → cleared
-    float thresh = minD + (maxD - minD) * 0.5 + 1e-6;              // front surface only
+    // Front surface only. The slack takes one face's own rounding, and is a share of
+    // the depth where the depth is small, or far away it would take both surfaces.
+    float thresh = maxD - (maxD - minD) * 0.5 - min(1e-6, 1e-4 * maxD);
     float3 nsum = float3(0.0);
     float cov = 0.0;
     for (uint s = 0; s < n; s++) {
         float4 v = normalMS.read(c, s);
-        if (v.a > 0.5 && depthMS.read(c, s) <= thresh) { nsum += v.xyz; cov += 1.0; }
+        if (v.a > 0.5 && depthMS.read(c, s) >= thresh) { nsum += v.xyz; cov += 1.0; }
     }
     // Store coverage-scaled (sum / N), the convention the hardware box average uses, so the
     // magnitude ramps smoothly with coverage (the SSAO renormalises the direction on read, so
@@ -2271,7 +2274,7 @@ fragment float4 ollin_mesh_normal_resolve(float4 pos [[position]],
 
 // The mover-velocity pass is multisampled like the color it serves, and this
 // resolves it by the nearest sample: a pixel a mover covers at all, however
-// little, carries the mover's motion, which is the pixel the `.min` depth
+// little, carries the mover's motion, which is the pixel the nearest-sample depth
 // resolve already places on the mover, so the blur's depth and its velocity
 // agree at every edge and the mover's partial color there streaks with it. A
 // single-sample pass took the background's motion wherever the pixel's center
@@ -2289,7 +2292,7 @@ fragment float4 ollin_mesh_velocity_resolve(float4 pos [[position]],
     float nearestDepth = depthMS.read(c, 0);
     for (uint s = 1; s < n; s++) {
         float d = depthMS.read(c, s);
-        if (d < nearestDepth) { nearestDepth = d; nearest = s; }
+        if (d > nearestDepth) { nearestDepth = d; nearest = s; }
     }
     return velocityMS.read(c, nearest);
 }
@@ -2437,7 +2440,7 @@ fragment RTReflectTraceOut ollin_rt_reflect_trace(PresentOut in [[stage_in]],
     out.ray = float4(0.0);
     if (nrm.a < 0.5) return out;
     float d = depthTex.sample(dsamp, in.uv);
-    if (d >= 1.0) return out;
+    if (ollin_depth_is_backdrop(d)) return out;
     float3 n = normalize(nrm.xyz);
     constexpr sampler cubeSamp(filter::linear, mip_filter::linear, address::clamp_to_edge);
     float cs = cos(light.iblRotation), sn = sin(light.iblRotation);
@@ -2561,7 +2564,7 @@ fragment float4 ollin_rt_reflect_resolve(PresentOut in [[stage_in]],
     // No traced reflection stands behind this texel (no surface, or one too rough to be
     // worth a ray): the layer is zero here and the lit fragment falls back to the
     // environment, exactly as it does for the mirror path.
-    if (nrm.a < 0.5 || d >= 1.0) { return prior; }
+    if (nrm.a < 0.5 || ollin_depth_is_backdrop(d)) { return prior; }
 
     float3 n = normalize(nrm.xyz);
     float rough = clamp(materialTex.sample(dsamp, in.uv).g, 0.02, 1.0);
@@ -2585,7 +2588,7 @@ fragment float4 ollin_rt_reflect_resolve(PresentOut in [[stage_in]],
         float2 uvk = in.uv + off * texel;
         float4 gk = normalTex.sample(dsamp, uvk);
         float dk = depthTex.sample(dsamp, uvk);
-        if (gk.a < 0.5 || dk >= 1.0) { continue; }   // that neighbor sent no ray
+        if (gk.a < 0.5 || ollin_depth_is_backdrop(dk)) { continue; }   // that neighbor sent no ray
         float4 rk = rays.sample(dsamp, uvk);
         float3 Lk = rk.xyz;
         if (dot(Lk, Lk) < 1e-6) { continue; }
@@ -2645,7 +2648,7 @@ fragment float4 ollin_rt_reflect_temporal(PresentOut in [[stage_in]],
     if (!hasHistory || alpha <= 0.0) return current;
     constexpr sampler dsamp(filter::nearest);
     float d = depthTex.sample(dsamp, in.uv);
-    if (d >= 1.0) return current;                 // background carries no reflection
+    if (ollin_depth_is_backdrop(d)) return current;   // background carries no reflection
     float2 ndc = float2(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
     float4x4 invVP = float4x4(params[4], params[5], params[6], params[7]);
     float4x4 prevVP = float4x4(params[8], params[9], params[10], params[11]);
@@ -2812,7 +2815,7 @@ static inline float4 ollin_taa_history(texture2d<float> tex, sampler samp,
     return clamp(h, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
 }
 
-// The far backdrop's own motion under the camera. A pixel at depth 1 shows the
+// The far backdrop's own motion under the camera. A pixel no 3D drew to shows the
 // environment, which sits at infinity: it is a direction, not a point, so it
 // turns with the camera and never travels with it. The far-plane point the
 // unjittered inverse view-projection gives is carried from this frame's eye to
@@ -2827,7 +2830,7 @@ static inline bool ollin_backdrop_motion(float2 uv, float4x4 invVP, float4x4 pre
                                          float3 eye, float3 prevEye,
                                          thread float2 &deltaUV) {
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    float4 far = invVP * float4(ndc, 1.0, 1.0);
+    float4 far = invVP * float4(ndc, OLLIN_DEPTH_FAR, 1.0);
     float3 direction = far.xyz / far.w - eye;
     float4 clip = prevVP * float4(prevEye + direction, 1.0);
     if (clip.w <= 0.0) return false;
@@ -2837,7 +2840,7 @@ static inline bool ollin_backdrop_motion(float2 uv, float4x4 invVP, float4x4 pre
 }
 
 // The resolve. Inputs: the frame's resolved color (rendered under this frame's
-// jitter), the `.min`-resolved scene depth, and the history front.
+// jitter), the scene depth resolved to the nearest sample, and the history front.
 // params[0] = (texel.xy, hasHistory, 0); params[1] = (jitter in pixels, hasVelocity,
 // backdropTurns); params[12].xyz = this frame's eye and params[13].xyz = last frame's;
 // params[4..7] = the current inverse view-projection columns and
@@ -2872,13 +2875,13 @@ fragment float4 ollin_fx_taa_resolve(PresentOut in [[stage_in]],
     // background's motion on half its pixels and loses its accumulated AA
     // exactly where it matters), and a 3x3 of pure far-plane depth is backdrop.
     constexpr sampler dsamp(filter::nearest);
-    float bestD = 1.0;
+    float bestD = OLLIN_DEPTH_FAR;
     float2 bestUV = in.uv;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             float2 uvn = in.uv + float2(float(x), float(y)) * texel;
             float d = depthTex.sample(dsamp, uvn);
-            if (d < bestD) { bestD = d; bestUV = uvn; }
+            if (d > bestD) { bestD = d; bestUV = uvn; }
         }
     }
 
@@ -2897,7 +2900,7 @@ fragment float4 ollin_fx_taa_resolve(PresentOut in [[stage_in]],
     // the plain frame reads 0, 255, 0, measured 2026-10-09), so the pixel's own
     // sample stands. Level 0 by name: the branch breaks the quad.
     float4 cur = 0.0;
-    if (bestD < 1.0) {
+    if (!ollin_depth_is_backdrop(bestD)) {
         float wsum = 0.0;
         for (int y = -1; y <= 1; y++) {
             for (int x = -1; x <= 1; x++) {
@@ -2932,7 +2935,7 @@ fragment float4 ollin_fx_taa_resolve(PresentOut in [[stage_in]],
             if (any(prevUV < 0.0) || any(prevUV > 1.0)) return cur;   // disoccluded / off-frame
         }
     }
-    if (!exactMotion && bestD < 1.0) {
+    if (!exactMotion && !ollin_depth_is_backdrop(bestD)) {
         float2 ndc = float2(bestUV.x * 2.0 - 1.0, 1.0 - bestUV.y * 2.0);
         float4 wp = invVP * float4(ndc, bestD, 1.0);
         float4 clip = prevVP * float4(wp.xyz / wp.w, 1.0);
@@ -3080,8 +3083,8 @@ static inline float2 ollin_mb_spread_cmp(float offset, float2 spread, float pxTo
 // half-shutter), plus camera-space depth in z. Where the mover pass wrote a
 // texel that motion wins; everywhere else the pixel's world position (through
 // the unjittered inverse view-projection) reprojects through last frame's
-// view-projection, the temporal resolve's own fallback math. Depth 1.0 is the
-// backdrop: under an environment it is the sky, which turns with the camera
+// view-projection, the temporal resolve's own fallback math. A pixel nothing was
+// drawn at is the backdrop: under an environment it is the sky, which turns with the camera
 // (`ollin_backdrop_motion`, the resolve's own rule); otherwise it is 2D
 // drawing and the clear color, held still. The magnitude clamp to [0.5px, k]
 // is the published form: a whisper of motion still rounds up to a half-pixel
@@ -3105,9 +3108,12 @@ fragment float4 ollin_mb_fill(PresentOut in [[stage_in]],
     float4x4 prevVP = float4x4(params[6], params[7], params[8], params[9]);
     float4 wp4 = invVP * float4(ndc, d, 1.0);
     float3 wp = wp4.xyz / wp4.w;
-    float viewZ = dot(wp - params[10].xyz, params[11].xyz);
+    // Held to the largest number a half float holds, which an M2 stores for anything
+    // larger on its own (measured). A GPU that stores infinity instead would make two
+    // far pixels differ by infinity less infinity.
+    float viewZ = clamp(dot(wp - params[10].xyz, params[11].xyz), -65504.0, 65504.0);
     float2 q = 0.0;
-    if (d >= 1.0) {
+    if (ollin_depth_is_backdrop(d)) {
         float2 delta;
         if (params[1].w > 0.5
             && ollin_backdrop_motion(in.uv, invVP, prevVP, params[10].xyz, params[12].xyz, delta)) {
@@ -3149,7 +3155,7 @@ fragment float4 ollin_mb_fill(PresentOut in [[stage_in]],
 // shutter scale and no magnitude clamp, which is what the scaler consumes at
 // motion-vector scale 1. Where the mover pass wrote a texel that motion wins;
 // everywhere else the pixel's world position reprojects through last frame's
-// view-projection, and the backdrop (depth 1) is the sky's turn under an
+// view-projection, and the backdrop is the sky's turn under an
 // environment or zero over a plain clear color, the temporal resolve's own
 // background treatment. params[0] = (texel.x, texel.y, 0, 0); params[1] =
 // (mover texture bound, 0, 0, backdrop turns); params[2..5] = inverse
@@ -3165,7 +3171,7 @@ fragment float4 ollin_fx_velocity_fill(PresentOut in [[stage_in]],
     float d = depthTex.sample(dsamp, in.uv);
     float4x4 invVP = float4x4(params[2], params[3], params[4], params[5]);
     float4x4 prevVP = float4x4(params[6], params[7], params[8], params[9]);
-    if (d >= 1.0) {
+    if (ollin_depth_is_backdrop(d)) {
         float2 delta;
         if (params[1].w > 0.5
             && ollin_backdrop_motion(in.uv, invVP, prevVP, params[10].xyz, params[11].xyz, delta)) {
@@ -3448,7 +3454,7 @@ static inline float ollin_contact_march(OllinLight cl, float3 world, float3 eye,
         float3 s = rayStart + t * rayDir;
         if (any(s.xy < 0.0) || any(s.xy > 1.0)) break;
         float sceneZ = sceneDepth.sample(dsamp, s.xy);
-        float depthDiff = s.z - sceneZ;   // positive: the ray is behind the visible surface
+        float depthDiff = sceneZ - s.z;   // positive: the ray is behind the visible surface
         if (depthDiff > 0.0 && abs(threshold - depthDiff) < threshold
             && s.z > 0.0 && s.z < 1.0) {
             occluded = 1.0;
@@ -3481,7 +3487,7 @@ fragment float4 ollin_contact_shadow(PresentOut in [[stage_in]],
 
     constexpr sampler dsamp(filter::nearest, address::clamp_to_edge);
     float z = sceneDepth.sample(dsamp, in.uv);
-    if (z >= 1.0) return float4(1.0);   // background: nothing to shadow
+    if (ollin_depth_is_backdrop(z)) return float4(1.0);   // background: nothing to shadow
 
     // The pixel's world position from its depth (uv is top-left origin, NDC y up).
     float2 ndc = float2(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);

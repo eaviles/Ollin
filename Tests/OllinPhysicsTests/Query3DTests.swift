@@ -83,6 +83,44 @@ struct Query3DTests {
         #expect(hits.map(\.distance) == hits.map(\.distance).sorted())
     }
 
+    /// However far along a ray a small body is, and however long the ray, it is found
+    /// where it is, and what stands behind it does not answer for it.
+    @Test(arguments: [2e4, 1e6, 1e10])
+    func aSmallBodyFarAlongALongRayIsFound(_ length: Double) throws {
+        for away in [25.0, 900, 7_700, 13_311, 60_000] where away + 10_000 < length {
+            let world = World3D()
+            let ball = try world.addBody(.sphere(radius: 0.5), at: Vector3(0, 0, -away), kind: .static)
+            let wall = try world.addBody(.box(width: 20, height: 20, depth: 1), at: Vector3(0, 0, -away - 700), kind: .static)
+            let end = Vector3(0, 0, -length)
+            let hit = try #require(world.raycast(from: .zero, to: end), "\(away) along \(length)")
+            #expect(hit.body === ball, "\(away) along \(length)")
+            // A place so far out is itself only good to a step of single precision.
+            let step = Double(Float(away).ulp) * 2 + 1e-4
+            #expect(abs(hit.point.z + away - 0.5) < step, "\(away) along \(length): hit at \(hit.point.z)")
+            #expect(abs(hit.distance - away + 0.5) < step, "\(away) along \(length): \(hit.distance) along")
+            #expect(hit.normal.distance(to: .unitZ) < 1e-2, "\(away) along \(length): facing \(hit.normal)")
+            let all = world.raycastAll(from: .zero, to: end)
+            #expect(all.count == 2 && all.first?.body === ball && all.last?.body === wall, "\(away) along \(length): \(all.count) hits")
+            // Through the ball's box, past the ball itself.
+            let corner = Vector3(0.45, 0.45, 0)
+            #expect(world.raycast(from: corner, to: end + corner)?.body === wall, "\(away) along \(length): the corner of the box")
+        }
+    }
+
+    /// A long ray ends where it ends, at a body far along it as near one: just short
+    /// of the face is a miss, just past it a hit. And one that starts inside a body far
+    /// out starts there.
+    @Test func aLongRayEndsWhereItEnds() throws {
+        for away in [5.0, 20_000] {
+            let world = World3D()
+            let box = try world.addBody(.box(width: 2, height: 2, depth: 2), at: Vector3(0, 0, -away), kind: .static)
+            let face = -away + 1, start = Vector3(0, 0, 0)
+            #expect(world.raycast(from: start, to: Vector3(0, 0, face + 0.01)) == nil, "\(away) away")
+            #expect(world.raycast(from: start, to: Vector3(0, 0, face - 0.01))?.body === box, "\(away) away")
+            #expect(world.raycast(from: Vector3(0, 0, -away), to: Vector3(0, 0, -away - 9))?.distance == 0, "\(away) away")
+        }
+    }
+
     /// The headline: a ray reports what it reaches first, and it is the geometry
     /// that decides, not the order things were added. And the ignore list is
     /// what lets a body cast from inside itself.

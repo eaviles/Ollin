@@ -1191,9 +1191,17 @@ final class MetalRenderer {
     var meshInstanceExportBuffer: MTLBuffer?
 
     /// Depth-stencil states for the 3D path, built once. 3D geometry z-tests
-    /// (less-equal) and writes depth; 2D batches in a 3D pass leave depth alone
-    /// (always-pass, no write) so they composite over in draw order.
+    /// (as near or nearer, `CameraDepth`) and writes depth; 2D batches in a 3D pass
+    /// leave depth alone (always-pass, no write) so they composite over in draw order.
     lazy var depthTestState: MTLDepthStencilState? = {
+        let d = MTLDepthStencilDescriptor()
+        d.depthCompareFunction = CameraDepth.asNearOrNearer
+        d.isDepthWriteEnabled = true
+        return device.makeDepthStencilState(descriptor: d)
+    }()
+    /// The same test for a shadow map, whose depth is a light's and runs the other
+    /// way: 0 at the light, 1 at the end of its reach.
+    lazy var shadowDepthTestState: MTLDepthStencilState? = {
         let d = MTLDepthStencilDescriptor()
         d.depthCompareFunction = .lessEqual
         d.isDepthWriteEnabled = true
@@ -1209,7 +1217,7 @@ final class MetalRenderer {
     // depth, so its transparent gaps (and the plane itself) occlude nothing.
     lazy var depthTestNoWriteState: MTLDepthStencilState? = {
         let d = MTLDepthStencilDescriptor()
-        d.depthCompareFunction = .lessEqual
+        d.depthCompareFunction = CameraDepth.asNearOrNearer
         d.isDepthWriteEnabled = false
         return device.makeDepthStencilState(descriptor: d)
     }()
@@ -1241,10 +1249,10 @@ final class MetalRenderer {
             d.depthCompareFunction = .always
             d.isDepthWriteEnabled = false
         case .test:
-            d.depthCompareFunction = .lessEqual
+            d.depthCompareFunction = CameraDepth.asNearOrNearer
             d.isDepthWriteEnabled = true
         case .testNoWrite:
-            d.depthCompareFunction = .lessEqual
+            d.depthCompareFunction = CameraDepth.asNearOrNearer
             d.isDepthWriteEnabled = false
         }
         let s = MTLStencilDescriptor()
@@ -2104,7 +2112,7 @@ final class MetalRenderer {
     /// averages N deterministically jittered renders within the frame instead), so an
     /// export beside a running window can't double-step the accumulation.
     var taaHistory: SSRHistorySlot?
-    /// The single-sample depth the main geometry pass resolves (`.min`, the front
+    /// The single-sample depth the main geometry pass resolves (the nearest sample, the front
     /// surface) when temporal AA is on, read by the resolve's camera reprojection.
     /// Cached by size; a TAA-off frame attaches no resolve and stays byte-identical.
     var mainDepthResolve: MTLTexture?
@@ -2744,7 +2752,7 @@ final class MetalRenderer {
         // A 3D camera *or* a depth scene adds a depth attachment, paired to mainMSAA
         // (allocated lazily; a plain 2D sketch never allocates one). Memoryless,
         // cleared to the far plane. Temporal AA additionally resolves the depth
-        // (`.min`, the front surface) for its reprojection, and motion blur, the
+        // (the nearest sample, the front surface) for its reprojection, and motion blur, the
         // upscaler, the lens flare, and the frame interpolator read the same
         // resolve; a frame using none of them attaches no resolve and stays
         // byte-identical.
@@ -2760,7 +2768,7 @@ final class MetalRenderer {
             if let depth = mainDepth {
                 geomPass.depthAttachment.texture = depth
                 geomPass.depthAttachment.loadAction = .clear
-                geomPass.depthAttachment.clearDepth = 1.0
+                geomPass.depthAttachment.clearDepth = CameraDepth.far
                 geomPass.depthAttachment.storeAction = .dontCare
                 passDepthFormat = depthPixelFormat
                 if taaActive || blurActive || fxActive || interpolationActive || lensFlareActive(drawer)
@@ -2771,7 +2779,7 @@ final class MetalRenderer {
                     if let resolve = mainDepthResolve {
                         geomPass.depthAttachment.resolveTexture = resolve
                         geomPass.depthAttachment.storeAction = .multisampleResolve
-                        geomPass.depthAttachment.depthResolveFilter = .min
+                        geomPass.depthAttachment.depthResolveFilter = CameraDepth.nearest
                     }
                 }
             }
@@ -3642,7 +3650,7 @@ final class MetalRenderer {
         // A 3D camera or a depth scene adds a freshly allocated depth attachment, in
         // the pass's storage, so the headless/snapshot path z-tests exactly like the
         // live window.
-        // Motion blur and the lens flare additionally resolve the depth (`.min`, the
+        // Motion blur and the lens flare additionally resolve the depth (the nearest sample, the
         // front surface, the live path's rule) for the velocity fill and for reading
         // how much of a source the camera can see; a frame using neither attaches no
         // resolve and stays byte-identical.
@@ -3651,7 +3659,7 @@ final class MetalRenderer {
         if drawer.usesDepthBuffer, let depth = makeDepthMSAA(width: width, height: height, storage: storage) {
             pass.depthAttachment.texture = depth
             pass.depthAttachment.loadAction = .clear
-            pass.depthAttachment.clearDepth = 1.0
+            pass.depthAttachment.clearDepth = CameraDepth.far
             pass.depthAttachment.storeAction = .dontCare
             passDepthFormat = depthPixelFormat
             // Slow motion out of made frames reads the same resolved depth the
@@ -3661,7 +3669,7 @@ final class MetalRenderer {
                let resolve = makeDepthResolve(width: width, height: height) {
                 pass.depthAttachment.resolveTexture = resolve
                 pass.depthAttachment.storeAction = .multisampleResolve
-                pass.depthAttachment.depthResolveFilter = .min
+                pass.depthAttachment.depthResolveFilter = CameraDepth.nearest
                 sceneDepthResolve = resolve
             }
         }
@@ -4200,7 +4208,7 @@ final class MetalRenderer {
             if let depthTexture {
                 pass.depthAttachment.texture = depthTexture
                 pass.depthAttachment.loadAction = .clear
-                pass.depthAttachment.clearDepth = 1.0
+                pass.depthAttachment.clearDepth = CameraDepth.far
                 pass.depthAttachment.storeAction = .dontCare
                 passDepthFormat = depthPixelFormat
                 // Temporal AA and motion blur (the live one-update shape): resolve the
@@ -4212,7 +4220,7 @@ final class MetalRenderer {
                     if let resolve = mainDepthResolve {
                         pass.depthAttachment.resolveTexture = resolve
                         pass.depthAttachment.storeAction = .multisampleResolve
-                        pass.depthAttachment.depthResolveFilter = .min
+                        pass.depthAttachment.depthResolveFilter = CameraDepth.nearest
                     }
                 }
             }

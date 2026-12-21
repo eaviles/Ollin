@@ -581,7 +581,7 @@ fragment float4 ollin_image_parts_squares_fragment(ImageCellOut in [[stage_in]],
 //                         a layer or a live feed, 1 a picture's own numbers with
 //                         their coverage in them.
 //  - metric     (a == 1): an r32Float map of meters; `tint.r`/`.g` are the
-//                         coefficients P/Q of ndc_z = P − Q/d (the perspective depth
+//                         coefficients P/Q of z = P − Q/d (the perspective depth
 //                         curve), so the feed shares the camera's metric depth.
 
 struct DepthSceneOut {
@@ -599,17 +599,17 @@ fragment DepthSceneOut ollin_depthscene_fragment(ImageOut in [[stage_in]],
     out.color = colorTex.sample(samp, in.uv);   // sRGB texture → already linear, premultiplied
     if (in.tint.a > 0.5) {
         // Metric: the texture holds raw meters (r32Float, no sRGB decode). A hole
-        // (d ≤ 0) is infinitely far, so write the far plane (1.0) — it never occludes.
+        // (d ≤ 0) is infinitely far, so write the far plane: it never occludes.
         float d = depthTex.sample(samp, in.uv).r;
-        out.depth = (d > 0.0) ? clamp(in.tint.r - in.tint.g / d, 0.0, 1.0) : 1.0;
+        out.depth = (d > 0.0) ? clamp(in.tint.r - in.tint.g / d, 0.0, 1.0) : OLLIN_DEPTH_FAR;
     } else {
         // Normalized: a picture's map arrives as the numbers it stores, so a
         // read between two texels lies between two depths. A layer holds light,
         // which is encoded again to the 0…1 value that was drawn. White is near
-        // by default, then to clip-space depth (Metal NDC, 0 near … 1 far).
+        // by default, which is the way the depth buffer runs.
         float4 m = depthTex.sample(samp, in.uv);
         float v = in.tint.g < 0.5 ? linearToSrgb(m.rrr).x : m.r;
-        out.depth = (in.tint.r > 0.5) ? (1.0 - v) : v;
+        out.depth = (in.tint.r > 0.5) ? v : (1.0 - v);
     }
     // The hidden layer keeps only what lies behind the first layer, tested on the
     // depth the map gives (a picture has no slope of its own).

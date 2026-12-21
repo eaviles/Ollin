@@ -194,9 +194,9 @@ extension MetalRenderer {
                               depth: MTLTexture, fallbackColor: MTLTexture,
                               meshBuffer: MTLBuffer?, motion: MTLTexture,
                               width: Int, height: Int, aspect: Double) -> MTLTexture? {
-        let curVP = camera.projectionMatrix(aspect: aspect) * camera.viewMatrix
+        let curVP = camera.drawnViewProjection(aspect: aspect)
         let prevVP = drawer.previousCamera3D.map {
-            $0.projectionMatrix(aspect: aspect) * $0.viewMatrix
+            $0.drawnViewProjection(aspect: aspect)
         } ?? curVP
         let mover = encodeMoverVelocity(drawer, into: cb, meshBuffer: meshBuffer,
                                         width: width, height: height,
@@ -325,7 +325,7 @@ extension MetalRenderer {
         // scaler meter its own exposure rather than plumbing one through.
         desc.isAutoExposureEnabled = true
         guard let scaler = desc.makeTemporalScaler(device: device) else { return nil }
-        scaler.isDepthReversed = false   // Ollin's depth runs 0 near, 1 far
+        scaler.isDepthReversed = true    // 1 at the near plane, 0 at the far one
 
         let motionDesc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: linearFormat, width: inputWidth, height: inputHeight, mipmapped: false)

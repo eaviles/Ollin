@@ -3713,47 +3713,143 @@ Ref<Shape> queryShape(const CJoltShapeDesc *desc) {
 
 } // namespace
 
+namespace {
+
+/// Where a ray landed: a share of its whole length, and the distance along it.
+struct RayTouch {
+    BodyID body;
+    SubShapeID part;
+    double share;
+    float distance;
+    Vec3 point;
+};
+
+/// Runs a ray over the bodies its line crosses, the way the solver's own query
+/// does, with one difference: a body far along the ray beside its own size is
+/// asked from a start moved up to its box.
+///
+/// The solver works in single precision from the ray's start, so a small body
+/// far along a ray is lost: a ball of radius 0.5 goes at some 4,000 units, where
+/// its radius drops out of the square of the distance, and whatever stands behind
+/// it answers instead. Moved up, the start is as close as the body is wide. The
+/// ray keeps its direction and its length, so every test the solver makes along
+/// it (a face it only grazes, a hit at its very end) is the one it made before,
+/// and a share of the ray means what it meant. A soft body's box can lag behind
+/// its particles, so one is always asked from the true start.
+class RayOverBodies final : public RayCastBodyCollector {
+public:
+    RayOverBodies(const CJoltWorld *world, const float origin[3],
+                  const float direction[3], const BodyFilter &filter, bool allHits)
+        : mLocks(world->physics.GetBodyLockInterface()), mFilter(filter),
+          mOrigin(vec3(origin)), mDirection(vec3(direction)), mAllHits(allHits) {
+        for (int axis = 0; axis < 3; ++axis) {
+            mFrom[axis] = double(origin[axis]);
+            mAlong[axis] = double(direction[axis]);
+        }
+        mLength = std::sqrt(mAlong[0] * mAlong[0] + mAlong[1] * mAlong[1] + mAlong[2] * mAlong[2]);
+    }
+
+    void AddHit(const BroadPhaseCastResult &inResult) override {
+        if (!mFilter.ShouldCollide(inResult.mBodyID)) { return; }
+        BodyLockRead lock(mLocks, inResult.mBodyID);
+        if (!lock.SucceededAndIsInBroadPhase()) { return; }
+        const Body &body = lock.GetBody();
+        if (!mFilter.ShouldCollideLocked(body)) { return; }
+        const TransformedShape shape = body.GetTransformedShape();
+        const double first = body.IsRigidBody() ? movedUp(body.GetWorldSpaceBounds()) : 0.0;
+        lock.ReleaseLock();
+
+        const RRayCast ray = first > 0.0
+            ? RRayCast{RVec3(Real(mFrom[0] + mAlong[0] * first), Real(mFrom[1] + mAlong[1] * first),
+                             Real(mFrom[2] + mAlong[2] * first)), mDirection}
+            : RRayCast{RVec3(mOrigin), mDirection};
+        // What the solver takes as the end of the ray, a hair past it, less the
+        // stretch the start was moved up.
+        const float end = first > 0.0 ? float(1.0 + double(FLT_EPSILON) - first)
+                                       : RayCastResult().mFraction;
+
+        if (mAllHits) {
+            AllHitCollisionCollector<CastRayCollector> collector;
+            collector.ResetEarlyOutFraction(end);
+            shape.CastRay(ray, RayCastSettings(), collector);
+            for (const RayCastResult &hit : collector.mHits) { keep(hit, first, ray); }
+            return;
+        }
+        // The nearest so far bounds the question, as it does in the solver.
+        RayCastResult hit;
+        hit.mFraction = touches.empty() ? end : std::min(end, float(touches[0].share - first));
+        if (!shape.CastRay(ray, hit)) { return; }
+        touches.clear();
+        keep(hit, first, ray);
+        // A box that starts past this touch is skipped. A share found from a start
+        // moved up is rounded on the way into the tree, so that limit stands a hair
+        // past it.
+        const double share = touches[0].share;
+        const float limit = first > 0.0 ? float(share * (1.0 + 1e-6)) : float(share);
+        UpdateEarlyOutFraction(std::min(GetEarlyOutFraction(), limit));
+    }
+
+    /// What was touched: the nearest alone, or everything, in the order found.
+    std::vector<RayTouch> touches;
+
+private:
+    /// How far along the ray, as a share of it, the start is moved for a body in
+    /// `box`: up to the box, taken a little larger than it is so that rounding
+    /// never moves the start inside, when that is more than 256 times the box's
+    /// size away. 0 otherwise, and for a ray that misses the box.
+    double movedUp(const AABox &box) const {
+        const double size = double(box.GetSize().ReduceMax());
+        double first = 0.0, last = 1.0;
+        for (int axis = 0; axis < 3; ++axis) {
+            const double low = double(box.mMin[axis]), high = double(box.mMax[axis]);
+            const double room = 0.01 * size + 1e-6 * std::max(std::abs(low), std::abs(high));
+            const double near = low - room - mFrom[axis], far = high + room - mFrom[axis];
+            if (mAlong[axis] == 0.0) {
+                if (near > 0.0 || far < 0.0) { return 0.0; }
+                continue;
+            }
+            const double one = near / mAlong[axis], other = far / mAlong[axis];
+            first = std::max(first, std::min(one, other));
+            last = std::min(last, std::max(one, other));
+        }
+        return first < last && first * mLength > 256.0 * size ? first : 0.0;
+    }
+
+    void keep(const RayCastResult &hit, double first, const RRayCast &ray) {
+        const double share = first + double(hit.mFraction);
+        const float distance = first > 0.0 ? float(share * mLength) : hit.mFraction * mDirection.Length();
+        touches.push_back({hit.mBodyID, hit.mSubShapeID2, share, distance,
+                           Vec3(ray.GetPointOnRay(hit.mFraction))});
+    }
+
+    const BodyLockInterface &mLocks;
+    const BodyFilter &mFilter;
+    Vec3 mOrigin, mDirection;
+    double mFrom[3], mAlong[3], mLength;
+    bool mAllHits;
+};
+
+} // namespace
+
 int32_t cjolt_world_cast_ray(const CJoltWorld *world, const float origin[3],
                              const float direction[3],
                              const CJoltQueryFilter *filter, bool allHits,
                              CJoltQueryHit *out, int32_t capacity) {
     if (world == nullptr || origin == nullptr || direction == nullptr) { return 0; }
     CJoltWorld *w = const_cast<CJoltWorld *>(world);
-    const Vec3 along = vec3(direction);
-    const float length = along.Length();
-    if (length <= 0.0f) { return 0; }
-    RRayCast ray{RVec3(vec3(origin)), along};
+    if (!(vec3(direction).LengthSq() > 0.0f)) { return 0; }
     QueryFilters filters(w, filter);
 
-    if (!allHits) {
-        RayCastResult hit;
-        if (!w->physics.GetNarrowPhaseQuery().CastRay(ray, hit, filters.broadPhase,
-                                                      filters.objects,
-                                                      filters.bodies)) {
-            return 0;
-        }
-        if (out != nullptr && capacity > 0) {
-            const RVec3 point = ray.GetPointOnRay(hit.mFraction);
-            writeHit(out[0], hit.mBodyID, Vec3(point),
-                     surfaceNormal(w, hit.mBodyID, hit.mSubShapeID2, point),
-                     hit.mFraction * length);
-        }
-        return 1;
-    }
-
-    AllHitCollisionCollector<CastRayCollector> collector;
-    RayCastSettings settings;
-    w->physics.GetNarrowPhaseQuery().CastRay(ray, settings, collector,
-                                             filters.broadPhase, filters.objects,
-                                             filters.bodies);
-    collector.Sort();
-    const int32_t found = int32_t(collector.mHits.size());
-    for (int32_t index = 0; index < found && index < capacity; ++index) {
-        const RayCastResult &hit = collector.mHits[size_t(index)];
-        const RVec3 point = ray.GetPointOnRay(hit.mFraction);
-        writeHit(out[index], hit.mBodyID, Vec3(point),
-                 surfaceNormal(w, hit.mBodyID, hit.mSubShapeID2, point),
-                 hit.mFraction * length);
+    RayOverBodies rays(w, origin, direction, filters.bodies, allHits);
+    w->physics.GetBroadPhaseQuery().CastRay(RayCast{vec3(origin), vec3(direction)}, rays,
+                                            filters.broadPhase, filters.objects);
+    std::stable_sort(rays.touches.begin(), rays.touches.end(),
+                     [](const RayTouch &a, const RayTouch &b) { return a.share < b.share; });
+    const int32_t found = int32_t(rays.touches.size());
+    for (int32_t index = 0; out != nullptr && index < found && index < capacity; ++index) {
+        const RayTouch &touch = rays.touches[size_t(index)];
+        writeHit(out[index], touch.body, touch.point,
+                 surfaceNormal(w, touch.body, touch.part, RVec3(touch.point)), touch.distance);
     }
     return found;
 }

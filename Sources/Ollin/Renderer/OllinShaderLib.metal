@@ -2327,6 +2327,14 @@ static inline float3 ollin_bare_light(float3 c) {
 constant bool kOllinPlacesDepthSet [[function_constant(20)]];
 constant bool kOllinPlacesDepth = is_function_constant_defined(kOllinPlacesDepthSet) && kOllinPlacesDepthSet;
 
+// Reading a camera's depth buffer, which runs from OLLIN_DEPTH_NEAR down to
+// OLLIN_DEPTH_FAR: whether a value is the backdrop's (nothing 3D was drawn there), and
+// how far along the view axis it stands under a perspective.
+static inline bool ollin_depth_is_backdrop(float z) { return z <= OLLIN_DEPTH_FAR; }
+static inline float ollin_depth_distance(float z, float near, float far) {
+    return near * far / max(near + z * (far - near), 1e-30);
+}
+
 // Whether a fragment at `pixel` writing `depthValue` (its depth-buffer value) stays
 // out of the hidden layer. It stays out when it is the first layer's own surface: no
 // farther behind the first layer's distance than a relative tolerance, plus how far
@@ -2342,8 +2350,8 @@ static inline bool ollin_peel_rejects(float2 pixel, float depthValue, float faci
     if (peel.rule.y > 0.5 && facing <= 0.0) return true;
     float z = first.read(uint2(pixel));
     float near = peel.lens.x, far = peel.lens.y;
-    float dFirst = near * far / max(1e-6, far - z * (far - near));
-    float dHere = near * far / max(1e-6, far - depthValue * (far - near));
+    float dFirst = ollin_depth_distance(z, near, far);
+    float dHere = ollin_depth_distance(depthValue, near, far);
     float f = clamp(abs(facing), 0.05, 1.0);
     float slope = sqrt(max(0.0, 1.0 - f * f)) / f;           // depth per pixel, in pixels
     float tolerance = dFirst * peel.lens.w + peel.rule.x * (dHere / peel.lens.z) * slope;

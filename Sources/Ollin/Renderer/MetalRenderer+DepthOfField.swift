@@ -92,7 +92,7 @@ extension MetalRenderer {
         let nearField = 1 / (1 / edge + 0.5 / lensScale)
         let eye = camera.eye
         let forward = (camera.target - eye).normalized
-        let viewProjection = camera.viewProjectionMatrix(aspect: Double(width) / Double(height))
+        let viewProjection = camera.drawnViewProjection(aspect: Double(width) / Double(height))
         var minX = Double.infinity, minY = Double.infinity, maxX = -Double.infinity, maxY = -Double.infinity
         var any = false
         let whole = MTLScissorRect(x: 0, y: 0, width: width, height: height)
@@ -225,10 +225,10 @@ extension MetalRenderer {
         pass.colorAttachments[0].storeAction = .multisampleResolve
         pass.depthAttachment.texture = depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.resolveTexture = depthResolve
         pass.depthAttachment.storeAction = .multisampleResolve
-        pass.depthAttachment.depthResolveFilter = .min
+        pass.depthAttachment.depthResolveFilter = CameraDepth.nearest
         let hasStencil = attachClipStencil(to: pass, active: drawer.usesCanvasStencil,
                                            width: width, height: height, storage: storage)
         guard let enc = countedEncoder(cb, pass, caller: "hidden layer") else { return nil }

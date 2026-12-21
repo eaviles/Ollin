@@ -778,10 +778,19 @@ fragment float4 ollin_caustics_splat_fragment(CausticSplatOut in [[stage_in]],
     // The manual depth test: the footprint lies in its receiver's tangent plane,
     // so where the G-buffer shows a different surface (an occluder in front, the
     // background past a silhouette) the depths disagree and the splat clips.
-    // Slope-adaptive tolerance: steep surfaces spread more depth per pixel.
+    // Slope-adaptive tolerance: steep surfaces spread more depth per pixel. What is
+    // left on a surface facing the camera is a hundredth of its distance at most,
+    // since a depth is worth less distance the farther out it is. A flat camera's is
+    // worth the same everywhere, and there it is a hundredth of the frame's height: the
+    // matrix's third row is depth for a unit of distance, its second is half frames.
     constexpr sampler dsamp(filter::nearest);
     float gz = depthTex.sample(dsamp, in.position.xy * cu.screen.zw);
-    float tol = fwidth(in.position.z) * 4.0 + 2e-4;
+    float4x4 m = cu.viewProjection;
+    bool flat = m[0].w == 0.0 && m[1].w == 0.0 && m[2].w == 0.0;
+    float hundredth = flat
+        ? 0.02 * length(float3(m[0].z, m[1].z, m[2].z)) / length(float3(m[0].y, m[1].y, m[2].y))
+        : 0.01 * in.position.z;
+    float tol = fwidth(in.position.z) * 4.0 + min(2e-4, hundredth);
     if (fabs(in.position.z - gz) > tol) discard_fragment();
     float3 n = normalize(nrm.xyz);
     float3 L = -in.incident;                          // toward where the light came from
@@ -847,7 +856,7 @@ fragment float4 ollin_caustics_temporal(PresentOut in [[stage_in]],
     if (!hasHistory || alpha <= 0.0) return float4(cur, 1.0);
     constexpr sampler dsamp(filter::nearest);
     float d = depthTex.sample(dsamp, in.uv);
-    if (d >= 1.0) return float4(cur, 0.0);
+    if (ollin_depth_is_backdrop(d)) return float4(cur, 0.0);
     float2 ndc = float2(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
     float4x4 invVP = float4x4(params[4], params[5], params[6], params[7]);
     float4x4 prevVP = float4x4(params[8], params[9], params[10], params[11]);

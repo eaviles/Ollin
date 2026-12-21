@@ -1241,18 +1241,15 @@ kernel void ollin_pt_trace(uint2 lane [[thread_position_in_grid]],
     // perspective, orthographic, and intrinsic projections all ray-generate the same
     // way (a perspective near point converges on the eye; an orthographic one slides).
     float2 res = float2(pt.window.x, pt.window.y);
-    // The view axis (for the focal plane): the center ray's direction.
-    float4 c0 = pt.inverseViewProjection * float4(0.0, 0.0, 0.0, 1.0);
-    float4 c1 = pt.inverseViewProjection * float4(0.0, 0.0, 1.0, 1.0);
-    float3 forward = normalize(c1.xyz / c1.w - c0.xyz / c0.w);
+    float3 forward = pt.forward.xyz;                  // the view axis, for the focal plane
 
     // The primary depth, written once (first dispatch): the pixel-center pinhole
     // hit, projected to clip depth. Deterministic, jitter-free, lens-free.
     if (pt.window.z == 0u) {
         float2 ndc = float2((float(gid.x) + 0.5) / res.x * 2.0 - 1.0,
                             1.0 - (float(gid.y) + 0.5) / res.y * 2.0);
-        float4 nearH = pt.inverseViewProjection * float4(ndc, 0.0, 1.0);
-        float4 farH  = pt.inverseViewProjection * float4(ndc, 1.0, 1.0);
+        float4 nearH = pt.inverseViewProjection * float4(ndc, OLLIN_DEPTH_NEAR, 1.0);
+        float4 farH  = pt.inverseViewProjection * float4(ndc, OLLIN_DEPTH_FAR, 1.0);
         float3 ro = nearH.xyz / nearH.w;
         float3 rd = normalize(farH.xyz / farH.w - ro);
         ray r;
@@ -1261,11 +1258,11 @@ kernel void ollin_pt_trace(uint2 lane [[thread_position_in_grid]],
         r.min_distance = 0.0;
         r.max_distance = 1e9;
         intersection_query<triangle_data, instancing> q;
-        float d = 1.0;
+        float d = OLLIN_DEPTH_FAR;
         if (ollin_rt_query(q, r, accel)) {
             float3 P = ro + rd * q.get_committed_distance();
             float4 clip = pt.viewProjection * float4(P, 1.0);
-            d = clamp(clip.z / max(clip.w, 1e-6), 0.0, 1.0);
+            d = clip.w > 0.0 ? clamp(clip.z / clip.w, 0.0, 1.0) : OLLIN_DEPTH_NEAR;
         }
         depthOut.write(float4(d, 0.0, 0.0, 0.0), gid);
     }
@@ -1293,8 +1290,8 @@ kernel void ollin_pt_trace(uint2 lane [[thread_position_in_grid]],
         float4 u0 = ollin_pt_rand4(gid, sampleIndex, dim++);
         float2 ndc = float2((float(gid.x) + u0.x) / res.x * 2.0 - 1.0,
                             1.0 - (float(gid.y) + u0.y) / res.y * 2.0);
-        float4 nearH = pt.inverseViewProjection * float4(ndc, 0.0, 1.0);
-        float4 farH  = pt.inverseViewProjection * float4(ndc, 1.0, 1.0);
+        float4 nearH = pt.inverseViewProjection * float4(ndc, OLLIN_DEPTH_NEAR, 1.0);
+        float4 farH  = pt.inverseViewProjection * float4(ndc, OLLIN_DEPTH_FAR, 1.0);
         float3 ro = nearH.xyz / nearH.w;
         float3 rd = normalize(farH.xyz / farH.w - ro);
         if (pt.lens.x > 0.0) {
@@ -1333,8 +1330,8 @@ kernel void ollin_pt_trace(uint2 lane [[thread_position_in_grid]],
                 float halfBlade = 3.14159265359 / blades;
                 float corner = pt.lens.x
                     * sqrt(3.14159265359 / (blades * sin(halfBlade) * cos(halfBlade)));
-                float4 midH  = pt.inverseViewProjection * float4(0.0, 0.0, 0.0, 1.0);
-                float4 sideH = pt.inverseViewProjection * float4(1.0, 0.0, 0.0, 1.0);
+                float4 midH  = pt.inverseViewProjection * float4(0.0, 0.0, OLLIN_DEPTH_NEAR, 1.0);
+                float4 sideH = pt.inverseViewProjection * float4(1.0, 0.0, OLLIN_DEPTH_NEAR, 1.0);
                 float3 across = sideH.xyz / sideH.w - midH.xyz / midH.w;
                 across -= forward * dot(across, forward);
                 if (dot(across, across) > 1e-20) {
@@ -2009,14 +2006,14 @@ kernel void ollin_pt_dilate(uint2 gid [[thread_position_in_grid]],
 static inline bool ollin_pt_pixel_point(float2 px, float d, float hits, float distSum,
                                         float2 res, float4x4 invVP, thread float3 &wp) {
     float2 ndc = float2((px.x + 0.5) / res.x * 2.0 - 1.0, 1.0 - (px.y + 0.5) / res.y * 2.0);
-    if (d < 1.0) {
+    if (!ollin_depth_is_backdrop(d)) {
         float4 h = invVP * float4(ndc, d, 1.0);
         wp = h.xyz / h.w;
         return true;
     }
     if (hits > 0.0) {
-        float4 nearH = invVP * float4(ndc, 0.0, 1.0);
-        float4 farH = invVP * float4(ndc, 1.0, 1.0);
+        float4 nearH = invVP * float4(ndc, OLLIN_DEPTH_NEAR, 1.0);
+        float4 farH = invVP * float4(ndc, OLLIN_DEPTH_FAR, 1.0);
         float3 ro = nearH.xyz / nearH.w;
         wp = ro + normalize(farH.xyz / farH.w - ro) * (distSum / hits);
         return true;

@@ -378,7 +378,7 @@ struct VelocityBufferTests {
                                   up: .unitY, near: prevCamera.near, far: prevCamera.far,
                                   projection: prevCamera.projection)
         }
-        let prevVP = prevCamera.projectionMatrix(aspect: 1) * prevCamera.viewMatrix
+        let prevVP = prevCamera.drawnViewProjection(aspect: 1)
         s.step = to
         s.performDraw()
         return try #require(renderer.debugVelocityReadback(
@@ -409,7 +409,7 @@ struct VelocityBufferTests {
 
     /// A pixel the mover covers in part carries the mover's motion: with the box's
     /// right edge a quarter of the way into a pixel, that pixel's center lies
-    /// outside the box, yet its color is a quarter the mover's, and the `.min`
+    /// outside the box, yet its color is a quarter the mover's, and the nearest-sample
     /// depth resolve places it on the mover. The pass is multisampled at the
     /// color's own count and resolved by the nearest sample, so that pixel reads
     /// the mover's displacement (measured 2026-10-08 before the fix: a
@@ -482,7 +482,7 @@ struct VelocityBufferTests {
         s.shift = from
         s.performDraw()
         let prevCamera = try #require(s.drawer.camera3D)
-        let prevVP = prevCamera.projectionMatrix(aspect: 1) * prevCamera.viewMatrix
+        let prevVP = prevCamera.drawnViewProjection(aspect: 1)
         s.shift = to
         s.performDraw()
         return try #require(renderer.debugVelocityReadback(
@@ -590,7 +590,7 @@ struct VelocityBufferTests {
             let clearPass = MTLRenderPassDescriptor()
             clearPass.depthAttachment.texture = depth
             clearPass.depthAttachment.loadAction = .clear
-            clearPass.depthAttachment.clearDepth = 1
+            clearPass.depthAttachment.clearDepth = CameraDepth.far
             clearPass.depthAttachment.storeAction = .store
             try #require(cb.makeRenderCommandEncoder(descriptor: clearPass)).endEncoding()
             var params = [SIMD4<Float>](repeating: .zero, count: 12)

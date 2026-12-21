@@ -324,8 +324,8 @@ fragment float4 ollin_volume_fragment(OllinVolumeOut in [[stage_in]],
     // The world ray through this pixel, rebuilt the way the raymarched fields
     // rebuild theirs (the frame's own, jittered view-projection), so the march
     // lines up with the depth it reads.
-    float4 nearH = u.inverseViewProjection * float4(in.clipXY, 0.0, 1.0);
-    float4 farH  = u.inverseViewProjection * float4(in.clipXY, 1.0, 1.0);
+    float4 nearH = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_NEAR, 1.0);
+    float4 farH  = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_FAR, 1.0);
     float3 ro = nearH.xyz / nearH.w;
     float3 rd = normalize(farH.xyz / farH.w - ro);
 
@@ -337,7 +337,7 @@ fragment float4 ollin_volume_fragment(OllinVolumeOut in [[stage_in]],
     float t1 = span.y;
     // The first solid along the ray ends the march.
     float z = sceneDepth.read(uint2(in.position.xy));
-    if (z < 1.0) {
+    if (!ollin_depth_is_backdrop(z)) {
         float4 hitH = u.inverseViewProjection * float4(in.clipXY, z, 1.0);
         t1 = min(t1, dot(hitH.xyz / hitH.w - ro, rd));
     }

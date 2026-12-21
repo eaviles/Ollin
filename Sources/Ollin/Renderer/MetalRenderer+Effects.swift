@@ -152,9 +152,9 @@ extension MetalRenderer {
                 pass.depthAttachment.texture = depth.msaa
                 pass.depthAttachment.resolveTexture = depth.resolve
                 pass.depthAttachment.loadAction = .clear
-                pass.depthAttachment.clearDepth = 1.0
+                pass.depthAttachment.clearDepth = CameraDepth.far
                 pass.depthAttachment.storeAction = .multisampleResolve
-                pass.depthAttachment.depthResolveFilter = .min
+                pass.depthAttachment.depthResolveFilter = CameraDepth.nearest
                 depthResolve = depth.resolve
             }
             // A clip pushed inside this layer gives its pass a stencil attachment.
@@ -5687,7 +5687,7 @@ extension MetalRenderer {
             guard let camera = drawer.camera(for: batch.target) else { return nil }
             let size = batch.target.map { SIMD2<Float>(Float($0.width), Float($0.height)) } ?? viewport
             let aspect = size.y > 0 ? Double(size.x / size.y) : 1
-            return MeshField.frustumPlanes(of: camera.viewProjectionMatrix(aspect: aspect))
+            return MeshField.frustumPlanes(of: camera.drawnViewProjection(aspect: aspect))
         }
 
         var work: [(batch: GeometryBatch, resources: MeshField.GPUResources,
@@ -5805,7 +5805,7 @@ extension MetalRenderer {
         var params = OllinStrandParams()
         if let camera = drawer.camera3D {
             let aspect = viewport.y > 0 ? Double(viewport.x / viewport.y) : 1
-            let planes = MeshField.frustumPlanes(of: camera.viewProjectionMatrix(aspect: aspect))
+            let planes = MeshField.frustumPlanes(of: camera.drawnViewProjection(aspect: aspect))
             withUnsafeMutableBytes(of: &params.planes) { raw in
                 let dst = raw.bindMemory(to: SIMD4<Float>.self)
                 for (i, plane) in planes.enumerated() { dst[i] = plane }

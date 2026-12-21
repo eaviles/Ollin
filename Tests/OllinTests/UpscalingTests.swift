@@ -91,15 +91,15 @@ struct UpscalingTests {
     }
 
     /// Over a plain clear color the far plane holds 2D drawing and the clear,
-    /// which the camera does not move: depth 1 writes zero motion.
+    /// which the camera does not move: the far plane writes zero motion.
     @Test(.enabled(if: Snapshot.hasMetal))
     func theBackdropHoldsStill() throws {
         guard let (renderer, _) = try makeRenderer() else { return }
         let field = try #require(renderer.debugUpscaleFillReadback(
-            width: 16, height: 16, depth: [Float](repeating: 1, count: 256), mover: nil,
+            width: 16, height: 16, depth: [Float](repeating: OLLIN_DEPTH_FAR, count: 256), mover: nil,
             viewProjection: matrix_identity_float4x4,
             previousViewProjection: ndcTranslation(0.5, 0.5)))
-        for v in field { #expect(v == .zero, "depth 1 over a plain background must write zero motion") }
+        for v in field { #expect(v == .zero, "the far plane over a plain background must write zero motion") }
     }
 
     /// A perspective camera at `eye` looking along `yaw` radians from -z, and its
@@ -108,7 +108,7 @@ struct UpscalingTests {
         let target = eye + Vector3(sin(yaw), 0, -cos(yaw))
         let cam = Camera3D(eye: eye, target: target, up: .unitY, near: 0.5, far: 100,
                            projection: .perspective(fieldOfView: .pi / 3))
-        return (cam, cam.projectionMatrix(aspect: 1) * cam.viewMatrix)
+        return (cam, cam.drawnViewProjection(aspect: 1))
     }
 
     /// Under an environment the far plane is the sky, which turns with the
@@ -124,11 +124,11 @@ struct UpscalingTests {
         let (_, before) = camera(eye: Vector3(0, 1, 0), yaw: 0)
         let eye = cam.eye.simd3
         let sky = try #require(renderer.debugUpscaleFillReadback(
-            width: w, height: h, depth: [Float](repeating: 1, count: w * h), mover: nil,
+            width: w, height: h, depth: [Float](repeating: OLLIN_DEPTH_FAR, count: w * h), mover: nil,
             viewProjection: now, previousViewProjection: before,
             backdropTurns: true, eye: eye, previousEye: eye))
         let surface = try #require(renderer.debugUpscaleFillReadback(
-            width: w, height: h, depth: [Float](repeating: 0.9, count: w * h), mover: nil,
+            width: w, height: h, depth: [Float](repeating: 0.1, count: w * h), mover: nil,
             viewProjection: now, previousViewProjection: before))
         var worst: Float = 0
         for i in 0..<(w * h) { worst = max(worst, simd_length(sky[i] - surface[i])) }
@@ -148,7 +148,7 @@ struct UpscalingTests {
         let (cam, now) = camera(eye: Vector3(1, 1, 0), yaw: 0)
         let (was, before) = camera(eye: Vector3(0, 1, 0), yaw: 0)
         let sky = try #require(renderer.debugUpscaleFillReadback(
-            width: w, height: h, depth: [Float](repeating: 1, count: w * h), mover: nil,
+            width: w, height: h, depth: [Float](repeating: OLLIN_DEPTH_FAR, count: w * h), mover: nil,
             viewProjection: now, previousViewProjection: before,
             backdropTurns: true, eye: cam.eye.simd3, previousEye: was.eye.simd3))
         for v in sky { #expect(simd_length(v) < 0.01, "the sky moved \(v) under a camera that only traveled") }
@@ -167,7 +167,7 @@ struct UpscalingTests {
         let (cam, now) = camera(eye: Vector3(0, 1, 0), yaw: 0.05)
         let (_, before) = camera(eye: Vector3(0, 1, 0), yaw: 0)
         let field = try #require(renderer.debugUpscaleFillReadback(
-            width: w, height: h, depth: [Float](repeating: 1, count: w * h), mover: nil,
+            width: w, height: h, depth: [Float](repeating: OLLIN_DEPTH_FAR, count: w * h), mover: nil,
             viewProjection: now, previousViewProjection: before,
             backdropTurns: false, eye: cam.eye.simd3, previousEye: cam.eye.simd3))
         for v in field { #expect(v == .zero, "a plain backdrop moved \(v) under a turn") }

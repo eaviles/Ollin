@@ -165,10 +165,13 @@ struct EXRExportTests {
     private final class Boxed: Sketch {
         var eyeDistance = 10.0
         var far = 100.0
+        var isFlat = false
         override var canvasSize: CanvasSize { .square(64) }
         override func draw() {
             background(.black)
-            perspective(eye: Vector3(0, 0, eyeDistance), target: .zero, near: 0.1, far: far)
+            let eye = Vector3(0, 0, eyeDistance)
+            camera(isFlat ? .orthographic(eye: eye, target: .zero, height: 4, near: 0.1, far: far)
+                          : .perspective(eye: eye, target: .zero, near: 0.1, far: far))
             fill(.white)
             drawBox(size: 2)
         }
@@ -363,6 +366,20 @@ struct EXRExportTests {
         // Each pixel took the nearest of the samples under it, so the front face
         // is still the front face.
         #expect(abs(file.at("Z", x: 32, y: 32) - 9) < 0.05)
+        #expect(file.at("Z", x: 0, y: 0) == 100)
+    }
+
+    /// A flat camera's depth is even from near to far, so it turns back into distance by
+    /// another rule than a perspective one's.
+    @Test func aFlatCamerasDepthIsDistanceToo() throws {
+        let url = scratch("flat-depth")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let scene = Boxed()
+        scene.isFlat = true
+        try OllinApp.exportEXR(scene, to: url.path)
+        let file = try parse(url)
+        let front = file.at("Z", x: 32, y: 32)
+        #expect(abs(front - 9) < 0.05, "the front face read \(front)")
         #expect(file.at("Z", x: 0, y: 0) == 100)
     }
 

@@ -196,7 +196,7 @@ extension MetalRenderer {
         pass.colorAttachments[0].storeAction = .store
         pass.depthAttachment.texture = cache.depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.storeAction = .dontCare
         guard let enc = countedEncoder(cb, pass) else { return resolved }
         enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width),

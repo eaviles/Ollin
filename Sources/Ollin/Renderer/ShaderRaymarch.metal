@@ -1058,7 +1058,7 @@ fragment RaymarchFragOut ollin_raymarch_fragment(RaymarchOut in [[stage_in]],
                                                  ) {
     RaymarchFragOut miss;
     miss.color = float4(0.0);
-    miss.depth = 1.0;
+    miss.depth = OLLIN_DEPTH_FAR;
     // One of several passes over a heavy field: a pixel that is another pass's
     // leaves before anything is read or marched.
     if (ollin_stippled_out(u.raymarchScale.y, in.position.xy)) { discard_fragment(); return miss; }
@@ -1070,9 +1070,9 @@ fragment RaymarchFragOut ollin_raymarch_fragment(RaymarchOut in [[stage_in]],
     SDF3DGroupInstance g = groups[in.gid];
 
     // Rebuild the world ray for this pixel: unproject the near and far NDC points
-    // through the inverse view-projection (Metal clip z spans [0,1]).
-    float4 nearH = u.inverseViewProjection * float4(in.clipXY, 0.0, 1.0);
-    float4 farH  = u.inverseViewProjection * float4(in.clipXY, 1.0, 1.0);
+    // through the inverse view-projection.
+    float4 nearH = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_NEAR, 1.0);
+    float4 farH  = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_FAR, 1.0);
     float3 nearW = nearH.xyz / nearH.w;
     float3 farW  = farH.xyz / farH.w;
     float3 ro = nearW;
@@ -1131,9 +1131,9 @@ fragment RaymarchFragOut ollin_raymarch_fragment(RaymarchOut in [[stage_in]],
     // the march would miss there as the main pass did, so it is left alone.
     if (kOllinPeel) {
         float z = peelDepth.read(uint2(in.position.xy));
-        if (z < 1.0) {
+        if (!ollin_depth_is_backdrop(z)) {
             float near = peel.lens.x, far = peel.lens.y;
-            float dFirst = near * far / max(1e-6, far - z * (far - near));
+            float dFirst = ollin_depth_distance(z, near, far);
             // The ray's own parameter at a distance along the view axis: the view z of
             // `ro + rd t` is linear in t, and the camera looks down -z.
             float zr0 = (u.view * float4(ro, 1.0)).z;
@@ -1388,7 +1388,7 @@ fragment RaymarchFragOut ollin_raymarch_fragment(RaymarchOut in [[stage_in]],
     }
 
     // Depth: the world hit point through the *same* view-projection the meshes use, so
-    // marched and rasterized geometry z-test in one space (Metal NDC z is already [0,1]).
+    // marched and rasterized geometry z-test in one space.
     float4 clip = u.projection * (u.view * float4(pw, 1.0));
     RaymarchFragOut out;
     // Straight-alpha linear, like the mesh fragment; the silhouette edge is carried in the

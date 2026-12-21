@@ -142,7 +142,7 @@ struct InstancedMotionTests {
         s.offsets = from
         s.performDraw()
         let camera = try #require(s.drawer.camera3D)
-        let previous = camera.projectionMatrix(aspect: 1) * camera.viewMatrix
+        let previous = camera.drawnViewProjection(aspect: 1)
         s.offsets = to
         s.performDraw()
         return renderer.debugVelocityReadback(s.drawer, width: 128, height: 128,

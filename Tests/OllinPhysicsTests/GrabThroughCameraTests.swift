@@ -89,13 +89,14 @@ struct GrabThroughCameraTests {
 
     /// A camera with no far plane picks at any distance, and says where to the same hair.
     @Test func aPickWithNoFarPlaneIsExact() throws {
-        for (near, away) in [(1e-6, 25.0), (0.1, 25), (0.1, 900)] {
+        for (near, away) in [(1e-6, 25.0), (0.1, 25), (0.1, 900), (1, 7_700), (1, 13_311)] {
             let world = World3D()
             let ball = try world.addBody(.sphere(radius: 0.5), at: Vector3(0, 0, -away), kind: .static)
+            _ = try world.addBody(.box(width: 20, height: 20, depth: 1), at: Vector3(0, 0, -away - 700), kind: .static)
             let camera = Camera3D.perspective(eye: .zero, target: Vector3(0, 0, -1), near: near, far: .infinity)
             let found = try #require(sketch(camera).body(under: Vector2(300, 300), in: world), "near \(near), \(away) away")
             #expect(found.body === ball)
-            #expect(abs(found.point.z + away - 0.5) < 1e-3, "near \(near), \(away) away: picked at \(found.point)")
+            #expect(abs(found.point.z + away - 0.5) < 1e-3 + Double(Float(away).ulp), "near \(near), \(away) away: picked at \(found.point)")
         }
     }
 

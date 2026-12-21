@@ -1875,15 +1875,17 @@ struct WebShaders {
         vec4 nearH = uInvVP * vec4(ndc, 0.0, 1.0);
         vec4 farH = uInvVP * vec4(ndc, 1.0, 1.0);
         vec3 nearW = nearH.xyz / nearH.w;
-        vec3 farW = farH.xyz / farH.w;
+        // The way to the far plane's point before its divide, which for a camera with
+        // no far plane is a divide by nothing.
+        vec3 ahead = farH.xyz - nearW * farH.w;
         vec3 ro = nearW;
-        vec3 rd = normalize(farW - nearW);
+        vec3 rd = normalize(ahead);
         vec3 boundsMin = field[4].xyz;
         vec3 boundsMax = field[5].xyz;
         float t0, t1;
         if (field[5].w != 0.0) {
             t0 = 0.0;
-            t1 = length(farW - nearW);
+            t1 = length(ahead) / max(farH.w, 1.0e-20);
         } else {
             vec2 tb = rayBox(ro, rd, boundsMin, boundsMax);
             t0 = max(tb.x, 0.0);

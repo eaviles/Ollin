@@ -767,7 +767,7 @@ vertex OllinSkyboxOut ollin_ibl_skybox_vertex(uint vid [[vertex_id]]) {
     float2 p = float2(float((vid << 1) & 2), float(vid & 2));
     float2 ndc = p * 2.0 - 1.0;
     OllinSkyboxOut out;
-    out.position = float4(ndc, 1.0, 1.0);   // far plane (depth disabled, so it just fills)
+    out.position = float4(ndc, 1.0, 1.0);   // any depth: the pass tests and writes none
     out.clipXY = ndc;
     return out;
 }
@@ -779,8 +779,8 @@ fragment float4 ollin_ibl_skybox_fragment(OllinSkyboxOut in [[stage_in]],
                                           texture2d<float> equirect [[texture(0)]]) {
     constexpr sampler s(filter::linear, mip_filter::linear,
                         s_address::repeat, t_address::clamp_to_edge);
-    float4 nearH = u.inverseViewProjection * float4(in.clipXY, 0.0, 1.0);
-    float4 farH  = u.inverseViewProjection * float4(in.clipXY, 1.0, 1.0);
+    float4 nearH = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_NEAR, 1.0);
+    float4 farH  = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_FAR, 1.0);
     float3 rd = normalize(farH.xyz / farH.w - nearH.xyz / nearH.w);
     float cs = cos(params.x), sn = sin(params.x);
     float3x3 rot = float3x3(float3(cs, 0.0, -sn), float3(0.0, 1.0, 0.0), float3(sn, 0.0, cs));
@@ -822,14 +822,18 @@ fragment float4 ollin_fog_air_fragment(OllinSkyboxOut in [[stage_in]],
                                        sampler shadowSamp [[sampler(1)]],
                                        texture2d_array<float> iesProfiles [[texture(10)]],
                                        texture2d_array<float> cookies [[texture(11)]]) {
-    float4 nearH = u.inverseViewProjection * float4(in.clipXY, 0.0, 1.0);
-    float4 farH  = u.inverseViewProjection * float4(in.clipXY, 1.0, 1.0);
+    float4 nearH = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_NEAR, 1.0);
+    float4 farH  = u.inverseViewProjection * float4(in.clipXY, OLLIN_DEPTH_FAR, 1.0);
     float3 ro = nearH.xyz / nearH.w;
     float3 farW = farH.xyz / farH.w;
     // March to this pixel's own far-plane point (per-pixel exact; a frustum corner's
     // path through the air really is longer than the center's).
     float tEnd = length(farW - ro);
     float3 rd = (farW - ro) / max(tEnd, 1e-5);
+    // The air itself goes on to the far plane. Its beams are marched in steps, which
+    // an endless way would set too far apart to land in one, so with no far plane
+    // they end where a plane would have stood.
+    float tBeams = light.fogParams2.y > 0.0 ? min(tEnd, light.fogParams2.y) : tEnd;
     if (light.fogColor.w > 1.5) {
         // Aerial perspective: the air's own veil over the backdrop, plus the marched
         // beams. Behind a skybox (fogParams2.z, set by the renderer) the veil steps
@@ -839,7 +843,7 @@ fragment float4 ollin_fog_air_fragment(OllinSkyboxOut in [[stage_in]],
         // and the blend one alpha, so the mean stands in (over the usual flat clear
         // the rgb term carries the color exactly and the alpha only meters the
         // backdrop).
-        float3 inscatterA = ollin_fog_inscatter(ro, rd, tEnd, in.position.xy, light,
+        float3 inscatterA = ollin_fog_inscatter(ro, rd, tBeams, in.position.xy, light,
                                                 shadowMap, shadowSamp, iesProfiles, cookies);
         if (light.fogParams2.z > 0.5) return float4(inscatterA, 0.0);
         float tau = ollin_fog_optical_depth(ro, rd, tEnd,
@@ -851,7 +855,7 @@ fragment float4 ollin_fog_air_fragment(OllinSkyboxOut in [[stage_in]],
     }
     float T = exp(-ollin_fog_optical_depth(ro, rd, tEnd,
                                            light.fogParams.x, light.fogParams.y));
-    float3 inscatter = ollin_fog_inscatter(ro, rd, tEnd, in.position.xy, light,
+    float3 inscatter = ollin_fog_inscatter(ro, rd, tBeams, in.position.xy, light,
                                            shadowMap, shadowSamp, iesProfiles, cookies);
     return float4(light.fogColor.rgb * (1.0 - T) + inscatter, 1.0 - T);
 }

@@ -232,7 +232,7 @@ extension MetalRenderer {
         fx.farPlane = Float(camera.far)
         fx.fieldOfView = Float(MetalRenderer.verticalFieldOfView(camera, aspect: aspect) ?? 60)
         fx.aspectRatio = Float(aspect)
-        fx.isDepthReversed = false   // Ollin's depth runs 0 near, 1 far
+        fx.isDepthReversed = true    // 1 at the near plane, 0 at the far one
         fx.shouldResetHistory = slot.needsReset
         slot.needsReset = false
         fx.encode(commandBuffer: cb)
@@ -350,7 +350,7 @@ extension MetalRenderer {
         fx.farPlane = Float(camera.far)
         fx.fieldOfView = Float(MetalRenderer.verticalFieldOfView(camera, aspect: aspect) ?? 60)
         fx.aspectRatio = Float(aspect)
-        fx.isDepthReversed = false
+        fx.isDepthReversed = true
         // The interpolator carries history, and the first two encodes after a
         // reset hand back the frame they were given rather than one between the
         // pair. On screen that is invisible: it costs the first made frame of a
@@ -472,7 +472,7 @@ extension MetalRenderer {
         fx.deltaTime = Float(deltaTime)
         fx.nearPlane = 0.1; fx.farPlane = 1000
         fx.fieldOfView = 60; fx.aspectRatio = Float(width) / Float(max(1, height))
-        fx.isDepthReversed = false
+        fx.isDepthReversed = true
 
         var made: [[Float]] = []
         for step in 0..<(frames.count - 1) {

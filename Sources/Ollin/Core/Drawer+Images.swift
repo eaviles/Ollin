@@ -237,12 +237,13 @@ extension Drawer {
         if svgRecorder != nil { return }
         hasDepthScene = true
         currentTarget?.needsDepth = true   // depth scene in a target → that pass carries depth
-        // Map metric depth d → Metal NDC z ∈ [0,1] as ndc_z = P − Q/d, where
-        // P = far/(far−near), Q = far·near/(far−near) (the perspective depth curve).
+        // Map metric depth d → the depth buffer's value as z = P − Q/d, where
+        // P = −near/(far−near), Q = −far·near/(far−near) (the perspective depth curve,
+        // 1 at the near plane and 0 at the far one, `Camera3D.drawnProjection`).
         // These are carried in the quad's vertex tint so the fragment needs no extra buffer.
         let denom = camera.far - camera.near
-        let p = denom != 0 ? camera.far / denom : 0
-        let q = denom != 0 ? camera.far * camera.near / denom : 0
+        let p = denom != 0 ? -camera.near / denom : 0
+        let q = denom != 0 ? -camera.far * camera.near / denom : 0
         // Letterbox the feed into `rect` by the intrinsics' aspect — the same fit the
         // metric camera applies in clip space, so the backdrop and the projected 3D
         // geometry land on the same pixels.

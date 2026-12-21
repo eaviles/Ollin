@@ -203,25 +203,52 @@ struct PathTraceTests {
                 "the bar at the focus peaks at \(atFocus), the one a near plane beyond it at \(beyond)")
     }
 
+    /// The focus is measured along the way the camera looks, also through a lens whose
+    /// middle is not the middle of the picture: a bar at the focus is as sharp there as
+    /// through a centered one.
+    @Test(.enabled(if: Snapshot.hasRaytracing))
+    func anOffCenterLensFocusesAtTheSameDistance() throws {
+        OllinApp.pathTracedExport = PathTracing(samplesPerPixel: 64, denoises: false)
+        defer { OllinApp.pathTracedExport = nil }
+        func peak(shift: Double) throws -> Int {
+            let probe = FocusProbe()
+            probe.bars = [(48, 6)]
+            probe.shift = shift
+            let image = try OllinApp.image(of: probe, frame: 1), d = pixels(of: image)
+            return (156 ... 196).map { x in
+                (100 ... 156).reduce(0) { $0 + Int(d[($1 * image.width + x) * 4 + 1]) }
+            }.max() ?? 0
+        }
+        let centered = try peak(shift: 0), off = try peak(shift: 128)
+        #expect(abs(off - centered) < centered / 10, "the bar peaks at \(off) off center, \(centered) through a centered lens")
+    }
+
     /// Two thin bright bars in a black scene: one at the focus, 6 from the eye, and
     /// one at 7, where a lens focused a near plane too far would land.
     final class FocusProbe: Sketch {
         override var canvasSize: CanvasSize { .square(256) }
+        /// Each bar's place across the picture, in pixels from its middle, and distance.
+        var bars = [(-48.0, 6.0), (48.0, 7.0)]
+        /// How far left of the picture's middle the lens looks straight ahead, in pixels.
+        var shift = 0.0
         override func draw() {
             background(.black)
             var cam = Camera3D.perspective(eye: Vector3(0, 0, 6), target: .zero,
                                            fieldOfView: .pi / 4, near: 1, far: 20)
             cam.aperture = 0.5
             cam.focusDistance = 6
-            camera(cam)
             let F = 128 / tan(Double.pi / 8)   // the focal length in pixels
+            if shift != 0 {
+                cam.projection = .intrinsic(CameraIntrinsics(fx: F, fy: F, cx: 128 - shift, cy: 128, width: 256, height: 256))
+            }
+            camera(cam)
             // Dim enough that a blurred bar's spread shows below white: a bright
             // one would saturate sharp and blurred alike.
             fill(.white)
-            for (px, d) in [(-48.0, 6.0), (48.0, 7.0)] {
+            for (px, d) in bars {
                 let w = 1.5 * d / F, h = 120 * d / F
                 withState {
-                    translate(px * d / F, 0, 6 - d)
+                    translate((px + shift) * d / F, 0, 6 - d)
                     drawMesh(Mesh.box(width: w, height: h, depth: 0.02).glowing(0.2))
                 }
             }

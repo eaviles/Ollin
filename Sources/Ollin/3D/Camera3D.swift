@@ -52,7 +52,7 @@ public struct Camera3D: Equatable, Sendable {
     public var near: Double
     /// The far clip distance; geometry beyond this is cut away. `.infinity` cuts
     /// nothing a perspective camera can see.
-    public var far: Double
+    public var far: Double { didSet { farIsStandIn = false } }
     /// Perspective or orthographic, with its parameter.
     public var projection: Projection
 
@@ -107,6 +107,10 @@ public struct Camera3D: Equatable, Sendable {
     /// untouched. Set by `stereoEye(_:interocular:convergence:)`; see `Stereo.swift`.
     var stereoLateral: Double = 0
     var stereoConvergence: Double = 1
+
+    /// Whether `far` is the plane this camera was given for none (`far: .infinity`).
+    /// Set by the repair, and kept by a copy and by a camera moved whole.
+    var farIsStandIn = false
 
     public init(eye: Vector3, target: Vector3, up: Vector3 = .unitY,
                 near: Double = 0.1, far: Double = 1000,
@@ -293,6 +297,32 @@ public extension Camera3D {
     /// point (as a `float4` with w = 1) by this to land it in clip space.
     func viewProjectionMatrix(aspect: Double) -> simd_float4x4 {
         projectionMatrix(aspect: aspect) * viewMatrix
+    }
+
+    /// The projection the renderer draws through: `projectionMatrix(aspect:)` with
+    /// its depth turned around, 1 at the near plane and 0 at the far one (exactly one
+    /// less the other matrix's depth, so x, y, and w are the same).
+    ///
+    /// A floating-point number is finest close to 0, and a perspective packs nearly
+    /// all of a scene's distance into one end of its depth. Put at the 0 end, the two
+    /// even out: the smallest step the buffer can tell stays near a ten-millionth of
+    /// the distance wherever a surface stands, instead of growing with the square of
+    /// it, so two surfaces close together far away keep their order. What reads that
+    /// buffer goes by `CameraDepth` here and the `ollin_depth_…` helpers on the GPU.
+    /// The matrix a sketch is handed keeps the usual direction.
+    internal func drawnProjection(aspect: Double) -> simd_float4x4 {
+        var matrix = projectionMatrix(aspect: aspect)
+        let camera = drawable
+        let near = camera.near, far = camera.far, range = far - near
+        matrix.columns.2.z = Float((camera.isFlat ? 1 : near) / range)
+        matrix.columns.3.z = Float((camera.isFlat ? far : near * far) / range)
+        return matrix
+    }
+
+    /// `drawnProjection · view`, the world straight to the clip space the renderer
+    /// draws in.
+    internal func drawnViewProjection(aspect: Double) -> simd_float4x4 {
+        drawnProjection(aspect: aspect) * viewMatrix
     }
 
     /// Both matrices as the shared `OllinCameraMatrices` a compute kernel reads

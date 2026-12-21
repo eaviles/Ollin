@@ -260,7 +260,7 @@ extension MetalRenderer {
         }
         pass.depthAttachment.texture = gbuf.depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.storeAction = .store
         guard let enc = countedEncoder(cb, pass) else { return nil }
         enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width),
@@ -409,7 +409,7 @@ extension MetalRenderer {
         }
         let front = slot.flipped ? slot.b : slot.a
         let back = slot.flipped ? slot.a : slot.b
-        let viewProjection = camera.projectionMatrix(aspect: aspect) * camera.viewMatrix
+        let viewProjection = camera.drawnViewProjection(aspect: aspect)
         let invVP = simd_inverse(viewProjection)
         let alpha = slot.valid ? Float(resolveCausticsAlpha()) : 0
         var params = [SIMD4<Float>](repeating: .zero, count: 12)

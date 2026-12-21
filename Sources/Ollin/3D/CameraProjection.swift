@@ -252,10 +252,9 @@ extension Camera3D {
         let asked = (near, far)
         // Each distance is made one that can be used before the two are compared: a
         // `far` of 0 is a distance that was never meant, not the nearer of the pair.
-        if case .orthographic = projection {
-            // No plane at all is one far enough out to cut nothing.
-            if far == .infinity { far = max(near.isFinite ? near : 0, 0) + 1e5 }
-            if near == -.infinity { near = min(far.isFinite ? far : 0, 0) - 1e5 }
+        if case .orthographic(let height) = projection {
+            if far == .infinity { far = endlessFar }
+            if near == -.infinity { near = min(far.isFinite ? far : 0, 0) - flatReach(height) }
             if !near.isFinite { near = far.isFinite ? min(0.1, far - 1000) : 0.1 }
             if !far.isFinite { far = near + 1000 }
         } else {
@@ -265,18 +264,47 @@ extension Camera3D {
             // at most.
             if !hasNear { near = hasFar && far.isFinite ? min(0.01, far * 1e-4) : 0.01 }
             if !hasFar { far = max(near * 1e4, 1000) }
-            // Far enough out that single precision draws it as no plane at all: past a
-            // hundred million times the near distance the projection's terms are the
-            // ones an unbounded camera has.
-            if far == .infinity { far = max(near * 1e8, 1e6) }
+            if far == .infinity { far = endlessFar }
         }
-        if near > far { swap(&near, &far) }
+        if near > far { (near, far) = (far, near) }
         if !Self.isRange(near, far) { far = near + max(1000, abs(near)) }
+        if asked.1 == .infinity { farIsStandIn = true }
         guard asked.0 != near || asked.1 != far else { return }
         // An unbounded far plane is a request that was met, not a mistake.
         if asked.1 == .infinity, asked.0 == near { return }
         Image.noteOnce("a camera needs `near` below `far`\(isFlat ? "" : ", and above 0"), and \(asked.0) to \(asked.1) was given; \(near) to \(far) was used.",
                        key: "camera.clip")
+    }
+
+    /// Where a camera asked for no far plane has its plane all the same.
+    ///
+    /// A perspective has it farther out than anything is placed. That costs nothing:
+    /// the depth that is drawn gives every distance the same share of its steps,
+    /// however far the last one is.
+    ///
+    /// A flat camera has it a thousand times as far out as the frame is tall, or as
+    /// the target stands. Its depth steps evenly from one plane to the other, some
+    /// sixteen million of them, so a plane farther out than the scene could need takes
+    /// the order of two surfaces close together.
+    private var endlessFar: Double {
+        guard case .orthographic(let height) = projection else { return max(near, 1) * 1e10 }
+        return max(near.isFinite ? near : 0, 0) + flatReach(height)
+    }
+    private func flatReach(_ height: Double) -> Double { 1e3 * max(height, eye.distance(to: target)) }
+
+    /// Whether this camera was asked for no far plane.
+    var hasNoFarPlane: Bool { drawable.farIsStandIn }
+
+    /// How far what is *measured* along the view goes: a layer's depth, which is a
+    /// share of the way there, and the light marched through the air. It is the far
+    /// plane, or for a perspective with none a thousand times as far as its target
+    /// stands, since a share of an endless way is nothing and a step along one skips
+    /// the scene.
+    var measuredFar: Double {
+        let camera = drawable
+        guard !camera.isFlat, camera.farIsStandIn else { return camera.far }
+        let distance = camera.eye.distance(to: camera.target)
+        return min(camera.far, camera.near + 1e3 * max(distance > 0 ? distance : 1, camera.near))
     }
 
     /// Whether this camera has no vanishing point.

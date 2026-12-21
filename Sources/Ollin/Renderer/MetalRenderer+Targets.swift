@@ -114,7 +114,7 @@ extension MetalRenderer {
                                 into cb: MTLCommandBuffer, pooled: Bool) -> MTLTexture? {
         guard let output = acquireFilterTexture(width: width, height: height, pooled: pooled) else { return nil }
         let near = Float(camera?.near ?? 0)
-        let far = Float(camera?.far ?? 1)
+        let far = Float(camera?.far ?? 1), reach = Float(camera?.measuredFar ?? 1)
         // Orthographic depth is already linear in distance; perspective and the
         // intrinsic (pinhole) projection are not, so the shader inverts the curve.
         // No camera → the depth is already normalized, so pass it straight through.
@@ -122,7 +122,7 @@ extension MetalRenderer {
         if camera == nil { perspective = 0 }
         else if case .orthographic = camera?.projection { perspective = 0 }
         encodeEffectFragment("ollin_fx_depth_normalize", inputs: [depth], output: output,
-                             params: [SIMD4(near, far, perspective, 0)], into: cb)
+                             params: [SIMD4(near, far, perspective, reach)], into: cb)
         return output
     }
 
@@ -167,7 +167,7 @@ extension MetalRenderer {
             let pass = MTLRenderPassDescriptor()
             pass.depthAttachment.texture = texture
             pass.depthAttachment.loadAction = .clear
-            pass.depthAttachment.clearDepth = 1.0
+            pass.depthAttachment.clearDepth = CameraDepth.far
             pass.depthAttachment.storeAction = .store
             if let enc = cb.makeRenderCommandEncoder(descriptor: pass) { enc.endEncoding() }
             cb.commit()
@@ -497,7 +497,7 @@ extension MetalRenderer {
             pass.depthAttachment.storeAction = .store
             guard let encoder = countedEncoder(commandBuffer, pass) else { return maps(twoD: nil) }
             encoder.setRenderPipelineState(shadowPipeline)
-            encoder.setDepthStencilState(depthTestState)
+            encoder.setDepthStencilState(shadowDepthTestState)
             // Slope-scaled depth bias on the stored depth keeps self-shadowing acne off
             // (paired with the fragment's normal-offset + constant bias).
             encoder.setDepthBias(0.0015, slopeScale: 2.0, clamp: 0.01)
@@ -538,7 +538,7 @@ extension MetalRenderer {
                 more.depthAttachment.storeAction = .store
                 let name = "field shadow (pass \(passIndex + 1) of \(fieldPasses))"
                 guard let fieldEncoder = countedEncoder(commandBuffer, more, caller: name) else { break }
-                fieldEncoder.setDepthStencilState(depthTestState)
+                fieldEncoder.setDepthStencilState(shadowDepthTestState)
                 fieldEncoder.setDepthBias(0.0015, slopeScale: 2.0, clamp: 0.01)
                 encodeFieldShadowCasters(
                     drawer, encoder: fieldEncoder, lightViewProjection: caster.lightViewProjection,
@@ -1417,7 +1417,7 @@ extension MetalRenderer {
                                 jitter: SIMD2<Float> = .zero) -> Uniforms3D? {
         guard let camera = drawer.camera3D else { return nil }
         let aspect = viewport.y > 0 ? Double(viewport.x / viewport.y) : 1
-        let proj = MetalRenderer.jittered(camera.projectionMatrix(aspect: aspect), by: jitter)
+        let proj = MetalRenderer.jittered(camera.drawnProjection(aspect: aspect), by: jitter)
         let steps = resolveRaymarchSteps(drawer.raymarchQualitySetting)
         return Uniforms3D(view: camera.viewMatrix, projection: proj,
                           inverseViewProjection: simd_inverse(proj * camera.viewMatrix),
@@ -1592,7 +1592,7 @@ extension MetalRenderer {
             pass.colorAttachments[0].storeAction = .store
             pass.depthAttachment.texture = depth
             pass.depthAttachment.loadAction = first ? .clear : .load
-            pass.depthAttachment.clearDepth = 1.0
+            pass.depthAttachment.clearDepth = CameraDepth.far
             pass.depthAttachment.storeAction = .store
             let name = passes > 1 ? "field march (pass \(passIndex + 1) of \(passes))" : #function
             guard let enc = countedEncoder(cb, pass, caller: name) else { return nil }
@@ -1726,7 +1726,7 @@ extension MetalRenderer {
     func makeUniforms3D(_ drawer: Drawer, camera: Camera3D, viewport: SIMD2<Float>,
                         jitter: SIMD2<Float> = .zero) -> Uniforms3D {
         let aspect = viewport.y > 0 ? Double(viewport.x / viewport.y) : 1
-        let proj = MetalRenderer.jittered(camera.projectionMatrix(aspect: aspect), by: jitter)
+        let proj = MetalRenderer.jittered(camera.drawnProjection(aspect: aspect), by: jitter)
         let steps = resolveRaymarchSteps(drawer.raymarchQualitySetting)
         return Uniforms3D(view: camera.viewMatrix, projection: proj,
                           inverseViewProjection: simd_inverse(proj * camera.viewMatrix),
@@ -1862,7 +1862,7 @@ extension MetalRenderer {
         // The pass draws multisampled, at the geometry pass's own count, so a
         // pixel's coverage here is its coverage in the color, and a resolve keeps
         // each pixel's nearest sample (`ollin_mesh_velocity_resolve`): a pixel a
-        // mover half covers carries the mover's motion, as the `.min` depth
+        // mover half covers carries the mover's motion, as the nearest-sample depth
         // resolve already carries its depth. Both multisampled textures are
         // stored and shader-readable per sample for that resolve, the readable
         // MSAA shape the mesh-normal pass uses; the single-sample `tex` is what
@@ -1902,7 +1902,7 @@ extension MetalRenderer {
         pass.colorAttachments[0].storeAction = .store
         pass.depthAttachment.texture = target.msaaDepth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         // The resolve reads the depth per sample to find the nearest one.
         pass.depthAttachment.storeAction = sampleCount > 1 ? .store : .dontCare
         guard let enc = countedEncoder(cb, pass) else { return nil }
@@ -2189,7 +2189,7 @@ extension MetalRenderer {
         // ends, a still pixel reprojects to exactly itself; the jittered depth
         // makes the reconstruction at most half a pixel off, which only perturbs
         // the *velocity* under camera motion, never the still case.
-        let viewProjection = camera.projectionMatrix(aspect: aspect) * camera.viewMatrix
+        let viewProjection = camera.drawnViewProjection(aspect: aspect)
         let invVP = simd_inverse(viewProjection)
         var params = [SIMD4<Float>](repeating: .zero, count: 14)
         params[0] = SIMD4(1 / Float(width), 1 / Float(height), slot.valid ? 1 : 0, 0)
@@ -2281,8 +2281,8 @@ extension MetalRenderer {
         guard motionBlurActive(drawer), let camera = drawer.camera3D, let depth,
               let previous = drawer.previousCamera3D else { return resolved }
         let aspect = height > 0 ? Double(width) / Double(height) : 1
-        let curVP = camera.projectionMatrix(aspect: aspect) * camera.viewMatrix
-        let prevVP = previous.projectionMatrix(aspect: aspect) * previous.viewMatrix
+        let curVP = camera.drawnViewProjection(aspect: aspect)
+        let prevVP = previous.drawnViewProjection(aspect: aspect)
         if prevVP == curVP && !drawer.hasMovers { return resolved }
 
         let mover = moverVelocity ?? encodeMoverVelocity(
@@ -2344,7 +2344,7 @@ extension MetalRenderer {
     /// seam and flickers as the camera turns). MSAA (not single-sample) then a depth-aware
     /// resolve (`ollin_mesh_normal_resolve`, front-surface samples only): a silhouette pixel
     /// carries a coverage-weighted mesh normal (renormalized on read) that matches the
-    /// `.min`-resolved scene depth the SSAO reconstructs position from, instead of toggling to
+    /// nearest-sample scene depth the SSAO reconstructs position from, instead of toggling to
     /// the cleared background sub-pixel (which shimmered the edge AO) or blending a farther
     /// surface's normal across an internal silhouette (which dashed it). A dedicated mesh-only
     /// re-encode, not a second attachment on the shared geometry pass (which would force
@@ -2368,7 +2368,7 @@ extension MetalRenderer {
         // average, which at an internal silhouette (a near box's edge against a farther box)
         // would blend the front and back surface normals into a tilted one that dashes the AO.
         // The custom resolve averages only the front surface's samples, so the stored normal
-        // matches the `.min`-resolved scene depth the SSAO reconstructs position from; the
+        // matches the nearest-sample scene depth the SSAO reconstructs position from; the
         // per-sample normal + depth therefore both `.store` (read back in the resolve pass).
         // The resolved alpha is the front-surface coverage (0 = a pixel no mesh touched).
         let pass = MTLRenderPassDescriptor()
@@ -2378,7 +2378,7 @@ extension MetalRenderer {
         pass.colorAttachments[0].storeAction = .store
         pass.depthAttachment.texture = depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.storeAction = .store
         guard let enc = countedEncoder(cb, pass) else { return nil }
         enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width), height: Double(height), znear: 0, zfar: 1))
@@ -2541,7 +2541,7 @@ extension MetalRenderer {
         pass.colorAttachments[1].storeAction = .store
         pass.depthAttachment.texture = gbuf.depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.storeAction = .store
         guard let enc = countedEncoder(cb, pass) else { return nil }
         enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width),
@@ -2703,7 +2703,7 @@ extension MetalRenderer {
         let front = slot.flipped ? slot.b : slot.a
         let back = slot.flipped ? slot.a : slot.b
         let aspect = height > 0 ? Double(width) / Double(height) : 1
-        let viewProjection = camera.projectionMatrix(aspect: aspect) * camera.viewMatrix
+        let viewProjection = camera.drawnViewProjection(aspect: aspect)
         // Unjittered, never `u3.inverseViewProjection`: under temporal AA the
         // G-buffer's u3 carries the frame's jitter, and a jittered reconstruction
         // feeds the reprojection a per-frame sub-pixel offset that random-walks
@@ -3417,7 +3417,7 @@ extension MetalRenderer {
         pass.colorAttachments[0].storeAction = .store
         pass.depthAttachment.texture = depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.storeAction = .dontCare
         guard let enc = countedEncoder(cb, pass) else { return nil }
         enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(w), height: Double(h), znear: 0, zfar: 1))
@@ -3563,10 +3563,10 @@ extension MetalRenderer {
         pass.colorAttachments[0].storeAction = .multisampleResolve
         pass.depthAttachment.texture = depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.resolveTexture = depthResolve
         pass.depthAttachment.storeAction = walks ? .storeAndMultisampleResolve : .multisampleResolve
-        pass.depthAttachment.depthResolveFilter = .min
+        pass.depthAttachment.depthResolveFilter = CameraDepth.nearest
         let hasStencil = attachClipStencil(to: pass, active: drawer.usesCanvasStencil,
                                            width: width, height: height, storage: storage)
         guard let enc = countedEncoder(cb, pass, caller: "scene behind glass") else { return nil }
@@ -3757,7 +3757,7 @@ extension MetalRenderer {
             if let depth = strokeGroundDepthTex {
                 pass.depthAttachment.texture = depth
                 pass.depthAttachment.loadAction = .clear
-                pass.depthAttachment.clearDepth = 1.0
+                pass.depthAttachment.clearDepth = CameraDepth.far
                 pass.depthAttachment.storeAction = .dontCare
                 depthFormat = depthPixelFormat
             }
@@ -3831,7 +3831,7 @@ extension MetalRenderer {
         let pass = MTLRenderPassDescriptor()
         pass.depthAttachment.texture = depth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1.0
+        pass.depthAttachment.clearDepth = CameraDepth.far
         pass.depthAttachment.storeAction = .store
         guard let enc = countedEncoder(cb, pass) else { return nil }
         enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width),

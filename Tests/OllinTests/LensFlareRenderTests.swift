@@ -392,6 +392,36 @@ struct LensFlareRenderProbes {
         #expect(hidden < clear * 0.1, "a hidden source should leave almost none: \(hidden)")
     }
 
+    /// A light farther than the camera draws is past every depth the frame can hold, and
+    /// a sun always is. With nothing in front of it, it is seen, and flares.
+    @Test(.enabled(if: Snapshot.hasMetal), arguments: [false, true])
+    func aLightPastTheFarPlaneStillFlares(isSun: Bool) throws {
+        func frame(flare: Bool) throws -> CGImage {
+            let probe = FlareProbe.make(occluder: .none, flare: flare)
+            probe.far = 8
+            probe.isSun = isSun
+            return try OllinApp.image(of: probe, frame: 1)
+        }
+        let on = try frame(flare: true), off = try frame(flare: false)
+        let added = rise(pixels(of: on), over: pixels(of: off), width: on.width, height: on.height, near: false)
+        #expect(added > 4, "a \(isSun ? "sun" : "lamp") nothing hides added \(added)")
+    }
+
+    /// A wall hides the light behind it however little depth is left between the wall
+    /// and the far plane, which a near plane close to the eye takes nearly all of.
+    @Test(.enabled(if: Snapshot.hasMetal), arguments: [false, true])
+    func aWallHidesTheLightWhereverTheNearPlaneIs(isSun: Bool) throws {
+        func frame(flare: Bool) throws -> CGImage {
+            let probe = FlareProbe.make(occluder: .full, flare: flare)
+            probe.near = 5e-5
+            probe.isSun = isSun
+            return try OllinApp.image(of: probe, frame: 1)
+        }
+        let on = try frame(flare: true), off = try frame(flare: false)
+        let added = rise(pixels(of: on), over: pixels(of: off), width: on.width, height: on.height, near: false)
+        #expect(added < 0.4, "a \(isSun ? "sun" : "lamp") behind a wall added \(added)")
+    }
+
     /// A sketch that does not ask for a flare pays nothing and renders exactly
     /// as it did before there was one, and turning it back off is the same as
     /// never turning it on.
@@ -456,6 +486,9 @@ private final class FlareProbe: Sketch {
     enum Occluder { case none, half, full }
 
     var occluder: Occluder = .none
+    var near = 0.2, far = 60.0
+    /// The light as a sun, seen where the lamp stands.
+    var isSun = false
     var wantsFlare = false
     var cancels = false
     var fStop = 4.5
@@ -497,12 +530,16 @@ private final class FlareProbe: Sketch {
 
     override func draw() {
         background(Color(white: 0.03))
-        var view = Camera3D(eye: eye, target: Vector3(0, 1.5, 0), near: 0.2, far: 60,
+        var view = Camera3D(eye: eye, target: Vector3(0, 1.5, 0), near: near, far: far,
                             projection: .perspective(fieldOfView: .pi / 3.2))
         view.apertureBlades = blades
         camera(view)
         ambientLight(Color(white: 0.05))
-        pointLight(Color(hex: 0xFFF2D6), at: lamp, intensity: 14)
+        if isSun {
+            directionalLight(Color(hex: 0xFFF2D6), direction: eye - lamp, intensity: 14)
+        } else {
+            pointLight(Color(hex: 0xFFF2D6), at: lamp, intensity: 14)
+        }
         if wantsFlare {
             lensFlare(LensFlare(lens: lens ?? Lens.heliar.multicoated().stopped(to: fStop),
                                 amount: amount, star: star, streak: streak, halo: halo,

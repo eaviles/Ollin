@@ -591,7 +591,7 @@ final class Drawer {
     var tintColor: Color? = nil                  // multiplies drawImage texels; nil = untinted (see tint / noTint)
     var imageSamplingMode: ImageSampling = .linear   // how drawImage reads a picture drawn larger than it is
     var currentBlend: BlendMode = .normal        // how shapes combine with the canvas (see blendMode)
-    var currentDepth: Float? = nil               // clip-z for 2D draws in a 3D scene; nil = draw over (see depth(at:))
+    var currentDepth: Float? = nil               // depth-buffer value for 2D draws in a 3D scene; nil = draw over (see depth(at:))
 
     /// The active symmetry folds (see `symmetry(_:mirrored:)`): canvas-space
     /// transforms, the identity first, that every 2D draw call is replicated
@@ -4443,6 +4443,15 @@ final class Drawer {
     /// lights and ambient.
     func makeLighting() -> OllinLighting { makeLighting(set: 0) }
 
+    /// How far the light in the air is marched behind everything drawn, for a
+    /// perspective with no far plane: as far as a camera whose far plane stood where
+    /// its depth counts to (`Camera3D.measuredFar`). 0 = to the far plane, which is
+    /// what every other camera has.
+    private var airReach: Float {
+        guard let camera = camera3D, camera.hasNoFarPlane, !camera.isFlat else { return 0 }
+        return Float(camera.measuredFar - camera.near)
+    }
+
     /// The same for one light set (0 = the frame's own): the lamps, the ambient, and
     /// the mode come from that set, while everything that belongs to the *frame*
     /// rather than to a set (the camera, the atmosphere, the environment, the
@@ -4477,7 +4486,7 @@ final class Drawer {
             u.fogColor = SIMD4<Float>(0, 0, 0, 2)
             u.fogParams = SIMD4<Float>(Float(density), Float(fogHeightFalloff),
                                        Float(volumetricAmount), Float(volumetricAnisotropy))
-            u.fogParams2 = SIMD4<Float>(0, Float(camera3D?.far ?? 0), 0, 0)
+            u.fogParams2 = SIMD4<Float>(0, airReach, 0, 0)
             u.aerialSun = SIMD4<Float>(Float(sun.x), Float(sun.y), Float(sun.z),
                                        Float(Drawer.aerialMieAnisotropy))
             let tint = aerialAirLight(toward: sun)
@@ -4499,9 +4508,9 @@ final class Drawer {
             u.fogParams = SIMD4<Float>(Float(density), Float(falloff),
                                        Float(volumetricAmount), Float(volumetricAnisotropy))
             // x (the march's step budget) stays 0 here: the renderer owns the
-            // quality-to-budget mapping and fills it at encode time. y caps the air
-            // backdrop's march at the camera's far plane.
-            u.fogParams2 = SIMD4<Float>(0, Float(camera3D?.far ?? 0), 0, 0)
+            // quality-to-budget mapping and fills it at encode time. y ends the air
+            // backdrop's march where a camera has no far plane to end it.
+            u.fogParams2 = SIMD4<Float>(0, airReach, 0, 0)
         }
         let ambient: Color
         switch state.mode {
@@ -5987,7 +5996,7 @@ final class Drawer {
         let p = modelIsIdentity ? worldPoint : modelMatrix.transforming(worldPoint)
         // Clip-space z is independent of the viewport aspect (the projection's z and
         // w rows don't touch x/y), so any aspect gives the right NDC depth.
-        let clip = camera.projectionMatrix(aspect: 1) * camera.viewMatrix * SIMD4<Float>(p.simd3, 1)
+        let clip = camera.drawnViewProjection(aspect: 1) * SIMD4<Float>(p.simd3, 1)
         currentDepth = clip.w != 0 ? clip.z / clip.w : nil
     }
 
@@ -5997,11 +6006,11 @@ final class Drawer {
 
     /// Place subsequent 2D drawing at a normalized scene depth `t` (0 = nearest, 1
     /// = farthest), the companion to `depth(at:)` for a depth-map scene
-    /// (`drawDepthScene`) that has no 3D camera. The value is the clip-space depth
-    /// directly, so it tests against the depth the scene wrote from its map: a mark
-    /// at `t` is hidden where the scene is nearer (smaller depth) and drawn over
-    /// where it's farther. Clamped to 0…1; saved by `withState`.
-    func depth(_ t: Double) { currentDepth = Float(min(max(t, 0), 1)) }
+    /// (`drawDepthScene`) that has no 3D camera. It tests against the depth the scene
+    /// wrote from its map: a mark at `t` is hidden where the scene is nearer and drawn
+    /// over where it's farther. The buffer runs the other way (`CameraDepth`), so what
+    /// is kept is one less `t`. Clamped to 0…1; saved by `withState`.
+    func depth(_ t: Double) { currentDepth = Float(1 - min(max(t, 0), 1)) }
 
     /// Project a point of the current 3D coordinates through the active camera to
     /// its canvas-space position (top-left origin, points), or `nil` if there's no

@@ -363,7 +363,7 @@ extension MetalRenderer {
         guard let flare = drawer.lensFlareSetting, let camera = drawer.camera3D,
               let depth, !drawer.resolvedLights.isEmpty, width > 0, height > 0 else { return resolved }
         let aspect = Double(width) / Double(height)
-        let projection = camera.projectionMatrix(aspect: aspect)
+        let projection = camera.drawnProjection(aspect: aspect)
         // A flare needs a vantage point. An orthographic camera has no angle off
         // the axis to give a source, so it never makes one.
         guard projection.columns.3.w == 0,
@@ -397,13 +397,13 @@ extension MetalRenderer {
             guard clip.w > 1e-6 else { continue }   // behind the camera
             let frame = SIMD2<Double>(Double(clip.x / clip.w) * lensAspect, Double(clip.y / clip.w))
             guard simd_length(frame) <= 1 + flare.reach else { continue }
-            // A source beyond the far plane projects past 1, where nothing in the
-            // depth buffer could ever be farther, so hold it at the back of the
+            // A source beyond the far plane projects past the depth nothing in the
+            // buffer could ever be farther than, so hold it at the back of the
             // scene: an empty pixel then reads as seeing it.
-            var testDepth = min(Double(clip.z / clip.w), 1)
+            var testDepth = max(Double(clip.z / clip.w), CameraDepth.far)
             if let pulledBack {
                 let near = viewProjection * SIMD4<Float>(pulledBack, 1)
-                if near.w > 1e-6 { testDepth = min(Double(near.z / near.w), 1) }
+                if near.w > 1e-6 { testDepth = max(Double(near.z / near.w), CameraDepth.far) }
             }
             let intensity = light.intensity
             let color = SIMD3<Double>(Color.srgbToLinear(light.color.red) * intensity,
@@ -444,7 +444,7 @@ extension MetalRenderer {
         // instead of a ring of depth taps per pixel.
         var visionParams = [SIMD4<Float>](repeating: .zero, count: 1 + Int(OLLIN_MAX_FLARE_LIGHTS))
         visionParams[0] = SIMD4(Float(flare.sourceSize), Float(lensAspect),
-                                Float(sources.count), 2e-5)
+                                Float(sources.count), 0)
         for (index, source) in sources.enumerated() {
             visionParams[1 + index] = SIMD4(Float(source.frame.x / lensAspect * 0.5 + 0.5),
                                             Float(0.5 - source.frame.y * 0.5),

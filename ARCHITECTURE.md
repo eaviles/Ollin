@@ -2006,7 +2006,8 @@ its passes into pooled textures before the main pass samples the result.
 Two opt-in attachments make 3D-aware effects possible without taxing 2D sketches:
 
 - **Depth.** A render target that a 3D scene is drawn into carries a
-  `depth32Float` MSAA attachment that resolves (`.min`) to a sampleable buffer.
+  `depth32Float` MSAA attachment that resolves to a sampleable buffer, each pixel
+  its nearest sample.
   `target.depth` exposes it as a gray layer (0 near, 1 far) via an
   `ollin_fx_depth_normalize` pass that linearizes clip-space depth over the
   camera's near/far. It is sRGB-encoded so the perceptual decode the effects use
@@ -2048,7 +2049,7 @@ worth knowing before you touch it, because both are easy to reintroduce:
    the edge, which tilts the AO hemisphere into a faint dashed occlusion line.
    `ollin_mesh_normal_resolve` averages only the front surface's samples (the
    nearest covered depth, then the samples within half the covered depth span),
-   so the stored normal matches the `.min`-resolved scene depth. It stores
+   so the stored normal matches the scene depth, resolved the same way. It stores
    coverage-scaled values (the box-average convention, so it stays identical at
    mesh-versus-background edges; SSAO renormalizes the direction on read).
 
@@ -5283,7 +5284,7 @@ targets always pass zero (a target has no accumulation to resolve a jitter
 with), and `encodeMeshNormals` stays unjittered with them.
 
 **Live** (`applyTemporalAA`, between the subsurface diffusion and the frame
-filters): the main pass gains a `.min` depth resolve (memoryless MSAA depth
+filters): the main pass gains a nearest-sample depth resolve (memoryless MSAA depth
 resolves from tile memory; a TAA-off frame attaches none), and the resolve
 shader (`ollin_fx_taa_resolve`) reprojects the history by camera motion with
 closest-depth 3×3 dilation, resamples it with a 9-tap Catmull-Rom (bilinear
@@ -5666,7 +5667,7 @@ half of which enters the math because the published spread is the
 **The chain.** Pass 1 (`ollin_mb_fill`) builds the full-screen velocity field
 the paper assumes: where the mover pass wrote a texel that per-object motion
 wins, everywhere else the pixel's world position (reconstructed from the
-`.min`-resolved depth through the unjittered inverse view-projection)
+resolved depth through the unjittered inverse view-projection)
 reprojects through last frame's view-projection, which is the temporal
 resolve's own fallback math per-pixel. The result is scaled by the
 half-shutter and magnitude-clamped to the published `[0.5px, k]` (a whisper of
@@ -5780,7 +5781,7 @@ two, at the default shutter). Three findings ride with it:
   the geometry pass's own count into a stored per-sample pair (the readable
   MSAA shape the mesh-normal pass uses) and `ollin_mesh_velocity_resolve`
   keeps each pixel's nearest sample, so a pixel the mover covers at all
-  carries its motion, which is the pixel the `.min` depth resolve already
+  carries its motion, which is the pixel the depth resolve already
   places on the mover: the blur's depth and velocity agree at every edge. The
   region invariant runs with the box's edges on whole pixels and on pixel
   centers alike, and the half-covered columns themselves are read against the
@@ -5857,7 +5858,7 @@ normal full-resolution frame).
 
 **The integration point is the resolve chain, not a post-process.** In the live
 `render()`, every geometry-side pass sizes to the render (input) size: the MSAA
-target and resolve, the depth buffer and its forced `.min` resolve, the clip
+target and resolve, the depth buffer and its forced resolve, the clip
 stencil, the reflection G-buffer, GI, contact shadows, the half-res field
 pre-passes, the subsurface diffusion, and the mover-velocity pass. The scaler
 then replaces `applyTemporalAA` (the scaler *is* the jittered accumulation;
@@ -5883,7 +5884,7 @@ sequence is the shared Halton table extended from 16 to 32 entries, cycling
 per axis needs ~8·s² distinct sub-pixel positions), while TAA keeps cycling its
 first 8 and the export supersample its first ≤16, so both are untouched
 (`theJitterTableKeepsItsShippedPrefix` pins the prefix). Depth is the same
-`.min` resolve TAA reads (0 near, 1 far, `isDepthReversed` false), color the
+resolve TAA reads (1 near, 0 far, `isDepthReversed` true), color the
 linear pre-tonemap resolve with auto-exposure metering the HDR range.
 
 **Cross-feature seams, each explicit:** while the scaler runs, `taaHistory` is
@@ -5951,7 +5952,7 @@ detail to optimize away.
 Three smaller decisions carry weight. The pair of color textures alternates
 because the older frame is still being read while the newer one is written, and
 the newer one is read again a refresh later by the present pass. `isDepthReversed`
-is set false (the platform default is true; Ollin's depth runs 0 near, 1 far),
+is set true (the buffer runs 1 near, 0 far, § *The depth buffer, turned around*),
 and `jitterOffset` is zero because the color handed over is always a resolved
 frame, from the temporal-AA resolve or the upscaler's output, and so already sits
 on the reference grid. `presentHeldFrame` takes no slot in the frame ring and
@@ -10667,6 +10668,88 @@ plain one in every number the format keeps and the two are fitted into a tall ca
 differently. Another program's centered camera stays a plain one: reading every film back as
 a measured picture would letterbox every imported camera. `CameraFrameTests` holds all of
 this.
+
+### The depth buffer, turned around
+
+A perspective stores `1 / distance`, so nearly all of a scene lands in one end of the
+depth's 0 to 1. A floating-point number is also far from even: its steps shrink toward 0.
+With the near plane at 0 and the far one at 1 the two pile up on the same side. The steps
+are finest just in front of the eye, where the projection had room to spare, and coarsest
+at the far end, where it has none, so the smallest difference in distance the buffer can
+tell grows with the square of the distance. With `near` at 0.01, two surfaces a
+thousandth of their distance apart were sound at a hundred units and fought at a thousand.
+
+Run the other way, 1 at the near plane and 0 at the far one, the steps are finest where the
+projection is crowded, and the two even out: the difference the buffer can tell stays near
+a ten-millionth of the distance, however far away a surface is (Lapidous and Jiao, 1999;
+Nathan Reed, *Depth Precision Visualized*, works it through). Nothing else about the
+buffer changes. The turned depth is exactly one less the other, so a tolerance on a
+*difference* of depths keeps its meaning, and only signs, ends, and the distance formula
+move.
+
+That meaning is worth knowing before writing one. A fixed step in depth is a distance that
+grows with the square of how far away it is taken, so a tolerance named as one number is
+tight at the eye and passes a whole room at the horizon. A lens flare shone through a far
+wall that way, a caustic landed on the panel in front of its floor, and a pixel two
+surfaces share averaged both their normals. A tolerance here is a share of the depth it is
+compared with, capped by a number where the share would be too loose.
+
+**With the far plane at 1 nothing can be looked up at the end of a long range.** The
+matrix's depth row and its distance row differ by `near / far`, which single precision
+drops, so a pixel taken back to the far plane is divided by nothing. Of 600 random poses at `near` 0.01, all 600 rays through
+the far plane came out not a number at `far` 1,000,000. With the plane at 0 the two rows
+share nothing, and every one of the 600 is within 0.03 degrees at any range. That is why a
+camera with `far: .infinity` can have a plane ten billion units out (`repairClip`) and
+still draw a sky, a marched field, and a traced frame.
+
+**A flat camera gains nothing and pays a little.** Its depth is even from plane to plane,
+so the buffer's steps are too coarse only where the range is far wider than the scene: a
+sixteen-millionth of the range, on the surfaces nearest the eye, which the other direction
+kept finer. One direction for every camera is worth that. A flat camera asked for no far
+plane takes one a thousand times as far out as its frame is tall or its target stands,
+rather than a number that would cover anything.
+
+**A plane nothing reaches is right for drawing and wrong for measuring.** A layer's `depth`
+is a gray, how far along the way to the far plane a surface is, and a share of ten billion
+units is black everywhere. Light in the air is marched in some forty steps, and over that
+length the second one is past the scene. Both go by `Camera3D.measuredFar`, which for a
+perspective with no far plane is a thousand times as far as its target stands: the
+layer's depth counts to there, and the beams are marched as far as they would be under a
+camera whose far plane stood there. A flat camera's stand-in plane is already that close,
+so it measures by its far plane. The repair marks the camera (`farIsStandIn`, cleared
+when `far` is set), since no number tells a stand-in from a far plane a sketch asked for
+at the same distance, and the mark survives a copy, a move, and a new `near`.
+
+**A pick's ray is as long as the view, and the solver loses small bodies along it.** It
+squares the distance from the ray's start in single precision, so a ball of radius 0.5
+stops being found some 4,000 units along, and what stands behind it answers instead. No
+second question helps, since the first answer is already the wrong body. The bridge
+(`RayOverBodies` in `cjolt.cpp`) runs the ray over the bodies' boxes the way the solver
+does, and a rigid body whose box is more than 256 times its own size along the ray is
+asked from a start moved up to the box, worked out in doubles. The ray keeps its direction
+and its length, so the solver's own tests along it (a face it grazes, a hit at its very
+end, a triangle it meets edge-on) are the ones it made before. A ray cut to the body's
+box changed all three. A soft body's box can lag its particles, so one is asked from the
+true start. Every ray a sketch casts goes this way, not only a pick's.
+
+`Camera3D.drawnProjection` is that matrix, and the renderer draws through no other.
+`CameraDepth` says in Swift what a pass clears to, which of two depths is in front, and
+which sample a resolve keeps; `OLLIN_DEPTH_NEAR`, `OLLIN_DEPTH_FAR`,
+`ollin_depth_is_backdrop`, and `ollin_depth_distance` say it on the GPU. The places that
+go by the direction fall into six kinds, and the sixth is easy to miss because it never
+reads the buffer: the states, the clears, the resolves, a depth turned into a distance, a
+depth told from the backdrop or from another depth, and **a ray rebuilt from the two
+planes**, which unprojects a pixel at each end and points backward when the ends trade
+places. `CameraDepthTests` reads the sources for all the ones a pattern can find, and
+`DepthReaderTests` hands the resolves that run only in a window textures whose answer is
+known, since no exported picture ever goes through them.
+
+Three things keep the other direction on purpose. A shadow map holds a light's depth, with
+its own state, clear, and bias. The matrix a sketch is handed (`projectionMatrix(aspect:)`,
+`cameraParams()`) keeps the usual 0 to 1, since a kernel written against it would
+otherwise change its meaning, and the recorded web page draws with it under WebGL's own
+test. The depths a sketch names or reads, `depth(_:)`, `target.depth`, and a linear
+frame's distances, are converted at the edge.
 
 ## Camera rig: showcase orbit, view snaps, and scene chrome
 

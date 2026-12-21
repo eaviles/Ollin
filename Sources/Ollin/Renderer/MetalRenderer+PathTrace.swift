@@ -259,6 +259,7 @@ extension MetalRenderer {
         var pt = OllinPathTraceUniforms()
         pt.inverseViewProjection = u3.inverseViewProjection
         pt.viewProjection = u3.projection * u3.view
+        pt.forward = SIMD4(Self.viewAxis(camera), 0)
         let eye = SIMD3<Float>(Float(camera.eye.x), Float(camera.eye.y), Float(camera.eye.z))
         pt.cameraPosition = SIMD4<Float>(eye, max(lighting.rtReflectionBias, 1e-4))
         // The lens the canvas blur renders too (`Camera3D.lensFocus`). An opening
@@ -285,9 +286,9 @@ extension MetalRenderer {
             return SIMD3(h.x, h.y, h.z) / h.w
         }
         let cx = Double(width) * 0.5, cy = Double(height) * 0.5
-        let o0 = unproject(cx, cy, 0), o1 = unproject(cx + 1, cy, 0)
-        let d0 = simd_normalize(unproject(cx, cy, 1) - o0)
-        let d1 = simd_normalize(unproject(cx + 1, cy, 1) - o1)
+        let o0 = unproject(cx, cy, OLLIN_DEPTH_NEAR), o1 = unproject(cx + 1, cy, OLLIN_DEPTH_NEAR)
+        let d0 = simd_normalize(unproject(cx, cy, OLLIN_DEPTH_FAR) - o0)
+        let d1 = simd_normalize(unproject(cx + 1, cy, OLLIN_DEPTH_FAR) - o1)
         pt.cone = SIMD4<Float>(simd_length(o1 - o0), simd_length(d1 - d0),
                                bounded ? Float(settings.maxBounceLight) : 0, 0)
         pt.meshLights = SIMD4<Float>(Float(scene.emissiveCount),
@@ -525,7 +526,7 @@ extension MetalRenderer {
         // history is absent anyway.
         let aspect = Double(width) / Double(height)
         let previous = drawer.previousCamera3D
-        let previousVP = previous.map { $0.projectionMatrix(aspect: aspect) * $0.viewMatrix }
+        let previousVP = previous.map { $0.drawnViewProjection(aspect: aspect) }
             ?? viewProjection
         // Where the frame's declared movers were: the raster's own pass, nil when
         // the frame declared none (the camera's motion then stands for every pixel).
@@ -534,13 +535,6 @@ extension MetalRenderer {
             : encodeMoverVelocity(drawer, into: cb, meshBuffer: meshBuffer,
                                   width: width, height: height, previousViewProjection: previousVP)
 
-        // The view axis of a camera frame: the center ray's direction, read off the
-        // inverse view-projection the way the trace kernel reads it.
-        func viewAxis(_ invVP: simd_float4x4) -> SIMD3<Float> {
-            let c0 = invVP * SIMD4<Float>(0, 0, 0, 1)
-            let c1 = invVP * SIMD4<Float>(0, 0, 1, 1)
-            return simd_normalize(SIMD3(c1.x, c1.y, c1.z) / c1.w - SIMD3(c0.x, c0.y, c0.z) / c0.w)
-        }
         func eye(_ camera: Camera3D) -> SIMD3<Float> {
             SIMD3(Float(camera.eye.x), Float(camera.eye.y), Float(camera.eye.z))
         }
@@ -548,9 +542,9 @@ extension MetalRenderer {
         ru.inverseViewProjection = inverseViewProjection
         ru.previousViewProjection = previousVP
         ru.eye = SIMD4(eye(camera), mover != nil ? 1 : 0)
-        ru.forward = SIMD4(viewAxis(inverseViewProjection), history != nil ? 1 : 0)
+        ru.forward = SIMD4(Self.viewAxis(camera), history != nil ? 1 : 0)
         ru.previousEye = SIMD4(eye(previous ?? camera), 0)
-        ru.previousForward = SIMD4(viewAxis(simd_inverse(previousVP)), 0)
+        ru.previousForward = SIMD4(Self.viewAxis(previous ?? camera), 0)
         ru.params = SIMD4<Float>(Float(settings.carriedCap), Self.reuseSpreadTolerance,
                                  Self.reuseDepthTolerance, Self.reuseFacingTolerance)
         ru.lens = lens
@@ -582,6 +576,11 @@ extension MetalRenderer {
         return PathTraceHistory(accum: nextAccum, guideColor: nextColor, guideSurface: nextSurface,
                                 meta: nextMeta, width: width, height: height,
                                 drawer: ObjectIdentifier(drawer), frameIndex: frameIndex)
+    }
+
+    /// The way a camera looks (unit), as the GPU reads it.
+    static func viewAxis(_ camera: Camera3D) -> SIMD3<Float> {
+        (camera.drawable.basis.back * -1).simd3
     }
 
     /// How many standard errors the carried light may sit from the frame's own

@@ -119,14 +119,14 @@ extension MetalRenderer {
     /// pinhole) frustum spreads depth hyperbolically and an orthographic one
     /// linearly.
     ///
-    /// A pixel nothing drew to keeps the cleared depth, which inverts to exactly
+    /// A pixel nothing drew to keeps the cleared depth, 0, which inverts to exactly
     /// the camera's far distance.
     private func eyeDistances(_ capture: LinearCapture, camera: Camera3D?,
                               width: Int, height: Int) -> [Float]? {
         guard let buffer = capture.depth, let camera,
               capture.depthWidth >= width, capture.depthHeight >= height else { return nil }
-        // Double, not Float: the inverse subtracts two nearly equal numbers, and
-        // in single precision a far plane of 1000 came back as 1000.244.
+        // Double, not Float, so a pixel nothing drew to gives back the far distance
+        // the sketch asked for and not the single-precision number next to it.
         let near = camera.near, far = camera.far
         guard far > near else { return nil }
         var perspective = true
@@ -138,17 +138,17 @@ extension MetalRenderer {
         var out = [Float](repeating: 0, count: width * height)
         for y in 0..<height {
             for x in 0..<width {
-                var clip = Float.greatestFiniteMagnitude
+                var clip = Float(CameraDepth.far)
                 for sy in 0..<scaleY {
                     let row = (y * scaleY + sy) * capture.depthWidth
                     for sx in 0..<scaleX {
-                        clip = min(clip, source[row + x * scaleX + sx])
+                        clip = max(clip, source[row + x * scaleX + sx])
                     }
                 }
                 let d = Double(min(max(clip, 0), 1))
                 out[y * width + x] = Float(perspective
-                    ? (near * far) / max(1e-9, far - d * (far - near))
-                    : near + d * (far - near))
+                    ? (near * far) / (near + d * (far - near))
+                    : far - d * (far - near))
             }
         }
         return out

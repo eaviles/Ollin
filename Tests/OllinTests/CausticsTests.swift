@@ -88,6 +88,32 @@ struct CausticRenderProbes {
                 "expected the far corner untouched: on \(cornerOn), off \(cornerOff)")
     }
 
+    /// A caustic lies on the surface the light reached. A panel standing in front of it
+    /// hides it, and is not lit by it, even where the near plane is so close to the eye
+    /// that the two stand at nearly one depth.
+    @Test(.enabled(if: Snapshot.hasMetal && Snapshot.hasRaytracing), arguments: [1, 0.0004, 0])
+    func aPanelInFrontHidesTheCaustic(near: Double) throws {
+        func added(panel: Bool) throws -> Double {
+            func frame(_ kind: CausticProbe.Kind) throws -> CGImage {
+                let probe = CausticProbe.make(kind: kind)
+                probe.near = near
+                // At 0 the camera is flat, with a range so long that the panel and the
+                // floor stand at nearly one depth.
+                probe.isFlat = near == 0
+                probe.hasPanel = panel
+                return try OllinApp.image(of: probe, frame: 1)
+            }
+            let on = try frame(.lensOn), off = try frame(.lensOff)
+            func patch(_ image: CGImage) -> Double {
+                mean(pixels(of: image), width: image.width, height: image.height, channel: 1, x: 0.40...0.60, y: 0.50...0.75)
+            }
+            return patch(on) - patch(off)
+        }
+        let open = try added(panel: false), hidden = try added(panel: true)
+        #expect(open > 8, "the lens lights the floor by \(open)")
+        #expect(abs(hidden) < 0.5, "the panel in front took \(hidden) of it")
+    }
+
     @Test(.enabled(if: Snapshot.hasMetal && Snapshot.hasRaytracing))
     func aTintedLensLandsLightOfItsOwnColor() throws {
         // The same lens in absorbing green glass: what the photons add to the focus
@@ -123,6 +149,10 @@ private final class CausticProbe: Sketch {
         case greenLensOn, greenLensOff
     }
     var kind: Kind = .lensOn
+    var near = 1.0
+    var isFlat = false
+    /// A matte panel between the eye and the place the lens focuses on.
+    var hasPanel = false
 
     static func make(kind: Kind) -> CausticProbe {
         let probe = CausticProbe()
@@ -134,8 +164,12 @@ private final class CausticProbe: Sketch {
 
     override func draw() {
         background(Color(white: 0.05))
-        perspective(eye: Vector3(0, 5.2, 3.4), target: Vector3(0, 0, 0.3),
-                    fieldOfView: .pi / 3.4, near: 1, far: 30)
+        let eye = Vector3(0, 5.2, 3.4), target = Vector3(0, 0, 0.3)
+        if isFlat {
+            ortho(eye: eye, target: target, height: 6, near: 0, far: 100_000)
+        } else {
+            perspective(eye: eye, target: target, fieldOfView: .pi / 3.4, near: near, far: 30)
+        }
         directionalLight(.white, direction: Vector3(-0.05, -1, -0.02), intensity: 2)
         castShadows()
         switch kind {
@@ -159,6 +193,17 @@ private final class CausticProbe: Sketch {
             fill(Color(white: 0.55))
             translate(0, -0.5, 0)
             drawBox(width: 18, height: 1.0, depth: 14)
+        }
+        if hasPanel {
+            withState {
+                material(.dielectric(roughness: 0.85))
+                fill(Color(white: 0.55))
+                // Square to the eye's line to the floor, so the light reaches its face.
+                // A flat camera does not enlarge it, and looks at the place from higher up.
+                if isFlat { translate(0, 3, 2.95) } else { translate(0, 3.4, 2.3) }
+                rotateX(-1.03)
+                drawBox(width: 1.6, height: isFlat ? 1.9 : 1.3, depth: 0.02)
+            }
         }
     }
 

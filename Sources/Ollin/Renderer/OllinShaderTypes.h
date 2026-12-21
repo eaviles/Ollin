@@ -85,6 +85,14 @@ typedef struct {
     simd_float4 color;      // straight (non-premultiplied) RGBA, 0...1 (fringe: a = paint alpha; shader paint: u, v, along, distance)
 } OllinVertex;
 
+// The two ends of a camera's depth buffer. It runs from 1 at the near plane down to
+// 0 at the far one, the end where a floating-point number is finest standing where a
+// perspective crowds the distance (see `Camera3D.drawnProjection`). A pixel no 3D
+// drew to holds OLLIN_DEPTH_FAR. A shadow map is a light's depth, not the camera's,
+// and runs the other way: 0 at the light, 1 at the end of its reach.
+#define OLLIN_DEPTH_NEAR 1.0f
+#define OLLIN_DEPTH_FAR 0.0f
+
 // Per-frame constants, shared by both pipelines.
 typedef struct {
     simd_float2 viewport;   // logical canvas size in points (width, height)
@@ -1176,8 +1184,9 @@ typedef struct {
                                   // gain (0 = no shaft march), w = the Henyey-Greenstein
                                   // anisotropy g, −1…1 (forward-leaning positive).
     simd_float4 fogParams2;       // x = the shaft march's step budget (a RenderQuality tier the
-                                  // renderer resolves; the drawer packs 0), y = the camera's far
-                                  // plane (the air backdrop's march cap), z = 1 while a skybox
+                                  // renderer resolves; the drawer packs 0), y = how far the air
+                                  // backdrop's beams are marched under a camera with no far
+                                  // plane (0 = to the far plane), z = 1 while a skybox
                                   // backdrop was drawn (renderer-set; the aerial air veil steps
                                   // aside behind it, beams still add; read only by the air
                                   // fragment), w reserved.
@@ -1551,6 +1560,10 @@ typedef struct {
                                    // into each pixel's random stream (0 outside reuse),
                                    // so the frames of a sequence trace disjoint sample
                                    // sets; w unused.
+    simd_float4 forward;           // xyz = the way the camera looks (unit), which the
+                                   // focus is measured along. Not the ray through the
+                                   // middle of the frame: a measured lens and an eye of
+                                   // a stereo pair look off to one side of it. w unused.
 } OllinPathTraceUniforms;
 
 // Per-frame constants for the traced sequence's reuse pass (`--pt-reuse`,

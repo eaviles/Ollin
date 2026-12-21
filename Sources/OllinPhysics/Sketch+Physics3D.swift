@@ -27,20 +27,6 @@ private extension Camera3D {
     }
 }
 
-private extension World3D {
-    /// The first thing on a line of sight, and where. The solver answers in single
-    /// precision as a share of the whole line, which on one as long as a camera with no
-    /// far plane draws is a unit either way; asked again close to the answer, it is exact.
-    func firstHit(from: Vector3, to: Vector3) -> Hit3D? {
-        guard let hit = raycast(from: from, to: to) else { return nil }
-        let length = (to - from).length
-        guard length > 1000 else { return hit }
-        let around = (to - from) * (1e-6 + 1 / length)
-        let along = (hit.point - from).dot(around) > around.lengthSquared ? hit.point - around : from
-        return raycast(from: along, to: hit.point + around) ?? hit
-    }
-}
-
 extension Sketch {
 
     /// Run `draw` with the 3D transform stack moved to `body`'s pose, so the
@@ -204,7 +190,7 @@ extension Sketch {
               let ray = cameraRay(through: canvasPoint), let sight = camera.drawn(of: ray) else {
             return nil
         }
-        let hit = world.firstHit(from: sight.from, to: sight.to)
+        let hit = world.raycast(from: sight.from, to: sight.to)
         if let hit, let soft = hit.body as? SoftBody3D,
            let vertex = soft.nearestVertex(to: hit.point) {
             return SoftGrip(body: soft, vertex: vertex, wasPinned: soft.isPinned(vertex),
@@ -267,7 +253,7 @@ extension Sketch {
         // ground slab). A cloth in front of a crate answers for the crate: it
         // is what the cursor is on, and `grabSoftBody(at:in:)` is what takes
         // hold of one.
-        guard let hit = world.firstHit(from: sight.from, to: sight.to),
+        guard let hit = world.raycast(from: sight.from, to: sight.to),
               let body = hit.body as? Body3D else {
             return nil
         }

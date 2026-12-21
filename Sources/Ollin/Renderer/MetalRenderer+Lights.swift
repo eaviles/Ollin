@@ -133,7 +133,7 @@ extension MetalRenderer {
         // The unjittered view-projection: a sub-pixel jitter is inside the one-pixel
         // margin the kernel grows each tile by.
         let aspect = Double(renderWidth) / Double(renderHeight)
-        let vp = camera.viewProjectionMatrix(aspect: aspect)
+        let vp = camera.drawnViewProjection(aspect: aspect)
         var params = OllinLightCullParams()
         params.rowX = SIMD4<Float>(vp.columns.0.x, vp.columns.1.x, vp.columns.2.x, vp.columns.3.x)
         params.rowY = SIMD4<Float>(vp.columns.0.y, vp.columns.1.y, vp.columns.2.y, vp.columns.3.y)

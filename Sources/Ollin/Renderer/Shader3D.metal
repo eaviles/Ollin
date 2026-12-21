@@ -617,7 +617,7 @@ vertex EdgeOut ollin_edge_vertex(uint vid [[vertex_id]],
     out.ends = float4(0.0);
     out.halfWidths = float2(0.0);
     out.viewDepths = float2(-1.0);
-    // A corner that draws nothing: past the far plane, so the triangle clips away.
+    // A corner that draws nothing: nearer than the near plane, so the triangle clips away.
     out.position = float4(0.0, 0.0, 2.0, 1.0);
 
     float4 va = u.view * (model * float4(e.a.xyz, 1.0));
@@ -649,10 +649,10 @@ vertex EdgeOut ollin_edge_vertex(uint vid [[vertex_id]],
         }
     }
 
-    // Cut at the near plane (Metal's clip z runs 0 there), never dragged
+    // Cut at the near plane (clip z reaches w there), never dragged
     // around behind the eye.
     float4 ca = u.projection * va, cb = u.projection * vb;
-    float da = ca.z - 1e-6 * abs(ca.w), db = cb.z - 1e-6 * abs(cb.w);
+    float da = ca.w - ca.z - 1e-6 * abs(ca.w), db = cb.w - cb.z - 1e-6 * abs(cb.w);
     if (da < 0.0 && db < 0.0) return out;
     if (da < 0.0) {
         float t = da / (da - db);
@@ -1453,6 +1453,11 @@ static inline float ollin_fog_optical_depth(float3 o, float3 r, float t,
     float base = density * exp(-falloff * o.y);
     float k = falloff * r.y;
     if (fabs(k) < 1e-4) return base * t;
+    // From high above the fog or a long way down into it, the density at the eye and
+    // the thickening along the way are past a float on their own (0 times infinity),
+    // so their exponents are added before they are raised.
+    float a = -falloff * o.y;
+    if (fabs(a) > 60.0 || -k * t > 60.0) return density * (exp(a) - exp(a - k * t)) / k;
     return base * (1.0 - exp(-k * t)) / k;
 }
 
@@ -4096,8 +4101,8 @@ kernel void ollin_light_cull(device const OllinLight *lights [[buffer(0)]],
         x1 * p.rowW - p.rowX,   // right
         p.rowY - y0 * p.rowW,   // bottom
         y1 * p.rowW - p.rowY,   // top
-        p.rowZ,                 // near (Metal clip z in [0, w])
-        p.rowW - p.rowZ         // far
+        p.rowW - p.rowZ,        // near (clip z runs from w there to 0 at the far plane)
+        p.rowZ                  // far
     };
     for (uint i = 0; i < 6u; i++) {
         float n = length(planes[i].xyz);

@@ -71,13 +71,16 @@ struct VolumetricStateTests {
         #expect(u.fogParams.z == 0)
     }
 
-    @Test func farPlaneRidesTheAirCap() {
-        let d = Drawer()
-        d.beginFrame()
-        d.camera(Camera3D(eye: Vector3(0, 0, 5), target: .zero, near: 0.1, far: 42))
-        d.fog(.gray, density: 0.1, heightFalloff: 0)
-        let u = d.makeLighting()
-        #expect(abs(u.fogParams2.y - 42) < 1e-5)
+    /// The light in the air is marched to the far plane, or for a camera with none as
+    /// far as its layers' depth counts.
+    @Test func theAirIsMarchedToTheFarPlaneOrAsFarAsDepthCounts() {
+        for (far, reach) in [(42.0, Float(0)), (1e10, 0), (1e12, 0), (.infinity, 5000)] {
+            let d = Drawer()
+            d.beginFrame()
+            d.camera(Camera3D(eye: Vector3(0, 0, 5), target: .zero, near: 0.1, far: far))
+            d.fog(.gray, density: 0.1, heightFalloff: 0)
+            #expect(abs(d.makeLighting().fogParams2.y - reach) < 1e-2, "with the far plane at \(far)")
+        }
     }
 
     @Test func negativeInputsClampSane() {

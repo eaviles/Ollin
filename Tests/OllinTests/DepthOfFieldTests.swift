@@ -39,7 +39,8 @@ struct DepthOfFieldTests {
             case disc(Double)
             /// The hidden-surface scene: a white ball in front of the focus over a red floor
             /// that runs away behind it, the floor a closed box, an open plane seen from its
-            /// back, or a raymarched slab.
+            /// back, or a raymarched slab. Or the ball and a red panel behind it as one
+            /// raymarched field.
             case ballOverFloor(Floor)
             /// A small highlight behind the focus with a sharp dark bar in front of
             /// its right half, at the focus.
@@ -51,7 +52,7 @@ struct DepthOfFieldTests {
             /// red bar half as wide between them, hidden whole behind the white one.
             case redBarHiddenBehindWhite
         }
-        enum Floor { case box, planeFromBehind, marched }
+        enum Floor { case box, planeFromBehind, marched, marchedWithTheBall }
         var content = Content.bars([3, 6.1, 11])
         var aperture = DepthOfFieldTests.R
         var orthographic = false
@@ -163,7 +164,9 @@ struct DepthOfFieldTests {
                 // ball's top and the floor is hidden behind it. A lens looking past
                 // the ball's top sees that hidden floor.
                 let p = at(0, 0, 3.5)
-                withState { translate(p.x, p.y - 0.45, p.z); drawMesh(Mesh.sphere(radius: 0.5, segments: 96, rings: 48).glowing(1)) }
+                if floor != .marchedWithTheBall {
+                    withState { translate(p.x, p.y - 0.45, p.z); drawMesh(Mesh.sphere(radius: 0.5, segments: 96, rings: 48).glowing(1)) }
+                }
                 fill(Color(red: 1, green: 0, blue: 0))   // unlit, so every floor is the same red
                 switch floor {
                 case .box:
@@ -185,6 +188,18 @@ struct DepthOfFieldTests {
                         withState {
                             translate(0, -0.3, 6 - 12.25)
                             drawBox(width: 12, height: 0.02, depth: 15.5)
+                        }
+                    }
+                case .marchedWithTheBall:
+                    union {
+                        fill(.white)
+                        withState { translate(p.x, p.y - 0.45, p.z); drawSphere(radius: 0.5) }
+                        // A panel nine units off, hidden whole behind the ball.
+                        let panel = at(0, -40, 9), pixel = 9 / DepthOfFieldTests.F
+                        fill(Color(red: 1, green: 0, blue: 0))
+                        withState {
+                            translate(panel.x, panel.y, panel.z)
+                            drawBox(width: 70 * pixel, height: 72 * pixel, depth: 0.05)
                         }
                     }
                 }
@@ -615,6 +630,17 @@ struct DepthOfFieldTests {
         let f = try render(lens { $0.content = .ballOverFloor(.marched) })
         let seen = redness(f)
         #expect(seen > 0.02, "the marched floor hidden behind the ball's top shows \(seen) red over green through it")
+    }
+
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aFieldsOwnHiddenPartJoinsTheHiddenLayer() throws {
+        // The ball and a panel behind it as one field: the first thing the march meets is
+        // the ball, so it has to start again from behind it.
+        let sharp = try render(lens { $0.content = .ballOverFloor(.marchedWithTheBall); $0.blurs = false })
+        #expect(redness(sharp) == 0, "the panel is meant to stand hidden whole")
+        let f = try render(lens { $0.content = .ballOverFloor(.marchedWithTheBall) })
+        let seen = redness(f)
+        #expect(seen > 0.02, "the panel hidden behind the field's own ball shows \(seen) red over green through it")
     }
 
     @Test(.enabled(if: Snapshot.hasMetal))

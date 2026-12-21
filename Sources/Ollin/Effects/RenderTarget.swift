@@ -428,7 +428,7 @@ struct DepthReconstruction {
         let camera = camera.drawable
         let lens = camera.lensTerms(aspect: Double(pixelWidth) / Double(max(1, pixelHeight)))
         near = Float(camera.near)
-        far = Float(camera.far)
+        far = Float(camera.measuredFar)   // what the layer's shares are shares of
         tanHalfFovX = Float(1 / lens.scaleX)
         tanHalfFovY = Float(1 / lens.scaleY)
         isPerspective = !lens.isFlat
