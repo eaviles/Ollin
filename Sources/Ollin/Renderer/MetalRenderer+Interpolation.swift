@@ -53,6 +53,12 @@ extension MetalRenderer {
     func frameInterpolationActive(_ drawer: Drawer) -> Bool {
         guard drawer.frameInterpolationEnabled else { return false }
         guard hostAllowsInterpolation else { return false }
+        // A made frame is shown between two drawn ones; a kept canvas has one
+        // picture, the pile.
+        guard !drawer.accumulates else {
+            drawer.noteOnce("frameInterpolation() shows a made frame between two drawn ones; a canvas that is kept (noClear) holds one picture, so every frame is drawn instead.")
+            return false
+        }
         guard let camera = drawer.camera3D else {
             drawer.noteOnce("frameInterpolation() applies to the 3D scene; without an active camera the frame is unchanged.")
             return false
@@ -250,6 +256,12 @@ extension MetalRenderer {
     /// carries the feature. An export says this out loud and draws every frame
     /// instead, which costs more and is never worse.
     func madeFrameRefusal(_ drawer: Drawer) -> String? {
+        // A made frame stands between two drawn pictures. A kept canvas holds
+        // one, which every drawn frame adds to, and its pile has no depth or
+        // motion for the interpolator to read.
+        guard !drawer.accumulates else {
+            return "made frames stand between two drawn pictures, and a canvas that is kept (noClear) holds one picture that every drawn frame adds to"
+        }
         guard let camera = drawer.camera3D else {
             return "made frames need a 3D scene: the interpolator reads the depth buffer and the camera's own motion, and a flat sketch has neither"
         }

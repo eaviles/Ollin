@@ -469,19 +469,12 @@ struct ImageDrawTests {
         }
     }
 
-    /// The same light on points of space in a pass that keeps no depth, where
-    /// there is nothing it could wrongly hide; and out of a canvas left clear, whose
-    /// coverage is raised to hold it, as it is for light past its coverage.
+    /// The same light out of a canvas left clear, whose coverage is raised to
+    /// hold it, as it is for light past its coverage.
     @Test(.enabled(if: Snapshot.hasMetal))
-    func lightWithNoCoverageSurvivesWhereThereIsNoDepth() throws {
+    func lightWithNoCoverageSurvivesOnACanvasLeftClear() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let picture = Image(texture: try Self.lightTexture(on: device))
-        let want = Int((1.055 * pow(0.2, 1 / 2.4) - 0.055) * 255 + 0.5)      // light of 0.2 under the sRGB curve
-        let trails = Trails()
-        trails.picture = picture
-        let shown = Pixels(try OllinApp.image(of: trails, frame: 0))
-        #expect(abs(shown.channel(0, 24, 24) - want) <= 2, "a feedback layer shows \(Self.rgb(shown, 24, 24)), wanted \(want)")
-
         let clear = try render { s in
             s.background(.clear)
             s.drawImage(picture, 0, 0, 96, 48)
@@ -560,30 +553,46 @@ struct ImageDrawTests {
         #expect((0 ..< 4).allSatisfy { clear.channel($0, 24, 24) == 0 })
     }
 
-    final class Trails: Sketch {
-        var picture: Image!
+    /// A scene drawn into a layer, and the layer onto the canvas.
+    final class Layered: Sketch {
+        var scene: (Sketch) -> Void = { _ in }
+        var keepsItsPicture = false
         var trail: Feedback!
         override var canvasSize: CanvasSize { .size(96, 48) }
         override func setup() { trail = makeFeedback() }
         override func draw() {
             background(.black)
-            withFeedback(trail) { _ in
-                background(.black)
-                camera(.orthographic(eye: Vector3(0, 0, 100), height: 48))
-                drawImage(picture, topLeft: Vector3(-48, 24, 0), topRight: Vector3(48, 24, 0),
-                          bottomRight: Vector3(48, -24, 0), bottomLeft: Vector3(-48, -24, 0))
+            if keepsItsPicture {
+                withFeedback(trail) { _ in scene(self) }
+                drawImage(trail.image, 0, 0)
+            } else {
+                let layer = makeRenderTarget()
+                withTarget(layer) { scene(self) }
+                drawImage(layer.image, 0, 0)
             }
-            drawImage(trail.image, 0, 0)
         }
     }
 
+    enum Surface: String, CaseIterable, CustomTestStringConvertible {
+        case canvas, layer, feedbackLayer
+        var testDescription: String { rawValue }
+    }
+
     /// Under a depth of its own a texel with no coverage still hides nothing,
-    /// whatever light it holds.
-    @Test(.enabled(if: Snapshot.hasMetal))
-    func aTexelWithNoCoverageHidesNothing() throws {
+    /// whatever light it holds: on the canvas, and in a layer of either kind,
+    /// which keeps a depth for marks placed at one as the canvas does.
+    @Test(.enabled(if: Snapshot.hasMetal), arguments: Surface.allCases)
+    func aTexelWithNoCoverageHidesNothing(on surface: Surface) throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let picture = Image(texture: try Self.lightTexture(on: device))
-        let shown = try render { s in
+        func shown(_ scene: @escaping (Sketch) -> Void) throws -> Pixels {
+            guard surface != .canvas else { return try render { scene($0) } }
+            let layered = Layered()
+            layered.scene = scene
+            layered.keepsItsPicture = surface == .feedbackLayer
+            return Pixels(try OllinApp.image(of: layered, frame: 0))
+        }
+        let light = try shown { s in
             s.background(.black)
             s.camera(.orthographic(eye: Vector3(0, 0, 100), height: 48))
             s.depth(0.2)
@@ -592,10 +601,10 @@ struct ImageDrawTests {
             s.fill(.white); s.noStroke()
             s.drawRect(0, 0, 96, 48)
         }
-        #expect(Self.rgb(shown, 24, 24) == [255, 255, 255] && Self.rgb(shown, 60, 24) == [255, 255, 255])
+        #expect(Self.rgb(light, 24, 24) == [255, 255, 255] && Self.rgb(light, 60, 24) == [255, 255, 255])
         // And one that covers hides, or the depth under test is not there.
         let solid = Image(width: 2, height: 2, color: .red)
-        let hidden = try render { s in
+        let hidden = try shown { s in
             s.background(.black)
             s.camera(.orthographic(eye: Vector3(0, 0, 100), height: 48))
             s.depth(0.2)
@@ -604,7 +613,8 @@ struct ImageDrawTests {
             s.fill(.white); s.noStroke()
             s.drawRect(0, 0, 96, 48)
         }
-        #expect(Self.rgb(hidden, 24, 24) == [255, 0, 0] && Self.rgb(hidden, 72, 24) == [255, 255, 255])
+        #expect(Self.rgb(hidden, 24, 24) == [255, 0, 0] && Self.rgb(hidden, 72, 24) == [255, 255, 255],
+                "\(surface): a picture nearer than the white reads \(Self.rgb(hidden, 24, 24)), and the white beside it \(Self.rgb(hidden, 72, 24))")
     }
 
     /// Eight texels: four of red light with no coverage, two of nothing, and two

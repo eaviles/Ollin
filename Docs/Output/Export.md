@@ -360,7 +360,7 @@ What it needs, and what it costs:
 
 | | Drawn (the default) | Made (`--made-frames`) |
 |---|---|---|
-| Works on | any sketch | a 3D scene under a perspective camera |
+| Works on | any sketch | a 3D scene under a perspective camera, on a canvas that is not kept with `noClear()` |
 | Factors | any number above 1 | 2, since the platform fills one frame per gap |
 | Every frame is | drawn by the sketch | half drawn, half built from the pair around it |
 | Cost | the factor's worth of render time | measured at 1.9 s where drawing every frame took 2.4 s |

@@ -128,30 +128,47 @@ extension MetalRenderer {
                             scale: target.scale, into: cb)
             target.texture = out
         }
-        // A layer that set a camera of its own this frame is drawn through it:
-        // for the length of its pass the drawer answers every camera question
-        // (the view and projection, the lighting's eye, the fog's framing, the
-        // depth the layer hands on) with the layer's camera.
-        func encodeGeometry(_ target: RenderTarget) {
-            drawer.withPassCamera(for: target) { encodeGeometryPass(target) }
+        // What the frame drew into a layer, laid into its color. Every layer that
+        // takes drawing comes through here (a plain layer, a feedback layer, an
+        // accumulator's pass, a field's marks), so each sorts its solids by
+        // depth, clips, and holds a volume as the others do. `msaa` nil draws
+        // into `color` alone with one sample and no depth: a pass of nothing
+        // but light, which has no solid to sort behind.
+        //
+        // A layer that holds a 3D scene carries a depth attachment so its
+        // solids z-test. The multisampled depth resolves (nearest sample) into
+        // a buffer a later step can read, which is what comes back; a 2D layer
+        // takes none of this. Nil when the pass could not be made.
+        //
+        // A layer keeps a depth too for a mark placed at one (`depth(at:)`,
+        // `depth(_:)`) under a camera, with or without a solid beside it: the
+        // canvas's rule, which keeps a depth under any camera. Read from what
+        // the frame recorded, since a depth in force reaches a mark by more
+        // routes than a setter (a state restored, a batch replayed).
+        var holdsPlacedMarks = Set<ObjectIdentifier>()
+        for batch in drawer.batches where batch.depth != nil {
+            if let target = batch.target { holdsPlacedMarks.insert(ObjectIdentifier(target)) }
         }
-        func encodeGeometryPass(_ target: RenderTarget) {
+        struct DrawnLayer { let depth: MTLTexture? }
+        func drawLayer(_ target: RenderTarget, msaa: MTLTexture?, color: MTLTexture,
+                       storage: MTLStorageMode, layerFormat: MTLPixelFormat? = nil,
+                       caller: String) -> DrawnLayer? {
             let pw = target.pixelWidth, ph = target.pixelHeight
-            let storage = attachmentStorage(for: drawer, target: target)
-            guard let tex = acquireTargetTextures(width: pw, height: ph, pooled: pooled,
-                                                  format: target.pixelFormat, storage: storage) else { return }
             let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = tex.msaa
-            pass.colorAttachments[0].resolveTexture = tex.resolve
             pass.colorAttachments[0].loadAction = .clear
             pass.colorAttachments[0].clearColor = target.clearColor.mtlClearColor
-            pass.colorAttachments[0].storeAction = .multisampleResolve
-            // A target that holds a 3D scene carries a depth attachment so its meshes
-            // z-test (and so the `depth` layer can read it). The MSAA depth resolves
-            // (nearest sample) into a sampleable single-sample buffer; a 2D target
-            // takes none of this, so its pass is byte-identical to before.
+            if let msaa {
+                pass.colorAttachments[0].texture = msaa
+                pass.colorAttachments[0].resolveTexture = color
+                pass.colorAttachments[0].storeAction = .multisampleResolve
+            } else {
+                pass.colorAttachments[0].texture = color
+                pass.colorAttachments[0].storeAction = .store
+            }
             var depthResolve: MTLTexture? = nil
-            if target.needsDepth,
+            let keepsDepth = target.needsDepth
+                || (drawer.camera3D != nil && holdsPlacedMarks.contains(ObjectIdentifier(target)))
+            if msaa != nil, keepsDepth,
                let depth = acquireTargetDepth(width: pw, height: ph, pooled: pooled, storage: storage) {
                 pass.depthAttachment.texture = depth.msaa
                 pass.depthAttachment.resolveTexture = depth.resolve
@@ -162,9 +179,10 @@ extension MetalRenderer {
                 depthResolve = depth.resolve
             }
             // A clip pushed inside this layer gives its pass a stencil attachment.
-            let passHasStencil = attachClipStencil(to: pass, active: target.needsStencil,
-                                                   width: pw, height: ph, storage: storage)
-            guard let enc = countedEncoder(cb, pass) else { return }
+            let passHasStencil = msaa != nil
+                && attachClipStencil(to: pass, active: target.needsStencil,
+                                     width: pw, height: ph, storage: storage)
+            guard let enc = countedEncoder(cb, pass, caller: caller) else { return nil }
             // Geometry inside the block used canvas coordinates, so map by the logical
             // size; a fraction-res layer's smaller attachment just downsamples.
             encode(drawer, viewport: SIMD2(Float(target.width), Float(target.height)), into: enc,
@@ -177,10 +195,28 @@ extension MetalRenderer {
                    depthFormat: depthResolve != nil ? depthPixelFormat : nil,
                    stencil: passHasStencil,
                    shadowMap: shadows.twoD, shadowCube: shadows.cube, shadowAccel: shadows.accel,
-                   gi: gi, target: target)
+                   gi: gi, target: target,
+                   singleSample: msaa == nil, layerFormat: layerFormat)
             enc.endEncoding()
-            encodeVolumes(drawer, target: target, color: tex.resolve, depth: depthResolve,
+            encodeVolumes(drawer, target: target, color: color, depth: depthResolve,
                           phase: 0, into: cb)
+            return DrawnLayer(depth: depthResolve)
+        }
+        // A layer that set a camera of its own this frame is drawn through it:
+        // for the length of its pass the drawer answers every camera question
+        // (the view and projection, the lighting's eye, the fog's framing, the
+        // depth the layer hands on) with the layer's camera.
+        func encodeGeometry(_ target: RenderTarget) {
+            drawer.withPassCamera(for: target) { encodeGeometryPass(target) }
+        }
+        func encodeGeometryPass(_ target: RenderTarget) {
+            let pw = target.pixelWidth, ph = target.pixelHeight
+            let storage = attachmentStorage(for: drawer, target: target)
+            guard let tex = acquireTargetTextures(width: pw, height: ph, pooled: pooled,
+                                                  format: target.pixelFormat, storage: storage) else { return }
+            guard let drawn = drawLayer(target, msaa: tex.msaa, color: tex.resolve, storage: storage,
+                                        caller: #function) else { return }
+            let depthResolve = drawn.depth
             target.texture = tex.resolve
             // Expose the scene's depth as a gray layer when the sketch read `.depth`:
             // linearize the clip-space depth over the camera's near/far into 0…1,
@@ -232,28 +268,10 @@ extension MetalRenderer {
             }
             fb.previousLayer.texture = front     // `previous` resolves to last frame
             slot.writtenIn = statefulEncodeSerial
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = msaa
-            pass.colorAttachments[0].resolveTexture = back
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].clearColor = target.clearColor.mtlClearColor
-            pass.colorAttachments[0].storeAction = .multisampleResolve
-            let passHasStencil = attachClipStencil(to: pass, active: target.needsStencil,
-                                                   width: pw, height: ph, storage: storage)
-            guard let enc = countedEncoder(cb, pass) else { return }
-            drawer.withPassCamera(for: target) {
-                encode(drawer, viewport: SIMD2(Float(target.width), Float(target.height)), into: enc,
-                       triangleBuffer: buffers.triangle, sdfBuffer: buffers.sdf, imageBuffer: buffers.image,
-                       glyphBuffer: buffers.glyph, pointBuffer: buffers.point, meshBuffer: buffers.mesh, lineBuffer: buffers.line,
-                       instancedMeshBuffer: buffers.instancedMesh,
-                       meshInstanceBuffer: buffers.meshInstance,
-                       sdfGroupBuffer: buffers.sdfGroup, sdfNodeBuffer: buffers.sdfNode,
-                       sdf3DGroupBuffer: buffers.sdf3DGroup, sdf3DNodeBuffer: buffers.sdf3DNode,
-                       depthFormat: nil, stencil: passHasStencil,
-                       shadowMap: shadows.twoD, shadowCube: shadows.cube, shadowAccel: shadows.accel,
-                       gi: gi, target: target)
+            let drawn = drawer.withPassCamera(for: target) {
+                drawLayer(target, msaa: msaa, color: back, storage: storage, caller: #function)
             }
-            enc.endEncoding()
+            guard drawn != nil else { return }
             target.texture = back                // `image` resolves to this frame
             feedbackUsedThisFrame.insert(ObjectIdentifier(fb))
         }
@@ -288,43 +306,24 @@ extension MetalRenderer {
             let passFormat: MTLPixelFormat = target.pixelFormat == .rgba32Float && !multisamplesSinglePrecision
                 ? linearFormat : target.pixelFormat
             let frameTexture: MTLTexture
-            let passHasStencil: Bool
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].clearColor = target.clearColor.mtlClearColor
+            let passMSAA: MTLTexture?
+            let storage = attachmentStorage(for: drawer, target: target)
             if lightOnly {
                 guard let tex = acquireFilterTexture(width: pw, height: ph, pooled: pooled,
                                                      format: .rgba32Float) else { return }
-                pass.colorAttachments[0].texture = tex
-                pass.colorAttachments[0].storeAction = .store
-                passHasStencil = false
                 frameTexture = tex
+                passMSAA = nil
             } else {
-                let storage = attachmentStorage(for: drawer, target: target)
                 guard let tex = acquireTargetTextures(width: pw, height: ph, pooled: pooled,
                                                       format: passFormat, storage: storage) else { return }
-                pass.colorAttachments[0].texture = tex.msaa
-                pass.colorAttachments[0].resolveTexture = tex.resolve
-                pass.colorAttachments[0].storeAction = .multisampleResolve
-                passHasStencil = attachClipStencil(to: pass, active: target.needsStencil,
-                                                   width: pw, height: ph, storage: storage)
                 frameTexture = tex.resolve
+                passMSAA = tex.msaa
             }
-            guard let enc = countedEncoder(cb, pass) else { return }
-            drawer.withPassCamera(for: target) {
-                encode(drawer, viewport: SIMD2(Float(target.width), Float(target.height)), into: enc,
-                       triangleBuffer: buffers.triangle, sdfBuffer: buffers.sdf, imageBuffer: buffers.image,
-                       glyphBuffer: buffers.glyph, pointBuffer: buffers.point, meshBuffer: buffers.mesh, lineBuffer: buffers.line,
-                       instancedMeshBuffer: buffers.instancedMesh,
-                       meshInstanceBuffer: buffers.meshInstance,
-                       sdfGroupBuffer: buffers.sdfGroup, sdfNodeBuffer: buffers.sdfNode,
-                       sdf3DGroupBuffer: buffers.sdf3DGroup, sdf3DNodeBuffer: buffers.sdf3DNode,
-                       depthFormat: nil, stencil: passHasStencil,
-                       shadowMap: shadows.twoD, shadowCube: shadows.cube, shadowAccel: shadows.accel,
-                       gi: gi, target: target,
-                       singleSample: lightOnly, layerFormat: lightOnly ? .rgba32Float : passFormat)
+            let drawn = drawer.withPassCamera(for: target) {
+                drawLayer(target, msaa: passMSAA, color: frameTexture, storage: storage,
+                          layerFormat: lightOnly ? .rgba32Float : passFormat, caller: #function)
             }
-            enc.endEncoding()
+            guard drawn != nil else { return }
             target.texture = frameTexture
             // Counted as in the sum only once the add is in the command buffer.
             if encodeAccumulate(acc, frame: frameTexture, slot: slot, into: cb) {
@@ -379,29 +378,10 @@ extension MetalRenderer {
                                                   format: target.pixelFormat) else { return }
             // Render this frame's drawn seed marks into `seed` (cleared transparent so
             // an empty block seeds nothing and the field just evolves). Shared by both
-            // the single-field sims and the fluid.
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = msaa
-            pass.colorAttachments[0].resolveTexture = seed
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].clearColor = target.clearColor.mtlClearColor
-            pass.colorAttachments[0].storeAction = .multisampleResolve
-            let passHasStencil = attachClipStencil(to: pass, active: target.needsStencil,
-                                                   width: pw, height: ph, storage: storage)
-            if let enc = countedEncoder(cb, pass) {
-                drawer.withPassCamera(for: target) {
-                    encode(drawer, viewport: SIMD2(Float(target.width), Float(target.height)), into: enc,
-                           triangleBuffer: buffers.triangle, sdfBuffer: buffers.sdf, imageBuffer: buffers.image,
-                           glyphBuffer: buffers.glyph, pointBuffer: buffers.point, meshBuffer: buffers.mesh, lineBuffer: buffers.line,
-                           instancedMeshBuffer: buffers.instancedMesh,
-                           meshInstanceBuffer: buffers.meshInstance,
-                           sdfGroupBuffer: buffers.sdfGroup, sdfNodeBuffer: buffers.sdfNode,
-                           sdf3DGroupBuffer: buffers.sdf3DGroup, sdf3DNodeBuffer: buffers.sdf3DNode,
-                           depthFormat: nil, stencil: passHasStencil,
-                           shadowMap: shadows.twoD, shadowCube: shadows.cube, shadowAccel: shadows.accel,
-                           gi: gi, target: target)
-                }
-                enc.endEncoding()
+            // the single-field sims and the fluid. A pass that cannot be made leaves
+            // the seed as it is and the field still steps.
+            _ = drawer.withPassCamera(for: target) {
+                drawLayer(target, msaa: msaa, color: seed, storage: storage, caller: #function)
             }
             if let config = sf.sim.watercolorConfig {
                 // Watercolor: its own persistent flow / pigment / deposit pairs plus
@@ -4225,6 +4205,11 @@ extension MetalRenderer {
         // matches what's behind it. The per-batch loop resets the pipeline + depth state.
         var skyKey = PipelineKey.skybox(depth: depthFormat)
         if hasStencil { skyKey.stencilFormat = .stencil8 }
+        // The draws outside the batch loop are built for the pass's own color
+        // format and sample count as every batch is, or a sky over a canvas
+        // kept in single precision is a pipeline made for another attachment.
+        if let passColorFormat { skyKey.colorFormat = passColorFormat }
+        skyKey.singleSample = singleSample
         var skyboxDrawn = false
         // Never in the overlay pass: that pass starts from the finished frame, and
         // the backdrop drawn again there, full-frame with no depth, would cover
@@ -4294,6 +4279,8 @@ extension MetalRenderer {
         // The per-batch loop resets the pipeline + depth state, like the skybox.
         var airKey = PipelineKey.fogAir(depth: depthFormat)
         if hasStencil { airKey.stencilFormat = .stencil8 }
+        if let passColorFormat { airKey.colorFormat = passColorFormat }
+        airKey.singleSample = singleSample
         // Aerial perspective's air veil steps aside behind a skybox: the backdrop is
         // the world at infinity with its own atmosphere in it (the procedural sky
         // literally *is* this scattering integral to infinity), so painting the
@@ -4740,6 +4727,7 @@ extension MetalRenderer {
                     compositedHalfResFields = true
                     var upKey = PipelineKey.raymarchUpsample(depth: depthFormat ?? depthPixelFormat)
                     if hasStencil { upKey.stencilFormat = .stencil8 }
+                    if let passColorFormat { upKey.colorFormat = passColorFormat }
                     guard let upState = try? pipeline(upKey) else { continue }
                     encoder.setRenderPipelineState(upState)
                     var region = hf.region

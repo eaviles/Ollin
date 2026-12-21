@@ -747,10 +747,7 @@ public final class SketchRunner: NSObject, MTKViewDelegate {
             sketch.performDraw()
             let viewport = SIMD2<Float>(Float(sketch.width), Float(sketch.height))
             let w = Int(sketch.width.rounded()), h = Int(sketch.height.rounded())
-            if sketch.drawer.accumulates {
-                _ = renderer.accumulatedImage(of: sketch.drawer, viewport: viewport,
-                                              width: w, height: h)
-            } else if sketch.drawer.usesFeedback {
+            if sketch.drawer.accumulates || sketch.drawer.usesFeedback {
                 _ = renderer.image(of: sketch.drawer, viewport: viewport, width: w, height: h)
             } else {
                 renderer.stepCompute(sketch.drawer)
@@ -3604,8 +3601,8 @@ public enum OllinApp {
                     if pass == 0 { captured = k == target || sketch.exportHoldsFrame }
                     var rendered = true
                     if sketch.drawer.accumulates {
-                        accumulated = renderer.accumulatedImage(of: sketch.drawer, viewport: viewport,
-                                                                width: width, height: height)
+                        accumulated = renderer.image(of: sketch.drawer, viewport: viewport,
+                                                     width: width, height: height)
                     } else if sketch.drawer.usesFeedback || sketch.drawer.readsLayersBack || pass > 0 {
                         // Feedback state lives in render-pass-filled ping-pong textures, so
                         // (like accumulation) every intermediate frame must render (which also
@@ -4059,11 +4056,8 @@ public enum OllinApp {
                     // accumulator or a line spray's running mean, a simulation field,
                     // reflection history), which is what `usesFeedback` asks. A picture
                     // that is its clock alone skips the render.
-                    let accumulates = sketch.drawer.accumulates
-                    if accumulates || sketch.drawer.usesFeedback || k >= skipFrames {
-                        rendered = accumulates
-                            ? renderer.accumulatedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
-                            : renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
+                    if sketch.drawer.accumulates || sketch.drawer.usesFeedback || k >= skipFrames {
+                        rendered = renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
                         // Every rendered frame reports its timing to the extensions, a
                         // warmup frame and a settle draw included, as a live frame does.
                         reportHeadlessFrame(sketch, renderer: renderer, deltaTime: 1 / clock,
@@ -4083,9 +4077,7 @@ public enum OllinApp {
                                     drawStart = CACurrentMediaTime()
                                     sketch.performDraw()
                                     drawSeconds = CACurrentMediaTime() - drawStart
-                                    rendered = accumulates
-                                        ? renderer.accumulatedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
-                                        : renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
+                                    rendered = renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
                                     reportHeadlessFrame(sketch, renderer: renderer, deltaTime: 0,
                                                         fps: clock, drawSeconds: drawSeconds)
                                 }
@@ -4165,10 +4157,8 @@ public enum OllinApp {
         // (its picture is its clock alone) is rendered once here; nothing is
         // drawn again either way.
         if sketch.exportHoldsFrame, written < frames {
-            let accumulates = sketch.drawer.accumulates
-            guard let held = lastRendered ?? (accumulates
-                ? renderer.accumulatedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
-                : renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height))
+            guard let held = lastRendered
+                ?? renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
             else {
                 throw renderer.unrendered("frame \(written)", path: path, frame: written)
             }

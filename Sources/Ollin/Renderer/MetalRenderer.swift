@@ -2572,9 +2572,9 @@ final class MetalRenderer {
     /// The format the accumulation targets were made in: the drawer's
     /// `accumulationPrecision` when they were last allocated.
     private var accumFormat: MTLPixelFormat = .rgba16Float
-    /// The display texture the headless accumulation export tone-maps the pile
-    /// into and reads back, made when that path first runs at a size.
-    private var accumExportDisplay: MTLTexture?
+    /// Whether the next frame of a kept canvas starts the pile over: fresh
+    /// memory, a reload, a run started again. Lowered once the pass that does
+    /// it is encoded, so a frame that fails before then leaves it up.
     private var accumNeedsClear = true
 
     /// Sampler for the image pipeline: linear filtering, clamp to edge. Built once.
@@ -2739,16 +2739,21 @@ final class MetalRenderer {
     func render(_ drawer: Drawer, viewport: SIMD2<Float>, in view: MTKView,
                 also: [ExtraDisplay] = [], grab: FrameGrabRequest? = nil) {
         replaceSpentQueue()
-        if drawer.accumulates {
-            renderAccumulating(drawer, viewport: viewport, in: view, also: also, grab: grab)
-            return
-        }
+        // A canvas that is kept (`noClear`) is this same frame with one
+        // difference: its canvas pass starts from the pile the frames before
+        // left, in place of a cleared target. Everything ahead of that pass (the
+        // layers, the shadows, the lights) and everything after it runs as it
+        // does for any frame, so nothing a frame can hold is missing from a
+        // kept canvas.
+        let keeps = drawer.accumulates
         var (width, height) = pictureSize(view.drawableSize, canvas: viewport)
         // A frame being handed out is drawn no smaller than the canvas: the take
         // is the canvas, so a window smaller than it shows the frame scaled
         // rather than deciding how sharp the recording is. A larger window keeps
-        // its size, and the grab is minified from it.
-        if let grab, width < grab.width || height < grab.height {
+        // its size, and the grab is minified from it. A pile keeps its size
+        // while a grab is armed (a new size would wipe the drawing), so its
+        // grab is the pile brought to the canvas size.
+        if !keeps, let grab, width < grab.width || height < grab.height {
             (width, height) = (grab.width, grab.height)
         }
         guard width > 0, height > 0, let drawable = view.currentDrawable else { return }
@@ -2770,13 +2775,28 @@ final class MetalRenderer {
         // geometry than tile memory alone can bin; the resolve is sampled by the
         // present pass.
         let storage = attachmentStorage(for: drawer, target: nil)
-        if mainSize != (renderWidth, renderHeight) || mainMSAA == nil || mainResolve == nil
-            || mainMSAA?.storageMode != storage {
-            guard let msaa = makeFloatMSAA(width: renderWidth, height: renderHeight, storage: storage),
-                  let resolve = makeFloatResolve(width: renderWidth, height: renderHeight) else { return }
-            mainMSAA = msaa; mainResolve = resolve; mainSize = (renderWidth, renderHeight)
+        let geomPass: MTLRenderPassDescriptor
+        let resolve: MTLTexture
+        if keeps {
+            guard let pass = accumulationPass(drawer, width: renderWidth, height: renderHeight),
+                  let pile = accumResolve else { return }
+            geomPass = pass; resolve = pile
+        } else {
+            if mainSize != (renderWidth, renderHeight) || mainMSAA == nil || mainResolve == nil
+                || mainMSAA?.storageMode != storage {
+                guard let msaa = makeFloatMSAA(width: renderWidth, height: renderHeight, storage: storage),
+                      let resolve = makeFloatResolve(width: renderWidth, height: renderHeight) else { return }
+                mainMSAA = msaa; mainResolve = resolve; mainSize = (renderWidth, renderHeight)
+            }
+            guard let msaa = mainMSAA, let cleared = mainResolve else { return }
+            geomPass = MTLRenderPassDescriptor()
+            geomPass.colorAttachments[0].texture = msaa
+            geomPass.colorAttachments[0].resolveTexture = cleared
+            geomPass.colorAttachments[0].loadAction = .clear
+            geomPass.colorAttachments[0].clearColor = drawer.backgroundColor.mtlClearColor
+            geomPass.colorAttachments[0].storeAction = .multisampleResolve
+            resolve = cleared
         }
-        guard let msaa = mainMSAA, let resolve = mainResolve else { return }
 
         // Block until a vertex-buffer slot frees up, then advance to the next one
         // in the ring, so this frame's upload can't stomp a buffer the GPU is
@@ -2792,16 +2812,12 @@ final class MetalRenderer {
         profile.waitMS = (encodeStart - waitStart) * 1000
         frameIndex = (frameIndex + 1) % MetalRenderer.maxFramesInFlight
 
-        let geomPass = MTLRenderPassDescriptor()
-        geomPass.colorAttachments[0].texture = msaa
-        geomPass.colorAttachments[0].resolveTexture = resolve
-        geomPass.colorAttachments[0].loadAction = .clear
-        geomPass.colorAttachments[0].clearColor = drawer.backgroundColor.mtlClearColor
-        geomPass.colorAttachments[0].storeAction = .multisampleResolve
-
         // A 3D camera *or* a depth scene adds a depth attachment, paired to mainMSAA
         // (allocated lazily; a plain 2D sketch never allocates one). Memoryless,
-        // cleared to the far plane. Temporal AA additionally resolves the depth
+        // cleared to the far plane: on a kept canvas too, where the depth is this
+        // frame's own and the pile under it has none, so a frame's solids sort
+        // among themselves and lie over what was kept. Temporal AA additionally
+        // resolves the depth
         // (the nearest sample, the front surface) for its reprojection, and motion blur, the
         // upscaler, the lens flare, and the frame interpolator read the same
         // resolve; a frame using none of them attaches no resolve and stays
@@ -3012,9 +3028,13 @@ final class MetalRenderer {
             contactShadow: contactShadow, gi: gi, caustics: caustics)
         // The ground a wet stroke drags: the frame without its wet strokes. nil,
         // and nothing is drawn twice, when no stroke reads it.
+        // On a kept canvas the ground is the pile so far (when this frame keeps
+        // it) under this frame's other marks.
         let strokeGround = encodeStrokeGroundPass(
             drawer, into: commandBuffer, viewport: viewport, buffers: buffers,
             width: renderWidth, height: renderHeight,
+            pile: keeps && geomPass.colorAttachments[0].loadAction == .load ? accumTarget : nil,
+            colorFormat: keeps ? accumCanvasFormat : nil,
             shadowMap: renderedShadow.twoD, shadowCube: renderedShadow.cube,
             shadowAccel: renderedShadow.accel,
             reflectAccel: renderedShadow.reflectAccel,
@@ -3022,10 +3042,12 @@ final class MetalRenderer {
             halfResField: halfResField, halfResFieldShadow: halfResFieldShadow,
             contactShadow: contactShadow, gi: gi, caustics: caustics)
 
-        guard let geomEncoder = countedEncoder(commandBuffer, geomPass, caller: "canvas") else {
+        guard let geomEncoder = countedEncoder(commandBuffer, geomPass,
+                                               caller: keeps ? "canvas (accumulating)" : "canvas") else {
             returnFrameSlot()   // nothing encoded; hand the slot back
             return
         }
+        if keeps { accumNeedsClear = false }   // the pass that starts the pile over is encoded
         // Runs off the main actor when the GPU finishes, so it touches only the
         // semaphore and the lock. The GPU's own timestamps are the honest half
         // of the frame split: everything else here is measured on the CPU.
@@ -3063,7 +3085,8 @@ final class MetalRenderer {
                caustics: caustics,
                sceneBehind: sceneBehind,
                strokeGround: strokeGround,
-               taaJitter: taaJitter)
+               taaJitter: taaJitter,
+               canvasColorFormat: keeps ? accumCanvasFormat : nil)
         geomEncoder.endEncoding()
         // The hidden layer for the depth of field: the scene drawn once more
         // keeping only what lies behind the first layer, over the pixels the near
@@ -3088,6 +3111,10 @@ final class MetalRenderer {
         // postProcess filters, run over the resolved frame before present. TAA sits
         // ahead of the filters so a bloom or grade reads the stabilized frame, not
         // the jittered one.
+        //
+        // On a kept canvas everything from here on works on what is shown and
+        // none of it joins the pile: each step writes a picture of its own, and
+        // the pile's samples were stored by the canvas pass above.
         let scattered = applySubsurfaceScattering(drawer, resolved: resolve, meshBuffer: meshBuf,
                                                   into: commandBuffer, width: renderWidth, height: renderHeight,
                                                   pooled: true, taaJitter: taaJitter)
@@ -3154,9 +3181,13 @@ final class MetalRenderer {
                                     pooled: true)
         // The window's frame is as large as the drawable, so its filters are
         // told how many of its texels make a canvas pixel and keep their sizes.
-        let filtered = applyFrameFilters(drawer, resolved: flared, width: width, height: height,
-                                         scale: viewport.y > 0 ? Double(height) / Double(viewport.y) : 1,
-                                         into: commandBuffer, pooled: true)
+        // Over a pile they keep the pile's own precision.
+        let filterScale = viewport.y > 0 ? Double(height) / Double(viewport.y) : 1
+        let filtered = keeps
+            ? applyFrameFilters(drawer, overPile: flared, width: width, height: height,
+                                scale: filterScale, into: commandBuffer, pooled: true)
+            : applyFrameFilters(drawer, resolved: flared, width: width, height: height,
+                                scale: filterScale, into: commandBuffer, pooled: true)
         // The overlay, over everything the frame did to itself. Untouched when
         // the frame drew none.
         let presented = applyOverlay(drawer, resolved: filtered, viewport: viewport,
@@ -3193,137 +3224,6 @@ final class MetalRenderer {
     }
 
     // MARK: Accumulation surface (noClear)
-
-    /// Live accumulation path: render this frame's geometry onto the persistent
-    /// accumulation surface — loading the prior pile unless this frame resets — then
-    /// blit the resolved canvas to the drawable to present it. Reuses the
-    /// triple-buffer vertex ring and its semaphore exactly like `render`, so the
-    /// upload still can't stomp a buffer an in-flight frame is reading.
-    private func renderAccumulating(_ drawer: Drawer, viewport: SIMD2<Float>, in view: MTKView,
-                                    also: [ExtraDisplay] = [], grab: FrameGrabRequest? = nil) {
-        let (width, height) = pictureSize(view.drawableSize, canvas: viewport)
-        guard width > 0, height > 0, let drawable = view.currentDrawable else { return }
-
-        profile.resetCounts()
-        profile.batches = drawer.batches.count
-        let waitStart = CACurrentMediaTime()
-        takeFrameSlot()
-        let encodeStart = CACurrentMediaTime()
-        profile.waitMS = (encodeStart - waitStart) * 1000
-        frameIndex = (frameIndex + 1) % MetalRenderer.maxFramesInFlight
-
-        guard let pass = accumulationPass(drawer, width: width, height: height),
-              let resolve = accumResolve,
-              let commandBuffer = makeCommandBuffer(reportingPasses: gpuFailures.hasFailed) else {
-            returnFrameSlot()      // nothing encoded; hand the slot back
-            return
-        }
-        // Clipping works while accumulating too: the stencil is per-frame (cleared
-        // each pass) even though the color pile persists.
-        let passHasStencil = attachClipStencil(to: pass, active: drawer.usesCanvasStencil,
-                                               width: width, height: height,
-                                               storage: attachmentStorage(for: drawer, target: nil))
-        beginStatefulEncode(drawer)   // the filters' textures and a shader's error start over
-        encodeCompute(drawer, into: commandBuffer)   // sim steps before the render pass
-        prepareVolumes(drawer, into: commandBuffer)  // the clouds' grids, lit, ahead of every pass
-        // The accumulating path culls its own lights too. Even a frame that has none
-        // has to make the call, or a lit pass here would read whatever grid the last
-        // frame through another path left behind.
-        _ = encodeLightCull(drawer, into: commandBuffer, renderWidth: width, renderHeight: height,
-                            frameIndex: frameIndex)
-        // The ground a wet stroke drags: the pile so far (when this frame keeps it)
-        // plus this frame's other marks.
-        let strokeGround = encodeStrokeGroundPass(
-            drawer, into: commandBuffer, viewport: viewport,
-            buffers: GeometryBuffers(
-                triangle: vertexBuffer(at: frameIndex, for: drawer.vertices.count),
-                sdf: sdfBuffer(at: frameIndex, for: drawer.sdfInstances.count),
-                image: imageBuffer(at: frameIndex, for: drawer.imageVertices.count),
-                glyph: glyphBuffer(at: frameIndex, for: drawer.glyphVertices.count),
-                point: pointBuffer(at: frameIndex, for: drawer.points.count),
-                mesh: meshBuffer(at: frameIndex, for: tracedMeshVertexCount(drawer)),
-                sdfGroup: sdfGroupBuffer(at: frameIndex, for: drawer.sdfGroups.count),
-                sdfNode: sdfNodeBuffer(at: frameIndex, for: drawer.sdfNodes.count),
-                sdf3DGroup: sdf3DGroupBuffer(at: frameIndex, for: drawer.sdf3DGroups.count),
-                sdf3DNode: sdf3DNodeBuffer(at: frameIndex, for: drawer.sdf3DNodes.count),
-                line: lineBuffer(at: frameIndex, for: drawer.lineVertexCount)),
-            width: width, height: height,
-            pile: pass.colorAttachments[0].loadAction == .load ? accumTarget : nil,
-            colorFormat: accumCanvasFormat)
-        guard let encoder = countedEncoder(commandBuffer, pass, caller: "canvas (accumulating)") else {
-            returnFrameSlot()      // nothing encoded; hand the slot back
-            return
-        }
-        let plantedHang = armLiveCommit()
-        commandBuffer.addCompletedHandler { [frameBoundary, framesInFlight, gpuFrameMS, gpuFailures] buffer in
-            let ms = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
-            gpuFrameMS.withLock { $0 = ms }
-            gpuFailures.check(buffer, plantedHang: plantedHang)
-            framesInFlight.withLock { $0 -= 1 }
-            frameBoundary.signal()
-        }
-
-        encode(drawer, viewport: viewport, attachment: SIMD2<Float>(Float(width), Float(height)), into: encoder,
-               triangleBuffer: vertexBuffer(at: frameIndex, for: drawer.vertices.count),
-               sdfBuffer: sdfBuffer(at: frameIndex, for: drawer.sdfInstances.count),
-               imageBuffer: imageBuffer(at: frameIndex, for: drawer.imageVertices.count),
-               glyphBuffer: glyphBuffer(at: frameIndex, for: drawer.glyphVertices.count),
-               pointBuffer: pointBuffer(at: frameIndex, for: drawer.points.count),
-               meshBuffer: meshBuffer(at: frameIndex, for: tracedMeshVertexCount(drawer)),
-               lineBuffer: lineBuffer(at: frameIndex, for: drawer.lineVertexCount),
-               sdfGroupBuffer: sdfGroupBuffer(at: frameIndex, for: drawer.sdfGroups.count),
-               sdfNodeBuffer: sdfNodeBuffer(at: frameIndex, for: drawer.sdfNodes.count),
-               sdf3DGroupBuffer: sdf3DGroupBuffer(at: frameIndex, for: drawer.sdf3DGroups.count),
-               sdf3DNodeBuffer: sdf3DNodeBuffer(at: frameIndex, for: drawer.sdf3DNodes.count),
-               depthFormat: nil,   // 3D + accumulation isn't supported in M1
-               stencil: passHasStencil,
-               strokeGround: strokeGround,
-               canvasColorFormat: accumCanvasFormat)
-        encoder.endEncoding()
-        // The filters and then the overlay go over the pile without joining it: what
-        // is shown is a copy, and the pile keeps summing. The pile has the window's
-        // pixels, so the filters are told how many make a canvas pixel.
-        let filtered = applyFrameFilters(
-            drawer, overPile: resolve, width: width, height: height,
-            scale: viewport.y > 0 ? Double(height) / Double(viewport.y) : 1,
-            into: commandBuffer, pooled: true)
-        let shown = applyOverlay(
-            drawer, resolved: filtered, viewport: viewport,
-            buffers: GeometryBuffers(
-                triangle: vertexBuffer(at: frameIndex, for: drawer.vertices.count),
-                sdf: sdfBuffer(at: frameIndex, for: drawer.sdfInstances.count),
-                image: imageBuffer(at: frameIndex, for: drawer.imageVertices.count),
-                glyph: glyphBuffer(at: frameIndex, for: drawer.glyphVertices.count),
-                point: pointBuffer(at: frameIndex, for: drawer.points.count),
-                mesh: meshBuffer(at: frameIndex, for: tracedMeshVertexCount(drawer)),
-                sdfGroup: sdfGroupBuffer(at: frameIndex, for: drawer.sdfGroups.count),
-                sdfNode: sdfNodeBuffer(at: frameIndex, for: drawer.sdfNodes.count),
-                sdf3DGroup: sdf3DGroupBuffer(at: frameIndex, for: drawer.sdf3DGroups.count),
-                sdf3DNode: sdf3DNodeBuffer(at: frameIndex, for: drawer.sdf3DNodes.count),
-                line: lineBuffer(at: frameIndex, for: drawer.lineVertexCount)),
-            into: commandBuffer, pooled: true)
-
-        // Present: tone-map the resolved float pile into the drawable. (The pile
-        // itself stays in linear float, so faint samples keep summing next frame.)
-        if let presentEncoder = countedEncoder(commandBuffer, presentPass(into: drawable.texture), caller: "present") {
-            encodePresent(from: shown, drawer: drawer, into: presentEncoder, projected: true,
-                          alpha: windowAlpha(for: drawer))
-            presentEncoder.endEncoding()
-        }
-        commandBuffer.present(drawable)
-        encodeExtraDisplays(also, from: shown, drawer: drawer, into: commandBuffer)
-        // The pile keeps its size while a grab is armed (resizing it would wipe
-        // the drawing), so a grab of an accumulating sketch is the pile brought
-        // to the canvas size, sharper or softer as the window is.
-        if let grab {
-            encodeFrameGrab(grab, from: shown, drawer: drawer, into: commandBuffer)
-        } else {
-            releaseFrameGrabStorage()
-        }
-        commandBuffer.commit()
-        profile.cpuEncodeMS = (CACurrentMediaTime() - encodeStart) * 1000
-        profile.gpuMS = gpuFrameMS.withLock { $0 }
-    }
 
     /// Tone-map the frame into every other display it goes on, each through its
     /// own placement.
@@ -3378,139 +3278,6 @@ final class MetalRenderer {
         return displayImage(from: readback, width: width, height: height)
     }
 
-    /// Headless accumulation: render this frame's geometry onto the persistent
-    /// accumulation surface (load/clear per the drawer) and read the resolved
-    /// canvas back as a `CGImage`. The off-screen companion to
-    /// `renderAccumulating`, used by the export drivers (still / sequence / video /
-    /// GIF) — call it once per frame in order and the pile builds across the run.
-    /// Synchronous: waits for the GPU before reading back.
-    func accumulatedImage(of drawer: Drawer, viewport: SIMD2<Float>, width: Int, height: Int) -> CGImage? {
-        guard let frame = accumulatedFrame(of: drawer, viewport: viewport, width: width, height: height)
-        else { return nil }
-        return displayImage(from: frame.buffer, width: width, height: height,
-                            alpha: .file(transparent: drawer.hasTransparentBackground))
-    }
-
-    /// `accumulatedImage(of:…)` stopping one step earlier, at the read-back
-    /// buffer. The HDR video writer takes this instead of the image: its frames
-    /// are PQ code values, which no `CGImage` color space names, so the bytes
-    /// themselves are the only honest form.
-    func accumulatedFrame(of drawer: Drawer, viewport: SIMD2<Float>,
-                          width: Int, height: Int) -> (buffer: MTLBuffer, bytesPerRow: Int)? {
-        if renderScale > 1, !reportedAccumulationScale {
-            reportedAccumulationScale = true
-            print("Ollin: a piling canvas (noClear) keeps one surface across frames, "
-                  + "so it renders at 1x and the render scale does not reach it.")
-        }
-        lastHeadlessFailure = nil
-        if accumExportDisplay?.width != width || accumExportDisplay?.height != height {
-            accumExportDisplay = makeDisplayTexture(width: width, height: height)
-        }
-        guard width > 0, height > 0,
-              let pass = accumulationPass(drawer, width: width, height: height),
-              let resolve = accumResolve, let display = accumExportDisplay,
-              let commandBuffer = makeCommandBuffer() else { return nil }
-        // Counted and timed like `renderedFrame`, for the extensions' report.
-        profile.resetCounts()
-        profile.batches = drawer.batches.count
-        let encodeStart = CACurrentMediaTime()
-        let passHasStencil = attachClipStencil(to: pass, active: drawer.usesCanvasStencil,
-                                               width: width, height: height,
-                                               storage: attachmentStorage(for: drawer, target: nil))
-        beginStatefulEncode(drawer)   // the filters' textures and a shader's error start over
-        encodeCompute(drawer, into: commandBuffer)   // sim steps before the render pass
-        prepareVolumes(drawer, into: commandBuffer)  // the clouds' grids, lit, ahead of every pass
-        // The ground a wet stroke drags (see the live path).
-        let strokeGround = encodeStrokeGroundPass(
-            drawer, into: commandBuffer, viewport: viewport,
-            buffers: GeometryBuffers(
-                triangle: exportVertexBuffer(for: drawer.vertices.count),
-                sdf: exportSDFBuffer(for: drawer.sdfInstances.count),
-                image: exportImageBuffer(for: drawer.imageVertices.count),
-                glyph: exportGlyphBuffer(for: drawer.glyphVertices.count),
-                point: exportPointBuffer(for: drawer.points.count),
-                mesh: exportMeshBuffer(for: tracedMeshVertexCount(drawer)),
-                sdfGroup: exportSDFGroupBuffer(for: drawer.sdfGroups.count),
-                sdfNode: exportSDFNodeBuffer(for: drawer.sdfNodes.count),
-                sdf3DGroup: exportSDF3DGroupBuffer(for: drawer.sdf3DGroups.count),
-                sdf3DNode: exportSDF3DNodeBuffer(for: drawer.sdf3DNodes.count),
-                line: exportLineBuffer(for: drawer.lineVertexCount)),
-            width: width, height: height,
-            pile: pass.colorAttachments[0].loadAction == .load ? accumTarget : nil,
-            colorFormat: accumCanvasFormat)
-        guard let encoder = countedEncoder(commandBuffer, pass, caller: "canvas (accumulating, headless)") else { return nil }
-
-        encode(drawer, viewport: viewport, attachment: SIMD2<Float>(Float(width), Float(height)), into: encoder,
-               triangleBuffer: exportVertexBuffer(for: drawer.vertices.count),
-               sdfBuffer: exportSDFBuffer(for: drawer.sdfInstances.count),
-               imageBuffer: exportImageBuffer(for: drawer.imageVertices.count),
-               glyphBuffer: exportGlyphBuffer(for: drawer.glyphVertices.count),
-               pointBuffer: exportPointBuffer(for: drawer.points.count),
-               meshBuffer: exportMeshBuffer(for: tracedMeshVertexCount(drawer)),
-               lineBuffer: exportLineBuffer(for: drawer.lineVertexCount),
-               sdfGroupBuffer: exportSDFGroupBuffer(for: drawer.sdfGroups.count),
-               sdfNodeBuffer: exportSDFNodeBuffer(for: drawer.sdfNodes.count),
-               sdf3DGroupBuffer: exportSDF3DGroupBuffer(for: drawer.sdf3DGroups.count),
-               sdf3DNodeBuffer: exportSDF3DNodeBuffer(for: drawer.sdf3DNodes.count),
-               depthFormat: nil,   // 3D + accumulation isn't supported in M1
-               stencil: passHasStencil,
-               strokeGround: strokeGround,
-               canvasColorFormat: accumCanvasFormat)
-        encoder.endEncoding()
-
-        // The filters and the overlay over the pile, without joining it (see the live path).
-        let filtered = applyFrameFilters(drawer, overPile: resolve, width: width, height: height,
-                                         scale: 1, into: commandBuffer, pooled: false)
-        let shown = applyOverlay(
-            drawer, resolved: filtered, viewport: viewport,
-            buffers: GeometryBuffers(
-                triangle: exportVertexBuffer(for: drawer.vertices.count),
-                sdf: exportSDFBuffer(for: drawer.sdfInstances.count),
-                image: exportImageBuffer(for: drawer.imageVertices.count),
-                glyph: exportGlyphBuffer(for: drawer.glyphVertices.count),
-                point: exportPointBuffer(for: drawer.points.count),
-                mesh: exportMeshBuffer(for: tracedMeshVertexCount(drawer)),
-                sdfGroup: exportSDFGroupBuffer(for: drawer.sdfGroups.count),
-                sdfNode: exportSDFNodeBuffer(for: drawer.sdfNodes.count),
-                sdf3DGroup: exportSDF3DGroupBuffer(for: drawer.sdf3DGroups.count),
-                sdf3DNode: exportSDF3DNodeBuffer(for: drawer.sdf3DNodes.count),
-                line: exportLineBuffer(for: drawer.lineVertexCount)),
-            into: commandBuffer, pooled: false)
-        // The linear pile itself is what a linear-light export wants (a piling
-        // canvas draws no 3D, so it carries no depth).
-        let linearCapture = capturesLinearFrame
-            ? beginLinearCapture(shown, depth: nil, into: commandBuffer,
-                                 width: width, height: height)
-            : nil
-        // Tone-map the float pile into the sRGB display texture, then read that back.
-        if let presentEncoder = countedEncoder(commandBuffer, presentPass(into: display)) {
-            encodePresent(from: shown, drawer: drawer, into: presentEncoder,
-                          alpha: .file(transparent: drawer.hasTransparentBackground))
-            presentEncoder.endEncoding()
-        }
-
-        let bytesPerRow = width * displayBytesPerPixel, byteCount = bytesPerRow * height
-        guard let readbackBuffer = makeReadbackBuffer(byteCount: byteCount),
-              let blit = commandBuffer.namedBlitEncoder() else { return nil }
-        blit.copy(from: display, sourceSlice: 0, sourceLevel: 0,
-                  sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-                  sourceSize: MTLSize(width: width, height: height, depth: 1),
-                  to: readbackBuffer, destinationOffset: 0,
-                  destinationBytesPerRow: bytesPerRow, destinationBytesPerImage: byteCount)
-        blit.endEncoding()
-        // A pile cannot be drawn again: the discarded buffer may have
-        // deposited part of the frame already.
-        guard commitHeadless(commandBuffer, encodeStart: encodeStart) else {
-            unrecoveredFailures += 1
-            return nil
-        }
-        if let linearCapture {
-            lastLinearFrame = finishLinearCapture(linearCapture, drawer: drawer,
-                                                  width: width, height: height)
-        }
-        return (readbackBuffer, bytesPerRow)
-    }
-
     /// The canvas color format the accumulating encode builds its pipelines
     /// against: nil (the shared linear format) for a half-float pile, the
     /// pile's own format otherwise.
@@ -3523,12 +3290,13 @@ final class MetalRenderer {
     /// than inheriting the previous sketch's pile (the fresh-restart reload model).
     func resetAccumulation() { accumNeedsClear = true }
 
-    /// Build the render pass for one accumulation frame, (re)allocating the
+    /// Build the canvas pass of a frame whose canvas is kept, (re)allocating the
     /// persistent target on a size change and choosing load vs clear. The frame
     /// clears (to the background color) only when the target was just (re)allocated
     /// or the sketch called `background(_:)` this frame; otherwise it loads the
     /// accumulated pile. Always resolves to `accumResolve` and stores the samples
-    /// back so they persist to the next frame.
+    /// back so they persist to the next frame. The frame's own path attaches the
+    /// depth and the stencil it needs, as it does for a cleared canvas.
     private func accumulationPass(_ drawer: Drawer, width: Int, height: Int) -> MTLRenderPassDescriptor? {
         let format = drawer.accumulationPrecision.pixelFormat
         if accumSize != (width, height) || accumTarget == nil || accumResolve == nil
@@ -3554,7 +3322,6 @@ final class MetalRenderer {
         pass.colorAttachments[0].loadAction = reset ? .clear : .load
         pass.colorAttachments[0].clearColor = drawer.backgroundColor.mtlClearColor
         pass.colorAttachments[0].storeAction = .storeAndMultisampleResolve
-        accumNeedsClear = false
         return pass
     }
 
@@ -3637,8 +3404,13 @@ final class MetalRenderer {
                             alpha: .file(transparent: drawer.hasTransparentBackground))
     }
 
-    /// `image(of:…)` stopping at the read-back buffer instead of building an
-    /// image (see `accumulatedFrame` for why the HDR video writer needs this).
+    /// `image(of:…)` stopping one step earlier, at the read-back buffer. The
+    /// HDR video writer takes this instead of the image: its frames are PQ
+    /// code values, which no `CGImage` color space names, so the bytes
+    /// themselves are the only honest form.
+    ///
+    /// A canvas that is kept (`noClear`) comes through here too: called once
+    /// per frame in order, the pile builds across the run.
     ///
     /// A frame the GPU throws away is drawn again, up to `headlessRedraws`
     /// times, when its picture builds on nothing carried from the frame
@@ -3673,7 +3445,18 @@ final class MetalRenderer {
         // stays at canvas size and therefore reads exactly as it does at 1x. The
         // viewport is still in canvas units, so this is a sampling rate rather
         // than a size: the sketch draws in the same canvas either way.
-        let scale = supersampleScale(width: outWidth, height: outHeight)
+        //
+        // A canvas that is kept (`noClear`) is this same frame with its canvas
+        // pass starting from the pile (see `render`). The pile is one surface
+        // across frames, so it is drawn at 1x and the render scale does not
+        // reach it.
+        let keeps = drawer.accumulates
+        if keeps, renderScale > 1, !reportedAccumulationScale {
+            reportedAccumulationScale = true
+            print("Ollin: a piling canvas (noClear) keeps one surface across frames, "
+                  + "so it renders at 1x and the render scale does not reach it.")
+        }
+        let scale = keeps ? 1 : supersampleScale(width: outWidth, height: outHeight)
         let width = outWidth * scale, height = outHeight * scale
 
         // Headless renders count and time too, so a test and an export read the
@@ -3686,16 +3469,24 @@ final class MetalRenderer {
         // Float MSAA target + float resolve for the geometry, plus an sRGB display
         // texture the present pass tone-maps into and we read back.
         let storage = attachmentStorage(for: drawer, target: nil)
-        guard let msaaTexture = makeFloatMSAA(width: width, height: height, storage: storage),
-              let resolveTexture = makeFloatResolve(width: width, height: height),
-              let displayTexture = makeDisplayTexture(width: outWidth, height: outHeight) else { return nil }
-
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = msaaTexture
-        pass.colorAttachments[0].resolveTexture = resolveTexture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].clearColor = drawer.backgroundColor.mtlClearColor
-        pass.colorAttachments[0].storeAction = .multisampleResolve
+        let pass: MTLRenderPassDescriptor
+        let resolveTexture: MTLTexture
+        if keeps {
+            guard let kept = accumulationPass(drawer, width: width, height: height),
+                  let pile = accumResolve else { return nil }
+            pass = kept; resolveTexture = pile
+        } else {
+            guard let msaaTexture = makeFloatMSAA(width: width, height: height, storage: storage),
+                  let cleared = makeFloatResolve(width: width, height: height) else { return nil }
+            pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = msaaTexture
+            pass.colorAttachments[0].resolveTexture = cleared
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].clearColor = drawer.backgroundColor.mtlClearColor
+            pass.colorAttachments[0].storeAction = .multisampleResolve
+            resolveTexture = cleared
+        }
+        guard let displayTexture = makeDisplayTexture(width: outWidth, height: outHeight) else { return nil }
 
         // A 3D camera or a depth scene adds a freshly allocated depth attachment, in
         // the pass's storage, so the headless/snapshot path z-tests exactly like the
@@ -3887,6 +3678,8 @@ final class MetalRenderer {
         let strokeGround = encodeStrokeGroundPass(
             drawer, into: commandBuffer, viewport: viewport, buffers: buffers,
             width: width, height: height,
+            pile: keeps && pass.colorAttachments[0].loadAction == .load ? accumTarget : nil,
+            colorFormat: keeps ? accumCanvasFormat : nil,
             shadowMap: renderedShadow.twoD, shadowCube: renderedShadow.cube,
             shadowAccel: renderedShadow.accel,
             reflectAccel: renderedShadow.reflectAccel,
@@ -4002,7 +3795,10 @@ final class MetalRenderer {
             drawn = applyFrameFilters(drawer, resolved: flared, width: outWidth, height: outHeight,
                                       into: commandBuffer, pooled: false)
         } else {
-            guard let encoder = countedEncoder(commandBuffer, pass, caller: "canvas (headless supersample)") else { return nil }
+            guard let encoder = countedEncoder(commandBuffer, pass,
+                                               caller: keeps ? "canvas (accumulating, headless)"
+                                                   : "canvas (headless supersample)") else { return nil }
+            if keeps { accumNeedsClear = false }   // the pass that starts the pile over is encoded
             encode(drawer, viewport: viewport, attachment: SIMD2<Float>(Float(width), Float(height)), into: encoder,
                    triangleBuffer: buffers.triangle, sdfBuffer: buffers.sdf,
                    imageBuffer: buffers.image, glyphBuffer: buffers.glyph,
@@ -4025,7 +3821,8 @@ final class MetalRenderer {
                    caustics: caustics,
                    pathTraced: pathTraced,
                    sceneBehind: sceneBehind,
-                   strokeGround: strokeGround)
+                   strokeGround: strokeGround,
+                   canvasColorFormat: keeps ? accumCanvasFormat : nil)
             encoder.endEncoding()
             // The hidden layer for the depth of field: the scene drawn once more
             // keeping only what lies behind the first layer, over the pixels the near
@@ -4074,8 +3871,13 @@ final class MetalRenderer {
             let flared = applyLensFlare(drawer, resolved: blurred, depth: sceneDepthResolve,
                                         into: commandBuffer, width: outWidth, height: outHeight,
                                         pooled: false)
-            drawn = applyFrameFilters(drawer, resolved: flared, width: outWidth, height: outHeight,
-                                      into: commandBuffer, pooled: false)
+            // Over a pile the filters keep the pile's own precision, and none of
+            // what follows the canvas pass joins it (see `render`).
+            drawn = keeps
+                ? applyFrameFilters(drawer, overPile: flared, width: outWidth, height: outHeight,
+                                    scale: 1, into: commandBuffer, pooled: false)
+                : applyFrameFilters(drawer, resolved: flared, width: outWidth, height: outHeight,
+                                    into: commandBuffer, pooled: false)
         }
         // The overlay, over everything the frame did to itself.
         let presented = applyOverlay(drawer, resolved: drawn, viewport: viewport,

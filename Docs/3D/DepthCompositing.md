@@ -153,4 +153,5 @@ Occlusion follows the depth buffer *and* draw order. A 2D mark at depth `d` is h
 - **The default is unchanged.** A 2D draw with no depth set still composites over the 3D scene in draw order. A 2D-only frame with no camera is not affected.
 - **It applies to every 2D pipeline.** Shapes, images, text, and particles all honor the depth, because they share the 2D vertex path.
 - **Point clouds have gaps.** A 2D mark behind a sparse cloud shows through the gaps between splats. This happens because the depth test runs per fragment, and a gap still holds the far clear value. Denser clouds or bigger splats occlude more solidly.
-- **Same limits as 3D.** The accumulation surface (`noClear`) and the live texture hand-off (Syphon and the virtual camera) do not depth-sort yet. Keep depth-composited sketches on the live window and on the raster/PNG export paths.
+- **In a layer.** A mark placed at a depth inside a layer's block is tested there as it is on the canvas, in a [render target](../Drawing/Effects.md#withtarget), a feedback layer, an accumulator, and a field. The block needs a camera in force or a depth scene in it, as the canvas does.
+- **On a kept canvas.** A canvas kept with [`noClear()`](../Drawing/Accumulation.md#kept-frame) tests a 2D mark against the solids of the same frame. The pile from earlier frames has no depth, so a mark is never hidden by it.

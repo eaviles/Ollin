@@ -236,8 +236,7 @@ struct TakeTests {
             live.setMouse(x: 40 + Double(k) * 4, y: 100 + 30 * sin(Double(k) * 0.4))
             live.advance(time: t, deltaTime: dt, frameRate: 1 / dt)
             live.performDraw()
-            original = renderer.accumulatedImage(of: live.drawer, viewport: viewport,
-                                                 width: 200, height: 200)
+            original = renderer.image(of: live.drawer, viewport: viewport, width: 200, height: 200)
         }
         let take = live.takeRecorder!.take
 
@@ -254,8 +253,7 @@ struct TakeTests {
         for k in 0..<30 {
             fresh.advance(time: Double(k), deltaTime: 9.9, frameRate: 1)
             fresh.performDraw()
-            replayed = replayRenderer.accumulatedImage(of: fresh.drawer, viewport: viewport,
-                                                       width: 200, height: 200)
+            replayed = replayRenderer.image(of: fresh.drawer, viewport: viewport, width: 200, height: 200)
         }
 
         let originalImage = try #require(original)

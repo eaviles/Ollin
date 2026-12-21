@@ -80,6 +80,14 @@ extension MetalRenderer {
             pathTraceHistory = nil
             return nil
         }
+        // A trace is a whole picture of the scene, laid over the canvas. A
+        // canvas that is kept holds what each frame adds, so it has no place
+        // for one, and the frame is drawn by the ordinary renderer.
+        guard !drawer.accumulates else {
+            drawer.noteOnce("--path-traced traces a whole picture of the scene; a canvas that is kept (noClear) adds to what it holds, so this export is drawn by the ordinary renderer.")
+            pathTraceHistory = nil
+            return nil
+        }
         guard rayTracedShadows else {
             Self.warnedNoPathTraceGPU.withLock { warned in
                 if !warned {

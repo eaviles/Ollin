@@ -45,7 +45,16 @@ Your `draw()` still records only that frame's *new* marks, because the geometry 
 
 Pair it with `blendMode(.add)` for the classic look. Each mark then adds a little light, so dense regions glow toward white while sparse ones hold a dim tint. Ollin blends in linear light, so the sum is physically correct. See the `Rendering/Accumulation` example, where slow pens leave faint traces that deepen where they cross again.
 
-A [`postProcess`](./Effects.md#postprocess) filter runs over everything kept so far, and its result is shown without being kept. So a bloom over a long exposure glows with the light kept so far and never feeds on its own glow.
+<a id="kept-frame"></a>
+**A frame of a kept canvas is drawn like any other frame.** Its layers are filled, its solids are sorted by depth, and its lights and shadows are worked out. The one difference is where the canvas's own drawing lands: on top of what the frames before left. A layer drawn onto the canvas with `drawImage` joins the pile like any other mark. That holds for every kind of layer: a [render target](./Effects.md#withtarget), a [feedback layer](./Effects.md#feedback), a filtered or combined layer, a generated pattern, an [accumulator](#accumulator), and a field.
+
+The pile is a picture, so it has no depth of its own. A solid covers the solids behind it that the same frame drew. It lies over everything kept from earlier frames, wherever those stood in space.
+
+Some steps work on the finished frame, after the canvas's own drawing. They are a [`postProcess`](./Effects.md#postprocess) filter, the [overlay](./Effects.md#withoverlay), [depth of field](../3D/3D.md#depth-of-field), and [motion blur](../3D/3D.md#motion-blur). The [lens flare](../3D/LensFlare.md), the scattering under a skin material, and a [volume](../3D/Volumes.md) are three more. On a kept canvas each of them is shown and never kept. So a bloom over a long exposure glows with the light kept so far and never feeds on its own glow. To keep a volume on the pile, draw it into a layer and draw the layer.
+
+A step that reads depth reads this frame's, and whatever this frame did not draw over counts as far away. A step that draws the scene again for itself draws this frame's solids over the background color, without the pile. [Glass](../3D/3D.md#scene-through-glass) does that for what lies behind a pane.
+
+Three steps rebuild a frame that is drawn whole every time. They are [temporal anti-aliasing](../3D/3D.md#temporal-antialiasing), [temporal upscaling](../3D/3D.md#temporal-upscaling), and [frame interpolation](../3D/3D.md#frame-interpolation). A kept canvas is drawn once and added to, so they do nothing there. Where one of them would have run, a note in the console says so. A [`--path-traced`](../Output/PathTraced.md) export leaves a kept canvas to the ordinary renderer for the same reason.
 
 `precision` is how many bits the canvas keeps per channel. Single precision, the default, keeps about seven digits, and a kept canvas needs them for two reasons. A long exposure of very faint marks keeps adding: in half float a mark stops counting once it is under about a thousandth of what the pixel already holds, and the pile levels off short of its true brightness. And a fade keeps its rate: a half float is stored cut off, never rounded, so a see-through wash painted over the canvas each frame takes a little more than it asks for.
 

@@ -15,7 +15,7 @@ The 3D features are designed to stack. Lights go over materials, an environment 
 - [Effects that read depth](#depth-effects)
 - [Atmosphere and the temporal passes](#atmosphere)
 - [What the path-traced export leaves behind](#traced)
-- [Paths that skip parts of 3D](#skips)
+- [3D on a kept canvas](#skips)
 - [The realism recipe](#realism)
 - [Quick recipes](#recipes)
 
@@ -131,7 +131,7 @@ Caustics stay with one caster because a frame traces a fixed number of photons. 
 
 Three of the two-layer combine effects read a depth layer as their second input: [`.defocus`](../Drawing/Effects.md#combined) (depth of field), [`.ambientOcclusion`](../Drawing/Effects.md#combined), and [`.screenSpaceReflections`](../Drawing/Effects.md#combined). The usual source is a 3D scene's own depth. Draw the scene into a render target and pass `scene.depth`. Two things follow from that:
 
-- **The 3D has to be drawn *into the target*.** A 2D-only target has no depth buffer. Its `depth` layer stays empty, and the combine then does nothing, with no warning.
+- **The 3D has to be drawn *into the target*.** A target with no 3D in it, and no mark placed at a depth, has no depth buffer. Its `depth` layer stays empty, and the combine then does nothing, with no warning.
 - **`.defocus` also accepts a depth layer you draw by hand**, where the luminance is the depth. So tilt-shift gradients and hand-painted focus maps work with no 3D at all.
 
 Ambient occlusion and screen-space reflections read true surface normals where meshes provided them. Over point clouds and raymarched fields they rebuild the normals from depth. That works, but it is a little less stable at silhouettes.
@@ -141,7 +141,7 @@ Ambient occlusion and screen-space reflections read true surface normals where m
 
 [`fog(_:density:heightFalloff:)`](./Atmosphere.md#fog) tints every 3D surface by its own depth. **2D drawing never fogs**, and neither does the backdrop. So a sketch keeps its overlays and its sky clear while the geometry recedes. [`volumetricLight()`](./Atmosphere.md#volumetric) makes the beams in the air visible. It pairs with fog but doesn't need it. On its own, the air stays clear and only the beams appear.
 
-Three passes work on the finished frame rather than on any one surface, and they share one set of limits. Those passes are [temporal anti-aliasing](./3D.md#temporal-antialiasing), [motion blur](./3D.md#motion-blur) and [temporal upscaling](./3D.md#temporal-upscaling). All three apply to the **main canvas with an active 3D camera**, and to nothing else. A 2D sketch gets a note rather than an effect. Render targets, the accumulation surface and the texture hand-off are outside them too. Upscaling replaces temporal anti-aliasing rather than stacking with it, and an export never upscales.
+Three passes work on the finished frame rather than on any one surface, and they share one set of limits. Those passes are [temporal anti-aliasing](./3D.md#temporal-antialiasing), [motion blur](./3D.md#motion-blur) and [temporal upscaling](./3D.md#temporal-upscaling). All three apply to the **main canvas with an active 3D camera**, and to nothing else. A 2D sketch gets a note rather than an effect. Render targets are outside them too. On a [kept canvas](../Drawing/Accumulation.md#kept-frame) motion blur streaks what is shown, and the two that rebuild the frame do nothing. Upscaling replaces temporal anti-aliasing rather than stacking with it, and an export never upscales.
 
 <a id="traced"></a>
 ### What the path-traced export leaves behind
@@ -157,9 +157,9 @@ Two more things thin out inside a traced frame. First, the **layered lobes simpl
 What that means in practice is simple. A scene built from meshes and physically based finishes gains the most from tracing. A scene built from fields, clouds, strands or stylized finishes gains the least. [Caustics](./Caustics.md) are the clearest example. The bent, focused bright lines under glass are a live feature only, so the trace puts a straight tinted shadow there instead.
 
 <a id="skips"></a>
-### Paths that skip parts of 3D
+### 3D on a kept canvas
 
-Two output paths draw 3D geometry but skip parts of it. The accumulation surface ([`noClear()`](../Drawing/Accumulation.md)) and the texture hand-off used by [Syphon](../Integration/Syphon.md) render 3D **without depth sorting and without shadows**. The live window and the image, video, and snapshot exports render everything.
+A canvas kept with [`noClear()`](../Drawing/Accumulation.md) draws 3D as every other path does: sorted by depth, lit, and with shadows. Two things are its own. The pile has no depth, so a solid lies over everything kept from earlier frames. And the steps that work on the finished frame are shown without being kept, as [the kept canvas's page](../Drawing/Accumulation.md#kept-frame) lists. A frame shared through [Syphon](../Integration/Syphon.md) or the virtual camera is the frame the window shows, so nothing is missing from it either.
 
 <a id="realism"></a>
 ### The realism recipe

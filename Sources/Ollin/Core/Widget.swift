@@ -195,10 +195,6 @@ extension OllinApp {
                        frameRate: 1 / spacing)
         sketch.performDraw()
         let viewport = SIMD2<Float>(Float(size.width), Float(size.height))
-        if sketch.drawer.accumulates {
-            return renderer.accumulatedImage(of: sketch.drawer, viewport: viewport,
-                                             width: size.width, height: size.height)
-        }
         return renderer.image(of: sketch.drawer, viewport: viewport,
                               width: size.width, height: size.height)
     }

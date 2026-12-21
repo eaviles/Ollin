@@ -51,6 +51,7 @@ extension MetalRenderer {
             drawer.noteOnce("temporalUpscaling() applies to the 3D scene; without an active camera the frame is unchanged.")
             return false
         }
+        guard !standsDownOnAKeptCanvas(drawer) else { return false }
         if !fxSupportChecked {
             fxSupportChecked = true
             fxSupported = MetalRenderer.temporalScalerSupported(on: device)
@@ -74,7 +75,17 @@ extension MetalRenderer {
     /// the full-resolution, supersampled equivalent of what it previews live.
     func headlessTemporalAAActive(_ drawer: Drawer) -> Bool {
         if temporalAAActive(drawer) { return true }
-        return drawer.temporalUpscalingEnabled && drawer.camera3D != nil
+        guard drawer.temporalUpscalingEnabled, drawer.camera3D != nil else { return false }
+        return !standsDownOnAKeptCanvas(drawer)
+    }
+
+    /// The scaler, and the export's supersample that stands in for it, rebuild
+    /// a frame drawn whole every time. A kept canvas is one surface that every
+    /// frame adds to, so neither runs there, and the sketch is told once.
+    private func standsDownOnAKeptCanvas(_ drawer: Drawer) -> Bool {
+        guard drawer.accumulates else { return false }
+        drawer.noteOnce("temporalUpscaling() rebuilds a frame that is drawn whole every time; a canvas that is kept (noClear) adds to what it holds, so it renders at full resolution.")
+        return true
     }
 
     /// The upscale factor for a tier: how many output pixels each rendered

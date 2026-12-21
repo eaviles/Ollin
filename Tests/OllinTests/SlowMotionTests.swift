@@ -279,6 +279,31 @@ struct SlowMotionTests {
         #expect(refusal.contains("3D scene"))
     }
 
+    /// A made frame stands between two drawn pictures, and a kept canvas holds
+    /// one that every drawn frame adds to. The refusal says so, ahead of the
+    /// camera's and the GPU's.
+    @Test(.enabled(if: Snapshot.hasMetal))
+    func aKeptCanvasIsRefusedMadeFrames() throws {
+        final class KeptBar: Sketch {
+            override var canvasSize: CanvasSize { .square(120) }
+            override func setup() { noClear() }
+            override func draw() {
+                camera(Camera3D(eye: Vector3(0, 2.5, 7), target: .zero, projection: .perspective(fieldOfView: .pi / 3)))
+                drawBox(size: 1)
+            }
+        }
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let renderer = try MetalRenderer(device: device, pixelFormat: ollinColorPixelFormat,
+                                         sampleCount: ollinPreferredSampleCount(device))
+        let kept = KeptBar()
+        kept.setCanvasSize(width: 120, height: 120)
+        kept.setup()
+        kept.advance(time: 0, deltaTime: 1.0 / 30, frameRate: 30)
+        kept.performDraw()
+        let refusal = try #require(renderer.madeFrameRefusal(kept.drawer))
+        #expect(refusal.contains("noClear"))
+    }
+
     // MARK: - Support
 
     /// Whether this GPU carries the platform frame interpolator.

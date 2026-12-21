@@ -424,8 +424,8 @@ extension OllinApp {
                         sketch.drawer.noteOnce(
                             "Ollin: this sketch accumulates onto one surface, so its spatial video "
                             + "shows the same picture to both eyes and will read flat")
-                        guard let image = renderer.accumulatedImage(of: sketch.drawer, viewport: viewport,
-                                                                    width: width, height: height) else {
+                        guard let image = renderer.image(of: sketch.drawer, viewport: viewport,
+                                                         width: width, height: height) else {
                             throw unrendered
                         }
                         let convergence = resolved?.convergence ?? 1

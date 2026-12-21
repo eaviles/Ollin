@@ -1778,6 +1778,12 @@ extension MetalRenderer {
             drawer.noteOnce("temporalAntialiasing() applies to the 3D scene; without an active camera the frame is unchanged.")
             return false
         }
+        // It settles a frame that is drawn whole every time, under a sample
+        // that moves; a kept canvas would keep every moved copy.
+        guard !drawer.accumulates else {
+            drawer.noteOnce("temporalAntialiasing() settles a frame that is drawn whole every time; a canvas that is kept (noClear) adds to what it holds, so the frame is unchanged.")
+            return false
+        }
         return true
     }
 
@@ -3751,7 +3757,7 @@ extension MetalRenderer {
         pass.colorAttachments[0].clearColor = drawer.backgroundColor.mtlClearColor
         pass.colorAttachments[0].storeAction = pile != nil ? .storeAndMultisampleResolve : .multisampleResolve
         var depthFormat: MTLPixelFormat? = nil
-        if drawer.usesDepthBuffer, pile == nil {
+        if drawer.usesDepthBuffer {
             if strokeGroundDepthTex?.width != width || strokeGroundDepthTex?.height != height
                 || strokeGroundDepthTex?.storageMode != storage {
                 strokeGroundDepthTex = makeDepthMSAA(width: width, height: height, storage: storage)
