@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Ollin
+import OllinTestSupport
 
 /// What a sketch holds is read through everything it holds. An eased value, an
 /// instrument, or anything else the sketch advances or exports is found in a
@@ -38,9 +39,9 @@ struct HeldObjectsTests {
     @Test func everyValueTheSketchHoldsIsFoundOnce() throws {
         let sketch = Holder()
         try sketch.runSetup()
-        let started = Date()
+        let started = threadCPUSeconds()
         let found = sketch.heldObjects(of: (any FrameAdvancing).self)
-        let took = Date().timeIntervalSince(started)
+        let took = threadCPUSeconds() - started
         // The direct one, the struct's, the array's, the optional, the
         // dictionary's, and the object's: six, with the one held twice once.
         #expect(found.count == 6, "found \(found.count) advancing values")
@@ -48,7 +49,7 @@ struct HeldObjectsTests {
         #expect(found.contains { $0 === sketch.pairs[0].glide })
         #expect(found.contains { $0 === sketch.rig.glide })
         #expect(found.contains { $0 === sketch.byName["x"]! })
-        #expect(took < 2, "reading the sketch took \(took) s beside a million points")
+        #expect(took < 2, "reading the sketch took \(took) s of CPU beside a million points")
     }
 
     /// The sketch advances what it finds, so a value inside an array, a

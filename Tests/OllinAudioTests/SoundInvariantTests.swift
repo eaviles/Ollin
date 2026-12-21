@@ -4,6 +4,7 @@ import Metal
 import Testing
 @testable import Ollin
 @testable import OllinAudio
+import OllinTestSupport
 
 /// Invariants of the sound that hold whatever the implementation: a passive body only
 /// ever loses the energy it was given, a driven one stays bounded however hard it is
@@ -799,14 +800,14 @@ struct SoundInvariantTests {
     @Test func anInstrumentInsideAnArrayReachesTheExport() throws {
         let sketch = NestedInstruments()
         try sketch.runSetup()
-        let started = Date()
+        let started = threadCPUSeconds()
         let found = sketch.exportAudioSources()
-        let took = Date().timeIntervalSince(started)
+        let took = threadCPUSeconds() - started
         #expect(found.count == 8, "found \(found.count) of the sketch's 8 instruments")
         // The three direct ones come first, in the order the sketch declares
         // them, so a sketch with two instruments mixes exactly as it did.
         #expect(found.first === sketch.walker)
-        #expect(took < 2, "reading the sketch took \(took) s beside a million points")
+        #expect(took < 2, "reading the sketch took \(took) s of CPU beside a million points")
         // And every one is advanced, so a note it plays on a late frame is
         // written down at that frame and not at zero.
         exporting {

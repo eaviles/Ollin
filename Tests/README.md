@@ -496,6 +496,7 @@ different picture.
   `Pixels` from the test support, and `waitFor` from `OllinTestSupport`, never a
   readback or a poll of its own (the section above).
 - **Does it measure elapsed time?** Probe before reading the clock, and poll `>=`.
+- **Does it bound the cost of its own work?** `threadCPUSeconds()` from `OllinTestSupport`, read twice on one thread with nothing awaited between, never the wall clock (which reports what else the machine was doing: under a second of work has read thirty-one beside a full run).
 - **Is it `@MainActor`?** Don't hop to it from a suite that is not.
 - **Does it write a file?** `ollinTempPath` in the test support, never a fixed
   name: the shards deal suites blind, so two suites sharing a literal path can

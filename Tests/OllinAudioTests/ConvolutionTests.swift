@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import Ollin
 @testable import OllinAudio
+import OllinTestSupport
 
 /// A room of your own: the convolution reverb. The tests here are the ones
 /// that make it a convolution and not merely a wash: the convolver matches
@@ -473,16 +474,17 @@ import Testing
         #expect(tail(wet) > 3 * tail(dry), "dry \(tail(dry)), wet \(tail(wet))")
     }
 
-    /// The longest room allowed runs in a small fraction of real time.
+    /// The longest room allowed stays affordable: a second of audio through it
+    /// costs well under five seconds of this thread's CPU in a debug build.
     @Test func aLongRoomIsCheap() {
         let room = ImpulseResponse.decay(seconds: ImpulseResponse.maxSeconds, damping: 0.5,
                                          sampleRate: 48000, seed: 30)
         let engine = ConvolutionReverb(Reverb(room, mix: 0.5), impulse: room, sampleRate: 48000)
         #expect(engine.preparedFrameCount == Int(ImpulseResponse.maxSeconds * 48000))
         let input = randomSamples(48000, seed: 31)
-        let started = Date()
+        let started = threadCPUSeconds()
         _ = run(engine, left: input, right: input, blocks: [512])
-        let seconds = Date().timeIntervalSince(started)
-        #expect(seconds < 5, "a second of audio through the longest room took \(seconds) s")
+        let seconds = threadCPUSeconds() - started
+        #expect(seconds < 5, "a second of audio through the longest room took \(seconds) s of CPU")
     }
 }

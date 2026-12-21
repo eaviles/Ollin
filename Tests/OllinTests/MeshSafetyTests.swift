@@ -3,6 +3,7 @@ import Foundation
 import simd
 import Testing
 @testable import Ollin
+import OllinTestSupport
 
 /// What a mesh does with input nobody meant: a corner that points past the
 /// vertices, a part with no faces, stations that cross while they move, a
@@ -486,6 +487,10 @@ struct MeshSafetyTests {
 
     /// A dust of thousands of separate solids is looked up, not compared pair
     /// by pair.
+    ///
+    /// Counted as this thread's own CPU time, never the wall clock: beside a
+    /// full parallel run the same check read thirty-one seconds of wall time on
+    /// a machine where its work is a fraction of one.
     @Test func thousandsOfPiecesAreCheckedQuickly() {
         let grain = Mesh.tetrahedron(radius: 0.4)
         let grains = (0..<8000).map { i -> Mesh in
@@ -493,14 +498,14 @@ struct MeshSafetyTests {
             return grain.mapPositions { $0 + place }
         }
         let dust = Mesh.joined(grains)
-        let clock = ContinuousClock()
-        let start = clock.now
+        let start = threadCPUSeconds()
         let check = dust.printCheck()
+        let spent = threadCPUSeconds() - start
         #expect(check.isPrintable)
         #expect(abs(check.volume - 8000 * grain.volume) < 1e-6)
-        // Generous: a debug build takes well under a second, and comparing every
-        // pair took most of a minute.
-        #expect(clock.now - start < .seconds(15))
+        // Measured in a debug build: 0.84 s as it is, and 22 s with every pair
+        // of boxes compared.
+        #expect(spent < 5, "the check of 8,000 pieces cost \(spent) s of CPU")
     }
 
     // MARK: - Closed or open

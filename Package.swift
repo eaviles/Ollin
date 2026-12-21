@@ -959,7 +959,7 @@ let package = Package(
         // in CI alongside the rest of the GPU-free tests.
         .testTarget(
             name: "OllinAudioTests",
-            dependencies: ["Ollin", "OllinAudio"]
+            dependencies: ["Ollin", "OllinAudio", "OllinTestSupport"]
         ),
         // OSC correctness: wire-format encode/decode round-trips (every arg type,
         // padding edges, malformed input rejected without trapping) plus an

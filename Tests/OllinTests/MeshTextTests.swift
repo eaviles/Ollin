@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import Ollin
+import OllinTestSupport
 
 /// GPU-free checks on solid type (`Mesh.text` / `Mesh.textGlyphs`): the mesh
 /// plumbing, the two traps the call exists for (a word arriving upside down, and
@@ -295,12 +296,4 @@ struct MeshTextTests {
         let each = (threadCPUSeconds() - start) / 10
         #expect(each < 0.005, "a five-letter word costs \(each * 1000) ms of CPU to build")
     }
-}
-
-/// The CPU time this thread has used, in seconds. Unlike a wall clock it counts
-/// only work actually done here, which is what a cost budget is asking about.
-private func threadCPUSeconds() -> Double {
-    var now = timespec()
-    guard clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0 else { return 0 }
-    return Double(now.tv_sec) + Double(now.tv_nsec) / 1_000_000_000
 }
