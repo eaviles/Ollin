@@ -3966,8 +3966,9 @@ public enum OllinApp {
         // The sketch time of the last draw, for the `deltaTime` a subframe
         // moment measures from it.
         var lastDrawTime: Double?
-        // The last frame that came back from the GPU, kept past its pool so a
-        // sketch that stops its loop can be written from it (see below).
+        // What the last frame drawn came back from the GPU as, kept past its
+        // pool so a sketch that stops its loop can be written from it (see
+        // below). Nil when that frame was not rendered, or did not come back.
         var lastRendered: (buffer: MTLBuffer, bytesPerRow: Int)?
         // The mean sample count each traced frame reached under adaptive sampling,
         // the share of its light each frame's bounce bound took, the mean count
@@ -4057,8 +4058,11 @@ public enum OllinApp {
                     // accumulator or a line spray's running mean, a simulation field,
                     // reflection history), and a read that answers from the frame
                     // before, which is what `buildsOnTheFrameBefore` asks. A picture
-                    // that is its clock alone skips the render.
-                    if sketch.drawer.buildsOnTheFrameBefore || k >= skipFrames {
+                    // that is its clock alone skips the render, unless the sketch
+                    // stopped its loop on this frame: then it is the frame the rest
+                    // of the file holds, and it is rendered once, now, which also
+                    // runs its compute steps once.
+                    if sketch.drawer.buildsOnTheFrameBefore || k >= skipFrames || sketch.exportHoldsFrame {
                         rendered = renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
                         // Every rendered frame reports its timing to the extensions, a
                         // warmup frame and a settle draw included, as a live frame does.
@@ -4067,8 +4071,10 @@ public enum OllinApp {
                         // A written frame settles: the same moment drawn again `exportSettle`
                         // times with the clock held (no `deltaTime`, the frame count moving
                         // on so the renderer steps its persistent layers), and the last
-                        // draw is the one written. Warmup frames are drawn once.
-                        if k >= skipFrames {
+                        // draw is the one written. Warmup frames are drawn once, but for
+                        // the one a sketch stops its loop on, which is the frame the
+                        // file holds from then on and settles like any frame written.
+                        if k >= skipFrames || sketch.exportHoldsFrame {
                             for _ in 1..<max(1, exportSettle) {
                                 // A settle draw reads back like any other, so a frame held
                                 // for eight of them would carry eight readbacks at once;
@@ -4092,7 +4098,7 @@ public enum OllinApp {
                         renderer.stepCompute(sketch.drawer)
                     }
                 }
-                if let rendered { lastRendered = rendered }
+                lastRendered = rendered
 
                 if k < skipFrames {                           // warmup: built the pile, don't write
                     FileHandle.standardError.write(Data(
@@ -4155,16 +4161,15 @@ public enum OllinApp {
                 FileHandle.standardError.write(Data(line.utf8))
             }
         }
-        // The held frame fills the file. One a warmup drew without rendering
-        // (its picture is its clock alone) is rendered once here; nothing is
-        // drawn again either way.
+        // The held frame fills the file: the frame the sketch stopped on, which
+        // was rendered when it was drawn, a warmup frame included. Nothing is
+        // drawn or rendered again, so a frame the GPU threw away on the way
+        // here is said rather than covered by an earlier one.
         if sketch.exportHoldsFrame, written < frames {
-            guard let held = lastRendered
-                ?? renderer.renderedFrame(of: sketch.drawer, viewport: viewport, width: width, height: height)
-            else {
+            try renderer.throwIfFailed(since: 0, path: path, frame: written)
+            guard let held = lastRendered else {
                 throw renderer.unrendered("frame \(written)", path: path, frame: written)
             }
-            try renderer.throwIfFailed(since: 0, path: path, frame: written)
             while written < frames {
                 try autoreleasepool {
                     try write(RenderedFrame(renderer: renderer, buffer: held.buffer,

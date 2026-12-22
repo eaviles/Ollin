@@ -60,24 +60,16 @@ extension OllinApp {
     /// what the window does. Read after a draw, since what the frame carries is
     /// only known once it has drawn.
     static func subframeRefusal(_ drawer: Drawer, count: Int) -> String? {
-        var carried: String?
+        let carried: String
         if drawer.accumulates {
             carried = "its piling canvas (noClear())"
+        } else if let picture = drawer.carriedPicture, picture != .layerLightingALayer {
+            // A layer that lights a layer's scene a frame late lights it a
+            // moment late here, which steps nothing: every moment is drawn.
+            carried = picture.name
         } else {
-            for target in drawer.renderTargets {
-                switch target.origin {
-                case .feedback: carried = "a feedback layer (makeFeedback)"
-                case .simField: carried = "a simulation field (makeSimField)"
-                case .accumulate: carried = "an Accumulator (makeAccumulator, or the one a LineSpray holds)"
-                default: break
-                }
-                if carried != nil { break }
-            }
-            if carried == nil, drawer.usesFeedback {
-                carried = "the history of its screen-space reflections"
-            }
+            return nil
         }
-        guard let carried else { return nil }
         return "--subframes cannot draw this sketch: \(carried) steps once per draw, "
             + "so \(count) subframes would run it \(count) times as fast. "
             + "Drop --subframes and each frame is drawn once at its instant"
@@ -134,6 +126,8 @@ extension OllinApp {
         var lastTime: Double?
         for k in 0..<target {
             var drawSeconds = 0.0
+            // What this frame came back from the GPU as, when it was rendered.
+            var shown: CGImage?
             try autoreleasepool {
                 sketch.advance(time: Double(k) / fps, deltaTime: 1 / fps, frameRate: fps)
                 let drawStart = CACurrentMediaTime()
@@ -142,15 +136,25 @@ extension OllinApp {
                 if let refusal = subframeRefusal(sketch.drawer, count: exportSubframes) {
                     throw ExportError(.unsupported, path: path, problem: refusal)
                 }
+                // The frame a sketch stops its loop on is the picture: rendered
+                // once, here, which also runs its compute steps once. Stepped
+                // first and rendered after, it would run them twice.
+                if sketch.exportHoldsFrame {
+                    shown = held(drawSeconds: drawSeconds)
+                    return
+                }
                 // A frame not captured still steps any simulation on the GPU, and
                 // is rendered when the frames after it build on its picture (a
                 // read that answers from the frame before is all that is left to
                 // ask here: the refusal above has turned the rest away).
                 if sketch.drawer.buildsOnTheFrameBefore {
-                    guard renderer.image(of: sketch.drawer, viewport: viewport,
-                                         width: width, height: height) != nil else {
+                    guard let image = renderer.image(of: sketch.drawer, viewport: viewport,
+                                                     width: width, height: height) else {
                         throw renderer.unrendered("frame \(k), on the way to frame \(target)", path: path, frame: 0)
                     }
+                    // Kept: the report below runs the extensions' `afterFrame`,
+                    // and one of them may stop the loop on this frame.
+                    shown = image
                     reportHeadlessFrame(sketch, renderer: renderer, deltaTime: 1 / fps, fps: fps,
                                         drawSeconds: drawSeconds)
                 } else {
@@ -158,7 +162,9 @@ extension OllinApp {
                 }
             }
             lastTime = Double(k) / fps
-            if sketch.exportHoldsFrame { return held(drawSeconds: drawSeconds) }
+            // Only a rendered frame runs a hook that can stop the loop after
+            // the draw, so a frame the sketch holds here was rendered.
+            if sketch.exportHoldsFrame { return shown }
         }
 
         guard let shutter = subframeShutter(for: sketch) else { return nil }

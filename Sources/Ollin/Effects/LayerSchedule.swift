@@ -14,11 +14,21 @@ import Foundation
 /// them in. A frame in which no layer reads a later one is filled in exactly
 /// that order.
 ///
-/// Layers that read each other have no order that satisfies both. The one that
-/// comes first by the rule above is then filled before what it reads is ready
-/// (`early`), and shows that layer as it stood before this frame: a frame late
-/// for a layer the sketch keeps, empty for one made this frame. A loop is what
-/// `Feedback.previous` is for, and reading it waits on nothing.
+/// Layers that read each other have no order that satisfies both. The one of
+/// them that comes first by the rule above is then filled before what it
+/// reads is ready (`early`), and shows that layer as the frame before left
+/// it: a frame late for a layer the sketch keeps and drew that frame, empty
+/// for one made this frame or left alone the frame before. The layer that
+/// goes early is always one of the circle. A layer that only reads the
+/// circle waits for it like any other reader, and shows this frame's
+/// picture. A loop is what `Feedback.previous` is for, and reading it waits
+/// on nothing.
+///
+/// A plain layer that draws its own picture, or its own depth, inside its own
+/// block is a circle of one (`selfReading`): there is nothing to wait for,
+/// and it reads itself as the frame before left it. A feedback layer, an
+/// accumulator, and a field that draw their own picture read storage they
+/// keep from frame to frame, which is theirs to read.
 ///
 /// A compute step that reads a layer runs after the layers. A layer that draws
 /// the points such a step writes (a spray's points into its accumulator, a
@@ -40,6 +50,26 @@ struct LayerSchedule {
     var order: [RenderTarget] = []
     /// The layers filled before a layer they read was ready, in fill order.
     var early: [RenderTarget] = []
+    /// The plain layers that draw their own picture, or their own depth,
+    /// inside their own block: each is a circle of one, and shows itself as
+    /// the frame before left it.
+    var selfReading: [RenderTarget] = []
+    /// Whether a layer filled early reads a plain layer the sketch keeps: the
+    /// one early read that shows, on this frame, a picture of the frame
+    /// before in a plain layer's handle. A layer made this frame has no frame
+    /// before and reads as empty, and a layer that keeps its own picture (a
+    /// feedback layer) is carried by its own storage. What a page cannot
+    /// replay is asked here, frame by frame; whether the frames before a
+    /// still must render is asked of every circle (`Drawer.carriedPicture`),
+    /// since a layer kept from its first use is made in the frame that first
+    /// fills it.
+    var readsAKeptLayerEarly = false
+    /// Whether a plain layer the sketch keeps reads itself.
+    var aKeptLayerReadsItself = false
+    /// Whether a layer filled early reads a simulation field: the field's
+    /// state as the frame before left it, which the field's own storage
+    /// carries.
+    var readsAFieldEarly = false
     /// The plain layers the frame reads and never opened a block on. They are in
     /// `order` too, and are filled empty: a layer holds what this frame drew
     /// into it, and this frame drew nothing.
@@ -63,10 +93,17 @@ struct LayerSchedule {
         return "The frame draws \(first.fillDescription) kept from an earlier frame, and it draws nothing: the renderer makes a result for the frame that asks for it. Ask for it again each frame, or keep the picture in a feedback layer: withFeedback(kept) { _ in drawImage(result.image, 0, 0) }."
     }
 
+    /// One sentence for the sketch's author about the first layer that draws
+    /// its own picture.
+    var selfNote: String? {
+        guard let first = selfReading.first else { return nil }
+        return "A layer draws its own picture inside its own block: \(first.fillDescription) shows itself as the frame before left it, and nothing when the frame before did not draw it. To carry a picture from one frame to the next on purpose, use a feedback layer: let trail = makeFeedback(), then withFeedback(trail) { previous in drawImage(previous, 0, 0) }."
+    }
+
     /// One sentence for the sketch's author about the first layer filled early.
     var earlyNote: String? {
         guard let first = early.first else { return nil }
-        return "Two layers draw each other's picture in one frame, so one of them is drawn before the other is ready: \(first.fillDescription) is drawn first here, and shows the other as it stood before this frame (a frame late for a layer the sketch keeps, empty for one made this frame). To carry a picture from one frame to the next on purpose, read a feedback layer's `previous`."
+        return "Two layers draw each other's picture in one frame, so one of them is drawn before the other is ready: \(first.fillDescription) is drawn first here, and shows the other as the frame before left it (a frame late for a layer the sketch keeps and drew that frame, empty for one made this frame or left alone the frame before). To carry a picture from one frame to the next on purpose, read a feedback layer's `previous`."
     }
 }
 
@@ -143,11 +180,32 @@ extension Drawer {
     var hasLayerWork: Bool {
         !renderTargets.isEmpty || !filterOps.isEmpty || readsLayerPictures || environmentLayer != nil
             || firstLayerReadingDispatch < dispatches.endIndex
+            || frameFilters.contains { !$0.layersRead.isEmpty }
     }
 
     /// The order this frame's layers are filled in (see `LayerSchedule`).
+    ///
+    /// Worked out once for a frame that has been drawn (`endFrame`), however
+    /// many ask: the renderer asks as the frame opens and again where it fills
+    /// the layers, and an export asks whether the frame carries a picture
+    /// (`carriedPicture`). A frame that has been drawn is not recorded into
+    /// again by any drive. A test that does add to one is worked out again
+    /// when one of the frame's lists grew, which is all the key can tell: a
+    /// change that leaves every list its size (the fed layer named again, a
+    /// field's inputs replaced) is only seen while the frame is open.
     func layerSchedule() -> LayerSchedule {
         guard hasLayerWork else { return LayerSchedule() }
+        guard !isFrameOpen else { return buildLayerSchedule() }
+        let size = [frameSerial, batches.count, batchRebuilds, renderTargets.count, filterOps.count,
+                    dispatches.count, frameFilters.count, environmentLayer == nil ? 0 : 1]
+        if let kept = keptSchedule, kept.size == size { return kept.schedule }
+        let schedule = buildLayerSchedule()
+        keptSchedule = (size, schedule)
+        return schedule
+    }
+
+    private func buildLayerSchedule() -> LayerSchedule {
+        scheduleBuilds += 1
         var nodes = renderTargets + filterOps
         var index: [ObjectIdentifier: Int] = [:]
         for (i, node) in nodes.enumerated() { index[ObjectIdentifier(node)] = i }
@@ -171,6 +229,11 @@ extension Drawer {
         // like a picture: on a frame that drew nothing into it, it is filled
         // empty before the environment is baked from it, and lights nothing.
         if let fed = environmentLayer { readsAsRecorded.append(fed) }
+        // A filter over the whole frame that reads a layer (a slit scan's
+        // delay map) reads it like a picture: it runs after every layer, so
+        // there is nothing to order, and a map the frame drew nothing into
+        // is filled empty rather than read as its handle last left it.
+        for filter in frameFilters { readsAsRecorded.append(contentsOf: filter.layersRead) }
         // A layer a compute step reads is read like a picture too: a plain one
         // no block opened this frame is filled empty before the step runs,
         // where the step would otherwise read whatever its texture last held.
@@ -225,6 +288,7 @@ extension Drawer {
         }
 
         var waitsOn = [[Int]](repeating: [], count: nodes.count)
+        var selfReading: [RenderTarget] = []
         for (i, node) in nodes.enumerated() {
             var reads = node.opInputs + (pictures[ObjectIdentifier(node)] ?? [])
             // A field reads its modulation map and its kernel's extra layers
@@ -235,9 +299,17 @@ extension Drawer {
                 filler[ObjectIdentifier(read)].map { nodes[$0].fillRank < 6 } ?? false
             }
             for read in reads {
-                guard let from = filler[ObjectIdentifier(read)], from != i,
-                      !waitsOn[i].contains(from) else { continue }
-                waitsOn[i].append(from)
+                guard let from = filler[ObjectIdentifier(read)] else { continue }
+                if from == i {
+                    // A layer cannot wait on itself. A plain one reads its
+                    // handle as the frame before left it; a layer that keeps
+                    // its picture reads storage of its own.
+                    if node.isPlainLayer, !selfReading.contains(where: { $0 === node }) {
+                        selfReading.append(node)
+                    }
+                    continue
+                }
+                if !waitsOn[i].contains(from) { waitsOn[i].append(from) }
             }
         }
 
@@ -339,17 +411,44 @@ extension Drawer {
 
         // Lowest rank first among the layers with nothing left to wait on, the
         // recorded order within a rank; when every layer left waits on another,
-        // the lowest of them goes early.
+        // some of them wait on each other, and the lowest of those goes early.
+        // A layer that only waits on such a circle is never the one: filled
+        // early it would show nothing of this frame, and the circle would
+        // still be there to break.
         let ranked = nodes.indices.sorted {
             (nodes[$0].fillRank, $0) < (nodes[$1].fillRank, $1)
         }
         var filled = [Bool](repeating: false, count: nodes.count)
-        var schedule = LayerSchedule(unopened: unopened, unmade: unmade)
+        // Whether `start` waits, through layers still to be filled, on itself.
+        // A walk over the waits, kept on a list.
+        func isOnACircle(_ start: Int) -> Bool {
+            var pending = waitsOn[start].filter { !filled[$0] }
+            var seen = [Bool](repeating: false, count: nodes.count)
+            while let next = pending.popLast() {
+                if next == start { return true }
+                guard !seen[next] else { continue }
+                seen[next] = true
+                pending.append(contentsOf: waitsOn[next].filter { !filled[$0] })
+            }
+            return false
+        }
+        var schedule = LayerSchedule(selfReading: selfReading, unopened: unopened, unmade: unmade)
+        // A layer made in an earlier frame is one the sketch keeps: its handle
+        // can name what the frame before drew.
+        func isKept(_ layer: RenderTarget) -> Bool { layer.isPlainLayer && layer.madeInFrame != frameSerial }
+        schedule.aKeptLayerReadsItself = selfReading.contains(where: isKept)
         schedule.order.reserveCapacity(nodes.count)
         while schedule.order.count < nodes.count {
             let ready = ranked.first { i in !filled[i] && waitsOn[i].allSatisfy { filled[$0] } }
-            let next = ready ?? ranked.first { !filled[$0] }!
-            if ready == nil { schedule.early.append(nodes[next]) }
+            let next = ready ?? ranked.first { !filled[$0] && isOnACircle($0) }
+                ?? ranked.first { !filled[$0] }!
+            if ready == nil {
+                schedule.early.append(nodes[next])
+                for read in waitsOn[next] where !filled[read] {
+                    if isKept(nodes[read]) { schedule.readsAKeptLayerEarly = true }
+                    if case .simField = nodes[read].origin { schedule.readsAFieldEarly = true }
+                }
+            }
             filled[next] = true
             schedule.order.append(nodes[next])
         }

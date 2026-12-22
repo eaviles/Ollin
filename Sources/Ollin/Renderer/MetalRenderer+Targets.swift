@@ -2356,9 +2356,9 @@ extension MetalRenderer {
     /// the cleared background sub-pixel (which shimmered the edge AO) or blending a farther
     /// surface's normal across an internal silhouette (which dashed it). A dedicated mesh-only
     /// re-encode, not a second attachment on the shared geometry pass (which would force
-    /// every 2D pipeline in that pass to be MRT-compatible). Runs only when the target asked
-    /// for normals (`needsNormals`, set when an `.ambientOcclusion` combine reads a 3D
-    /// target), so a frame without AO pays nothing and is byte-identical. Returns the filled
+    /// every 2D pipeline in that pass to be MRT-compatible). Runs only when a combine of the
+    /// frame reads the target's normals (`Drawer.asksNormals`: an `.ambientOcclusion` over a
+    /// 3D target), so a frame without AO pays nothing and is byte-identical. Returns the filled
     /// normal texture at the target's pixel size, or nil when there's no mesh to draw.
     func encodeMeshNormals(_ drawer: Drawer, for target: RenderTarget,
                                    into cb: MTLCommandBuffer,

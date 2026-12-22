@@ -105,7 +105,9 @@ withTarget(card) { drawImage(stamp.image, 0, 0) }     // this frame's stamp, dra
 withTarget(stamp) { drawCircle(mouseX, mouseY, 40) }
 ```
 
-The same holds for a filter's result, a feedback layer's `image`, an accumulator's mean, and a field. Two layers that draw each other have no such order. One of them is drawn first and shows the other as it stood before this frame. That is a frame late for a layer the sketch keeps, and empty for one made this frame. A note in the console says which, once. A loop made on purpose reads a feedback layer's [`previous`](#feedback), which waits on nothing.
+The same holds for a filter's result, a feedback layer's `image`, an accumulator's mean, and a field. Two layers that draw each other have no such order. One of the two is drawn first and shows the other as the frame before left it. That is a frame late for a layer the sketch keeps and drew that frame. It is empty for a layer made this frame, and for one the frame before left alone. A layer that only reads one of the two waits for it, and shows this frame's picture. A note in the console says which layer went first, once.
+
+A layer that draws its own `image` inside its own block is the same case with one layer. It shows itself as the frame before left it, and a note says so once. Either way a picture is carried from frame to frame. An export treats such a sketch as it treats one with a feedback layer: a still renders the frames before the one asked for. A loop made on purpose reads a feedback layer's [`previous`](#feedback), which waits on nothing.
 
 **A block draws into a layer you made.** A filter's or a combine's result, a generated pattern, and a layer's `depth` are each made by the renderer from something else. A `withTarget` on one of them is skipped, and a note says so once. To draw over a result, draw its image into a layer of your own first:
 
@@ -722,6 +724,8 @@ drawImage(dof.image, 0, 0)
 
 `scene.depth` maps over the camera's `near` and `far`, so **set them to bracket your scene**. Tight planes make the focal plane sweep usefully. For a perspective with no far plane (`far: .infinity`), the gray counts out to `near` plus a thousand times the target's distance, and that stands for `far` below. The gray runs evenly with distance (a point halfway between the two planes reads 0.5, whatever curve the depth buffer itself stores), and it measures depth along the camera's view axis rather than distance from the eye. So a world point `p` sits at `((p - eye).dot((target - eye).normalized) - near) / (far - near)`, which is the `focus` that puts the focal plane on it. `depth(at:)` answers in clip space, for placing 2D marks among 3D ones, so it is not that number. It is a normal layer otherwise, so draw it with `drawImage(scene.depth.image, 0, 0)` to see the depth, or filter it. Depth capture costs nothing on a 2D target, because no 3D drawn means no depth buffer. The extra normalize pass runs only when you read `.depth`. The [`SceneDefocus`](../../Examples/3D/Effects/SceneDefocus/Sketch.swift) example racks focus through a row of orbs by their own depth.
 
+The depth is the frame's own. A frame may draw nothing with a depth into the layer: no solid, no depth scene, no mark placed at a depth under a camera. On such a frame `depth` is empty. So is a `depth` kept after its layer is gone. A combine that reads a depth (`.defocus`, `.ambientOcclusion`, `.screenSpaceReflections`, `.anaglyph`) then passes its base through as it is.
+
 <a id="generate"></a>
 ### generate(_:) and Generator
 
@@ -1196,7 +1200,8 @@ override func draw() {
 - `delay` is a `SlitScanDelay`: `.across` (left is now, right the oldest frame), `.down` (top is now), `.radial` (the center is now, the corners the past), or `.map(image)`, where any picture is the lens: black reads now, white the oldest frame held, a gray a frame between. A painted `Image`, a file, a layer's `image`, or a [generator](#generate)'s output all serve, sampled across the layer.
 - Each pixel reads its nearest frame, as the CPU scan does, so a shallow history steps visibly; `capacity` frames at the display's rate is the reach into the past, 90 at 60 frames a second being a second and a half.
 - **Memory is `capacity × width × height × 8` bytes** at half precision: a full 1080-pixel canvas at 90 frames is about 840 MB, and a 4K canvas four times that. The ring takes the scanned layer's size, so a layer made at a lower `scale` is the lever for a longer reach.
-- In an export every frame renders so the ring holds what it should. A [web page](../Output/Web.md) does not keep a history, so the export stops at the filter and names it.
+- **Over the whole frame.** `postProcess(.slitScan(history))` scans the finished frame the same way, and the frame joins the ring. Give it a history of its own: a history takes one picture a frame, the first scan's. A `.map` that is a layer's `image` is read as this frame drew it, so it is empty on a frame that left the layer alone.
+- In an export every frame renders so the ring holds what it should, over a layer or over the whole frame. [`--subframes`](../Output/Export.md#motion-blur-from-subframes) refuses a sketch that keeps a ring, since each moment would add a frame to it. A [web page](../Output/Web.md) does not keep a history, so the export stops at the filter and names it.
 - See the `Effects/ScannedByItself` example: a sketch slit-scanning its own moving shapes, with its own word read back as a glyph mosaic beside it.
 
 <a id="simfield"></a>

@@ -269,6 +269,7 @@ extension Drawer {
     /// normalized gray `depth` map or a `metricDepth` map (meters). Always appends;
     /// resets `currentKind`.
     private func beginDepthSceneBatch(color: Image, depth: Image?, metricDepth: MetricDepthMap?) {
+        if color.isLayer || depth?.isLayer == true { noteLayerPictureRead() }
         noteDrawn(color)
         noteDrawn(depth)
         currentKind = .depthScene

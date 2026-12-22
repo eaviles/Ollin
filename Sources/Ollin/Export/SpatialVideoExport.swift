@@ -415,8 +415,12 @@ extension OllinApp {
 
                 // A persistent picture renders through the warmup, as in the
                 // flat export's loop (`renderFrames`).
+                // The frame a sketch stops its loop on is the one every frame
+                // after it holds, so it is rendered when it is drawn, a warmup
+                // frame included: rendered again later it would add to a kept
+                // canvas twice, and stepped first it would run its compute twice.
                 var frame: StereoFrame?
-                if sketch.drawer.buildsOnTheFrameBefore || k >= skipFrames {
+                if sketch.drawer.buildsOnTheFrameBefore || k >= skipFrames || sketch.exportHoldsFrame {
                     if accumulates {
                         // The pile lives in one persistent surface, and there is only one
                         // of it, so both eyes are handed the same picture and the piece
@@ -474,6 +478,7 @@ extension OllinApp {
                     renderer.stepCompute(sketch.drawer)
                 }
                 previous = pair
+                if sketch.exportHoldsFrame, held == nil, let frame { held = frame }
 
                 if k < skipFrames {
                     FileHandle.standardError.write(Data(
@@ -482,7 +487,6 @@ extension OllinApp {
                 }
                 guard let frame else { throw unrendered }
                 try renderer.throwIfFailed(since: 0, path: path, frame: max(0, k - skipFrames))
-                if sketch.exportHoldsFrame { held = frame }
                 let done = k - skipFrames + 1
                 try write(frame, done - 1)
 

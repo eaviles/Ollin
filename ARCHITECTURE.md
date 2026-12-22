@@ -1177,9 +1177,10 @@ every offset.
 
 ### The order layers are filled in
 
-`Drawer.layerSchedule()` (`Effects/LayerSchedule.swift`) is a pure function of
-the recorded frame, and both the renderer and the web recorder fill layers in
-the order it returns. A layer waits on what it reads: a drawn layer (plain,
+`Drawer.layerSchedule()` (`Effects/LayerSchedule.swift`) is worked out from
+the recorded frame alone (its one side effect is to reset the clear color of a
+layer the frame reads and never opened), and both the renderer and the web
+recorder fill layers in the order it returns. A layer waits on what it reads: a drawn layer (plain,
 feedback, accumulator, a field's seed) on the layers its runs read as pictures
 (`GeometryBatch.layerPictures`: an image, a depth image, a mesh's picture,
 matcap, and maps), a filter on its input, a combine on both of its layers. The
@@ -1191,14 +1192,11 @@ combines. That is the fixed sequence the renderer ran before there was a
 schedule, kept on purpose. A frame in which no layer reads a later one is
 filled exactly as it was (the same passes in the same order, each layer taking
 the same slot of the texture pool), and the one arrangement with no valid order
-is settled where it always was. Two layers that read each other are that
-arrangement: the lowest of them by the same rule goes first, before what it
-reads is ready, and the schedule lists it in `early`, which the renderer turns
-into one note. A plain layer and a feedback layer that draw each other, the loop
-sketches already wrote, keep the plain layer first and so keep their picture.
-What the early layer reads is the other's texture as the frame before left it,
-which is intact because the layer pools are per frame-ring slot (and fresh per
-frame headless); a handle made this frame has no texture yet and draws nothing.
+is settled where it always was. Two layers that read each other are that arrangement: the lowest of them by the same rule goes first, before what it reads is ready, and the schedule lists it in `early`, which the renderer turns into one note. The layer that goes first is always one of the circle (`isOnACircle`, a walk over the waits among the layers still to fill). When every layer left waits on another, the lowest of them all may only be a reader of the circle, and filling it first shows nothing of this frame and leaves the circle still to break: measured before the rule, a layer that drew one of two layers in a circle read 0 where 1 was right, and two layers went early where one does. A plain layer and a feedback layer that draw each other, the loop sketches already wrote, keep the plain layer first and so keep their picture. A plain layer that draws its own picture has nothing to wait for: the schedule lists it in `selfReading`, and the renderer notes it once and points at `makeFeedback`.
+
+**What an early layer reads is the frame before, or nothing.** It reads the other layer's handle, whose texture is the one the frame before filled: intact in a window because the layer pools are per frame-ring slot, and fresh per frame headless. A handle older than that is another matter. In a window its texture has been given to whichever layer took that place in the ring since (measured: a layer left alone for three frames and then drawn into itself showed the layer filled before it that frame). In an export it is the layer's own picture of any age, and after a restart it is the run before's. So each plain layer's fill is stamped (`RenderTarget.filledBy`: the renderer's own number, the run, and the sketch's frame), and as a frame opens `letGoOfStaleLayers` drops the texture, and the depth with it, of every plain layer the frame names that this renderer did not fill for the frame before. It runs with `noteRun`, ahead of the first pass, because the environment a layer feeds is baked once before the layers are filled. The frame in the stamp is the sketch's own count (`Drawer.frameSerial`), which moves for a frame that is drawn and never rendered. A first cut counted the renderer's encodes, and a still showed why that is wrong: an export does not render a frame that carries nothing, so a layer left alone for one such frame came back as "the frame before" two frames later. A fill for the same frame stands too, since a spatial video renders each frame twice and the second eye reads what the first left. A made handle has no texture yet and draws nothing.
+
+**A circle is a carried picture.** `Drawer.carriedPicture` names the first thing a frame carries on the GPU from the frame before: a feedback layer, a field, an accumulator, the reflection history, a slit scan over a layer or over the whole frame, a compute step that reads a layer, layers in a circle, a layer drawn into itself, and a layer that lights the scene where something reads that light before the layers are filled: a solid drawn in a layer, or the bounced light (the first bake of a fed environment comes ahead of the layers, so that light is a frame late). The last is asked last, since it is the one case `--subframes` goes on to draw and nothing it refuses may hide behind it. `usesFeedback` is whether there is one. The export drivers ask it to know which frames must render, `canRedraw` to know which may not be drawn twice, `--subframes` to refuse the sketch by the name of what it carries, and the web recorder to refuse what a page cannot replay. The circle is asked last, and only when nothing cheaper was found, since it takes the fill order. Every circle counts, one of layers made this very frame included: a layer kept from its first use is made in the frame that first fills it, and a still that left that frame unrendered would leave the next nothing to read (a first cut counted kept layers only, and a test of a layer made on first use lost its first column). The page asks the narrower question, frame by frame (`LayerSchedule.readsAKeptLayerEarly`, `aKeptLayerReadsItself`): whether this frame shows a kept plain layer as the frame before left it, which is the one thing a page cannot replay. The order is worked out once for a frame that has been drawn and kept until the next begins (`Drawer.keptSchedule`), so the renderer's two asks and an export's one cost one walk.
 
 **A carrier stands for the layer it belongs to.** A layer's `depth` and normals,
 an accumulator's mean and sum, and a feedback layer's `previous` are plain
@@ -1210,6 +1208,10 @@ layers. That one call is also what fixed `previous` on a frame with no block,
 where the carrier still named the texture the last block had itself read, two
 frames old. On a second encode of one frame it names what the first encode
 read (`FeedbackSlot.writtenIn` against `statefulEncodeSerial`).
+
+**A carrier holds this frame's or nothing.** The fill of a plain layer points its depth carrier at the depth its pass kept and lets it go when the pass kept none, and does the same for the normals. What asks for a depth or a stencil (`needsDepth`, `needsStencil`) is reset in `beginFrame` for the layers the frame before drew into. Before, they were set and never cleared, so a layer that held a solid once ran a depth pass on every frame after, and its `depth` went on showing the first frame's. Normals have no flag: the fill asks the frame as recorded whether a combine reads them (`Drawer.asksNormals`), so it does not matter which was written first, the combine or the layer's block. A `depth` whose layer is gone lets go in the layer's `deinit`. A reader handed a carrier that holds nothing gets an empty picture, never a missing one: a combine that reads a depth passes its base through, a compute step binds a blank texel, and a read back answers nothing.
+
+**An accumulator that was reset is cleared ahead of the frame's layers.** A reset used to wait for the next pass, which replaced the sum. Until then the old mean and sum could be read: on a frame with no block they stayed on screen, and a block could draw the old mean into the pass that became the new sum. `clearResetAccumulators` clears both at the top of `encodeEffectTargets`, so every reader of the frame, the block included, finds them empty. Letting the handles go instead was tried first and left `developed` without its ground on the reset frame, since a filter with no source is skipped. The clear is done with the frame's command buffer, so a frame the GPU throws away takes it along: the redraw asks again for each accumulator the lost encode cleared.
 
 **A field waits on no filter.** A kernel's extra `inputs` and the modulation
 map join the order when they are drawn layers. A filter's result among them

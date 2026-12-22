@@ -83,6 +83,7 @@ extension MetalRenderer {
         if !statefulEncodeIsRepeat {
             lastStatefulEncode = stamp
             statefulEncodeSerial &+= 1
+            accumulatorsClearedThisEncode.removeAll(keepingCapacity: true)
         }
         // A frame with no camera has no origin of its own, and what was kept waits
         // for the next one measured where it was: taken to the world's center and
@@ -113,6 +114,9 @@ extension MetalRenderer {
         // picture, where the carrier would otherwise still name the texture the
         // last block itself read.
         resolveFeedbackFronts()
+        // An accumulator that was reset is empty from here on, for the same
+        // reason: on a frame that adds no pass nothing later would say so.
+        clearResetAccumulators(into: cb)
         // Every layer the frame fills, each after the layers it reads (the order
         // and its rules are `LayerSchedule`'s).
         let schedule = drawer.layerSchedule()
@@ -122,6 +126,7 @@ extension MetalRenderer {
             return
         }
         if let note = schedule.earlyNote { drawer.noteOnce(note) }
+        if let note = schedule.selfNote { drawer.noteOnce(note) }
         // A generator reads no input: a single fullscreen fragment pass into a
         // sampleable filter texture.
         func fillGenerator(_ target: RenderTarget, _ generator: Generator) {
@@ -222,6 +227,16 @@ extension MetalRenderer {
                                         caller: #function) else { return }
             let depthResolve = drawn.depth
             target.texture = tex.resolve
+            target.filledBy = layerFill(for: drawer)
+            // The layer's depth and normals are this frame's or none: a frame
+            // that drew no solid into the layer leaves neither, where the
+            // handles would otherwise go on showing the last frame that did.
+            if depthResolve == nil, let depthLayer = target.depthLayer {
+                depthLayer.texture = nil
+                depthLayer.depthReconstruction = nil
+            }
+            let asksNormals = drawer.asksNormals(of: target)
+            if !asksNormals { target.normalLayer?.texture = nil }
             // Expose the scene's depth as a gray layer when the sketch read `.depth`:
             // linearize the clip-space depth over the camera's near/far into 0…1,
             // encoded so the existing perceptual DoF decode recovers it exactly. Only
@@ -232,24 +247,25 @@ extension MetalRenderer {
                                                     width: pw, height: ph, into: cb, pooled: pooled)
                 // Stamp the camera geometry on the depth layer so a combine that
                 // reconstructs view-space position from it (ambient occlusion) can.
-                if let cam = drawer.camera3D {
-                    depthLayer.depthReconstruction = DepthReconstruction(camera: cam,
-                                                                         pixelWidth: pw, pixelHeight: ph)
+                // A depth made with no camera (a depth scene) carries none, and
+                // never the camera of an earlier frame.
+                depthLayer.depthReconstruction = drawer.camera3D.map {
+                    DepthReconstruction(camera: $0, pixelWidth: pw, pixelHeight: ph)
                 }
             }
             // The mesh-normal G-buffer, when this 3D target feeds an ambient-occlusion
             // combine: a dedicated single-sample mesh pass so SSAO occludes against a true
-            // surface normal rather than one reconstructed from depth. Gated on
-            // `needsNormals` (set when an `.ambientOcclusion` combine reads a 3D target), so
-            // a target that doesn't run AO never encodes it and stays byte-identical. The
-            // `normals` accessor instantiates the layer here (the sketch never names it, so
-            // unlike `depth` nothing else creates it); the combine then reads its texture.
-            if target.needsNormals {
+            // surface normal rather than one reconstructed from depth. Asked of the frame
+            // as recorded (`Drawer.asksNormals`), so a target that doesn't run AO never
+            // encodes it and stays byte-identical. The `normals` accessor instantiates the
+            // layer here (the sketch never names it, so unlike `depth` nothing else creates
+            // it); the combine then reads its texture.
+            if asksNormals {
                 target.normals.texture = encodeMeshNormals(drawer, for: target, into: cb,
                                                            meshBuffer: buffers.mesh,
                                                            width: pw, height: ph, pooled: pooled)
             }
-                }
+        }
         // A feedback layer: like a geometry target, but rendered into persistent
         // ping-pong storage. The block reads the *front* (last frame, exposed as
         // `previous`) while drawing into the *back*; the pair flips after the frame.
@@ -507,6 +523,19 @@ extension MetalRenderer {
                 // A second layer that holds nothing yet (a feedback layer no
                 // block has drawn into, in a run just begun) is an empty one.
                 guard let b = base.texture else { return }
+                // A depth that holds nothing leaves a combine that reads one
+                // with nothing to do: the base is the result. A blank read as
+                // a depth would be the nearest depth there is, everywhere.
+                if aux.texture == nil, op.readsAuxAsDepth {
+                    // A reflection keeps a history by its call site and its
+                    // turn there, so one that is passed through still takes
+                    // its turn, and the next keeps its own history.
+                    if case .screenSpaceReflections = op.kind {
+                        ssrOccurrenceThisFrame[op.sourceID, default: 0] += 1
+                    }
+                    output.texture = b
+                    return
+                }
                 let a = aux.texture ?? blankInput()
                 // Ambient occlusion reads the base's mesh-normal G-buffer when it was
                 // captured (a 3D base feeding AO); nil otherwise → the shader's
@@ -549,6 +578,26 @@ extension MetalRenderer {
             }
         }
         finishLayers(drawer, into: cb)
+    }
+
+    /// Clear the sum and the mean of every accumulator that was reset.
+    ///
+    /// A reset answered by the frame's own pass, replacing the sum, would
+    /// leave the old mean and sum to be read until that pass ran: on a
+    /// frame with no block they would stay on screen, and inside the block
+    /// itself the old mean could be drawn into the pass that becomes the
+    /// new sum. So the two are cleared here, ahead of every layer of the
+    /// frame, and the reset is done with: whatever reads them (a draw, a
+    /// filter, a combine, a compute step) reads an empty picture, and the
+    /// frame's pass, when there is one, adds to nothing.
+    private func clearResetAccumulators(into cb: MTLCommandBuffer) {
+        for slot in accumulatorSlots.values {
+            guard let accumulator = slot.owner as? Accumulator, accumulator.needsClear else { continue }
+            clearFloatTexture(slot.sum, into: cb)
+            clearFloatTexture(slot.mean, into: cb)
+            accumulator.needsClear = false
+            accumulatorsClearedThisEncode.append(accumulator)
+        }
     }
 
     /// What closes a frame's layers, whether it filled any or none: the reads
@@ -2204,7 +2253,9 @@ extension MetalRenderer {
             // A plain layer the frame drew nothing into has nothing to read: its
             // handle may still name the texture of an earlier frame, which is
             // the pool's by now.
-            let leftAlone = target.isPlainLayer && !drawer.renderTargets.contains(where: { $0 === target })
+            // A layer's depth is read through its carrier, and stands for the layer.
+            let layer = target.carrierOf ?? target
+            let leftAlone = layer.isPlainLayer && !drawer.renderTargets.contains(where: { $0 === layer })
             guard !leftAlone, let source = target.texture else {
                 items.append(nil)
                 continue
@@ -3469,7 +3520,9 @@ extension MetalRenderer {
         func make(_ format: MTLPixelFormat) -> MTLTexture? {
             let desc = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: format, width: width, height: height, mipmapped: false)
-            desc.usage = [.shaderRead, .shaderWrite]
+            // Written by the kernel that adds a pass, and by the pass that
+            // clears them when the accumulator is reset.
+            desc.usage = [.shaderRead, .shaderWrite, .renderTarget]
             desc.storageMode = .private
             return device.makeTexture(descriptor: desc)
         }
@@ -3477,6 +3530,7 @@ extension MetalRenderer {
         let slot = AccumulatorSlot(sum: sum, mean: mean, w: width, h: height, owner: acc)
         accumulatorSlots[id] = slot
         // A sum made new holds nothing, whatever an earlier renderer's held.
+        // Its memory is whatever it was, so the first pass replaces it.
         acc.noteSumMadeNew()
         return slot
     }
@@ -5654,7 +5708,7 @@ extension MetalRenderer {
                 encoder.setBuffer(bindable?.realizedBuffer(for: device), offset: 0, index: index)
             }
             for (index, bindable) in dispatch.textures.enumerated() {
-                encoder.setTexture(bindable?.metalTexture(for: device), index: index)
+                encoder.setTexture(computeTexture(for: bindable), index: index)
             }
             if !dispatch.textures.isEmpty {
                 encoder.setSamplerState(imageSampler, index: 0)
@@ -5903,6 +5957,16 @@ extension MetalRenderer {
                                      Float(max(0.01, draw.field.ocean.waveHeight * 0.5)))
         params.environment = SIMD4<Float>(lighting.iblRotation, lighting.iblIntensity, 0, 0)
         return params
+    }
+
+    /// The texture a compute step binds for one of its pictures. A layer
+    /// that holds nothing (a depth no frame drew, a feedback layer before
+    /// its first block) is an empty picture to a kernel, one clear texel,
+    /// never a texture left unbound: this GPU reads an unbound one as
+    /// empty, and Metal's validation, which a debug run turns on, stops at
+    /// it.
+    func computeTexture(for bindable: (any ComputeTextureBindable)?) -> MTLTexture? {
+        bindable?.metalTexture(for: device) ?? (bindable?.isLayer == true ? blankInput() : nil)
     }
 
     /// Execute this frame's recorded compute dispatches *without* rendering geometry —

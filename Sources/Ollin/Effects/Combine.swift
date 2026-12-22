@@ -67,6 +67,16 @@ public struct Combine: Sendable {
         }
     }
 
+    /// Whether this combine reads its second layer as a depth map. Handed a
+    /// depth that holds nothing (a layer no frame drew a depth into), such a
+    /// combine has nothing to work from and its base passes through as it is.
+    var readsAuxAsDepth: Bool {
+        switch kind {
+        case .defocus, .ambientOcclusion, .screenSpaceReflections, .anaglyph: return true
+        default: return false
+        }
+    }
+
     /// The concrete operations the renderer knows how to run. Internal: a sketch
     /// builds a `Combine` through the static factories below, never this directly.
     enum Kind: Sendable {

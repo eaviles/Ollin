@@ -197,6 +197,15 @@ public final class RenderTarget {
     /// draws sample. Set during the render pass; `nil` before the frame renders.
     var texture: MTLTexture?
 
+    /// What last filled this layer, for a plain layer: which renderer, in
+    /// which run of the sketch, and for which of its frames. A handle's
+    /// texture is the picture of the frame before only while the frame named
+    /// here is the one before the frame being drawn; after that the texture
+    /// may be another layer's (the window's pool gives it out again), or a
+    /// run's that is over, and the handle lets it go
+    /// (`MetalRenderer.letGoOfStaleLayers`).
+    var filledBy: LayerFill?
+
     /// The frame this layer was made in (`Drawer.frameSerial`). A layer read in
     /// the frame that made it may be a per-frame handle, gone by the next
     /// frame, and its read is answered by the call that asked; a layer read in
@@ -226,17 +235,9 @@ public final class RenderTarget {
     /// its own occlusion, not the extra depth-resolve + normalize work.
     var depthLayer: RenderTarget?
 
-    /// Set during recording when this 3D target feeds an ambient-occlusion combine
-    /// (`combined(with:.ambientOcclusion(...))`). It asks the renderer to also capture
-    /// true mesh normals into a `normals` layer, so the occlusion reads a stable
-    /// surface normal instead of one reconstructed from depth (which is ambiguous at a
-    /// concave seam and flickers slightly as the camera turns). Stays false on a 2D
-    /// target or a 3D target that doesn't run AO, so the normal pass (and any cost)
-    /// is skipped and the frame is byte-identical to before.
-    var needsNormals = false
-
     /// The view-space normal layer (`normals`), created lazily the first time it's
-    /// read. Filled by the renderer's dedicated mesh-normal pass when `needsNormals`,
+    /// read. Filled by the renderer's dedicated mesh-normal pass when a combine of the
+    /// frame reads the layer's normals (`Drawer.asksNormals`),
     /// so a combine that needs a true surface normal (ambient occlusion) can sample it.
     /// `nil` until accessed, like `depthLayer`.
     var normalLayer: RenderTarget?
@@ -300,6 +301,13 @@ public final class RenderTarget {
         self.origin = origin
         self.precision = precision
         madeInFrame = drawer?.frameSerial ?? -1
+    }
+
+    /// A layer's depth is the layer's: a handle to it that outlives the layer
+    /// shows nothing, where it would otherwise go on naming a texture of the
+    /// frame the layer was drawn in.
+    deinit {
+        depthLayer?.texture = nil
     }
 
     /// This layer as a drawable `Image`, for `drawImage`. The image resolves the
@@ -389,6 +397,19 @@ public final class RenderTarget {
     public func combined(with aux: SimField, _ op: Combine) -> RenderTarget {
         combined(with: aux.combineLayer, op)
     }
+}
+
+/// What filled a plain layer (`RenderTarget.filledBy`). A layer is only ever
+/// named by frames of the drawer that made it, so the drawer needs no number
+/// here.
+struct LayerFill: Equatable {
+    /// The renderer's own number (`MetalRenderer.serial`).
+    var renderer: UInt64
+    /// The run the layer's drawer was drawing (`Drawer.runSerial`).
+    var run: Int
+    /// The frame it was drawing (`Drawer.frameSerial`), which counts every
+    /// frame the sketch draws, rendered or not.
+    var frame: Int
 }
 
 /// The camera geometry needed to rebuild a view-space position from a normalized depth

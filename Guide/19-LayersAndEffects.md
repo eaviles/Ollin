@@ -43,7 +43,7 @@ Three calls carry the idea. `makeRenderTarget()` makes the layer. `withTarget(ar
 
 Two habits follow from that. A `makeRenderTarget()` is a per-frame handle, so make it fresh inside `draw()` rather than storing it. The texture behind it is pooled and reused, so making one each frame is cheap. A layer holds one frame's drawing, so one kept in a property is empty again on any frame that draws nothing into it. And a layer that is never drawn back stays invisible, because `withTarget` only records the drawing, and `drawImage` is what puts it on screen.
 
-The order of the blocks is yours to choose. A block can draw another layer's `image` wherever that layer's own block sits in `draw()`. Each layer is filled after the layers it reads. Two layers that draw each other are the one case with no such order. A note in the console then says which of them went first.
+The order of the blocks is yours to choose. A block can draw another layer's `image` wherever that layer's own block sits in `draw()`. Each layer is filled after the layers it reads. Layers that draw each other, two of them or a longer ring, are the one case with no such order. A note in the console then says which of them went first. A layer that draws its own `image` gets a note too, and shows itself a frame late.
 
 Here is the same idea as a picture, one thumbnail per stage. Two drawings each land in a layer, and each layer goes through a filter. The second filter is the glow the Filters section names. Then the canvas composites the results:
 

@@ -1832,6 +1832,10 @@ final class MetalRenderer {
     /// Persistent accumulator storage, kept across frames like `feedbackSlots`
     /// and pruned the same way.
     var accumulatorSlots: [ObjectIdentifier: AccumulatorSlot] = [:]
+    /// The accumulators whose reset the encode in progress answered by
+    /// clearing them, so that a frame the GPU throws away can ask again
+    /// (`forgetHistoriesForRedraw`).
+    var accumulatorsClearedThisEncode: [Accumulator] = []
 
     /// The accumulate pass: add this frame's pass into the running sum (or replace
     /// it, after a reset) and write the mean beside it. `params.x` is one over the
@@ -2588,6 +2592,11 @@ final class MetalRenderer {
     private var accumPileSerial: Int?
     /// The run last drawn: the drawer and its count of runs (`Drawer.runSerial`).
     private var lastRun: (drawer: UInt64, run: Int)?
+    /// This renderer's own number, which no other renderer ever has: what a
+    /// layer's fill is stamped with (`LayerFill`), where an address can pass
+    /// to a renderer made later.
+    let serial: UInt64 = MetalRenderer.serials.withLock { $0 += 1; return $0 }
+    private static let serials = OSAllocatedUnfairLock<UInt64>(initialState: 0)
 
     /// Sampler for the image pipeline: linear filtering, clamp to edge. Built once.
     /// Also samples the gradient strip (the same filtering is exactly what a LUT
@@ -3315,9 +3324,48 @@ final class MetalRenderer {
     /// that forgot: the second ask of a frame finds the run already met.
     func noteRun(of drawer: Drawer) {
         let run = (drawer: drawer.serial, run: drawer.runSerial)
-        defer { lastRun = run }
-        guard let lastRun, lastRun != run else { return }
-        startRunClean()
+        if let lastRun, lastRun != run { startRunClean() }
+        lastRun = run
+        letGoOfStaleLayers(drawer)
+    }
+
+    /// The stamp of a plain layer this renderer fills for the frame `drawer`
+    /// is drawing.
+    func layerFill(for drawer: Drawer) -> LayerFill {
+        LayerFill(renderer: serial, run: drawer.runSerial, frame: drawer.frameSerial)
+    }
+
+    /// Let go of the texture behind every plain layer this frame names that
+    /// this renderer did not fill for the frame before, and of its depth
+    /// with it.
+    ///
+    /// A plain layer is filled anew on every frame that names it, so its
+    /// handle's old texture is read in two places only: by a layer filled
+    /// early in a circle, and by a layer that draws itself. Both mean "as
+    /// the frame before left it". A texture older than that is not the
+    /// frame before: in a window the pool has given it to whichever layer
+    /// took its place in the ring, and after a restart it is the picture of
+    /// a run that is over. So an old handle reads as nothing, in a window
+    /// and in an export alike. Asked as the frame opens, with the run
+    /// (`noteRun`), so the first read of the frame already finds it so: the
+    /// environment a layer feeds is baked before the layers are filled.
+    ///
+    /// The frame is the sketch's own count, which a frame that was drawn and
+    /// never rendered moves too. An export does not render a frame that
+    /// carries nothing, and the frame after it must not read the frame
+    /// before it as its own "frame before". A fill for this same frame
+    /// stands as well: a second encode of one frame (a spatial video's
+    /// second eye) reads what the first left.
+    private func letGoOfStaleLayers(_ drawer: Drawer) {
+        let schedule = drawer.layerSchedule()
+        guard !schedule.isEmpty else { return }
+        let now = layerFill(for: drawer)
+        for layer in schedule.order where layer.isPlainLayer {
+            if let fill = layer.filledBy, fill.renderer == now.renderer, fill.run == now.run,
+               fill.frame == now.frame - 1 || fill.frame == now.frame { continue }
+            layer.texture = nil
+            layer.depthLayer?.texture = nil
+        }
     }
 
     /// Let go of what was kept for the run before (see `noteRun`). Storage a
@@ -4060,6 +4108,11 @@ final class MetalRenderer {
         causticsHistory = nil
         pathTraceHistory = nil
         lastStatefulEncode = nil
+        // A reset the lost attempt answered went with its command buffer:
+        // the sum and the mean still hold what they held, so the redraw is
+        // asked to clear them again.
+        for accumulator in accumulatorsClearedThisEncode { accumulator.needsClear = true }
+        accumulatorsClearedThisEncode.removeAll()
     }
 
     /// The error an export throws for a frame that did not come back, with

@@ -627,6 +627,147 @@ struct LayerBookkeepingTests {
         #expect(same(mixed.order, want) && same(mixed.early, first))
     }
 
+    /// A layer that only waits on a circle is not where the circle is broken:
+    /// `c` reads `a`, and `a` and `b` read each other, so one of those two
+    /// goes early and `c` follows the one it reads.
+    @Test func aCircleIsBrokenAtALayerOnIt() {
+        var want: [RenderTarget] = [], first: [RenderTarget] = []
+        let schedule = scheduled { s, d in
+            let c = s.makeRenderTarget(), a = s.makeRenderTarget(), b = s.makeRenderTarget()
+            d.withTarget(c) { s.drawImage(a.image, 0, 0) }
+            d.withTarget(a) { s.drawImage(b.image, 0, 0) }
+            d.withTarget(b) { s.drawImage(a.image, 0, 0) }
+            want = [a, c, b]; first = [a]
+        }
+        #expect(same(schedule.order, want), "the order")
+        #expect(same(schedule.early, first), "\(schedule.early.count) layers went early")
+    }
+
+    /// The order is worked out once for a frame that has been drawn, and
+    /// again when the frame is recorded into after that.
+    @Test func aFrameRecordedIntoAfterItClosedIsOrderedAgain() {
+        let sketch = Probe(), drawer = sketch.drawer
+        drawer.beginFrame()
+        let a = sketch.makeRenderTarget()
+        drawer.withTarget(a) {}
+        drawer.endFrame()
+        #expect(same(drawer.layerSchedule().order, [a]))
+        let b = sketch.makeRenderTarget()
+        drawer.withTarget(b) {}
+        #expect(same(drawer.layerSchedule().order, [a, b]))
+    }
+
+    /// A frame that has been drawn is ordered once, however many ask and
+    /// whatever they ask; a frame still open is ordered at every ask.
+    @Test func aDrawnFramesOrderIsWorkedOutOnce() {
+        let sketch = Probe(), drawer = sketch.drawer
+        drawer.beginFrame()
+        let a = sketch.makeRenderTarget()
+        drawer.withTarget(a) {}
+        let open = drawer.scheduleBuilds
+        _ = drawer.layerSchedule()
+        _ = drawer.layerSchedule()
+        #expect(drawer.scheduleBuilds == open + 2)
+        drawer.endFrame()
+        let closed = drawer.scheduleBuilds
+        _ = drawer.layerSchedule()
+        _ = drawer.layerSchedule()
+        _ = drawer.usesFeedback
+        #expect(drawer.scheduleBuilds == closed + 1, "a drawn frame was ordered \(drawer.scheduleBuilds - closed) times")
+    }
+
+    /// A frame still being drawn is ordered each time it is asked: the layer
+    /// that lights the scene can be named again, which changes what the
+    /// frame reads and adds nothing to its lists.
+    @Test func aFrameStillBeingDrawnIsOrderedEachTimeItIsAsked() {
+        let sketch = Probe(), drawer = sketch.drawer
+        drawer.beginFrame()
+        let a = sketch.makeRenderTarget(), b = sketch.makeRenderTarget()
+        sketch.environment(.feed(a))
+        #expect(same(drawer.layerSchedule().unopened, [a]))
+        sketch.environment(.feed(b))
+        #expect(same(drawer.layerSchedule().unopened, [b]), "the first layer named is still the one read")
+        drawer.endFrame()
+    }
+
+    /// What was worked out for a frame goes when the next frame begins, and
+    /// with it the layers the frame made: on a frame with no layer nothing
+    /// would otherwise replace it, and a layer made for one frame would keep
+    /// its texture for as long as the sketch drew none.
+    @Test func aFramesOrderLetsItsLayersGoWhenTheNextFrameBegins() {
+        let sketch = Probe(), drawer = sketch.drawer
+        weak var made: RenderTarget?
+        drawer.beginFrame()
+        do {
+            let a = sketch.makeRenderTarget()
+            made = a
+            drawer.withTarget(a) {}
+        }
+        drawer.endFrame()
+        #expect(drawer.layerSchedule().order.count == 1 && made != nil)
+        drawer.beginFrame()
+        drawer.endFrame()
+        #expect(made == nil, "the frame's layer outlived the frame")
+    }
+
+    /// A plain layer that draws its own picture, or its own depth, inside its
+    /// own block is a circle of one, and the note says what to use instead. A
+    /// feedback layer that draws its own `image` reads storage it keeps, and
+    /// is none.
+    @Test func aLayerThatDrawsItselfIsACircleOfOne() {
+        var itself: [RenderTarget] = []
+        let picture = scheduled { s, d in
+            let a = s.makeRenderTarget()
+            d.withTarget(a) { s.drawImage(a.image, 0, 0) }
+            itself = [a]
+        }
+        #expect(same(picture.selfReading, itself) && picture.early.isEmpty)
+        let note = picture.selfNote ?? ""
+        #expect(note.contains("a plain layer (") && note.contains("makeFeedback"), "\(note)")
+        let depth = scheduled { s, d in
+            let a = s.makeRenderTarget()
+            d.withTarget(a) { s.drawImage(a.depth.image, 0, 0) }
+            itself = [a]
+        }
+        #expect(same(depth.selfReading, itself))
+        let kept = scheduled { s, d in
+            let fb = s.makeFeedback(), acc = s.makeAccumulator()
+            d.withFeedback(fb) { _ in s.drawImage(fb.image, 0, 0) }
+            d.withAccumulator(acc, passes: 1) { s.drawImage(acc.image, 0, 0) }
+        }
+        #expect(kept.selfReading.isEmpty && kept.selfNote == nil)
+    }
+
+    /// Which early read, and which read of itself, can show a picture of the
+    /// frame before: one of a plain layer made in an earlier frame. Layers
+    /// made this frame have nothing to show yet.
+    @Test func onlyAKeptLayerCanBeReadAsTheFrameBeforeLeftIt() {
+        let sketch = Probe(), drawer = sketch.drawer
+        let keptA = sketch.makeRenderTarget(), keptB = sketch.makeRenderTarget()
+        drawer.beginFrame()
+        drawer.withTarget(keptA) { sketch.drawImage(keptB.image, 0, 0) }
+        drawer.withTarget(keptB) { sketch.drawImage(keptA.image, 0, 0) }
+        #expect(drawer.layerSchedule().readsAKeptLayerEarly && !drawer.layerSchedule().aKeptLayerReadsItself)
+        drawer.withTarget(keptA) { sketch.drawImage(keptA.image, 0, 0) }
+        #expect(drawer.layerSchedule().aKeptLayerReadsItself)
+        drawer.endFrame()
+        let made = scheduled { s, d in
+            let a = s.makeRenderTarget(), b = s.makeRenderTarget()
+            d.withTarget(a) { s.drawImage(b.image, 0, 0); s.drawImage(a.image, 0, 0) }
+            d.withTarget(b) { s.drawImage(a.image, 0, 0) }
+        }
+        #expect(made.early.count == 1 && made.selfReading.count == 1)
+        #expect(!made.readsAKeptLayerEarly && !made.aKeptLayerReadsItself && !made.readsAFieldEarly)
+        // A plain layer and a field that draw each other: the layer goes
+        // first, and reads the field as the frame before left it.
+        let withAField = scheduled { s, d in
+            let a = s.makeRenderTarget(), field = s.makeSimField(.reactionDiffusion(feed: 0.037, kill: 0.06))
+            d.withTarget(a) { s.drawImage(field.image, 0, 0) }
+            d.withField(field) { s.drawImage(a.image, 0, 0) }
+        }
+        #expect(withAField.readsAFieldEarly && !withAField.readsAKeptLayerEarly)
+    }
+
     /// A feedback layer's last frame is ready before the frame starts, so a
     /// layer that draws `previous` waits on nothing and the loop is no cycle.
     @Test func readingPreviousWaitsOnNothing() {

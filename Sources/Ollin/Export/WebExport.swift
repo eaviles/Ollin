@@ -467,14 +467,34 @@ extension OllinApp {
                     if sketch.drawer.accumulates {
                         throw WebExportRefusal(call: "--skip on a sketch that accumulates (noClear)", frame: 0)
                     }
-                    if sketch.drawer.usesFeedback {
-                        throw WebExportRefusal(call: "--skip on a sketch with a feedback layer or a simulation", frame: 0)
+                    if let carried = sketch.drawer.carriedPicture {
+                        throw WebExportRefusal(call: "--skip on a sketch with \(carried.name)", frame: 0)
                     }
                     // Nor a layer read back, which the page cannot do on any frame.
                     if let read = sketch.drawer.layerReadbacks.first {
                         throw WebExportRefusal(call: read.kind.callName, frame: 0)
                     }
                     return                            // the pool is the iteration, so leaving it is `continue`
+                }
+                // The page fills its layers anew every frame. Between
+                // frames it keeps a feedback layer's picture, ready before
+                // the frame starts, and a field's state, ready once the
+                // field has stepped. So a kept plain layer read before it is
+                // filled (by a layer it draws, or by itself), and a field
+                // read before it steps, would play back empty where the Mac
+                // shows the frame before. Asked of the order and not of what
+                // the frame carries first, since a feedback layer beside
+                // such a pair is the first thing found there.
+                let order = sketch.drawer.layerSchedule()
+                if order.readsAKeptLayerEarly || order.aKeptLayerReadsItself {
+                    throw WebExportRefusal(
+                        call: "a layer that reads its own or another layer's picture of the frame before (makeFeedback keeps one)",
+                        frame: k - skip)
+                }
+                if order.readsAFieldEarly {
+                    throw WebExportRefusal(
+                        call: "a layer and a simulation field that draw each other",
+                        frame: k - skip)
                 }
                 each(k)
                 recorded.append(try recorder.capture(sketch.drawer, frame: k - skip, width: width, height: height))

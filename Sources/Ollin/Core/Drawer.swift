@@ -1648,11 +1648,19 @@ final class Drawer {
     /// surface no pass draws. The runs keep their place, so every other run's
     /// extent in the shared lists holds.
     let wipedRuns = RenderTarget(width: 1, height: 1, scale: 1, drawer: nil)
+    /// The fill order worked out for the frame that was last drawn, and the
+    /// sizes of the frame's lists when it was (`layerSchedule()`).
+    var keptSchedule: (size: [Int], schedule: LayerSchedule)?
+    /// How many times a fill order has been worked out, which is what says
+    /// the kept one is being used.
+    var scheduleBuilds = 0
     /// Whether a run recorded this frame reads a layer as a picture (its image,
     /// or a mesh's map or matcap). Together with the frame's own layers and
     /// ops it says whether there is a fill order to work out at all, so a frame
     /// with no layer in it never walks its runs to find that out.
     private(set) var readsLayerPictures = false
+    /// A run recorded outside this file reads a layer as a picture.
+    func noteLayerPictureRead() { readsLayerPictures = true }
     /// How many frames this drawer has begun, and whether one is being drawn
     /// (between `beginFrame()` and `endFrame()`): what tells an accumulator
     /// whether its block and a `reset()` fell in the same `draw()`.
@@ -2739,26 +2747,102 @@ final class Drawer {
         layerOwners.append(field)
     }
 
-    /// Whether this frame holds cross-frame state the renderer keeps in ping-pong textures:
-    /// a `Feedback`/`SimField` layer, or a `.screenSpaceReflections` combine (its temporal
-    /// resolve accumulates the reflection across frames). Like the accumulation surface, the
-    /// headless frame-grab must render every warmup frame (not just step compute) for that
-    /// state to evolve, so a single-frame export of an SSR scene captures the converged
-    /// reflection. See `OllinApp.image(of:)`. A compute dispatch that reads a layer
-    /// counts too: what it writes carries into the next frame, and it reads the layer
-    /// as drawn, so a frame that only stepped the compute would leave it reading none.
-    var usesFeedback: Bool {
-        renderTargets.contains {
-            switch $0.origin { case .feedback, .simField, .accumulate: return true; default: return false }
-        } || filterOps.contains {
-            if case let .combine(_, _, op) = $0.origin, case .screenSpaceReflections = op.kind { return true }
-            // A slit scan appends its layer to a history the renderer keeps
-            // across frames, so every frame has to render for the ring to hold
-            // the frames it should.
-            if case let .filter(_, filter) = $0.origin, case .slitScan = filter.kind { return true }
-            return false
-        } || firstLayerReadingDispatch < dispatches.endIndex
+    /// A picture the GPU carries from one frame of a sketch to the next.
+    enum CarriedPicture: Equatable {
+        case feedbackLayer, simulationField, accumulator
+        /// The history a screen-space reflection resolves over.
+        case reflectionHistory
+        /// The ring of frames a slit scan reads, over a layer or over the
+        /// whole frame.
+        case slitScan
+        /// A compute step that reads a layer: what it writes carries into the
+        /// next frame, and it reads the layer as drawn.
+        case layerReadingStep
+        /// Layers that draw each other's picture: one of them shows the
+        /// other as the frame before left it.
+        case layersInACircle
+        /// A plain layer that draws its own picture, as the frame before
+        /// left it.
+        case layerDrawnIntoItself
+        /// A layer that lights the scene, on a frame where something reads
+        /// that light before the layers are filled (a solid drawn in a
+        /// layer, the bounced light): it is lit by the layer as the frame
+        /// before left it.
+        case layerLightingALayer
+
+        /// What a refusal calls it, with the call that makes one where there
+        /// is one.
+        var name: String {
+            switch self {
+            case .feedbackLayer: "a feedback layer (makeFeedback)"
+            case .simulationField: "a simulation field (makeSimField)"
+            case .accumulator: "an Accumulator (makeAccumulator, or the one a LineSpray holds)"
+            case .reflectionHistory: "the history of its screen-space reflections"
+            case .slitScan: "the ring of frames its slit scan keeps (makeLayerHistory)"
+            case .layerReadingStep: "a compute step that reads a layer"
+            case .layersInACircle: "layers that draw each other (one of them shows the other a frame late)"
+            case .layerDrawnIntoItself: "a layer that draws its own picture (it shows itself a frame late)"
+            case .layerLightingALayer: "a layer that lights the scene a frame late"
+            }
+        }
     }
+
+    /// The first picture found that this frame carries on the GPU from the
+    /// frame before, or nil when the frame's picture is its own drawing and
+    /// nothing else. The kept canvas is asked apart (`accumulates`).
+    ///
+    /// A frame that carries one has to be rendered for the frames after it to
+    /// be right, so a still renders every frame before the one it is asked
+    /// for, a sequence renders the frames it skips, a frame the GPU threw
+    /// away is not drawn again, and `--subframes` refuses the sketch (all
+    /// but the last case, whose light a moment late is still that frame's
+    /// light). A frame's layers are read for a circle last, and only when
+    /// nothing cheaper to ask was found.
+    var carriedPicture: CarriedPicture? {
+        for target in renderTargets {
+            switch target.origin {
+            case .feedback: return .feedbackLayer
+            case .simField: return .simulationField
+            case .accumulate: return .accumulator
+            default: break
+            }
+        }
+        for result in filterOps {
+            if case let .combine(_, _, op) = result.origin, case .screenSpaceReflections = op.kind {
+                return .reflectionHistory
+            }
+            if case let .filter(_, filter) = result.origin, case .slitScan = filter.kind { return .slitScan }
+        }
+        // A slit scan over the finished frame keeps the same ring as one
+        // over a layer.
+        for filter in frameFilters {
+            if case .slitScan = filter.kind { return .slitScan }
+        }
+        if firstLayerReadingDispatch < dispatches.endIndex { return .layerReadingStep }
+        guard hasLayerWork else { return nil }
+        // Any circle counts, one of layers made this frame included. Such
+        // layers show nothing of a frame before on this frame, but a layer
+        // made on first use and kept looks the same on its first frame, and
+        // the frame after it reads what this one drew: left unrendered on the
+        // way to a still, it would leave that frame nothing to read.
+        let schedule = layerSchedule()
+        if !schedule.early.isEmpty { return .layersInACircle }
+        if !schedule.selfReading.isEmpty { return .layerDrawnIntoItself }
+        // Asked last, since it is the one answer `--subframes` goes on to
+        // draw, and nothing it refuses may hide behind it. Any fed layer
+        // counts, a new one included, for the reason a new layer in a circle
+        // does. What reads the light before the layers are filled is a
+        // solid drawn in a layer, and the bounced light, on the canvas too.
+        if environmentLayer != nil,
+           renderTargets.contains(where: \.needsDepth) || globalIlluminationEnabled {
+            return .layerLightingALayer
+        }
+        return nil
+    }
+
+    /// Whether this frame carries a picture on the GPU from the frame before
+    /// (`carriedPicture`).
+    var usesFeedback: Bool { carriedPicture != nil }
 
     /// Record a procedural generator as a source layer the renderer fills before
     /// any filters run (it reads no input). Returns the layer for compositing/filtering.
@@ -2805,23 +2889,31 @@ final class Drawer {
     /// be referenced, and whose own filter/combine ops were appended earlier) are
     /// resolved before this op runs.
     func recordCombine(_ base: RenderTarget, _ aux: RenderTarget, _ op: Combine) -> RenderTarget {
-        // Ambient occlusion and screen-space reflections read a surface normal: ask the
-        // renderer to capture a true mesh-normal layer for `base` (instead of the shader
-        // reconstructing one from depth, which is ambiguous at concave seams). Only when
-        // `base` actually holds a 3D scene; a hand-drawn depth map leaves `needsDepth`
-        // false, so the shader keeps its depth-reconstruction path and the frame stays
-        // byte-identical.
-        if base.needsDepth {
-            switch op.kind {
-            case .ambientOcclusion, .screenSpaceReflections: base.needsNormals = true
-            default: break
-            }
-        }
         let output = RenderTarget(width: base.width, height: base.height, scale: base.scale,
                                   drawer: self, origin: .combine(base: base, aux: aux, op: op),
                                   precision: base.precision)
         filterOps.append(output)
         return output
+    }
+
+    /// Whether a combine of this frame reads `target`'s surface normals
+    /// (ambient occlusion, screen-space reflections) and the layer holds a
+    /// scene for them to come from: the renderer then captures a true
+    /// mesh-normal layer for it, where the shader would otherwise rebuild a
+    /// normal from depth, which is ambiguous at a concave seam. A hand-drawn
+    /// depth map's layer holds no scene, so its frame stays as it was. Asked
+    /// where the layer is filled, when the frame is whole, so it does not
+    /// matter whether the combine was recorded before the layer's block or
+    /// after it.
+    func asksNormals(of target: RenderTarget) -> Bool {
+        guard target.needsDepth else { return false }
+        return filterOps.contains {
+            guard case let .combine(base, _, op) = $0.origin, base === target else { return false }
+            switch op.kind {
+            case .ambientOcclusion, .screenSpaceReflections: return true
+            default: return false
+            }
+        }
     }
 
     /// Queue a whole-frame filter, applied to the finished frame before present.
@@ -3302,6 +3394,9 @@ final class Drawer {
             if batches[opened...].allSatisfy({ $0.target === target }) { truncate(to: frame.snapshot) }
             for i in batches.indices where batches[i].target === target { batches[i].target = wipedRuns }
             volumeDraws.removeAll { $0.target === target }
+            // The solids that asked for a depth are gone with their runs;
+            // what is drawn after the wipe asks again.
+            target.needsDepth = false
             currentKind = nil
             currentBatchDepth = nil
             // Clip pushes recorded inside this target were truncated too; re-record
@@ -6390,7 +6485,16 @@ final class Drawer {
         // purpose, and a plain layer the frame leaves alone is filled empty.
         for made in renderTargets where !made.takesDrawing && !made.isCarrier { made.texture = nil }
         for result in filterOps { result.texture = nil }
+        // What a layer's pass needs (a depth for its solids, a stencil for
+        // its clips) is asked by what a frame draws into it, so each frame
+        // asks again: a layer that held a solid once does not carry a depth
+        // pass on every frame after.
+        for drawn in renderTargets {
+            drawn.needsDepth = false
+            drawn.needsStencil = false
+        }
         renderTargets.removeAll(keepingCapacity: true)
+        keptSchedule = nil
         readsLayerPictures = false
         frameSerial &+= 1
         frameTag = Drawer.frameTags.withLock { $0 += 1; return $0 }
